@@ -53,3 +53,7 @@ research/_local/
 *.p12
 *.zip
 *.7z
+
+# Iconos locales opcionales: NUNCA se versionan (assets del juego protegidos); solo su README
+/assets/*
+!/assets/README.md

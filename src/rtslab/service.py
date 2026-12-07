@@ -8,7 +8,8 @@ from .ingest import ingest as I
 from .metrics.metrics import compute
 from .storage import results as S
 
-APP_VERSION = "alpha-0.1"
+APP_VERSION = "alpha-0.2"
+RESULT_SCHEMA = 2  # 2: añade `activity` (comandos por minuto); las tablas del motor no cambian
 SETTLE_S = 60  # un archivo modificado hace menos de esto puede seguir escribiéndose: no es una partida finalizada
 
 
@@ -32,17 +33,20 @@ def analyze(path, data_dir, my_profile_ids=(), force=False):
     if old and not force:
         return "duplicado", old
     r = parse_replay(path, my_profile_ids)
+    known = next((x for x in I.load_manifest(Path(data_dir) / "raw" / "manifest.jsonl") if x["sha256"] == digest), None)
+    played = known["source_mtime"] if known else time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(path.stat().st_mtime))  # la copia en raw no conserva la fecha original
     m = r["meta"]
     res = dict(match_id=mid, sha256=digest, file=path.name, size=path.stat().st_size,
-               played_at=time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(path.stat().st_mtime)),
+               played_at=played,
                analyzed_at=time.strftime("%Y-%m-%dT%H:%M:%S"), app_version=APP_VERSION,
                status="ok" if m["usable"] else "no_usable", meta=m,
                players=[{k: p.get(k) for k in ("number", "civ", "civ_id", "rating_postgame", "rank_postgame")} for p in r["players"]],
-               tables={}, action_counts=[], calibration=None)
+               tables={}, action_counts=[], calibration=None, result_schema=RESULT_SCHEMA, activity=[])
     if m["usable"]:
         tabs, cal = compute(r)
         res.update(tables=_clean(tabs), calibration=cal,
                    action_counts=[dict(player=p, action=a, n=n) for (p, a), n in sorted(Counter((e["player"], e["action"]) for e in r["events"]).items())])
+        res["activity"] = [dict(player=p, minute=mi, n=n) for (p, mi), n in sorted(Counter((e["player"], e["t_ms"] // 60000) for e in r["events"]).items())]
         res["timeline_extra"] = [dict(t_ms=e["t_ms"], player=e["player"], action=e["action"]) for e in r["events"] if e["action"] in ("RESIGN", "DELETE", "BUY", "SELL", "TOWN_BELL")]
         I.ingest([path], Path(data_dir) / "raw", Path(data_dir) / "raw" / "manifest.jsonl")  # copia verificada de la partida válida
     S.save(data_dir, res)
@@ -55,3 +59,11 @@ def import_raw(data_dir, my_profile_ids=()):
     for row in I.load_manifest(raw / "manifest.jsonl"):
         out.append((row["name"],) + analyze(raw / row["name"], data_dir, my_profile_ids)[:1])
     return out
+
+
+def reanalyze(match_id, data_dir, my_profile_ids=()):
+    """Recalcula un resultado ya guardado desde su copia en data/raw (p. ej. tras cambiar el esquema)."""
+    old = S.load(data_dir, match_id)
+    if not old:
+        raise KeyError(match_id)
+    return analyze(Path(data_dir) / "raw" / old["file"], data_dir, my_profile_ids, force=True)[1]

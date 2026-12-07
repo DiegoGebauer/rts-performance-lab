@@ -1,0 +1,310 @@
+"""Transformaciones de PRESENTACIÓN (puras, sin Streamlit): ordenan, agrupan y suman tablas que ya calculó el motor.
+No recalculan métricas: idle TC, edades y órdenes vienen de `res["tables"]`. Dato ausente -> None/NaN, nunca 0."""
+import re
+import pandas as pd
+from ..validation.manual import mmss
+
+AGES = ("Dark Age", "Feudal Age", "Castle Age", "Imperial Age")
+AGE_ES = {"Dark Age": "Oscura", "Feudal Age": "Feudal", "Castle Age": "Castillos", "Imperial Age": "Imperial"}
+OWN, RIVALS = "#4c8dff", ["#e0524d", "#d98a3d", "#b05fd1", "#3fb5b0"]
+KIND_ES = {"age": "Avance de edad", "build": "Construcción", "research": "Tecnología", "train": "Producción", "market": "Mercado", "other": "Otros"}
+# shortcut: clasificación provisional por nombre hasta tener la base de conocimiento (issue "Base de conocimiento versionada").
+MILITARY_TECHS = {"Man-at-Arms", "Long Swordsman", "Two-Handed Swordsman", "Champion", "Pikeman", "Halberdier", "Crossbowman",
+                  "Arbalester", "Elite Skirmisher", "Light Cavalry", "Hussar", "Heavy Cavalry Archer", "Parthian Tactics", "Thumb Ring",
+                  "Forging", "Iron Casting", "Blast Furnace", "Fletching", "Bodkin Arrow", "Bracer", "Scale Mail Armor", "Chain Mail Armor",
+                  "Plate Mail Armor", "Padded Archer Armor", "Leather Archer Armor", "Ring Archer Armor", "Scale Barding Armor",
+                  "Chain Barding Armor", "Plate Barding Armor", "Bloodlines", "Husbandry", "Squires", "Gambesons", "Arson", "Ballistics",
+                  "Chemistry", "Siege Engineers", "Conscription", "Murder Holes", "Heated Shot", "Elite Cavalry Archer"}
+
+
+def age_label(a):
+    return AGE_ES.get(a, a)
+
+
+def roles(res):
+    """número de jugador -> etiqueta, color y civ. Si no se sabe quién eres, se usan nombres neutros."""
+    me = res["meta"].get("me"); nums = [p["number"] for p in res["players"]]
+    civ = {p["number"]: p.get("civ") or "?" for p in res["players"]}
+    rivals = [n for n in nums if n != me]; out = {}
+    for n in nums:
+        if me is None:
+            out[n] = dict(label=f"Jugador {n}", color=OWN if n == nums[0] else RIVALS[0], is_me=False)
+        elif n == me:
+            out[n] = dict(label="Tú", color=OWN, is_me=True)
+        else:
+            i = rivals.index(n); out[n] = dict(label="Rival" if len(rivals) == 1 else f"Rival {i + 1}", color=RIVALS[i % len(RIVALS)], is_me=False)
+        out[n]["civ"] = civ[n]
+    return out
+
+
+def duo(res):
+    """(a, b): tú y el primer rival (o los dos primeros jugadores si no se sabe quién eres); None si no hay dos jugadores."""
+    nums = [p["number"] for p in res["players"]]; me = res["meta"].get("me")
+    if len(nums) < 2:
+        return None
+    if me in nums:
+        return me, next(n for n in nums if n != me)
+    return nums[0], nums[1]
+
+
+def color_scale(R):
+    return [v["label"] for v in R.values()], [v["color"] for v in R.values()]
+
+
+def tbl(res, name):
+    return pd.DataFrame((res.get("tables") or {}).get(name) or [])
+
+
+def arrivals(res):
+    """{jugador: {edad: ms}}, solo las edades con llegada observada."""
+    out = {}
+    for r in (res.get("tables") or {}).get("age_ups", []):
+        out.setdefault(r["player"], {})[r["age"]] = r["arrival_ms"]
+    return out
+
+
+def age_at(t_ms, arr):
+    """Edad vigente en t_ms según las llegadas del propio jugador."""
+    cur = AGES[0]
+    for a in AGES[1:]:
+        if a in arr and t_ms >= arr[a]:
+            cur = a
+    return cur
+
+
+def age_rows(res):
+    """Tabla de edades ordenada (Oscura -> Imperial) por jugador, con el valor crudo y la marca de inconsistencia."""
+    R = roles(res); rows = []
+    for r in (res.get("tables") or {}).get("age_ups", []):
+        w = r.get("queue_wait_s")
+        rows.append(dict(player=r["player"], Jugador=R[r["player"]]["label"], edad=r["age"], Edad=age_label(r["age"]),
+                         orden_ms=r.get("order_ms"), inicio_efectivo_ms=r.get("effective_start_ms"), llegada_ms=r["arrival_ms"],
+                         espera_cola_s=w, inconsistente=(w is not None and w < 0),
+                         velocidad_implicita=r.get("implied_speed")))
+    df = pd.DataFrame(rows)
+    if df.empty:
+        return df
+    df["_o"] = df.edad.map({a: i for i, a in enumerate(AGES)})
+    return df.sort_values(["_o", "player"]).drop(columns="_o").reset_index(drop=True)
+
+
+def cum_orders(rows, res, amount="amount"):
+    """Serie escalonada de órdenes acumuladas por jugador (con punto inicial y final de la partida)."""
+    R = roles(res); dur = (res["meta"].get("duration_ms") or 0) / 60000; out = []
+    df = pd.DataFrame(rows)
+    for n, v in R.items():
+        d = df[df.player == n].sort_values("t_ms") if not df.empty else df
+        c = 0; out.append(dict(Jugador=v["label"], minuto=0.0, acumulado=0))
+        for _, r in (d.iterrows() if not df.empty else []):
+            c += int(r[amount]) if amount else 1; out.append(dict(Jugador=v["label"], minuto=r.t_ms / 60000, acumulado=c))
+        out.append(dict(Jugador=v["label"], minuto=dur, acumulado=c))
+    return pd.DataFrame(out)
+
+
+def production(res, kind):
+    """Órdenes de producción emitidas: kind = 'villager' | 'military'."""
+    cats = {"villager": {"villager"}, "military": {"military_or_other"}}[kind]
+    return [r for r in (res.get("tables") or {}).get("production_orders", []) if r.get("category") in cats]
+
+
+def military_techs(res):
+    rs = [r for r in (res.get("tables") or {}).get("research_orders", []) if not r.get("is_age_up")]
+    return [r for r in rs if r["tech"] in MILITARY_TECHS], [r for r in rs if r["tech"] not in MILITARY_TECHS]
+
+
+def unit_distribution(res):
+    R = roles(res); df = pd.DataFrame(production(res, "military"))
+    if df.empty:
+        return df
+    g = df.groupby(["player", "unit"], dropna=False).amount.sum().reset_index()
+    g["Jugador"] = g.player.map(lambda n: R[n]["label"]); g["unit"] = g.unit.fillna("(desconocida)")
+    return g.rename(columns={"unit": "Unidad", "amount": "Pedidas"})
+
+
+def houses(res):
+    return [r for r in (res.get("tables") or {}).get("build_order", []) if r["kind"] == "build" and r["what"] == "House"]
+
+
+_VIL = re.compile(r"Villager x(\d+) \(acum\. (\d+)\)")
+
+
+def build_rows(res):
+    """build_order del motor con tipo en español y edad vigente del jugador; timestamps originales intactos."""
+    bo = tbl(res, "build_order")
+    if bo.empty:
+        return bo
+    arr = arrivals(res); R = roles(res); ages = set(AGES)
+    kind = bo.apply(lambda r: "age" if r.kind == "research" and r.what in ages else r.kind, axis=1)
+    return pd.DataFrame(dict(player=bo.player, Jugador=bo.player.map(lambda n: R[n]["label"]), t_ms=bo.t_ms, Tiempo=bo.t_ms.map(mmss),
+                             tipo=kind, Tipo=kind.map(KIND_ES), Orden=bo.what, evidencia=bo.evidence,
+                             edad=[age_at(t, arr.get(p, {})) for t, p in zip(bo.t_ms, bo.player)]))
+
+
+def _group(df, key, label, gap_s=60):
+    """Une las filas que cumplen `key` cuando el hueco entre una y la siguiente es <= gap_s (otras filas no cortan el grupo);
+    `label(filas)` da el texto de la fila resumen, que conserva el tiempo de la primera. No pierde datos: df original sigue disponible."""
+    if df.empty:
+        return df
+    rows = []
+    for _, d in df.sort_values(["player", "t_ms"], kind="stable").groupby("player", sort=False):
+        run = []
+        for _, r in d.iterrows():
+            if not key(r):
+                rows.append(r.to_dict()); continue
+            if run and r.t_ms - run[-1].t_ms > gap_s * 1000:
+                rows.append({**run[0].to_dict(), "Orden": label(run)}); run = []
+            run.append(r)
+        if run:
+            rows.append({**run[0].to_dict(), "Orden": label(run)})
+    return pd.DataFrame(rows).sort_values("t_ms", kind="stable").reset_index(drop=True)
+
+
+def _is_vil(r):
+    return r.tipo == "train" and bool(_VIL.fullmatch(str(r.Orden)))
+
+
+def _is_house(r):
+    return r.tipo == "build" and r.Orden == "House"
+
+
+def group_villagers(df, gap_s=60):
+    def label(run):
+        last = int(_VIL.fullmatch(run[-1].Orden).group(2)); n = sum(int(_VIL.fullmatch(x.Orden).group(1)) for x in run); first = last - n + 1
+        rng = f"{first}" if first == last else f"{first}–{last}"
+        return f"Aldeanos pedidos {rng} ({len(run)} {'orden' if len(run) == 1 else 'órdenes'}, hasta {mmss(run[-1].t_ms)})"
+    return _group(df, _is_vil, label, gap_s)
+
+
+def group_houses(df, gap_s=60):
+    return _group(df, _is_house, lambda run: f"Casas ×{len(run)} (hasta {mmss(run[-1].t_ms)})", gap_s)
+
+
+def icon_key(tipo, text, edad=None):
+    """(categoría, nombre) del icono que corresponde a un evento de build order/timeline, o None. Solo nombres; no resuelve archivos."""
+    s = str(text)
+    if tipo == "build":
+        return ("buildings", "House" if s.startswith("Casas") else s)
+    if tipo == "train":
+        if s.startswith("Aldeanos") or s.startswith("Villager"):
+            return ("units", "Villager")
+        return ("units", re.sub(r"\s+x\d+$", "", s))
+    if tipo == "research":
+        return ("techs", s)
+    if tipo == "age":
+        return ("techs", edad) if edad else ("techs", s)
+    if tipo == "market":
+        return ("buildings", "Market")
+    return None
+
+
+def timeline_events(res):
+    """Eventos para el timeline: build_order sin aldeanos + avances de edad (orden y llegada) + mercado/borrado/rendición."""
+    R = roles(res); arr = arrivals(res); rows = []
+    b = build_rows(res)
+    if not b.empty:
+        for _, r in b.iterrows():
+            if r.tipo == "train" and _VIL.fullmatch(str(r.Orden)):
+                continue
+            rows.append(dict(player=r.player, t_ms=r.t_ms, tipo=r.tipo, evento=r.Orden, edad=r.edad))
+    for r in (res.get("tables") or {}).get("age_ups", []):
+        rows.append(dict(player=r["player"], t_ms=r["arrival_ms"], tipo="age", evento=f"Llegada a {age_label(r['age'])}", edad=r["age"]))
+    for e in res.get("timeline_extra") or []:
+        k = "market" if e["action"] in ("BUY", "SELL") else "other"
+        rows.append(dict(player=e["player"], t_ms=e["t_ms"], tipo=k, evento={"BUY": "Compra en el mercado", "SELL": "Venta en el mercado", "RESIGN": "Rendición", "DELETE": "Borrado", "TOWN_BELL": "Campana"}.get(e["action"], e["action"]),
+                         edad=age_at(e["t_ms"], arr.get(e["player"], {}))))
+    df = pd.DataFrame(rows)
+    if df.empty:
+        return df
+    df["Jugador"] = df.player.map(lambda n: R[n]["label"] if n in R else str(n)); df["Tipo"] = df.tipo.map(KIND_ES); df["Tiempo"] = df.t_ms.map(mmss)
+    df["es_casa"] = (df.tipo == "build") & (df.evento == "House")
+    return df.sort_values("t_ms", kind="stable").reset_index(drop=True)
+
+
+def activity(res):
+    """Comandos registrados por minuto de partida y jugador, o None si el resultado es anterior al esquema 2."""
+    a = res.get("activity")
+    if not a:
+        return None
+    R = roles(res); df = pd.DataFrame(a); dur = int((res["meta"].get("duration_ms") or 0) // 60000)
+    rows = []
+    for n, v in R.items():
+        d = df[df.player == n].set_index("minute").n if not df.empty else pd.Series(dtype=int)
+        rows += [dict(Jugador=v["label"], minuto=m, comandos=int(d.get(m, 0))) for m in range(dur + 1)]  # 0 = minuto sin comandos (observado)
+    return pd.DataFrame(rows)
+
+
+def commands_per_min(res):
+    d = {c["player"]: 0 for c in res.get("action_counts") or []}
+    for c in res.get("action_counts") or []:
+        d[c["player"]] += c["n"]
+    mins = (res["meta"].get("duration_ms") or 0) / 60000
+    return {n: round(v / mins, 1) for n, v in d.items()} if mins else {}
+
+
+def idle_by_age(res, player, exponent=1.0):
+    """Idle TC estimado por edad; las edades no alcanzadas quedan en None (no 0)."""
+    df = tbl(res, "idle_tc")
+    if df.empty:
+        return pd.DataFrame()
+    reached = {AGES[0]} | set(arrivals(res).get(player, {}))
+    d = df[(df.player == player) & (df.batch_exponent == exponent)].set_index("age")
+    return pd.DataFrame([dict(edad=a, Edad=age_label(a), idle_s=(d.idle_s.get(a) if a in reached and a in d.index else None),
+                              interno_s=(d.idle_inner_s.get(a) if a in reached and a in d.index else None),
+                              final_s=(d.idle_tail_s.get(a) if a in reached and a in d.index else None)) for a in AGES])
+
+
+def findings(res):
+    """Hallazgos descriptivos por reglas simples. Solo comparan cifras presentes; sin causas ni consejos."""
+    d = duo(res)
+    if not d:
+        return []
+    R = roles(res); a, b = d; la, lb = R[a]["label"], R[b]["label"]; arr = arrivals(res); out = []
+    for age in AGES[1:]:
+        ta, tb = arr.get(a, {}).get(age), arr.get(b, {}).get(age)
+        if ta is not None and tb is not None:
+            dt = (ta - tb) / 1000
+            who = f"{la} llegó antes" if dt < 0 else (f"{lb} llegó antes" if dt > 0 else "llegaron a la vez")
+            out.append(f"{age_label(age)}: {la} {mmss(ta)}, {lb} {mmss(tb)} ({who}, {abs(dt):.0f} s de diferencia).")
+        elif ta is not None or tb is not None:
+            w, t = (la, ta) if ta is not None else (lb, tb)
+            out.append(f"{age_label(age)}: solo {w} llegó, a las {mmss(t)}.")
+    dur = res["meta"].get("duration_ms") or 0
+    if dur >= 600_000 and production(res, "villager"):
+        v = {n: sum(r["amount"] for r in production(res, "villager") if r["player"] == n and r["t_ms"] <= 600_000) for n in (a, b)}
+        out.append(f"Hasta el minuto 10, órdenes de aldeano: {la} {v[a]}, {lb} {v[b]} (pedidos, no aldeanos producidos).")
+    mil = {n: [r["t_ms"] for r in production(res, "military") if r["player"] == n] for n in (a, b)}
+    if mil[a] and mil[b]:
+        out.append(f"Primera orden militar: {la} a las {mmss(min(mil[a]))}, {lb} a las {mmss(min(mil[b]))}.")
+    h = {n: sum(1 for r in houses(res) if r["player"] == n) for n in (a, b)}
+    if h[a] or h[b]:
+        out.append(f"Órdenes de construcción de casas: {la} {h[a]}, {lb} {h[b]} (colocadas, no necesariamente completadas).")
+    cpm = commands_per_min(res)
+    if a in cpm and b in cpm:
+        out.append(f"Comandos registrados por minuto: {la} {cpm[a]}, {lb} {cpm[b]} (no es eAPM).")
+    ia = idle_by_age(res, a)
+    if not ia.empty and ia.idle_s.notna().any():
+        out.append(f"Idle TC estimado de {la}: {ia.idle_s.sum():.0f} s en total (estimación; error medio observado ~34 s por edad en una validación).")
+    return out
+
+
+def history_frame(data_dir):
+    """Una fila por partida analizada (solo lectura de resultados guardados)."""
+    from ..storage import results as S
+    rows = []
+    for h in S.history(data_dir):
+        r = S.load(data_dir, h["match_id"]) if h["status"] != "resultado_ilegible" else None
+        if not r or r["status"] != "ok":
+            continue
+        d = duo(r)
+        if not d:
+            continue
+        R = roles(r); arr = arrivals(r); a, b = d; m = r["meta"]
+        idle = idle_by_age(r, a)
+        res_txt = {"win": "Victoria", "loss": "Derrota"}.get(m.get("my_result"), "desconocido")
+        rows.append(dict(match_id=r["match_id"], Fecha=(r.get("played_at") or "")[:16].replace("T", " "), Duración=mmss(m["duration_ms"]),
+                         duracion_ms=m["duration_ms"], Mapa=m.get("map_name") or "—", **{"Tu civ": R[a]["civ"], "Civ rival": R[b]["civ"]},
+                         Resultado=res_txt, tu_identificado=m.get("me") is not None,
+                         feudal_tu_s=(arr.get(a, {}).get("Feudal Age") or float("nan")) / 1000 if arr.get(a, {}).get("Feudal Age") is not None else float("nan"),
+                         feudal_rival_s=arr.get(b, {}).get("Feudal Age", float("nan")) / 1000 if arr.get(b, {}).get("Feudal Age") is not None else float("nan"),
+                         idle_tc_est_s=(idle.idle_s.sum() if not idle.empty and idle.idle_s.notna().any() else float("nan"))))
+    return pd.DataFrame(rows)

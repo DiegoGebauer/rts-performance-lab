@@ -17,7 +17,7 @@ Todo cambio no trivial va por PR hacia `main`, revisado por la otra persona. El 
 Actualiza `README.md`/`ARCHITECTURE.md` si cambia el comportamiento o la estructura. Mantén separado lo implementado de lo planificado.
 
 ## Protección de datos personales (obligatorio)
-No subir: grabaciones `.aoe2record` ni copias, `data/`, `config.local.toml`, SteamID, profile IDs, nombres de jugadores, rutas absolutas personales, credenciales, claves o certificados, observaciones manuales, logs de agentes. Antes de cada PR revisa `git status` y `git diff --stat`. Si algo sensible llega a un commit, avisa de inmediato: reescribir historial requiere acuerdo.
+No subir: imágenes o iconos del juego (`assets/` está ignorada), grabaciones `.aoe2record` ni copias, `data/`, `config.local.toml`, SteamID, profile IDs, nombres de jugadores, rutas absolutas personales, credenciales, claves o certificados, observaciones manuales, logs de agentes. Antes de cada PR revisa `git status` y `git diff --stat`. Si algo sensible llega a un commit, avisa de inmediato: reescribir historial requiere acuerdo.
 Datos de terceros (certificados o claves de otras herramientas, código AGPL) no entran al repositorio.
 
 ## Agentes de programación
