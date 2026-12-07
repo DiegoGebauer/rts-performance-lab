@@ -12,3 +12,6 @@ data_dir = "data"
 # Tus IDs de perfil de juego (profile_id, NO tu SteamID). Sirven para saber quién eres en cada partida.
 # Cómo obtenerlo: ver README, sección "Configurar tu perfil". Vacío = resultado "mío/rival" desconocido.
 my_profile_ids = []
+
+# Carpeta de iconos locales opcionales (civs/units/buildings/techs/ui). Relativa a la raíz del proyecto. Ver assets/README.md.
+assets_dir = "assets"
