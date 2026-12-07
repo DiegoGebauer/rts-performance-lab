@@ -1,0 +1,55 @@
+# Partidas y datos privados
+*.aoe2record
+*.mgz
+*.mgx
+*.mgl
+*.aoe2spgame
+*.aoe2mpgame
+/data/
+*.parquet
+*.duckdb
+*.sqlite
+*.db
+# Credenciales
+.env
+.env.*
+*.pem
+*.key
+credentials*.json
+secrets/
+# Entornos y cachés
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+.cache/
+# Artefactos generados
+build/
+dist/
+*.egg-info/
+/out/
+/reports/
+.claude/settings.local.json
+
+# PoC local
+config.local.toml
+
+# Material privado local (inventarios, entorno de agentes, scripts con observaciones personales)
+research/_local/
+
+# Agentes: configuración y logs locales
+.claude/
+.codex/
+*.log
+
+# Secretos de Streamlit y certificados adicionales
+.streamlit/secrets.toml
+*.pfx
+*.p12
+*.zip
+*.7z

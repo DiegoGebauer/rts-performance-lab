@@ -1,0 +1,14 @@
+# Copia este archivo a config.local.toml (Git lo ignora; setup.bat lo hace por ti) y ajusta los valores.
+# Nada personal va en el código ni en el repositorio.
+
+# Carpeta con tus grabaciones .aoe2record. En Windows suele ser:
+#   <Documentos o Games>/Age of Empires 2 DE/<tu id de Steam>/savegame
+# Usa barras normales (/) o comillas simples.
+replay_dir = "RUTA/A/TU/CARPETA/savegame"
+
+# Dónde guarda la app copias de partidas, historial y resultados (relativa a la raíz del proyecto; está ignorada por Git).
+data_dir = "data"
+
+# Tus IDs de perfil de juego (profile_id, NO tu SteamID). Sirven para saber quién eres en cada partida.
+# Cómo obtenerlo: ver README, sección "Configurar tu perfil". Vacío = resultado "mío/rival" desconocido.
+my_profile_ids = []
