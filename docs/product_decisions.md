@@ -20,3 +20,28 @@
 16. Rival, comparaciones y ganador solo con duelo confirmado (1v1 ranked). Un 1v1 sin ranking muestra participantes neutros hasta que haya evidencia de oposición.
 17. Los datos del catálogo derivados del juego quedan solo en local; se versionan código, esquemas, importador, verificaciones propias y pruebas sintéticas.
 18. Un parche nuevo añade un catálogo; nunca se usa el de otra versión ni se reescriben los anteriores.
+
+## Añadidas el 2026-12-09
+19. Prioridad: fortalecer el motor de datos y desarrollar el entrenador de forma progresiva. UI.3 queda pospuesta (especificación conservada). Plan: `docs/plan_motor_datos.md`.
+20. SAGE se estudia como **referencia experimental de validación**, no como verdad absoluta. Antes de usarlo se verifican procedencia, licencia, estructura, compatibilidad de builds y disponibilidad de grabaciones originales. Nunca se descarga el dataset completo; descargar partidas concretas requiere autorización expresa.
+21. Se aprueba planificar cambios acotados en `events/` e `ingest/` (final de partida, postgame desconocido sin ocultar errores, lectura de BUILD en nuestro build). Cada implementación lleva especificación y pruebas.
+22. La captura visual durante partidas se estudia **solo** como instrumento de calibración y de análisis posterior. Sin asistencia competitiva en vivo ni mecanismos que interfieran con el juego; la aplicación debe funcionar con grabaciones históricas sin depender de capturas.
+23. SQLite es el índice local de partidas, procesamiento, deduplicación, versiones y errores. Es derivado de los resultados: se conservan los existentes y no hay migraciones masivas.
+24. Se aprueban consultas de solo lectura a commits públicos de `aoe2techtree` para detectar posibles actualizaciones. El catálogo nunca se actualiza de forma automática sin verificar compatibilidad.
+25. Se hace una prueba de concepto pequeña con SAGE antes de desarrollar el Coach por reglas.
+
+## Añadidas el 2026-12-09 (dirección comercial)
+26. El producto es un **micro-SaaS web** de entrenamiento personalizado para AoE2. Principios no negociables: sin instalación obligatoria, sin acceso a memoria, sin inyección de código, sin captura de pantalla como requisito, sin monitorización del equipo, sin credenciales de Steam/Microsoft, sin asistencia en vivo, respeto a la privacidad y visibilidad de los jugadores, solo fuentes y métodos autorizados, análisis y recomendaciones posteriores a la partida.
+27. Streamlit queda como laboratorio interno: no se desarrollan funciones visuales específicas para él. UI.3 pospuesta (especificación conservada). El desarrollo se orienta a una arquitectura web (Next.js/React/TypeScript, FastAPI, PostgreSQL futuro, procesamiento independiente), reutilizando parser, métricas, catálogo, pruebas e investigaciones. Primer incremento web: subir una grabación, procesarla y ver el análisis.
+28. La **carga manual** de grabaciones es la vía inicial. La sincronización automática solo se implementa con autorización suficientemente aclarada; no se implementa ninguna integración cuya autorización no lo esté. La propuesta de contacto con Microsoft/World's Edge se prepara pero **no se envía** sin aprobación.
+29. La captura visual durante partidas queda fuera del MVP comercial. E0 queda pospuesto salvo para validar una hipótesis técnica.
+30. Meta tentativa: beta web privada en febrero de 2027 y posible lanzamiento comercial en marzo, condicionado a validación técnica, legal y comercial.
+31. E1 aprobado para su ejecución con Codex `gpt-6.2-sol`, esfuerzo `high`. S0 y S1 de SAGE aprobados (solo metadatos; sin descargar partidas ni el dataset).
+
+## Añadidas el 2026-12-09 (segunda ronda)
+32. E1 se integra en local con una protección mínima en `service.py`: `status="ok"` solo con final confirmado. Estados diferenciados y conservados con su motivo: `incompleta` (sin postgame), `final_no_verificado` (postgame ilegible o incoherente con la duración) y `no_usable` (ilegible). No se elimina información ni se ocultan errores; los resultados antiguos no se reescriben.
+33. SAGE S2a: se descargan solo las 10 grabaciones candidatas (revisión fijada, hashes verificados) a `data/external/sage/`, separadas de los datos del producto y fuera de Git. Uso local, personal y no comercial; no se redistribuyen ni forman parte del producto. Exports y dataset completo: no sin nueva autorización.
+34. Arquitectura web aprobada como dirección candidata (Next.js, React, TypeScript, Tailwind, FastAPI); el motor Python es independiente del frontend; SQLite en desarrollo local, PostgreSQL a evaluar para la persistencia comercial. W0 aprobado como comprobación; no se instala ni se ejecuta W1 sin aprobación.
+35. Seguridad del producto desde el diseño: las grabaciones subidas son archivos no confiables (límites de tamaño y descompresión, tiempos máximos, parser aislado, validación de entradas, separación de datos entre usuarios). No se conservan originales ni datos identificativos de rivales cuando no sean necesarios.
+36. `research/proposal_world_edge.md` es un borrador que el usuario revisa personalmente; no se envía ninguna comunicación automáticamente. La accesibilidad pública de datos no se interpreta como autorización comercial; los recursos sin licencia comercial aclarada quedan fuera del producto.
+37. Siguiente hito de producto: una web en localhost donde subir una grabación, procesarla y ver sus resultados. En paralelo, mejora de métricas y preparación del entrenador. Meta tentativa: beta privada gratuita en febrero de 2027; comercialización condicionada a validación técnica, legal y de usuarios.

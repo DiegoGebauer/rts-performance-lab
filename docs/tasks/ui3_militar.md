@@ -1,6 +1,6 @@
 # Tarea UI.3: hitos del Resumen y sección Militar
 
-Delegado por Claude. **Aprobación del usuario: PENDIENTE.** Si esta línea dice PENDIENTE, no modifiques nada y dilo.
+Delegado por Claude. **Aprobación del usuario: PENDIENTE. POSPUESTA el 2026-12-09** a favor del motor de datos (`docs/plan_motor_datos.md`); la especificación se conserva intacta. Si esta línea dice PENDIENTE, no modifiques nada y dilo.
 
 Modelo previsto: `gpt-6.2-sol`, esfuerzo `medium`. Rama: `codex/ui3-militar`. Requiere UI.1 y UI.2 integradas.
 
