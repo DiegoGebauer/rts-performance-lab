@@ -19,6 +19,7 @@ credentials*.json
 secrets/
 # Entornos y cachés
 .venv/
+.venv-web/
 venv/
 env/
 __pycache__/
@@ -60,3 +61,12 @@ research/_local/
 # Playwright CLI: configuración local y salida (puede contener datos de la partida)
 .playwright/
 .playwright-cli/
+
+# Web (W1): dependencias y artefactos de compilación
+web/node_modules/
+web/.next/
+web/out/
+web/next-env.d.ts
+web/test-results/
+web/playwright-report/
+web/*.tsbuildinfo

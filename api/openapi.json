@@ -1,0 +1,976 @@
+{
+  "components": {
+    "schemas": {
+      "AgeProduction": {
+        "additionalProperties": false,
+        "properties": {
+          "age": {
+            "enum": [
+              "Dark Age",
+              "Feudal Age",
+              "Castle Age",
+              "Imperial Age"
+            ],
+            "title": "Age",
+            "type": "string"
+          },
+          "house_orders": {
+            "$ref": "#/components/schemas/Metric"
+          },
+          "villager_orders": {
+            "$ref": "#/components/schemas/Metric"
+          }
+        },
+        "required": [
+          "age",
+          "villager_orders",
+          "house_orders"
+        ],
+        "title": "AgeProduction",
+        "type": "object"
+      },
+      "AgeUp": {
+        "additionalProperties": false,
+        "properties": {
+          "age": {
+            "enum": [
+              "Dark Age",
+              "Feudal Age",
+              "Castle Age",
+              "Imperial Age"
+            ],
+            "title": "Age",
+            "type": "string"
+          },
+          "arrival_s": {
+            "$ref": "#/components/schemas/Metric"
+          },
+          "effective_start_s": {
+            "$ref": "#/components/schemas/Metric"
+          },
+          "order_s": {
+            "$ref": "#/components/schemas/Metric"
+          },
+          "player": {
+            "title": "Player",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "player",
+          "age",
+          "order_s",
+          "arrival_s",
+          "effective_start_s"
+        ],
+        "title": "AgeUp",
+        "type": "object"
+      },
+      "BuildEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence": {
+            "enum": [
+              "observed",
+              "reconstructed",
+              "estimated",
+              "unknown"
+            ],
+            "title": "Evidence",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "build",
+              "research",
+              "train"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "player": {
+            "title": "Player",
+            "type": "integer"
+          },
+          "t_s": {
+            "$ref": "#/components/schemas/Metric"
+          },
+          "what": {
+            "$ref": "#/components/schemas/Metric"
+          }
+        },
+        "required": [
+          "player",
+          "t_s",
+          "kind",
+          "what",
+          "evidence"
+        ],
+        "title": "BuildEvent",
+        "type": "object"
+      },
+      "Compatibility": {
+        "additionalProperties": false,
+        "properties": {
+          "catalog": {
+            "enum": [
+              "validated",
+              "unvalidated"
+            ],
+            "title": "Catalog",
+            "type": "string"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "suppressed": {
+            "items": {
+              "$ref": "#/components/schemas/Suppressed"
+            },
+            "title": "Suppressed",
+            "type": "array"
+          }
+        },
+        "required": [
+          "catalog",
+          "notes",
+          "suppressed"
+        ],
+        "title": "Compatibility",
+        "type": "object"
+      },
+      "Completeness": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "state": {
+            "enum": [
+              "complete",
+              "awaiting_end",
+              "end_unverified"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "label",
+          "reasons"
+        ],
+        "title": "Completeness",
+        "type": "object"
+      },
+      "Error": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "enum": [
+              "empty_file",
+              "bad_extension",
+              "too_large",
+              "invalid_header",
+              "header_too_large",
+              "unreadable_recording",
+              "analysis_timeout",
+              "analysis_memory",
+              "analysis_failed",
+              "not_found",
+              "bad_request"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "Error",
+        "type": "object"
+      },
+      "ErrorResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/Error"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "title": "ErrorResponse",
+        "type": "object"
+      },
+      "Header": {
+        "additionalProperties": false,
+        "properties": {
+          "duration_s": {
+            "$ref": "#/components/schemas/Metric"
+          },
+          "game_build": {
+            "$ref": "#/components/schemas/Metric"
+          },
+          "game_version": {
+            "$ref": "#/components/schemas/Metric"
+          },
+          "header_validated": {
+            "title": "Header Validated",
+            "type": "boolean"
+          },
+          "map": {
+            "$ref": "#/components/schemas/Metric"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/Metric"
+          },
+          "save_version": {
+            "$ref": "#/components/schemas/Metric"
+          }
+        },
+        "required": [
+          "mode",
+          "map",
+          "duration_s",
+          "game_build",
+          "save_version",
+          "game_version",
+          "header_validated"
+        ],
+        "title": "Header",
+        "type": "object"
+      },
+      "Health": {
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "const": "ok",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "Health",
+        "type": "object"
+      },
+      "IdleTC": {
+        "additionalProperties": false,
+        "properties": {
+          "age": {
+            "enum": [
+              "Dark Age",
+              "Feudal Age",
+              "Castle Age",
+              "Imperial Age"
+            ],
+            "title": "Age",
+            "type": "string"
+          },
+          "comparable": {
+            "title": "Comparable",
+            "type": "boolean"
+          },
+          "idle_s": {
+            "$ref": "#/components/schemas/Metric"
+          },
+          "issues": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "n_tcs": {
+            "$ref": "#/components/schemas/Metric"
+          },
+          "player": {
+            "title": "Player",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "player",
+          "age",
+          "idle_s",
+          "n_tcs",
+          "comparable",
+          "issues"
+        ],
+        "title": "IdleTC",
+        "type": "object"
+      },
+      "JobStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Error"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "match_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Match Id"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "running",
+              "done",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "status",
+          "match_id",
+          "error",
+          "created_at",
+          "finished_at"
+        ],
+        "title": "JobStatus",
+        "type": "object"
+      },
+      "MatchAnalysis": {
+        "additionalProperties": false,
+        "properties": {
+          "age_ups": {
+            "items": {
+              "$ref": "#/components/schemas/AgeUp"
+            },
+            "title": "Age Ups",
+            "type": "array"
+          },
+          "age_ups_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age Ups Note"
+          },
+          "age_ups_status": {
+            "enum": [
+              "available",
+              "none_detected"
+            ],
+            "title": "Age Ups Status",
+            "type": "string"
+          },
+          "build_order": {
+            "items": {
+              "$ref": "#/components/schemas/BuildEvent"
+            },
+            "title": "Build Order",
+            "type": "array"
+          },
+          "build_order_truncated": {
+            "title": "Build Order Truncated",
+            "type": "boolean"
+          },
+          "compatibility": {
+            "$ref": "#/components/schemas/Compatibility"
+          },
+          "completeness": {
+            "$ref": "#/components/schemas/Completeness"
+          },
+          "contract_version": {
+            "const": "1",
+            "default": "1",
+            "title": "Contract Version",
+            "type": "string"
+          },
+          "header": {
+            "$ref": "#/components/schemas/Header"
+          },
+          "idle_tc": {
+            "items": {
+              "$ref": "#/components/schemas/IdleTC"
+            },
+            "title": "Idle Tc",
+            "type": "array"
+          },
+          "players": {
+            "items": {
+              "$ref": "#/components/schemas/Player"
+            },
+            "title": "Players",
+            "type": "array"
+          },
+          "production": {
+            "items": {
+              "$ref": "#/components/schemas/Production"
+            },
+            "title": "Production",
+            "type": "array"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "completeness",
+          "header",
+          "compatibility",
+          "players",
+          "age_ups",
+          "age_ups_status",
+          "age_ups_note",
+          "production",
+          "idle_tc",
+          "build_order",
+          "build_order_truncated",
+          "warnings"
+        ],
+        "title": "MatchAnalysis",
+        "type": "object"
+      },
+      "Metric": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence": {
+            "enum": [
+              "observed",
+              "reconstructed",
+              "estimated",
+              "unknown"
+            ],
+            "title": "Evidence",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "value",
+          "evidence",
+          "note",
+          "unit"
+        ],
+        "title": "Metric",
+        "type": "object"
+      },
+      "Player": {
+        "additionalProperties": false,
+        "properties": {
+          "alias": {
+            "title": "Alias",
+            "type": "string"
+          },
+          "civ": {
+            "$ref": "#/components/schemas/Metric"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "rating": {
+            "$ref": "#/components/schemas/Metric"
+          }
+        },
+        "required": [
+          "number",
+          "alias",
+          "civ",
+          "rating"
+        ],
+        "title": "Player",
+        "type": "object"
+      },
+      "Production": {
+        "additionalProperties": false,
+        "properties": {
+          "by_age": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/AgeProduction"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "By Age"
+          },
+          "house_orders": {
+            "$ref": "#/components/schemas/Metric"
+          },
+          "player": {
+            "title": "Player",
+            "type": "integer"
+          },
+          "villager_orders": {
+            "$ref": "#/components/schemas/Metric"
+          }
+        },
+        "required": [
+          "player",
+          "villager_orders",
+          "house_orders",
+          "by_age"
+        ],
+        "title": "Production",
+        "type": "object"
+      },
+      "Suppressed": {
+        "additionalProperties": false,
+        "properties": {
+          "field": {
+            "title": "Field",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "reason"
+        ],
+        "title": "Suppressed",
+        "type": "object"
+      },
+      "UploadResult": {
+        "additionalProperties": false,
+        "properties": {
+          "duplicate": {
+            "title": "Duplicate",
+            "type": "boolean"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "match_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Match Id"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "done"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "status",
+          "match_id",
+          "duplicate"
+        ],
+        "title": "UploadResult",
+        "type": "object"
+      },
+      "Version": {
+        "additionalProperties": false,
+        "properties": {
+          "api": {
+            "title": "Api",
+            "type": "string"
+          },
+          "contract": {
+            "title": "Contract",
+            "type": "string"
+          },
+          "engine": {
+            "title": "Engine",
+            "type": "string"
+          },
+          "parser": {
+            "title": "Parser",
+            "type": "string"
+          },
+          "result_schema": {
+            "title": "Result Schema",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "api",
+          "contract",
+          "engine",
+          "result_schema",
+          "parser"
+        ],
+        "title": "Version",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "title": "RTS Performance Lab API",
+    "version": "1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/health": {
+      "get": {
+        "operationId": "health_api_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Health"
+      }
+    },
+    "/api/jobs/{job_id}": {
+      "get": {
+        "operationId": "get_job_api_jobs__job_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Get Job"
+      }
+    },
+    "/api/matches/{match_id}": {
+      "get": {
+        "operationId": "get_match_api_matches__match_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "match_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Match Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchAnalysis"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Get Match"
+      }
+    },
+    "/api/uploads": {
+      "post": {
+        "operationId": "upload_api_uploads_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "file": {
+                    "format": "binary",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Upload"
+      }
+    },
+    "/api/version": {
+      "get": {
+        "operationId": "current_version_api_version_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Version"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Current Version"
+      }
+    }
+  }
+}
