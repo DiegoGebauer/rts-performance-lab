@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>RTS Performance Lab: maqueta del rediseño (datos ficticios)</title>
+<!-- Boceto estático, no es código de la app. Los iconos se leen de ../../assets (local, fuera de Git); sin ellos se ve el texto. -->
+<style>
+:root{--bg:#0e1116;--panel:#161b22;--line:#2a313c;--gold:#c9a24b;--text:#e8e6df;--mute:#9aa3ae;--own:#4c8dff;--riv:#e0524d;--p3:#8bc34a;--pri:#e0a526}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font:15px/1.4 Bahnschrift,"Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.serif{font-family:"Palatino Linotype","Book Antiqua",Georgia,serif}
+.page{max-width:1600px;margin:0 auto;padding:0 24px 40px}
+.note{background:#1d1608;color:#e8cf8a;padding:6px 24px;font-size:13px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+button{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:5px 12px;cursor:pointer}
+button[aria-pressed=true]{border-color:var(--gold);color:var(--gold)}
+button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.top{display:flex;gap:12px;align-items:center;padding:12px 0}
+.brand{color:var(--gold);font-size:18px;white-space:nowrap}
+.select{flex:1;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:8px 12px;display:flex;justify-content:space-between}
+.head{display:grid;grid-template-columns:1fr auto 1fr;gap:24px;align-items:center;border-top:2px solid var(--gold);border-bottom:1px solid var(--line);padding:12px 4px}
+.side{display:flex;gap:14px;align-items:center}
+.side.r{flex-direction:row-reverse;text-align:right}
+.side img{width:58px;height:58px;object-fit:contain}
+.civ{font-size:30px;line-height:1.1}
+.meta{text-align:center;color:var(--mute)}
+.meta b{display:block;color:var(--text);font-size:22px;font-weight:600}
+nav{display:flex;margin:10px 0 16px;flex-wrap:wrap}
+nav span{padding:6px 14px;border:1px solid var(--line);margin-left:-1px;font-size:14px}
+nav span:first-child{border-radius:8px 0 0 8px}nav span:last-child{border-radius:0 8px 8px 0}
+nav span.on{color:var(--pri);border-color:var(--pri);background:#e0a5261a;position:relative}
+h2{font-size:18px;font-weight:600;margin:22px 0 8px;display:flex;gap:10px;align-items:center}
+.ev{font-size:11px;font-weight:400;color:var(--mute);border:1px solid var(--mute);border-radius:3px;padding:0 6px}
+.ev.rec{border-style:dotted}.ev.est{border-style:dashed}
+p.cap{color:var(--mute);font-size:13px;margin-top:6px;max-width:95ch}
+.who{display:flex;align-items:center;gap:8px;font-size:15px;padding:4px 0}
+.who img{width:24px;height:24px}
+/* timeline */
+.lane{border-left:3px solid var(--c);background:var(--panel);padding:0}
+.row{display:grid;grid-template-columns:170px 1fr;height:44px;border-top:1px solid #1f252e}
+.lab{display:flex;align-items:center;gap:8px;padding-left:10px;font-size:13px;color:var(--mute);white-space:nowrap}
+.lab img{width:22px;height:22px}
+.track{position:relative}
+.band{position:absolute;top:0;bottom:0;border-left:1px solid #6e5a2e}
+.band.alt{background:#c9a24b12}
+.bandname{position:absolute;top:2px;left:5px;font-size:11px;color:var(--gold);white-space:nowrap}
+.m{position:absolute;top:3px;width:26px;transform:translateX(-50%);text-align:center;font-size:11px;line-height:1.1}
+.m img{width:24px;height:24px;display:block;margin:0 auto;border:1px solid var(--c);border-radius:3px}
+.ruler{display:grid;grid-template-columns:173px 1fr;height:24px;color:var(--mute);font-size:12px}
+.ruler div:last-child{position:relative}
+.ruler span{position:absolute;top:3px;transform:translateX(-50%)}
+/* tablas */
+table{width:100%;border-collapse:collapse;background:var(--panel)}
+th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top;font-weight:400}
+thead th{color:var(--mute);font-size:13px}
+.unit{display:grid;grid-template-columns:22px 1fr auto;gap:6px;align-items:center;font-size:13px;margin-bottom:6px}
+.unit img{width:22px;height:22px}
+.bar{grid-column:2/4;height:4px;display:flex;margin-top:-4px}
+.bar i{background:var(--c);display:block;height:4px}
+.bar i.max{opacity:.3}
+.empty{color:var(--mute);font-size:13px;font-style:italic}
+.up{display:inline-block;text-align:center;font-size:11px;color:var(--mute);margin-right:10px;min-width:40px}
+.up img{width:30px;height:30px;display:block;margin:0 auto 2px}
+/* enfrentamiento */
+.vs td{text-align:center;vertical-align:middle;border-width:1px 0;height:46px}
+.vs td:first-child,.vs td:last-child{width:38%;font-size:20px}
+.vs td:first-child{text-align:right}.vs td:last-child{text-align:left}
+.vs td.k{color:var(--mute);font-size:13px}
+.vs td.na{font-size:13px;color:var(--mute);text-align:center;border:1px dashed var(--mute)}
+.d{font-size:12px;color:var(--mute);margin:0 10px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.roster{display:flex;flex-wrap:wrap;gap:8px;padding:10px 0;border-bottom:1px solid var(--line);align-items:center}
+.chip{display:flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:20px;padding:3px 12px 3px 4px;color:var(--mute);font-size:13px}
+.chip img{width:26px;height:26px}
+.chip.on{border-color:var(--pri);color:var(--pri);background:#e0a5261a}
+.warn{border:1px solid #6b4f12;background:#1d1608;color:#e8cf8a;padding:8px 12px;border-radius:3px;font-size:13px;margin-top:6px}
+svg.ch{width:100%;height:220px;background:var(--panel);display:block}
+.leg{display:flex;gap:18px;font-size:13px;padding:6px 0}
+.filters{display:grid;grid-template-columns:1fr 1fr auto auto;gap:16px;align-items:end;font-size:13px;color:var(--mute);margin:8px 0}
+.box{border:1px solid var(--line);border-radius:4px;padding:5px 8px;background:var(--panel);color:var(--text)}
+.box b{font-weight:400;background:#e0a52633;border-radius:3px;padding:1px 6px;margin-right:4px}
+.scroll{height:380px;overflow:auto;border:1px solid var(--line)}
+.scroll td,.scroll th{padding:4px 8px;font-size:13px}.scroll img{width:20px;height:20px;display:block}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;margin-top:10px}
+.card{display:flex;gap:10px;align-items:center;background:var(--panel);border:1px solid var(--line);border-top:3px solid var(--c);padding:8px 10px}
+.card img{width:44px;height:44px;object-fit:contain}.card.on{outline:1px solid var(--pri)}
+.race{display:grid;grid-template-columns:170px 1fr;height:40px;background:var(--panel);align-items:center;border-top:1px solid #1f252e;font-size:13px;padding-left:10px}
+.race div{position:relative;height:40px}.race i{position:absolute;top:19px;height:3px;background:var(--c)}
+.race img{position:absolute;top:7px;width:26px;height:26px;transform:translateX(-50%)}
+.race.dim{opacity:.4}
+.screen{display:none}.screen.on{display:block}
+@media(max-width:900px){.head{grid-template-columns:1fr}.two{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="note">Boceto aproximado con datos ficticios (Streamlit no lo reproducirá píxel a píxel). Pantallas:
+  <button data-s="s1" aria-pressed="true">1v1: Resumen</button>
+  <button data-s="s2" aria-pressed="false">1v1: Militar</button>
+  <button data-s="s4" aria-pressed="false">1v1: Economía</button>
+  <button data-s="s5" aria-pressed="false">1v1: Build order</button>
+  <button data-s="s6" aria-pressed="false">Team game: Resumen</button>
+  <button data-s="s3" aria-pressed="false">Team game: Militar</button>
+</div>
+
+<div class="page">
+<!-- RESUMEN -->
+<section class="screen on" id="s1">
+  <div data-chrome="duel" data-nav="Resumen"></div>
+  <h2>Frente a frente</h2>
+  <table class="vs"><tbody>
+    <tr><td><span class="d">20 s antes</span>9:20</td><td class="k">Llegada a Feudal <span class="ev">observado</span></td><td>9:40</td></tr>
+    <tr><td>19:05</td><td class="k">Llegada a Castillos <span class="ev">observado</span></td><td>17:50<span class="d">75 s antes</span></td></tr>
+    <tr><td>31:10</td><td class="k">Llegada a Imperial <span class="ev">observado</span></td><td class="empty">no alcanzada</td></tr>
+    <tr><td><span class="d">45 s antes</span>10:05</td><td class="k">Primera orden militar <span class="ev">observado</span></td><td>10:50</td></tr>
+    <tr><td>31–44</td><td class="k">Aldeanos pedidos hasta el minuto 10 <span class="ev">observado</span></td><td>29</td></tr>
+    <tr><td>40–62</td><td class="k">Unidades militares pedidas <span class="ev">observado</span></td><td>63–91</td></tr>
+    <tr><td>18</td><td class="k">Casas ordenadas <span class="ev">observado</span></td><td>21</td></tr>
+    <tr><td>38.2</td><td class="k">Comandos por minuto (no es eAPM) <span class="ev">observado</span></td><td>31.5</td></tr>
+    <tr><td class="na" colspan="3">Idle TC no comparable: hay órdenes a varios centros urbanos y su lectura no está verificada. Tu cifra, con sus límites, está en Economía.</td></tr>
+  </tbody></table>
+  <p class="cap">Son diferencias, no causas. "31–44" significa que alguna orden se dio con varios edificios seleccionados: al menos 31 pedidos, como mucho 44.</p>
+  <h2>Composición militar pedida <span class="ev rec">reconstruido</span></h2>
+  <div class="comp" data-who="a,b"></div>
+</section>
+
+<!-- MILITAR 1v1 -->
+<section class="screen" id="s2">
+  <div data-chrome="duel" data-nav="Militar"></div>
+  <h2>Timeline militar <span class="ev">observado</span></h2>
+  <div class="who" style="color:var(--own)"><img src="../../assets/civs/franks.png" alt="">Tú, Franks</div>
+  <div class="tl" data-p="a" data-up="bottom"></div>
+  <div class="ruler"><div></div><div class="rul"></div></div>
+  <div class="tl" data-p="b" data-up="top"></div>
+  <div class="who" style="color:var(--riv)"><img src="../../assets/civs/britons.png" alt="">Rival, Britons</div>
+  <p class="cap">Cada icono reúne las órdenes de un minuto; el número es lo pedido. Las franjas son las llegadas de edad de cada jugador. Órdenes emitidas, no unidades creadas. Al pasar el cursor: hora exacta, órdenes y edificios.</p>
+  <h2>Composición por edad <span class="ev rec">reconstruido</span></h2>
+  <div class="comp" data-who="a,b"></div>
+  <p class="cap">Barra sólida: mínimo pedido. Tramo tenue: máximo posible. "Militia" y "Archer" nombran la línea base que registra el juego.</p>
+  <h2>Mejoras pedidas <span class="ev">observado</span></h2>
+  <div class="mx" data-who="a,b"></div>
+  <p class="cap">Minuto de la orden. Un punto significa que no hay orden registrada, no que la civilización no la tenga.</p>
+</section>
+
+<!-- TEAM GAME -->
+<section class="screen" id="s3">
+  <div data-chrome="team" data-nav="Militar"></div>
+  <h2>Timeline militar <span class="ev">observado</span></h2>
+  <div class="who" style="color:var(--own)"><img src="../../assets/civs/franks.png" alt="">Tú, Franks</div>
+  <div class="tl" data-p="a" data-up="bottom"></div>
+  <div class="ruler"><div></div><div class="rul"></div></div>
+  <div class="tl" data-p="b" data-up="top" data-c="var(--p3)"></div>
+  <div class="who" style="color:var(--p3)"><img src="../../assets/civs/britons.png" alt="">Britons (J5)</div>
+  <p class="cap">Solo los participantes elegidos arriba (hasta 3). No se asignan bandos ni ganador: los equipos no están verificados.</p>
+</section>
+
+<!-- ECONOMÍA -->
+<section class="screen" id="s4">
+  <div data-chrome="duel" data-nav="Economía"></div>
+  <h2>Órdenes de aldeanos acumuladas <span class="ev">observado</span></h2>
+  <div class="leg"><span style="color:var(--own)">— Tú (mínimo) &nbsp; - - Tú (máximo)</span><span style="color:var(--riv)">— Rival</span></div>
+  <svg class="ch" id="vil"></svg>
+  <p class="cap">Pedidos en la cola del centro urbano, no aldeanos creados. La línea discontinua solo aparece si hubo órdenes a varios edificios.</p>
+  <h2>Idle TC por edad <span class="ev est">estimado</span></h2>
+  <div class="warn">No se compara: hay órdenes a varios centros urbanos (Tú: 62, Rival: 1) y su lectura no está verificada. Se muestra solo tu cifra, en TC-segundos sumados de 3 TC. Supone colas nominales sin cancelaciones ni bonos de civilización.</div>
+  <table style="max-width:420px;margin-top:8px"><thead><tr><th>Edad</th><th>Tú, TC-segundos</th></tr></thead><tbody>
+    <tr><td>Oscura</td><td>12</td></tr><tr><td>Feudal</td><td>95</td></tr><tr><td>Castillos</td><td>640</td></tr><tr><td>Imperial</td><td>210</td></tr></tbody></table>
+  <h2>Casas ordenadas <span class="ev">observado</span></h2>
+  <div class="leg"><span style="color:var(--own)">— Tú</span><span style="color:var(--riv)">— Rival</span></div>
+  <svg class="ch" id="cas"></svg>
+  <h2>Mercado <span class="ev">observado</span></h2>
+  <div id="res"></div>
+  <table style="max-width:420px"><thead><tr><th>Jugador</th><th>Compras</th><th>Ventas</th></tr></thead><tbody>
+    <tr><td>Tú</td><td>3</td><td>5</td></tr><tr><td>Rival</td><td>0</td><td>0</td></tr></tbody></table>
+  <p class="cap">Número de órdenes de mercado; no se conoce el saldo de recursos.</p>
+</section>
+
+<!-- BUILD ORDER -->
+<section class="screen" id="s5">
+  <div data-chrome="duel" data-nav="Build order"></div>
+  <div class="filters">
+    <div>Edad<div class="box"><b>Oscura ×</b><b>Feudal ×</b><b>Castillos ×</b><b>Imperial ×</b></div></div>
+    <div>Tipo<div class="box"><b>Avance de edad ×</b><b>Construcción ×</b><b>Tecnología ×</b><b>Producción ×</b></div></div>
+    <label><input type="checkbox" checked> Agrupar aldeanos</label><label><input type="checkbox" checked> Compactar casas</label>
+  </div>
+  <div class="two" id="bo"></div>
+  <p class="cap">Órdenes emitidas en orden cronológico. El acumulado de aldeanos usa la lectura mínima de las órdenes a varios centros urbanos.</p>
+</section>
+
+<!-- TEAM GAME RESUMEN -->
+<section class="screen" id="s6">
+  <div data-chrome="team" data-nav="Resumen"></div>
+  <div class="warn">Equipos sin verificar: se muestran los participantes sin asignar aliados, rivales ni resultado colectivo.</div>
+  <div class="cards" id="cards"></div>
+  <h2>Avance de edades <span class="ev">observado</span></h2>
+  <div id="race"></div>
+  <div class="ruler"><div></div><div class="rul"></div></div>
+  <p class="cap">Llegadas observadas de cada participante. Los elegidos arriba se resaltan.</p>
+</section>
+</div>
+
+<script>
+const A='../../assets/', img=(c,n,t)=>`<img src="${A}${c}/${n}.png" alt="${t||n}" title="${t||n}">`;
+const DUR=34;
+const P={
+ a:{c:'var(--own)',ages:[0,9.3,19.1,31.2],units:[
+   ['militia','Militia',{10:'3',11:'1'}],['scout_cavalry','Scout Cavalry',{12:'2',13:'2',14:'1–2',16:'2'}],
+   ['knight','Knight',{20:'2',21:'3–6',22:'2',24:'4–8',26:'3–6',28:'4–8',30:'3',32:'4–8'}],['battering_ram','Battering Ram',{27:'1',33:'2'}]],
+   up:[[9.9,'man_at_arms'],[13,'scale_barding_armor'],[19.6,'forging'],[20.8,'bloodlines'],[23,'chain_barding_armor'],[25,'iron_casting'],[31.8,'cavalier']]},
+ b:{c:'var(--riv)',ages:[0,9.7,17.8],units:[
+   ['archer','Archer',{11:'2',12:'3',14:'2–4',16:'3–6',19:'4–8',21:'4–8',23:'6–12'}],['skirmisher','Skirmisher',{15:'2',22:'3',27:'4–8'}],
+   ['longbowman','Longbowman',{24:'3',26:'5',28:'4',30:'6',32:'5'}],['spearman','Spearman',{25:'3',29:'4–8'}]],
+   up:[[10.4,'fletching'],[18.4,'crossbowman'],[18.9,'bodkin_arrow'],[22,'padded_archer_armor'],[26,'leather_archer_armor']]}};
+const AGE=['Oscura','Feudal','Castillos','Imperial'];
+const x=m=>(m/DUR*98+1)+'%';
+const bands=(p,label)=>p.ages.map((s,i)=>{const e=p.ages[i+1]??DUR;
+  return `<div class="band ${i%2?'alt':''}" style="left:${x(s)};width:${(e-s)/DUR*98}%">${label?`<span class="bandname">${AGE[i]}</span>`:''}</div>`}).join('');
+document.querySelectorAll('.tl').forEach(el=>{
+  const p=P[el.dataset.p];
+  const units=p.units.map(([k,n,o])=>`<div class="row"><div class="lab">${img('units',k,n)}${n}</div><div class="track">${bands(p)}${
+    Object.entries(o).map(([m,q])=>`<div class="m" style="left:${x(+m)}">${img('units',k,n+', minuto '+m+': '+q)}${q}</div>`).join('')}</div></div>`);
+  const up=`<div class="row"><div class="lab">Mejoras</div><div class="track">${bands(p,true)}${
+    p.up.map(([m,k])=>`<div class="m" style="left:${x(m)};top:17px">${img('techs',k).replace('<img','<img style="width:22px;height:22px"')}</div>`).join('')}</div></div>`;
+  el.className='lane';el.style.setProperty('--c',el.dataset.c||p.c);
+  el.innerHTML=el.dataset.up==='top'?up+units.join(''):units.join('')+up;
+});
+document.querySelectorAll('.rul').forEach(r=>r.innerHTML=[0,5,10,15,20,25,30].map(m=>`<span style="left:${x(m)}">${m}:00</span>`).join(''));
+
+const unit=(k,n,lo,hi,c)=>`<div class="unit" style="--c:${c}">${img('units',k,n)}<span>${n}</span><b>${hi>lo?lo+'–'+hi:lo}</b><div class="bar"><i style="width:${lo/60*100}%"></i><i class="max" style="width:${(hi-lo)/60*100}%"></i></div></div>`;
+const C={a:{name:'Tú, Franks',cells:[null,[['militia','Militia',4,4],['scout_cavalry','Scout Cavalry',7,8]],[['knight','Knight',22,39],['battering_ram','Battering Ram',1,1]],[['knight','Knight',4,8],['battering_ram','Battering Ram',2,2]]]},
+ b:{name:'Rival, Britons',cells:[null,[['archer','Archer',10,15],['skirmisher','Skirmisher',2,2]],[['archer','Archer',14,29],['longbowman','Longbowman',23,23],['skirmisher','Skirmisher',7,11],['spearman','Spearman',7,11]],'na']}};
+document.querySelectorAll('.comp').forEach(el=>{
+  el.innerHTML=`<table><thead><tr><th></th>${AGE.map(a=>`<th>${a}</th>`).join('')}</tr></thead><tbody>${el.dataset.who.split(',').map(k=>
+   `<tr><th style="color:${P[k].c};width:150px">${C[k].name}</th>${C[k].cells.map(c=>`<td style="width:22%">${
+     c===null?'<span class="empty">sin órdenes</span>':c==='na'?'<span class="empty">no alcanzada</span>':c.map(u=>unit(...u,P[k].c)).join('')}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+});
+const u=(k,t)=>`<span class="up">${img('techs',k)}${t}</span>`, none='<span class="empty">·</span>';
+const M=[['Ataque cuerpo a cuerpo',u('forging','19:36')+u('iron_casting','25:00'),none],
+ ['Armadura de caballería',u('scale_barding_armor','13:00')+u('chain_barding_armor','23:00'),none],
+ ['Ataque a distancia',none,u('fletching','10:24')+u('bodkin_arrow','18:54')],
+ ['Armadura de arqueros',none,u('padded_archer_armor','22:00')+u('leather_archer_armor','26:00')],
+ ['Infantería',u('man_at_arms','9:54'),none],
+ ['Caballería',u('bloodlines','20:48')+u('cavalier','31:48'),none],
+ ['Arqueros',none,u('crossbowman','18:24')]];
+document.querySelectorAll('.mx').forEach(el=>el.innerHTML=`<table><thead><tr><th style="width:220px">Familia</th><th style="color:var(--own)">Tú, Franks</th><th style="color:var(--riv)">Rival, Britons</th></tr></thead><tbody>${M.map(r=>`<tr>${r.map((c,i)=>i?`<td>${c}</td>`:`<th>${c}</th>`).join('')}</tr>`).join('')}</tbody></table>`);
+
+const NAV=['Resumen','Militar','Build order','Economía','Timeline','Actividad','Historial','Validación técnica'];
+const side=(civ,who,c,r)=>`<div class="side ${r?'r':''}">${img('civs',civ.toLowerCase(),civ)}<div><div class="civ serif">${civ}</div><div style="color:${c}">${who}</div></div></div>`;
+const chips=[['franks','Tú, Franks','var(--own)'],['mongols','Mongols (J2)'],['aztecs','Aztecs (J3)'],['goths','Goths (J4)'],['britons','Britons (J5)','var(--p3)'],['persians','Persians (J6)'],['huns','Huns (J7)'],['celts','Celts (J8)']];
+document.querySelectorAll('[data-chrome]').forEach(el=>{
+  const duel=el.dataset.chrome==='duel';
+  el.innerHTML=`<div class="top"><span class="brand serif">RTS Performance Lab</span><div class="select"><span>${duel?'Franks vs Britons · Arabia · 34:10 · Victoria (inf.) · 05 dic 21:14':'8 jugadores · Tú: Franks · Black Forest · 34:10 · 03 dic 20:02'}</span><span>▾</span></div><button>Analizar última partida</button><button>Datos ▾</button></div>`
+   +(duel?`<div class="head">${side('Franks','Tú','var(--own)')}<div class="meta"><b>Victoria (inferida)</b>Arabia · 34:10 · 1v1 ranked</div>${side('Britons','Rival','var(--riv)',true)}</div>`
+         :`<div class="roster"><span class="meta" style="margin-right:8px">Black Forest · 34:10 · comparar:</span>${chips.map(([k,n,c])=>`<span class="chip ${c?'on':''}" style="--c:${c||'transparent'};padding-left:12px">${n}</span>`).join('')}</div>`)
+   +`<nav>${NAV.map(n=>`<span class="${n===el.dataset.nav?'on':''}">${n}</span>`).join('')}</nav>`;
+});
+const chart=(id,max,series)=>document.getElementById(id).innerHTML=
+ `<svg viewBox="0 0 1000 220" preserveAspectRatio="none" width="100%" height="220">${series.map(([c,pts,dash])=>{
+   let d='',py=0; pts.forEach(([m,v],i)=>{const X=20+m/DUR*960,Y=205-v/max*190; d+=i?` H${X} V${Y}`:`M${X} ${Y}`;});
+   return `<path d="${d}" fill="none" stroke="${c}" stroke-width="2.4" ${dash?'stroke-dasharray="7 5"':''} vector-effect="non-scaling-stroke"/>`}).join('')}</svg>`;
+chart('vil',150,[['#4c8dff',[[0,4],[2,9],[4,14],[6,20],[8,25],[10,31],[14,45],[20,66],[26,84],[34,102]]],
+ ['#4c8dff',[[0,4],[2,9],[4,15],[6,24],[8,33],[10,44],[14,62],[20,92],[26,118],[34,141]],true],
+ ['#e0524d',[[0,3],[2,8],[4,13],[6,19],[8,24],[10,29],[14,40],[20,57],[26,74],[34,88]]]]);
+chart('cas',24,[['#4c8dff',[[0,0],[1,2],[5,4],[9,6],[13,9],[18,12],[24,15],[30,18],[34,18]]],
+ ['#e0524d',[[0,0],[1,2],[4,4],[8,7],[12,10],[17,14],[22,17],[28,21],[34,21]]]]);
+document.getElementById('res').innerHTML=['food','wood','gold','stone'].map(r=>`<img src="${A}ui/${r}.png" alt="${r}" width="22" height="22">`).join('');
+
+const BO=[['Tú · Franks','var(--own)',[
+ ['units','villager','0:01','Producción','Aldeanos pedidos ×6 (acumulado 6; 2 órdenes, hasta 0:30)'],['buildings','house','0:05','Construcción','Casas ×2 (hasta 0:09)'],
+ ['buildings','mill','1:40','Construcción','Mill'],['buildings','lumber_camp','2:30','Construcción','Lumber Camp'],['buildings','barracks','6:10','Construcción','Barracks'],
+ ['techs','loom','7:15','Tecnología','Loom'],['techs','feudal_age','7:10','Avance de edad','Feudal Age'],['units','militia','10:05','Producción','Militia x3'],
+ ['techs','man_at_arms','9:54','Tecnología','Man-at-Arms'],['buildings','stable','10:40','Construcción','Stable'],['units','scout_cavalry','12:05','Producción','Scout Cavalry x2'],
+ ['buildings','blacksmith','12:30','Construcción','Blacksmith'],['techs','scale_barding_armor','13:00','Tecnología','Scale Barding Armor'],['techs','castle_age','16:20','Avance de edad','Castle Age']]],
+ ['Rival · Britons','var(--riv)',[
+ ['units','villager','0:01','Producción','Aldeanos pedidos ×5 (acumulado 5; 2 órdenes, hasta 0:28)'],['buildings','house','0:06','Construcción','Casas ×2 (hasta 0:11)'],
+ ['buildings','lumber_camp','1:55','Construcción','Lumber Camp'],['buildings','mill','3:05','Construcción','Mill'],['techs','loom','6:55','Tecnología','Loom'],
+ ['techs','feudal_age','7:30','Avance de edad','Feudal Age'],['buildings','archery_range','10:00','Construcción','Archery Range'],['techs','fletching','10:24','Tecnología','Fletching'],
+ ['units','archer','10:50','Producción','Archer x2'],['buildings','blacksmith','11:20','Construcción','Blacksmith'],['techs','castle_age','15:10','Avance de edad','Castle Age']]]];
+document.getElementById('bo').innerHTML=BO.map(([n,c,rows])=>`<div><h2 style="color:${c}">${n}</h2><div class="scroll"><table><thead><tr><th></th><th>Tiempo</th><th>Tipo</th><th>Orden</th></tr></thead><tbody>${
+  [...rows].sort((a,b)=>a[2].padStart(5,'0').localeCompare(b[2].padStart(5,'0'))).map(([cat,k,t,tipo,o])=>`<tr><td>${img(cat,k,o)}</td><td>${t}</td><td>${tipo}</td><td>${o}</td></tr>`).join('')}</tbody></table></div></div>`).join('');
+
+const TEAM=[['franks','Franks','Tú','#4c8dff',[9.3,19.1,31.2]],['mongols','Mongols','J2','#d98a3d',[9,17.2]],['aztecs','Aztecs','J3','#b05fd1',[10.5,20.4]],['goths','Goths','J4','#3fb5b0',[10,22,30.5]],
+ ['britons','Britons','J5','#8bc34a',[9.7,17.8]],['persians','Persians','J6','#f06292',[11,19.9]],['huns','Huns','J7','#c9b458',[9.4,16.9,29]],['celts','Celts','J8','#9aa3ae',[10.2,23.5]]];
+const sel=n=>n==='Tú'||n==='J5';
+document.getElementById('cards').innerHTML=TEAM.map(([k,civ,who,c])=>`<div class="card ${sel(who)?'on':''}" style="--c:${c}">${img('civs',k,civ)}<div><div class="serif" style="font-size:19px">${civ}</div><div style="color:${c};font-size:13px">${who}</div></div></div>`).join('');
+document.getElementById('race').innerHTML=TEAM.map(([k,civ,who,c,t])=>`<div class="race ${sel(who)?'':'dim'}" style="--c:${c}"><span>${who==='Tú'?'Tú':civ+' ('+who+')'}</span><div><i style="left:${x(0)};width:${t.at(-1)/DUR*98}%"></i>${
+  t.map((m,i)=>`<img src="${A}techs/${['feudal','castle','imperial'][i]}_age.png" alt="${AGE[i+1]}" title="${AGE[i+1]} ${m} min" style="left:${x(m)}">`).join('')}</div></div>`).join('');
+document.querySelectorAll('.rul').forEach(r=>r.innerHTML=[0,5,10,15,20,25,30].map(m=>`<span style="left:${x(m)}">${m}:00</span>`).join(''));
+
+document.querySelectorAll('.note button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id===b.dataset.s));
+  document.querySelectorAll('.note button').forEach(o=>o.setAttribute('aria-pressed',o===b));
+});
+const q=location.hash.slice(1); if(q) document.querySelector(`[data-s="${q}"]`)?.click();
+</script>
+</body>
+</html>

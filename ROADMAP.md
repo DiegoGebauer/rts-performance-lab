@@ -5,6 +5,9 @@ Estado: Alpha 0.1 publicada (`v0.1.0-alpha`). Alpha 0.2 (rediseño visual, icono
 
 Leyenda de fuentes: **[actual]** posible con lo que contiene el replay hoy · **[+KB]** requiere la base de conocimiento (costes, unidades, tecnologías) · **[nueva fuente]** requiere estado del juego que el replay no tiene.
 
+## Visión
+RTS Performance Lab debe evolucionar de herramienta de análisis visual a **entrenador personal de Age of Empires II**: identificar errores, oportunidades de mejora, decisiones estratégicas y momentos relevantes, y proponer acciones concretas para la siguiente partida. Es el destino, no el alcance actual: un diagnóstico solo puede apoyarse en datos validados.
+
 ## P0: antes de ampliar
 1. Revisión colaborativa de arquitectura (`docs/architecture_review.md`) y del PR de Alpha 0.2.
 2. ~~Partidas de equipo: no presentar aliados como rivales ni ratings 1v1 como ratings de equipo~~ (hecho; verificar la pertenencia a equipos sigue pendiente, backlog #11).
@@ -72,12 +75,14 @@ Opciones de nueva fuente sin decidir: pruebas acotadas de visión computacional 
 - Pruebas automatizadas de interfaz y revisión visual con navegador (Playwright CLI local, `docs/dev_tools.md`).
 - Iconografía: se mantiene la de Age II **solo** para el prototipo local y personal, con las restricciones de `research/licensing.md`. El diseño de iconografía propia queda aplazado y es condición previa a cualquier uso no personal.
 
-## Inteligencia artificial (posterior, sobre datos validados)
-- Reglas estratégicas interpretables.
-- Base de conocimiento y RAG.
-- Dataset de partidas anotadas por jugadores experimentados.
-- Agentes especializados en economía, ejército, timings y estrategia.
-- Evaluación humana de las recomendaciones y personalización según errores recurrentes.
+## Entrenador personal (posterior, sobre datos validados)
+Etapas, en orden:
+1. Reglas estratégicas interpretables: errores, oportunidades de mejora, decisiones y momentos relevantes, con su evidencia y confianza.
+2. Base de conocimiento, RAG y agentes especializados en economía, ejército, timings y estrategia.
+3. Recomendaciones accionables para la siguiente partida.
+4. **Feedback sobre las recomendaciones** (útil, incorrecta, aplicada o no) y personalización según errores recurrentes.
+5. **Validación con jugadores experimentados**: partidas anotadas por ellos como referencia y revisión humana de las recomendaciones.
+
 Condición común: solo citar métricas con su etiqueta observado/reconstruido/estimado; ningún agente usa métricas que el replay no contiene.
 
 ## Validación del producto

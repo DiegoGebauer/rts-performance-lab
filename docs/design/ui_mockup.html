@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RTS Performance Lab: maqueta v2 (datos ficticios)</title>
+<!-- Boceto estático, no es código de la app. Iconos desde ../../assets (local, fuera de Git); sin ellos se ve el texto. Versión anterior: ui_mockup_v1.html -->
+<style>
+:root{--bg:#101317;--panel:#1c222b;--line:#2c343f;--text:#e6edf2;--mute:#9fb0bd;--ember:#f0a35e;--own:#16afc0;--riv:#d9505f;--gap:14px;--pad:clamp(14px,1.1vw,36px)}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font:15px/1.4 Bahnschrift,"Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.serif{font-family:"Palatino Linotype","Book Antiqua",Georgia,serif}
+.note{background:#241a10;color:#f3cfa5;padding:4px var(--pad);font-size:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+button{font:inherit;font-size:13px;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:3px 10px;cursor:pointer}
+button[aria-pressed=true]{border-color:var(--ember);color:var(--ember)}
+button:focus-visible{outline:2px solid var(--ember);outline-offset:2px}
+.page{padding:0 var(--pad) 40px}
+/* cabecera compacta */
+.top{display:flex;gap:10px;align-items:center;padding:8px 0;flex-wrap:wrap}
+.brand{color:var(--ember);font-size:17px;white-space:nowrap}
+.select{flex:1 1 320px;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:5px 12px;display:flex;justify-content:space-between;gap:8px}
+.match{display:grid;grid-template-columns:1fr auto 1fr;gap:16px;align-items:center;border-top:2px solid var(--ember);background:var(--panel);padding:6px 14px}
+.side{display:flex;gap:10px;align-items:center;border-left:4px solid var(--c);padding-left:10px}
+.side.r{flex-direction:row-reverse;border-left:0;border-right:4px solid var(--c);padding:0 10px 0 0;text-align:right}
+.side img{width:40px;height:40px;object-fit:contain}
+.civ{font-size:23px;line-height:1.05}.sub{color:var(--mute);font-size:12px}
+.mid{text-align:center;color:var(--mute);font-size:13px}.mid b{display:block;color:var(--text);font-size:17px;font-weight:600}
+nav{display:flex;margin:8px 0 12px;flex-wrap:wrap}
+nav span{padding:5px 14px;border:1px solid var(--line);margin-left:-1px;font-size:14px}
+nav span.on{color:var(--ember);border-color:var(--ember);background:#f0a35e1a;position:relative}
+.chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:var(--panel);border-top:2px solid var(--ember);padding:8px 14px}
+.chip{border:1px solid var(--line);border-radius:20px;padding:1px 11px;color:var(--mute);font-size:13px}
+.chip.on{border-color:var(--ember);color:var(--ember);background:#f0a35e1a}
+/* rejilla adaptativa: se reorganiza, nunca oculta */
+.dash{display:grid;gap:var(--gap);grid-template-columns:minmax(0,1fr);align-items:start}
+.dash>*{min-width:0}
+.full{grid-column:1/-1}
+@media(min-width:1200px){.dash{grid-template-columns:repeat(2,minmax(0,1fr))}.w2{grid-column:span 2}}
+@media(min-width:1750px){.dash{grid-template-columns:repeat(4,minmax(0,1fr))}.w2{grid-column:span 2}}
+@media(min-width:2400px){.dash{grid-template-columns:repeat(6,minmax(0,1fr))}.w2{grid-column:span 2}.w3{grid-column:span 3}}
+@media(min-width:3200px){.dash{grid-template-columns:repeat(8,minmax(0,1fr))}.w2{grid-column:span 2}.w3{grid-column:span 3}}
+.panel{background:var(--panel);padding:10px 12px 12px;border-top:1px solid var(--line)}
+.panel.hero{border-top:2px solid var(--ember)}
+h2{font-size:16px;font-weight:600;margin:0 0 8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ev{font-size:11px;font-weight:400;color:var(--mute);border:1px solid var(--mute);border-radius:3px;padding:0 5px}
+.ev.rec{border-style:dotted}.ev.est{border-style:dashed}.ev.na{border-color:var(--line)}
+.cap{color:var(--mute);font-size:12px;margin-top:6px;max-width:90ch}
+.mute{color:var(--mute)}.empty{color:var(--mute);font-size:13px;font-style:italic}
+.key{display:inline-block;width:10px;height:10px;background:var(--c);margin-right:6px;border-radius:2px}
+/* timeline */
+.who{display:flex;align-items:center;gap:7px;font-size:13px;padding:3px 0}.who img{width:20px;height:20px}
+.lane{border-left:4px solid var(--c);background:#171c24}
+.row{display:grid;grid-template-columns:132px minmax(0,1fr);height:40px;border-top:1px solid #232b35}
+.row.tall{height:50px}
+.lab{display:flex;align-items:center;gap:6px;padding-left:8px;font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden}
+.lab img{width:20px;height:20px}
+.track{position:relative;margin-right:18px}
+.band{position:absolute;top:0;bottom:0}.band.alt{background:#f0a35e0d}
+.gate{position:absolute;top:0;bottom:0;border-left:1px solid #f0a35e73}
+.age{position:absolute;top:3px;transform:translateX(-50%);text-align:center;font-size:12px;line-height:1.15;white-space:nowrap;z-index:1}
+.age img{height:28px;display:block;margin:0 auto}
+.age small{color:var(--ember)}.age .d{position:absolute;left:100%;top:8px;margin:0 0 0 2px}
+.m{position:absolute;top:2px;transform:translateX(-50%);text-align:center;font-size:10px;line-height:1.1;white-space:nowrap}
+.m img{width:22px;height:22px;display:block;margin:0 auto;border:1px solid var(--c);border-radius:3px}
+.row.tall .m{top:5px;font-size:11px}
+.ruler{display:grid;grid-template-columns:136px minmax(0,1fr);height:20px;color:var(--mute);font-size:11px}
+.ruler div:last-child{position:relative;margin-right:18px}.ruler span{position:absolute;top:2px;transform:translateX(-50%)}
+/* tablas */
+table{width:100%;border-collapse:collapse}
+th,td{border-bottom:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:top;font-weight:400}
+thead th{color:var(--mute);font-size:12px}
+.vs td{vertical-align:middle;text-align:center}.vs td:first-child{text-align:right;font-size:18px;width:30%}.vs td:last-child{text-align:left;font-size:18px;width:30%}
+.vs td.k{color:var(--mute);font-size:12px}.d{font-size:11px;color:var(--mute);margin:0 8px}
+.comp td,.comp th{border-left:1px solid var(--line);overflow-wrap:anywhere;padding:5px 6px}
+.comp{table-layout:fixed}.comp th:first-child{width:76px;border-left:0}
+.unit{margin-bottom:6px;font-size:12px}.unit div{display:flex;gap:5px;align-items:center;flex-wrap:wrap}.unit img{width:20px;height:20px}.unit b{margin-left:auto;font-weight:600}
+.bar{height:3px;display:flex;margin-top:2px}.bar i{background:var(--c);height:3px}.bar i.alt{opacity:.3}
+.up{display:inline-block;text-align:center;font-size:11px;color:var(--mute);margin:0 8px 4px 0}.up img{width:28px;height:28px;display:block;margin:0 auto}
+/* gráficos */
+.plot{position:relative;height:150px;margin-left:30px;border-left:1px solid var(--line);border-bottom:1px solid var(--line)}
+.plot svg{position:absolute;inset:0;width:100%;height:100%}
+.plot .y{position:absolute;right:100%;margin-right:5px;font-size:11px;color:var(--mute);transform:translateY(50%)}
+.xax{position:relative;height:18px;margin-left:30px;font-size:11px;color:var(--mute)}.xax span{position:absolute;transform:translateX(-50%)}
+.leg{display:flex;gap:14px;font-size:12px;margin-bottom:6px;flex-wrap:wrap}
+.bars{display:grid;grid-template-columns:70px minmax(0,1fr) 44px;gap:5px 8px;align-items:center;font-size:12px;margin-top:8px}
+.bars i{display:block;height:10px;background:var(--c);border-radius:0 4px 4px 0}
+.seg{display:flex;gap:0;margin-bottom:6px}.seg button{border-radius:0}
+.big{font-size:26px;font-weight:600}
+.slot{border:1px dashed var(--line);padding:8px 10px;margin-top:10px}
+.dot{position:absolute;width:26px;height:26px;transform:translate(-50%,50%)}
+.filters{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:10px;font-size:12px;color:var(--mute);align-items:flex-end}
+.box{border:1px solid var(--line);border-radius:4px;padding:4px 8px;color:var(--text);min-width:180px;background:var(--bg)}
+.bo td{font-size:13px}.bo img{width:20px;height:20px;display:block}
+.civs img{width:22px;height:22px;vertical-align:middle;margin-right:6px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px}
+.card{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-left:4px solid var(--c);padding:5px 8px}
+.card img{width:34px;height:34px;object-fit:contain}.card.on{border-color:var(--ember);border-left-color:var(--c)}
+.race{display:grid;grid-template-columns:132px minmax(0,1fr);height:34px;align-items:center;border-top:1px solid #232b35;font-size:12px}
+.race>div{position:relative;height:34px;margin-right:18px}.race i{position:absolute;top:16px;height:2px;background:var(--c)}
+.race img{position:absolute;top:5px;height:24px;transform:translateX(-50%)}.race.dim{opacity:.4}
+.warn{border-left:3px solid var(--ember);background:#f0a35e0f;padding:6px 10px;font-size:12px;color:#f3cfa5}
+.screen{display:none}.screen.on{display:block}
+@media(max-height:800px){.row{height:34px}.row .m{top:0}.row.tall{height:44px}.row.tall .m{top:3px}}
+@media(max-width:1100px){.row.tall .m{font-size:9px}}
+@media(max-width:1199px){.row,.race{grid-template-columns:104px minmax(0,1fr)}.ruler{grid-template-columns:108px minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<div class="note">Maqueta v2, datos ficticios. Pantallas:
+  <button data-s="r" aria-pressed="true">Resumen</button><button data-s="m">Militar</button><button data-s="e">Economía</button><button data-s="b">Build order</button><button data-s="h">Historial</button><button data-s="tr">Team: Resumen</button><button data-s="tm">Team: Militar</button>
+  <span id="vp" style="margin-left:auto"></span>
+</div>
+<div class="page">
+
+<section class="screen on" id="v-r">
+  <div data-chrome="duel" data-nav="Resumen"></div>
+  <div class="dash">
+    <div class="panel hero full" data-m="hitos"><h2>La partida en el tiempo <span class="ev">observado</span></h2><div data-timeline="hitos"></div>
+      <p class="cap">Llegadas de edad y primera orden de cada unidad militar y mejora. Es cuándo se pidió, no cuándo apareció.</p></div>
+    <div class="panel w2" data-m="frente"><h2>Frente a frente <span class="ev">órdenes: observado</span> <span class="ev rec">cantidades: reconstruido</span></h2><div data-vs></div>
+      <p class="cap">Diferencias, no causas. "31 o 44": hubo órdenes con varios edificios y aún no se sabe si la cantidad es el total o va a cada uno.</p></div>
+    <div class="panel w2" data-m="idle-housed"><div data-idle></div></div>
+    <div class="panel w2" data-m="composicion"><h2>Composición militar pedida <span class="ev rec">reconstruido</span></h2><div data-comp="a,b"></div></div>
+    <div class="panel w2" data-m="aldeanos"><h2>Aldeanos pedidos, acumulado <span class="ev rec">reconstruido</span></h2><div data-chart="vil"></div></div>
+    <div class="panel w2" data-m="acumulado-militar"><h2>Unidades militares pedidas, acumulado <span class="ev rec">reconstruido</span></h2><div data-chart="mil"></div></div>
+    <div class="panel w2" data-m="casas"><h2>Casas ordenadas, acumulado <span class="ev">observado</span></h2><div data-chart="cas"></div></div>
+  </div>
+</section>
+
+<section class="screen" id="v-m">
+  <div data-chrome="duel" data-nav="Militar"></div>
+  <div class="dash">
+    <div class="panel hero full" data-m="timeline-militar"><h2>Órdenes militares en el tiempo <span class="ev">órdenes: observado</span> <span class="ev rec">cantidades: reconstruido</span></h2><div data-timeline="detalle"></div>
+      <p class="cap">Cada icono reúne las órdenes de un minuto; "3 o 6" son las dos lecturas posibles. Órdenes emitidas, no unidades creadas ni vivas. Los monjes no se cuentan como militares.</p></div>
+    <div class="panel w2" data-m="composicion"><h2>Composición por edad <span class="ev rec">reconstruido</span></h2><div data-comp="a,b"></div>
+      <p class="cap">Barra sólida: lectura "total". Tramo tenue: hasta la lectura "por edificio".</p></div>
+    <div class="panel w2" data-m="mejoras"><h2>Mejoras pedidas <span class="ev">observado</span></h2><div data-matrix></div>
+      <p class="cap">Minuto de la orden. Un punto: sin orden registrada, no implica que la civilización no la tenga. Otras tecnologías (Loom y únicas) van en un plegado aparte.</p></div>
+    <div class="panel w2" data-m="acumulado-militar"><h2>Unidades militares pedidas, acumulado <span class="ev rec">reconstruido</span></h2><div data-chart="mil"></div></div>
+    <div class="panel w2" data-m="no-disponible"><h2>No se puede saber desde el replay <span class="ev na">no disponible</span></h2>
+      <p class="mute">Unidades completadas, bajas, ejército vivo, K/D, daño ni eficiencia de intercambio. La inversión en recursos llegará con la base de costes.</p></div>
+  </div>
+</section>
+
+<section class="screen" id="v-e">
+  <div data-chrome="duel" data-nav="Economía"></div>
+  <div class="dash">
+    <div class="panel hero w3 w2" data-m="aldeanos"><h2>Aldeanos pedidos, acumulado <span class="ev rec">reconstruido</span></h2><div data-chart="vil"></div>
+      <p class="cap">Pedidos en la cola del centro urbano, no aldeanos creados.</p></div>
+    <div class="panel w3 w2" data-m="casas"><h2>Casas ordenadas, acumulado <span class="ev">observado</span></h2><div data-chart="cas"></div>
+      <p class="cap">Colocación, no casas terminadas.</p></div>
+    <div class="panel w2" data-m="idle-housed"><div data-idle></div></div>
+    <div class="panel w2" data-m="mercado"><h2>Mercado <span class="ev">observado</span></h2>
+      <table><thead><tr><th>Jugador</th><th>Compras</th><th>Ventas</th></tr></thead><tbody><tr><td><span class="key" style="--c:var(--own)"></span>Tú</td><td>3</td><td>5</td></tr><tr><td><span class="key" style="--c:var(--riv)"></span>Rival</td><td>0</td><td>0</td></tr></tbody></table>
+      <p class="cap">Número de órdenes; no se conoce el saldo de recursos. Si tienes observaciones manuales de esta partida, aparecen plegadas aquí.</p></div>
+  </div>
+</section>
+
+<section class="screen" id="v-b">
+  <div data-chrome="duel" data-nav="Build order"></div>
+  <div class="filters"><div>Edad<div class="box">Oscura, Feudal, Castillos, Imperial</div></div><div>Tipo<div class="box">Edad, Construcción, Tecnología, Producción</div></div><label><input type="checkbox" checked> Agrupar aldeanos</label><label><input type="checkbox" checked> Compactar casas</label></div>
+  <div class="dash" id="bo" data-m="build-order"></div>
+  <p class="cap">Órdenes emitidas, en orden cronológico. Un solo desplazamiento de página para las dos columnas.</p>
+</section>
+
+<section class="screen" id="v-h">
+  <div data-chrome="none" data-nav="Historial"></div>
+  <div class="filters"><div>Tu civilización<div class="box">Todas</div></div><div>Civ rival<div class="box">Todas</div></div><div>Resultado<div class="box">Todos</div></div></div>
+  <div class="dash">
+    <div class="panel w2" data-m="historial-tabla"><h2>Partidas <span class="ev">observado</span></h2>
+      <table class="civs"><thead><tr><th>Fecha</th><th>Duración</th><th>Mapa</th><th>Jugadores</th><th>Tu civ</th><th>Civ rival</th><th>Resultado (inferido)</th></tr></thead><tbody id="hist"></tbody></table>
+      <p class="cap">Rival y resultado solo en 1v1 ranked. Debajo: elegir partida y abrirla.</p></div>
+    <div class="panel hero w2" data-m="historial-feudal"><h2>Llegada a Feudal por partida <span class="ev">observado</span></h2><div id="feu"></div>
+      <p class="cap">Solo 1v1, de la más antigua a la más reciente. Con pocas partidas no hay base para hablar de tendencia.</p></div>
+  </div>
+</section>
+
+<section class="screen" id="v-tr">
+  <div data-chrome="team" data-nav="Resumen"></div>
+  <div class="warn" style="margin-bottom:var(--gap)">Equipos sin verificar: no se asignan aliados, rivales ni resultado colectivo.</div>
+  <div class="dash">
+    <div class="panel full" data-m="participantes"><div class="cards" id="cards"></div></div>
+    <div class="panel hero full" data-m="carrera"><h2>Avance de edades <span class="ev">observado</span></h2><div id="race"></div><div class="ruler"><div></div><div class="rul"></div></div></div>
+    <div class="panel w2" data-m="elegidos"><h2>Participantes elegidos <span class="ev">observado</span></h2>
+      <table><thead><tr><th></th><th><span class="key" style="--c:var(--own)"></span>Tú</th><th><span class="key" style="--c:#e24d8b"></span>Britons (J5)</th></tr></thead><tbody>
+      <tr><td class="mute">Primera orden militar</td><td>10:05</td><td>10:50</td></tr><tr><td class="mute">Aldeanos pedidos hasta el min 10</td><td>31 o 44</td><td>29</td></tr><tr><td class="mute">Unidades militares pedidas</td><td>40 o 62</td><td>63 o 91</td></tr><tr><td class="mute">Casas ordenadas</td><td>18</td><td>21</td></tr><tr><td class="mute">Comandos/min (no eAPM)</td><td>38.2</td><td>31.5</td></tr></tbody></table></div>
+    <div class="panel w2" data-m="composicion"><h2>Composición por edad <span class="ev rec">reconstruido</span></h2><div data-comp="a,j"></div></div>
+    <div class="panel w2" data-m="idle-housed"><div data-idle="team"></div></div>
+  </div>
+</section>
+
+<section class="screen" id="v-tm">
+  <div data-chrome="team" data-nav="Militar"></div>
+  <div class="dash">
+    <div class="panel hero full" data-m="timeline-militar"><h2>Órdenes militares en el tiempo <span class="ev">órdenes: observado</span> <span class="ev rec">cantidades: reconstruido</span></h2><div data-timeline="detalle" data-team></div>
+      <p class="cap">Solo los participantes elegidos (hasta 3). Debajo siguen composición, mejoras y acumulado, igual que en 1v1.</p></div>
+    <div class="panel w2" data-m="composicion"><h2>Composición por edad <span class="ev rec">reconstruido</span></h2><div data-comp="a,j"></div></div>
+  </div>
+</section>
+</div>
+
+<script>
+const A='../../assets/', $=s=>document.querySelectorAll(s);
+const img=(c,n,t)=>`<img src="${A}${c}/${n}.png" alt="${t||n}" title="${t||n}">`;
+const DUR=34, AGE=['Oscura','Feudal','Castillos','Imperial'], AI=['dark_age','feudal_age','castle_age','imperial_age'];
+const x=m=>(m/DUR*100)+'%';
+const P={
+ a:{c:'var(--own)',who:'Tú, Franks',civ:'franks',ages:[0,9.33,19.08,31.17],lab:['','9:20','19:05','31:10'],delta:['','20 s antes','',''],
+  units:[['militia','Militia',{10:'3',11:'1'}],['scout_cavalry','Scout Cavalry',{12:'2',13:'2',14:'1 o 2',16:'2'}],['knight','Knight',{20:'2',21:'3 o 6',22:'2',24:'4 o 8',26:'3 o 6',28:'4 o 8',30:'3',32:'4 o 8'}],['battering_ram','Battering Ram',{27:'1',33:'2'}]],
+  first:[['militia','10:05',10.08],['scout_cavalry','12:00',12],['knight','20:10',20.17],['battering_ram','27:00',27]],
+  up:[[9.9,'man_at_arms'],[13,'scale_barding_armor'],[19.6,'forging'],[20.8,'bloodlines'],[23,'chain_barding_armor'],[25,'iron_casting'],[31.8,'cavalier']]},
+ b:{c:'var(--riv)',who:'Rival, Britons',civ:'britons',ages:[0,9.67,17.83],lab:['','9:40','17:50'],delta:['','','75 s antes'],
+  units:[['archer','Archer',{11:'2',12:'3',14:'2 o 4',16:'3 o 6',19:'4 o 8',21:'4 o 8',23:'6 o 12'}],['skirmisher','Skirmisher',{15:'2',22:'3',27:'4 o 8'}],['longbowman','Longbowman',{24:'3',26:'5',28:'4',30:'6',32:'5'}],['spearman','Spearman',{25:'3',29:'4 o 8'}]],
+  first:[['archer','10:50',10.83],['skirmisher','15:00',15],['longbowman','24:00',24],['spearman','25:05',25.08]],
+  up:[[10.4,'fletching'],[18.4,'crossbowman'],[18.9,'bodkin_arrow'],[22,'padded_archer_armor'],[26,'leather_archer_armor']]}};
+
+const bands=p=>p.ages.map((s,i)=>{const e=p.ages[i+1]??DUR;return `<div class="band ${i%2?'alt':''}" style="left:${x(s)};width:${(e-s)/DUR*100}%"></div>`+(i?`<div class="gate" style="left:${x(s)}"></div>`:'')}).join('');
+const row=(label,inner,p,tall)=>`<div class="row ${tall?'tall':''}"><div class="lab">${label}</div><div class="track">${bands(p)}${inner}</div></div>`;
+const gates=p=>row('Edades',p.ages.map((m,i)=>i?`<div class="age" style="left:${x(m)}">${img('techs',AI[i],AGE[i]+' '+p.lab[i])}<small>${p.lab[i]}</small>${p.delta[i]?`<span class="d">${p.delta[i]}</span>`:''}</div>`:'').join(''),p,true);
+const mark=(cat,k,left,text,title,px)=>`<div class="m" style="left:${left}">${img(cat,k,title)}${text}</div>`;
+function lane(p,kind,flip,color){
+  const ups=row('Mejoras',p.up.map(([m,k],i)=>{const near=i&&m-p.up[i-1][0]<1;return near?'':mark('techs',k,x(m),p.up[i+1]&&p.up[i+1][0]-m<1?'+1':'',k)}).join(''),p);
+  const body=kind==='hitos'
+    ?[gates(p),row('1.ª orden militar',p.first.map(([k,t,m])=>mark('units',k,x(m),t,k+' '+t)).join(''),p,true),ups]
+    :[...p.units.map(([k,n,o])=>row(img('units',k,n)+n,Object.entries(o).map(([m,q])=>mark('units',k,x(+m),q,n+', minuto '+m+': '+q)).join(''),p)),ups,gates(p)];
+  return `<div class="lane" style="--c:${color||p.c}">${(flip?body.reverse():body).join('')}</div>`;
+}
+$('[data-timeline]').forEach(el=>{
+  const team='team' in el.dataset, k=el.dataset.timeline, color=team?'#e24d8b':'';
+  const name=(p,c,t)=>`<div class="who"><span class="key" style="--c:${c}"></span>${img('civs',p.civ)}${t}</div>`;
+  el.innerHTML=name(P.a,P.a.c,P.a.who)+lane(P.a,k)+`<div class="ruler"><div></div><div class="rul"></div></div>`+lane(P.b,k,true,color)+name(P.b,color||P.b.c,team?'Britons (J5)':P.b.who);
+});
+const ticks=[0,5,10,15,20,25,30].map(m=>`<span style="left:${x(m)}">${m}:00</span>`).join('');
+
+$('[data-vs]').forEach(el=>el.innerHTML=`<table class="vs"><tbody>${[
+ ['<span class="d">45 s antes</span>10:05','Primera orden militar','10:50'],['31 o 44','Aldeanos pedidos hasta el min 10','29'],['40 o 62','Unidades militares pedidas','63 o 91'],['18','Casas ordenadas','21'],['38.2','Comandos/min (no es eAPM)','31.5']]
+ .map(([a,k,b])=>`<tr><td>${a}</td><td class="k">${k}</td><td>${b}</td></tr>`).join('')}</tbody></table>`);
+
+const IDLE={Tú:{c:'var(--own)',tc:3,multi:62,v:[12,95,640,210]},Rival:{c:'var(--riv)',tc:1,multi:1,v:[8,41,102,null]},'Britons (J5)':{c:'#e24d8b',tc:2,multi:9,v:[20,60,180,null]}};
+function idle(el,sel){
+  const names=el.dataset.idle==='team'?['Tú','Britons (J5)']:['Tú','Rival'], d=IDLE[sel||names[0]];
+  el.innerHTML=`<h2>Idle TC <span class="ev est">estimado</span></h2><div class="seg">${names.map(n=>`<button aria-pressed="${IDLE[n]===d}">${n}</button>`).join('')}</div>
+  <div><span class="big">${d.v.reduce((s,v)=>s+(v||0),0)}</span> <span class="mute">TC-segundos, suma de ${d.tc} TC</span></div>
+  <div class="bars" style="--c:${d.c}">${d.v.map((v,i)=>`<span class="mute">${AGE[i]}</span><div>${v===null?'<span class="empty">no alcanzada</span>':`<i style="width:${v/640*100}%"></i>`}</div><span>${v??''}</span>`).join('')}</div>
+  <p class="cap">Una persona cada vez: no se compara (${d.multi} órdenes a varios TC con lectura sin verificar). Supone colas nominales, sin cancelaciones ni bonos.</p>
+  <div class="slot"><h2 style="margin:0">Housed <span class="ev na">no disponible</span></h2><div class="big mute">—</div><p class="cap">El replay no registra población ni bloqueos, y estimarlo con las casas ordenadas no resistió el contraste. Espacio reservado para duración y momentos.</p></div>`;
+  el.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>idle(el,names[i]));
+}
+$('[data-idle]').forEach(el=>idle(el));
+
+const C={a:{n:'Tú',c:'var(--own)',cells:[null,[['militia','Militia',4,4],['scout_cavalry','Scout Cavalry',7,8]],[['knight','Knight',22,39],['battering_ram','Battering Ram',1,1]],[['knight','Knight',4,8],['battering_ram','Battering Ram',2,2]]],tot:[40,62]},
+ b:{n:'Rival',c:'var(--riv)',cells:[null,[['archer','Archer',10,15],['skirmisher','Skirmisher',2,2]],[['archer','Archer',14,29],['longbowman','Longbowman',23,23],['skirmisher','Skirmisher',7,11],['spearman','Spearman',7,11]],'na'],tot:[63,91]}};
+C.j={...C.b,n:'J5',c:'#e24d8b'};
+const q=(l,h)=>h>l?`${l} o ${h}`:l;
+const unit=(c,[k,n,l,h])=>`<div class="unit" style="--c:${c}"><div>${img('units',k,n)}<span>${n}</span><b>${q(l,h)}</b></div><div class="bar"><i style="width:${l/45*100}%"></i><i class="alt" style="width:${(h-l)/45*100}%"></i></div></div>`;
+$('[data-comp]').forEach(el=>el.innerHTML=`<table class="comp"><thead><tr><th></th>${AGE.map(a=>`<th>${a}</th>`).join('')}<th>Total</th></tr></thead><tbody>${el.dataset.comp.split(',').map(k=>{const p=C[k];return `<tr><th><span class="key" style="--c:${p.c}"></span>${p.n}</th>${p.cells.map(c=>`<td>${c===null?'<span class="empty">sin órdenes</span>':c==='na'?'<span class="empty">no alcanzada</span>':c.map(u=>unit(p.c,u)).join('')}</td>`).join('')}<td><b>${q(...p.tot)}</b></td></tr>`}).join('')}</tbody></table>`);
+
+const u=(k,t)=>`<span class="up">${img('techs',k)}${t}</span>`, none='<span class="empty">·</span>';
+$('[data-matrix]').forEach(el=>el.innerHTML=`<table><thead><tr><th>Familia</th><th><span class="key" style="--c:var(--own)"></span>Tú</th><th><span class="key" style="--c:var(--riv)"></span>Rival</th></tr></thead><tbody>${[
+ ['Ataque cuerpo a cuerpo',u('forging','19:36')+u('iron_casting','25:00'),none],['Armadura de caballería',u('scale_barding_armor','13:00')+u('chain_barding_armor','23:00'),none],['Ataque a distancia',none,u('fletching','10:24')+u('bodkin_arrow','18:54')],
+ ['Armadura de arqueros',none,u('padded_archer_armor','22:00')+u('leather_archer_armor','26:00')],['Infantería',u('man_at_arms','9:54'),none],['Caballería',u('bloodlines','20:48')+u('cavalier','31:48'),none],['Arqueros',none,u('crossbowman','18:24')]]
+ .map(([f,a,b])=>`<tr><td class="mute">${f}</td><td>${a}</td><td>${b}</td></tr>`).join('')}</tbody></table>`);
+
+const step=(pts,max)=>pts.map(([m,v],i)=>{const X=m/DUR*1000,Y=100-v/max*100;return i?`H${X} V${Y}`:`M${X} ${Y}`}).join(' ');
+const line=(c,pts,max,dash)=>`<path d="${step(pts,max)}" fill="none" stroke="${c}" stroke-width="2" ${dash?'stroke-dasharray="6 4"':''} vector-effect="non-scaling-stroke"/>`;
+const T=[0,2,4,6,8,10,14,20,26,34], z=v=>v.map((n,i)=>[T[i],n]);
+const CH={vil:{max:150,y:[50,100,150],s:[['--own',z([4,9,14,20,25,31,45,66,84,102])],['--own',z([4,9,15,24,33,44,62,92,118,141]),1],['--riv',z([3,8,13,19,24,29,40,57,74,88])]],dash:true},
+ cas:{max:24,y:[8,16,24],s:[['--own',z([0,2,4,5,6,7,9,12,16,18])],['--riv',z([0,3,4,6,7,8,11,15,19,21])]]},
+ mil:{max:100,y:[25,50,75,100],s:[['--own',z([0,0,0,0,0,0,9,16,30,40])],['--own',z([0,0,0,0,0,0,11,24,46,62]),1],['--riv',z([0,0,0,0,0,0,9,24,46,63])],['--riv',z([0,0,0,0,0,0,12,36,68,91]),1]],dash:true}};
+$('[data-chart]').forEach(el=>{const c=CH[el.dataset.chart];
+  el.innerHTML=`<div class="leg"><span><span class="key" style="--c:var(--own)"></span>Tú</span><span><span class="key" style="--c:var(--riv)"></span>Rival</span>${c.dash?'<span class="mute">continua: lectura "total"; discontinua: "por edificio"</span>':''}</div>
+  <div class="plot">${c.y.map(v=>`<span class="y" style="bottom:${v/c.max*100}%">${v}</span>`).join('')}<svg viewBox="0 0 1000 100" preserveAspectRatio="none">${c.y.map(v=>`<path d="M0 ${100-v/c.max*100}H1000" stroke="#2c343f" vector-effect="non-scaling-stroke"/>`).join('')}${c.s.map(([col,p,d])=>line(`var(${col})`,p,c.max,d)).join('')}</svg></div><div class="xax">${ticks}</div>`;});
+
+const BO=[['Tú · Franks','var(--own)',[['units','villager','0:01','Producción','Aldeanos ×6 (acumulado 6)'],['buildings','house','0:05','Construcción','Casas ×2'],['buildings','mill','1:40','Construcción','Mill'],['buildings','lumber_camp','2:30','Construcción','Lumber Camp'],['buildings','barracks','6:10','Construcción','Barracks'],['techs','feudal_age','7:10','Avance de edad','Feudal Age'],['techs','loom','7:15','Tecnología','Loom'],['techs','man_at_arms','9:54','Tecnología','Man-at-Arms'],['units','militia','10:05','Producción','Militia x3'],['buildings','stable','10:40','Construcción','Stable'],['units','scout_cavalry','12:00','Producción','Scout Cavalry x2'],['buildings','blacksmith','12:30','Construcción','Blacksmith'],['techs','castle_age','16:20','Avance de edad','Castle Age']]],
+ ['Rival · Britons','var(--riv)',[['units','villager','0:01','Producción','Aldeanos ×5 (acumulado 5)'],['buildings','house','0:06','Construcción','Casas ×2'],['buildings','lumber_camp','1:55','Construcción','Lumber Camp'],['buildings','mill','3:05','Construcción','Mill'],['techs','loom','6:55','Tecnología','Loom'],['techs','feudal_age','7:30','Avance de edad','Feudal Age'],['buildings','archery_range','10:00','Construcción','Archery Range'],['techs','fletching','10:24','Tecnología','Fletching'],['units','archer','10:50','Producción','Archer x2'],['buildings','blacksmith','11:20','Construcción','Blacksmith'],['techs','castle_age','15:10','Avance de edad','Castle Age']]]];
+document.getElementById('bo').innerHTML=BO.map(([n,c,rows])=>`<div class="panel ${'w2'}" style="border-top:2px solid ${c}"><h2>${n}</h2><table class="bo"><thead><tr><th></th><th>Tiempo</th><th>Tipo</th><th>Orden</th></tr></thead><tbody>${rows.map(([cat,k,t,tipo,o])=>`<tr><td>${img(cat,k,o)}</td><td>${t}</td><td class="mute">${tipo}</td><td>${o}</td></tr>`).join('')}</tbody></table></div>`).join('');
+
+const H=[['05 dic','34:10','Arabia',2,'Franks','Britons','Victoria',9.33],['03 dic','34:10','Black Forest',8,'Franks','—','desconocido',null],['02 dic','28:44','Arena',2,'Franks','Mongols','Derrota',10.1],['30 nov','41:02','Arabia',2,'Britons','Goths','Victoria',9.8],['28 nov','22:15','Arabia',2,'Franks','Huns','Derrota',10.6],['27 nov','37:50','Nomad',2,'Aztecs','Celts','Victoria',10.9]];
+const civ=n=>n==='—'?n:img('civs',n.toLowerCase(),n)+n;
+document.getElementById('hist').innerHTML=H.map(h=>`<tr><td>${h[0]}</td><td>${h[1]}</td><td>${h[2]}</td><td>${h[3]}</td><td>${civ(h[4])}</td><td>${civ(h[5])}</td><td class="${h[6]==='desconocido'?'empty':''}">${h[6]}</td></tr>`).join('');
+const duels=H.filter(h=>h[7]).reverse();
+document.getElementById('feu').innerHTML=`<div class="plot" style="height:190px;margin-right:16px">${[9,10,11].map(v=>`<span class="y" style="bottom:${(v-8.5)/3*100}%">${v}:00</span>`).join('')}${duels.map((h,i)=>`<img class="dot" src="${A}civs/${h[4].toLowerCase()}.png" alt="${h[4]}" title="${h[0]}: ${h[7]} min" style="left:${(i+.5)/duels.length*100}%;bottom:${(h[7]-8.5)/3*100}%">`).join('')}</div><div class="xax" style="margin-right:16px">${duels.map((h,i)=>`<span style="left:${(i+.5)/duels.length*100}%">${h[0]}</span>`).join('')}</div>`;
+
+const TEAM=[['franks','Franks','Tú','#16afc0',[9.3,19.1,31.2]],['mongols','Mongols','J2','#c98a0a',[9,17.2]],['aztecs','Aztecs','J3','#9887ef',[10.5,20.4]],['goths','Goths','J4','#2fa32f',[10,22,30.5]],['britons','Britons','J5','#e24d8b',[9.7,17.8]],['persians','Persians','J6','#8f8f16',[11,19.9]],['huns','Huns','J7','#338ced',[9.4,16.9,29]],['celts','Celts','J8','#e76624',[10.2,23.5]]];
+const sel=w=>w==='Tú'||w==='J5';
+document.getElementById('cards').innerHTML=TEAM.map(([k,n,w,c])=>`<div class="card ${sel(w)?'on':''}" style="--c:${c}">${img('civs',k,n)}<div><div class="serif">${n}</div><div class="sub">${w}</div></div></div>`).join('');
+document.getElementById('race').innerHTML=TEAM.map(([k,n,w,c,t])=>`<div class="race ${sel(w)?'':'dim'}" style="--c:${c}"><span>${w==='Tú'?'Tú':n+' ('+w+')'}</span><div><i style="left:0;width:${x(t.at(-1))}"></i>${t.map((m,i)=>`<img src="${A}techs/${AI[i+1]}.png" alt="${AGE[i+1]}" title="${AGE[i+1]}: minuto ${m}" style="left:${x(m)}">`).join('')}</div></div>`).join('');
+$('.rul').forEach(r=>r.innerHTML=ticks);
+
+const NAV=['Resumen','Militar','Build order','Economía','Timeline','Actividad','Historial','Validación técnica'];
+const side=(n,w,c,r)=>`<div class="side ${r?'r':''}" style="--c:${c}">${img('civs',n.toLowerCase(),n)}<div><div class="civ serif">${n}</div><div class="sub">${w}</div></div></div>`;
+$('[data-chrome]').forEach(el=>{
+  const k=el.dataset.chrome;
+  const sel_=k==='team'?'8 jugadores · Tú: Franks · Black Forest · 34:10 · 03 dic 20:02':'Franks vs Britons · Arabia · 34:10 · Victoria (inf.) · 05 dic 21:14';
+  el.innerHTML=`<div class="top"><span class="brand serif">RTS Performance Lab</span><div class="select"><span>${sel_}</span><span>▾</span></div><button>Analizar última partida</button><button>Datos ▾</button></div>`
+   +(k==='duel'?`<div class="match">${side('Franks','Tú','var(--own)')}<div class="mid"><b>Victoria (inferida)</b>Arabia · 34:10 · 1v1 ranked</div>${side('Britons','Rival','var(--riv)',true)}</div>`
+     :k==='team'?`<div class="chips"><span class="mute">Black Forest · 34:10 · 8 jugadores · comparar:</span>${['Tú, Franks','Mongols (J2)','Aztecs (J3)','Goths (J4)','Britons (J5)','Persians (J6)','Huns (J7)','Celts (J8)'].map(n=>`<span class="chip ${/Tú|J5/.test(n)?'on':''}">${n}</span>`).join('')}</div>`:'')
+   +`<nav>${NAV.map(n=>`<span class="${n===el.dataset.nav?'on':''}">${n}</span>`).join('')}</nav>`;
+});
+const show=s=>{$('.screen').forEach(v=>v.classList.toggle('on',v.id==='v-'+s));$('.note button').forEach(o=>o.setAttribute('aria-pressed',o.dataset.s===s));scrollTo(0,0)};
+$('.note button').forEach(b=>b.onclick=()=>show(b.dataset.s));
+const vp=()=>document.getElementById('vp').textContent=`ventana: ${innerWidth}×${innerHeight} px CSS, escala ${Math.round(devicePixelRatio*100)} %`;
+addEventListener('resize',vp);vp();
+if(location.hash) show(location.hash.slice(1));
+</script>
+</body>
+</html>

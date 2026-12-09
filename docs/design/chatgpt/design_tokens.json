@@ -1,0 +1,26 @@
+{
+  "A": {
+    "name": "Obsidian & Ember",
+    "background": "#101317",
+    "surface": "#1C222B",
+    "accent": "#F0A35E",
+    "player": "#43D5CB",
+    "opponent": "#EF798A"
+  },
+  "B": {
+    "name": "Emerald & Bronze",
+    "background": "#101B18",
+    "surface": "#1B2C26",
+    "accent": "#D1AF76",
+    "player": "#73D6A5",
+    "opponent": "#E18C73"
+  },
+  "C": {
+    "name": "Midnight & Electric",
+    "background": "#0D1324",
+    "surface": "#192239",
+    "accent": "#A9A0FF",
+    "player": "#54C5FF",
+    "opponent": "#FF9D67"
+  }
+}
