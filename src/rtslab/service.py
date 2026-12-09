@@ -9,7 +9,7 @@ from .metrics.metrics import compute
 from .storage import results as S
 
 APP_VERSION = "alpha-0.2"
-RESULT_SCHEMA = 2  # 2: añade `activity` (comandos por minuto); las tablas del motor no cambian
+RESULT_SCHEMA = 3  # 2: añade `activity`; 3: rating del leaderboard del modo y ganador solo en duelo confirmado. Tablas sin cambios
 SETTLE_S = 60  # un archivo modificado hace menos de esto puede seguir escribiéndose: no es una partida finalizada
 
 

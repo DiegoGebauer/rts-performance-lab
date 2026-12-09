@@ -5,9 +5,10 @@ Motor local de análisis y coaching para **Age of Empires II: Definitive Edition
 ## Problema
 Un replay de DE guarda los **comandos** de los jugadores, no el estado del juego. No hay recursos, bajas ni aldeanos ociosos en el archivo, y el postgame solo trae duración y ranking. Muchas métricas que los jugadores quieren (idle TC, housed, K/D) o son estimaciones o no se pueden obtener de esta fuente. El proyecto las separa explícitamente en vez de presentar todo como cifra exacta.
 
-## Estado (v0.1.0-alpha publicada; Alpha 0.2 de interfaz en la rama `feature/alpha-02-ui`)
+## Estado (v0.1.0-alpha publicada; Alpha 0.2 de interfaz en la rama `feature/alpha-02-ui`; `feature/alpha-03-p0` depende de ella)
 Funciona: ingesta con SHA-256 y deduplicación, parser propio de cabecera + cuerpo con `mgz`, métricas y dashboard Streamlit local.
-No hay base de conocimiento de costes, ni análisis militar, ni agentes (ver `ROADMAP.md`).
+Hay un primer catálogo local de costes y tiempos base, todavía sin usar en las métricas. No hay análisis militar ni agentes (ver `ROADMAP.md`).
+Rival, comparaciones y resultado solo aparecen en **1v1 ranked**; en partidas de equipo o sin ranking se muestran los participantes sin bandos.
 
 | Funcionalidad | Evidencia |
 |---|---|
@@ -45,6 +46,9 @@ Primer uso: **Analizar última partida** (analiza solo esa; no procesa el histó
 
 ## Iconos opcionales
 Puedes poner tus propios iconos en `assets/` o importar los de AoE2 para uso personal con `scripts/import_assets.py --accept-personal-use` (ver `assets/README.md` y `research/licensing.md`). Son opcionales, se leen en local, `assets/` está ignorada por Git y el repositorio no incluye ningún asset del juego.
+
+## Catálogo de conocimiento opcional
+`.venv\Scripts\python scripts\import_knowledge.py --accept-personal-use` importa costes y tiempos base del build registrado a `data/knowledge/` (ignorado por Git). Detalle y límites en `docs/knowledge_architecture.md`.
 
 ## Documentación
 `ARCHITECTURE.md` (qué hay y qué se planea) · `CONTRIBUTING.md` · `ROADMAP.md` · `docs/` (esquema de datos, revisión de arquitectura, backlog, decisiones de producto, ADR) · `research/` (investigación y diseño; son notas de trabajo, no especificaciones).

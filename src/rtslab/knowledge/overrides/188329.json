@@ -1,0 +1,13 @@
+{
+ "civ_names": {
+  "Maya": "Mayans"
+ },
+ "facts": [
+  {"kind": "tech", "id": 101, "field": "time_s", "value": 130, "status": "verified_replay", "date": "2026-12-08",
+   "method": "Llegada observada menos orden de avance: 20 de 34 muestras locales a ±1 s (el resto incluye esperas en cola o bonos)."},
+  {"kind": "tech", "id": 102, "field": "time_s", "value": 160, "status": "verified_replay", "date": "2026-12-08",
+   "method": "Llegada observada menos orden de avance: 17 de 27 muestras locales a ±1 s (el resto incluye esperas en cola o bonos)."},
+  {"kind": "tech", "id": 103, "field": "time_s", "value": 190, "status": "verified_replay", "date": "2026-12-08",
+   "method": "Llegada observada menos orden de avance: 2 de 3 muestras locales a ±1 s. Muestra muy pequeña."}
+ ]
+}

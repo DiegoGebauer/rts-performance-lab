@@ -1,7 +1,10 @@
 """Pruebas del PoC: PYTHONPATH=src .venv/Scripts/python -X utf8 -m unittest discover -s tests -v"""
 import json, os, struct, tempfile, unittest, zlib
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
+from mgz import fast
+from mgz.fast.enums import Operation
 from rtslab import cli
 from rtslab.config import load
 from rtslab.events.parse import age_arrivals, infer_winner, parse_replay
@@ -91,6 +94,11 @@ class HeaderTests(unittest.TestCase):
     def test_map_ambiguous_or_unvalidated(self):
         self.assertEqual(H.parse_map(raw_header(), 66.6)["map_status"], "version_no_validada")
         self.assertIsNone(H.parse_map(raw_header(), 68.9)["map_id"])  # sin lista de DLC -> not_found
+
+
+def rows(leaderboard_id, n):
+    """Filas de postgame sintéticas; el rating codifica el leaderboard para detectar cuál se leyó."""
+    return [dict(number=i, rating=leaderboard_id * 1000 + i, rank=i + 1) for i in range(n)]
 
 
 # ---------- resultado / parseo ----------
@@ -238,6 +246,66 @@ class IngestTests(unittest.TestCase):
             cli.process()  # manifiesto ausente
 
 
+class ModeTests(unittest.TestCase):
+    """Cuerpo sintético: se sustituye mgz.fast para fijar modo y resultado sin grabaciones privadas."""
+
+    def parse(self, n_players, leaderboards, resigns, extra_ids=()):
+        """leaderboards: ids (filas completas por defecto) o tuplas (id, filas)."""
+        raw = raw_header(*(player_block(i, 24) for i in range(1, n_players + 1)))
+        raw = raw[:16] + struct.pack("<I", 188329) + raw[20:]
+        z = zlib.compressobj(wbits=-15); comp = z.compress(raw) + z.flush()
+        ops: list = [(Operation.SYNC, (60_000,))]
+        ops += [(Operation.ACTION, (SimpleNamespace(name="MOVE"), {"player_id": i})) for i in (*range(1, n_players + 1), *extra_ids)]
+        ops += [(Operation.ACTION, (SimpleNamespace(name="RESIGN"), {"player_id": i})) for i in resigns]
+        if leaderboards:
+            lbs = [x if isinstance(x, tuple) else (x, rows(x, n_players)) for x in leaderboards]
+            ops.append((Operation.POSTGAME, {"world_time": 60_000, "leaderboards": [{"id": i, "players": r} for i, r in lbs]}))
+        feed = iter(ops)
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "x.aoe2record"; p.write_bytes(struct.pack("<II", 8 + len(comp), 0) + comp + b"\0" * len(ops))
+            with mock.patch.object(fast, "meta"), mock.patch.object(fast, "operation", lambda f: (f.read(1), next(feed))[1]):
+                return parse_replay(p)
+
+    def test_mode_and_winner_by_lobby_shape(self):
+        cases = (  # jugadores, leaderboards, rendiciones -> modo, ranked_1v1, ganador
+            (2, [3], [2], "ranked_1v1", True, 1),
+            (4, [3, 4], [1, 2], "ranked_team", False, None),
+            (8, [3, 4], [1, 3, 5, 7], "ranked_team", False, None),
+            (2, [], [2], "desconocido", None, None),      # 1v1 sin ranking o dos humanos con IA: sin ganador
+            (2, [3, 4], [2], "desconocido", None, None),
+            (4, [3], [], "desconocido", None, None),
+        )
+        for n, lbs, resigns, mode, ranked, winner in cases:
+            with self.subTest(n=n, leaderboards=lbs):
+                m = self.parse(n, lbs, resigns)["meta"]
+                self.assertTrue(m["usable"], m["errors"])
+                self.assertEqual((m["n_players"], m["mode"], m["ranked_1v1"], m["winner"], m["game_build"]), (n, mode, ranked, winner, 188329))
+                self.assertEqual(m["resigned"], resigns)
+
+    def test_rating_only_from_unambiguous_leaderboard(self):
+        one_v_one, team = rows(3, 4), rows(4, 4)
+        cases = (  # (jugadores, leaderboards) -> id usado (None = rating desconocido)
+            ("1v1", 2, [3], 3),
+            ("equipo: se ignora el 1v1 aunque vaya primero", 4, [(3, one_v_one), (4, team)], 4),
+            ("equipo: orden invertido", 4, [(4, team), (3, one_v_one)], 4),
+            ("dos candidatos de equipo", 4, [2, 4], None),
+            ("filas duplicadas", 4, [(3, one_v_one), (4, team + team[:1])], None),
+            ("falta una fila", 4, [(3, one_v_one), (4, team[:3])], None),
+            ("sin ranking", 2, [], None),
+            ("modo desconocido", 4, [3], None),
+        )
+        for name, n, lbs, used in cases:
+            with self.subTest(name):
+                out = self.parse(n, lbs, [])
+                ratings = [x["rating_postgame"] for x in out["players"]]
+                self.assertEqual(out["meta"]["rating_leaderboard_id"], used)
+                self.assertEqual(ratings, [None] * n if used is None else [r["rating"] for r in rows(used, n)])
+
+    def test_body_ids_unknown_to_header_are_not_usable(self):
+        m = self.parse(2, [], [], extra_ids=(3,))["meta"]  # IA que emite comandos
+        self.assertFalse(m["usable"]); self.assertIsNone(m["winner"])
+
+
 class Integration(unittest.TestCase):
     def test_raw_replays_parse_and_hash(self):
         cfg = load(); man = I.load_manifest(cfg["data_dir"] / "raw" / "manifest.jsonl")
@@ -245,9 +313,20 @@ class Integration(unittest.TestCase):
             self.skipTest("sin data/raw")
         self.assertEqual(I.verify(cfg["data_dir"] / "raw", man), [])
         for r in man:
-            m = parse_replay(cfg["data_dir"] / "raw" / r["name"], cfg["my_profile_ids"])["meta"]
-            self.assertTrue(m["usable"], (r["name"], m["errors"]))
-            self.assertEqual(m["mode"], "ranked_1v1"); self.assertEqual(m["map_status"], "ok")
+            # data/raw recibe cualquier partida utilizable que analice la app: 1v1, equipos o sin ranking
+            with self.subTest(match_id=r["match_id"]):
+                p = parse_replay(cfg["data_dir"] / "raw" / r["name"], cfg["my_profile_ids"]); m = p["meta"]
+                self.assertTrue(m["usable"], m["errors"]); self.assertEqual(m["errors"], [])
+                self.assertEqual(m["map_status"], "ok")
+                self.assertEqual({x["civ_status"] for x in p["players"]}, {"ok"})
+                self.assertIn(m["mode"], ("ranked_1v1", "ranked_team", "desconocido"))
+                self.assertIs(m["ranked_1v1"], {"ranked_1v1": True, "ranked_team": False, "desconocido": None}[m["mode"]])
+                if m["mode"] == "ranked_1v1":
+                    self.assertEqual(m["n_players"], 2)
+                elif m["mode"] == "ranked_team":
+                    self.assertGreater(m["n_players"], 2)
+                if m["n_players"] != 2:
+                    self.assertIsNone(m["winner"])  # el resultado solo se infiere en 1v1
 
 
 if __name__ == "__main__":

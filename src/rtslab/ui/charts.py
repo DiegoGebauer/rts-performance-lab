@@ -37,7 +37,7 @@ def age_race(res):
         layers += alt.Chart(df.dropna(subset=["url"])).mark_image(width=30, height=30).encode(
             x="minuto:Q", y=alt.Y("y:N", sort=order), url="url:N", tooltip=tip)
     txt = base.mark_text(dy=-24, color=TEXT, fontSize=11).encode(text="Edad:N")
-    return _fin(layers + txt, 170)
+    return _fin(layers + txt, max(170, 48 * len(R) + 40))
 
 
 def steps(df, res, ytitle):
@@ -65,7 +65,7 @@ def unit_bars(df, res):
     R = roles(res); order = df.groupby("Unidad").Pedidas.sum().sort_values(ascending=False).index.tolist()
     c = alt.Chart(df).mark_bar().encode(y=alt.Y("Unidad:N", sort=order, title=None), x=alt.X("Pedidas:Q", title="unidades pedidas (órdenes emitidas)"),
                                         yOffset="Jugador:N", color=_color(R), tooltip=["Jugador", "Unidad", "Pedidas"])
-    return _fin(c, max(200, 26 * len(order) * max(1, len(R))))
+    return _fin(c, max(200, (26 if len(R) <= 2 else 11) * len(order) * max(1, len(R))))  # barras más finas con muchos jugadores
 
 
 def activity_lines(df, res):

@@ -2,6 +2,7 @@
 La identidad es el SHA-256 del archivo (match_id = sha256[:16], igual que el manifiesto). Escritura atómica."""
 import json, os, re
 from pathlib import Path
+from ..duel import conservative
 
 _ID = re.compile(r"[0-9a-f]{16}")
 
@@ -22,7 +23,7 @@ def load(data_dir, match_id):
     if not _ID.fullmatch(str(match_id)):
         return None
     p = _dir(data_dir) / f"{match_id}.json"
-    return json.loads(p.read_text(encoding="utf8")) if p.exists() else None
+    return conservative(json.loads(p.read_text(encoding="utf8"))) if p.exists() else None
 
 
 def history(data_dir):
@@ -31,7 +32,7 @@ def history(data_dir):
     rows = []
     for p in d.glob("*.json") if d.exists() else []:
         try:
-            r = json.loads(p.read_text(encoding="utf8"))
+            r = conservative(json.loads(p.read_text(encoding="utf8")))
             rows.append(dict(match_id=r["match_id"], file=r["file"], status=r["status"], played_at=r.get("played_at"),
                              duration_ms=r["meta"].get("duration_ms"), mode=r["meta"].get("mode"),
                              my_result=r["meta"].get("my_result")))

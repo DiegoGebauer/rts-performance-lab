@@ -2,11 +2,13 @@
 No recalculan métricas: idle TC, edades y órdenes vienen de `res["tables"]`. Dato ausente -> None/NaN, nunca 0."""
 import re
 import pandas as pd
+from ..duel import is_confirmed_duel
 from ..validation.manual import mmss
 
 AGES = ("Dark Age", "Feudal Age", "Castle Age", "Imperial Age")
 AGE_ES = {"Dark Age": "Oscura", "Feudal Age": "Feudal", "Castle Age": "Castillos", "Imperial Age": "Imperial"}
-OWN, RIVALS = "#4c8dff", ["#e0524d", "#d98a3d", "#b05fd1", "#3fb5b0"]
+OWN, RIVAL = "#4c8dff", "#e0524d"
+OTHERS = ["#d98a3d", "#b05fd1", "#3fb5b0", "#8bc34a", "#f06292", "#c9b458", "#9aa3ae"]  # sin rojo: solo marca a un rival confirmado
 KIND_ES = {"age": "Avance de edad", "build": "Construcción", "research": "Tecnología", "train": "Producción", "market": "Mercado", "other": "Otros"}
 # shortcut: clasificación provisional por nombre hasta tener la base de conocimiento (issue "Base de conocimiento versionada").
 MILITARY_TECHS = {"Man-at-Arms", "Long Swordsman", "Two-Handed Swordsman", "Champion", "Pikeman", "Halberdier", "Crossbowman",
@@ -21,27 +23,34 @@ def age_label(a):
     return AGE_ES.get(a, a)
 
 
+def is_duel(res):
+    return is_confirmed_duel(res["meta"].get("mode"), len(res["players"]))
+
+
 def roles(res):
-    """número de jugador -> etiqueta, color y civ. Si no se sabe quién eres, se usan nombres neutros."""
+    """número de jugador -> etiqueta, color y civ. 'Rival' solo en duelo confirmado; en el resto, participantes neutros."""
     me = res["meta"].get("me"); nums = [p["number"] for p in res["players"]]
     civ = {p["number"]: p.get("civ") or "?" for p in res["players"]}
-    rivals = [n for n in nums if n != me]; out = {}
+    duel = is_duel(res); others = [n for n in nums if n != me]
+    palette = OTHERS if me in nums else [OWN] + OTHERS; out = {}
     for n in nums:
-        if me is None:
-            out[n] = dict(label=f"Jugador {n}", color=OWN if n == nums[0] else RIVALS[0], is_me=False)
-        elif n == me:
+        if n == me:
             out[n] = dict(label="Tú", color=OWN, is_me=True)
+        elif duel and me is not None:
+            out[n] = dict(label="Rival", color=RIVAL, is_me=False)
+        elif duel:
+            out[n] = dict(label=f"Jugador {n}", color=OWN if n == nums[0] else RIVAL, is_me=False)
         else:
-            i = rivals.index(n); out[n] = dict(label="Rival" if len(rivals) == 1 else f"Rival {i + 1}", color=RIVALS[i % len(RIVALS)], is_me=False)
+            out[n] = dict(label=f"Jugador {n}", color=palette[others.index(n) % len(palette)], is_me=False)
         out[n]["civ"] = civ[n]
     return out
 
 
 def duo(res):
-    """(a, b): tú y el primer rival (o los dos primeros jugadores si no se sabe quién eres); None si no hay dos jugadores."""
-    nums = [p["number"] for p in res["players"]]; me = res["meta"].get("me")
-    if len(nums) < 2:
+    """(a, b) para comparar: tú y tu rival (o los dos jugadores). None si no hay duelo confirmado: no se empareja a nadie."""
+    if not is_duel(res):
         return None
+    nums = [p["number"] for p in res["players"]]; me = res["meta"].get("me")
     if me in nums:
         return me, next(n for n in nums if n != me)
     return nums[0], nums[1]
@@ -295,16 +304,17 @@ def history_frame(data_dir):
         r = S.load(data_dir, h["match_id"]) if h["status"] != "resultado_ilegible" else None
         if not r or r["status"] != "ok":
             continue
-        d = duo(r)
-        if not d:
+        R = roles(r); arr = arrivals(r); m = r["meta"]
+        if not R:
             continue
-        R = roles(r); arr = arrivals(r); a, b = d; m = r["meta"]
-        idle = idle_by_age(r, a)
+        # sin duelo confirmado la partida sigue en el historial, pero sin rival; "tú" solo si se conoce
+        a, b = duo(r) or (m.get("me") if m.get("me") in R else None, None)
+        idle = idle_by_age(r, a) if a is not None else pd.DataFrame()
         res_txt = {"win": "Victoria", "loss": "Derrota"}.get(m.get("my_result"), "desconocido")
+        feudal = lambda n: arr.get(n, {}).get("Feudal Age", float("nan")) / 1000
         rows.append(dict(match_id=r["match_id"], Fecha=(r.get("played_at") or "")[:16].replace("T", " "), Duración=mmss(m["duration_ms"]),
-                         duracion_ms=m["duration_ms"], Mapa=m.get("map_name") or "—", **{"Tu civ": R[a]["civ"], "Civ rival": R[b]["civ"]},
-                         Resultado=res_txt, tu_identificado=m.get("me") is not None,
-                         feudal_tu_s=(arr.get(a, {}).get("Feudal Age") or float("nan")) / 1000 if arr.get(a, {}).get("Feudal Age") is not None else float("nan"),
-                         feudal_rival_s=arr.get(b, {}).get("Feudal Age", float("nan")) / 1000 if arr.get(b, {}).get("Feudal Age") is not None else float("nan"),
+                         duracion_ms=m["duration_ms"], Mapa=m.get("map_name") or "—", Jugadores=len(R),
+                         **{"Tu civ": R[a]["civ"] if a is not None else "—", "Civ rival": R[b]["civ"] if b is not None else "—"},
+                         Resultado=res_txt, tu_identificado=m.get("me") is not None, feudal_tu_s=feudal(a), feudal_rival_s=feudal(b),
                          idle_tc_est_s=(idle.idle_s.sum() if not idle.empty and idle.idle_s.notna().any() else float("nan"))))
     return pd.DataFrame(rows)

@@ -28,6 +28,8 @@ Alternativa por lotes **[impl]**: `cli.py process` genera CSV en `data/processed
 | `ingest/header.py` | parser propio de cabecera (mgz solo llega a save 66.6; aquí 68.9) | impl |
 | `events/parse.py` | `parse_replay`: cabecera + cuerpo (`mgz.fast`) → eventos observados, estados `header_ok/parse_complete/end_confirmed/usable`, modo y resultado inferidos | impl |
 | `knowledge/refdata.py` | nombres de civs/unidades/techs/mapas (aocref, dataset 33315) y duraciones nominales del TC | impl; sin costes |
+| `knowledge/catalog.py`, `knowledge/aoe2techtree.py`, `scripts/import_knowledge.py` | catálogo local por build (costes y tiempos base, disponibilidad, procedencia); datos fuera de Git. Aún sin consumidores | impl (incremento 1) |
+| `duel.py` | criterio único de duelo confirmado (1v1 ranked); lo usan `events`, `storage` y `ui` | impl |
 | `metrics/metrics.py` | `compute`: órdenes, `build_order`, `age_ups`, `idle_tc` (estimado), `order_gaps` | impl |
 | `service.py` | detectar última partida (>60 s sin modificar), `analyze` (dedup + parse + métricas + guardar), `import_raw` | impl |
 | `storage/results.py` | JSON por partida en `data/app/results/` (escritura atómica) | impl |
@@ -38,7 +40,7 @@ Alternativa por lotes **[impl]**: `cli.py process` genera CSV en `data/processed
 | `ui/assets.py`, `ui/render_helpers.py`, `scripts/import_assets.py` | iconos locales opcionales: resolución con fallback, render y importador reejecutable (assets ignorados por Git) | impl |
 | `ui/data.py` | transformaciones puras de presentación (orden de edades, agrupación, hallazgos por reglas); no recalcula métricas del motor | impl |
 | `cli.py` | `classify`, `ingest`, `process`, `sheet` (flujo de PoC) | impl |
-| Base de conocimiento de costes/unidades/techs/bonos, módulo de métricas nominales | `knowledge/data/<build>/` | **plan** (Alpha 0.2) |
+| Líneas por civ, bonificaciones y efectos; módulo de métricas nominales | contratos en `docs/knowledge_architecture.md` | **plan** |
 | RAG, agentes de coaching, visión computacional | | **plan**, sin diseño final |
 
 ## Dependencias entre componentes
@@ -48,7 +50,7 @@ Alternativa por lotes **[impl]**: `cli.py process` genera CSV en `data/processed
 Identidad = SHA-256 del archivo (`match_id` = primeros 16 hex). `service.analyze` calcula el hash, devuelve el resultado guardado si existe ("duplicado") y, si la partida es utilizable, copia el original verificado a `data/raw` (nunca se modifica el original ni se sobrescribe). Una partida ilegible se guarda con `status=no_usable` y sin métricas, y no se copia.
 
 ## Procedencia y calidad
-Cada resultado guarda: versiones del parser/cabecera/dataset, `save_version`, `header_validated`, estados de parseo, errores, `evidence` por fila. `usable = header_ok y parse_complete`; sin eso no hay métricas. El ganador se infiere solo en 1v1 con una rendición.
+Cada resultado guarda: versiones del parser/cabecera/dataset, `save_version`, `header_validated`, estados de parseo, errores, `evidence` por fila. `usable = header_ok y parse_complete`; sin eso no hay métricas. El ganador se infiere solo en 1v1 ranked con una rendición: en lobbies sin ranking dos humanos pueden ser aliados contra la IA. Al leer un resultado guardado sin duelo confirmado se descartan ganador y, si es anterior al esquema 3, ratings; el archivo no se reescribe.
 
 ## Limitaciones de las fuentes
 Sin estado de juego: ver README. El postgame (78 B en las muestras) solo trae duración y ranking. `idle_tc` supone colas FIFO nominales sin cancelaciones, rechazos ni bonos de civ. El dataset `aocref` puede no cubrir el parche actual.

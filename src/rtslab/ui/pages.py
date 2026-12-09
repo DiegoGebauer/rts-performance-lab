@@ -1,5 +1,6 @@
 """Páginas de la app: cada `render_*` recibe un resultado ya guardado y lo presenta. No calcula métricas del motor."""
 import json
+from html import escape
 import pandas as pd
 import streamlit as st
 from . import assets as A, charts as C, data as D, theme as T
@@ -25,10 +26,29 @@ def load_obs(data_dir, match_id):
         return None
 
 
+def render_participantes(res, R):
+    """Resumen sin duelo confirmado: quién jugó y con qué civ. Ni bandos, ni comparaciones, ni resultado."""
+    m = res["meta"]
+    st.markdown(T.warn("Equipos sin verificar: se muestran los participantes sin asignar aliados, rivales ni resultado colectivo." if len(R) > 2 else
+                       "Oposición sin verificar (solo se confirma en 1v1 ranked): no se asigna rival ni ganador."), unsafe_allow_html=True)
+    if m.get("me") is None:
+        st.markdown(T.warn("No sé cuál jugador eres: configura `my_profile_ids` para marcarte como 'Tú'."), unsafe_allow_html=True)
+    if not m.get("end_confirmed"):
+        st.markdown(T.warn("El final no está confirmado por el postgame: duración y tiempos finales pueden ser parciales."), unsafe_allow_html=True)
+    st.markdown(f'<div class="hero-meta">{icon("ui", "map", 16)}{escape(m.get("map_name") or "Mapa desconocido")} · {mmss(m["duration_ms"])} · '
+                f'{escape(m["mode"])} · {len(R)} participantes</div>', unsafe_allow_html=True)
+    st.markdown(T.roster(R, {n: emblem(v["civ"], v["color"], 52) for n, v in R.items()}), unsafe_allow_html=True)
+    st.subheader("Avance de edades")
+    _chart(C.age_race(res))
+    st.caption("Llegadas observadas de cada participante. Los hallazgos comparativos requieren un duelo confirmado.")
+
+
 def render_resumen(res):
     R = D.roles(res); d = D.duo(res); m = res["meta"]
+    if not R:
+        st.info("Esta partida no tiene jugadores identificables."); return
     if not d:
-        st.info("Esta partida no tiene dos jugadores identificables."); return
+        render_participantes(res, R); return
     a, b = d
     st.markdown(T.hero(R, a, b, m.get("my_result"), m.get("map_name") or "Mapa desconocido", mmss(m["duration_ms"]),
                        m["mode"] + (" · ranked" if m.get("ranked_1v1") else ""), emblem(R[a]["civ"], R[a]["color"], 92), emblem(R[b]["civ"], R[b]["color"], 92),
@@ -70,7 +90,7 @@ def render_resumen(res):
 
 
 def render_economia(res, obs):
-    R = D.roles(res); d = D.duo(res)
+    R = D.roles(res)
     title("Órdenes de aldeanos acumuladas", "units", "Villager")
     st.caption("Pedidos en la cola del TC, no aldeanos producidos: las órdenes rechazadas o canceladas no se ven en el archivo.")
     if D.production(res, "villager"):
@@ -152,12 +172,11 @@ def render_build(res):
     b = b[b.edad.isin([inv[a] for a in ages]) & b.Tipo.isin(kinds)]
     if gv: b = D.group_villagers(b)
     if gh: b = D.group_houses(b)
-    ps = list(R)
-    left, right = (ps[:2] if len(ps) >= 2 else (ps + [None])[:2])
-    d = D.duo(res)
-    if d: left, right = d
-    for col, n in zip(_cols(2), (left, right)):
-        if n is None: continue
+    ps = list(R); shown = D.duo(res) or ps
+    if len(shown) > 2:  # con más de dos no se elige una pareja por el usuario
+        me = res["meta"].get("me")
+        shown = [st.selectbox("Participante", ps, index=ps.index(me) if me in ps else 0, format_func=lambda n: f"{R[n]['label']} · {R[n]['civ']}")]
+    for col, n in zip(_cols(len(shown)), shown):
         v = R[n]; col.markdown(f'<h4 style="color:{v["color"]}">{v["label"]} · {v["civ"]}</h4>', unsafe_allow_html=True)
         x = b[b.player == n]
         with col:
@@ -198,9 +217,10 @@ def render_actividad(res, data_dir, cfg):
     st.caption("Todos los comandos del archivo; no es eAPM (no distingue los efectivos). Un minuto en 0 significa sin comandos registrados.")
     _chart(C.activity_lines(a, res))
     cpm = D.commands_per_min(res); R = D.roles(res)
-    cols = _cols(len(R))
-    for c, (n, v) in zip(cols, R.items()):
-        c.markdown(T.stat(v["label"], f"{cpm.get(n, '—')}", "comandos/min de media", v["color"]), unsafe_allow_html=True)
+    items = list(R.items()); per_row = min(4, len(items)) or 1
+    for i in range(0, len(items), per_row):
+        for c, (n, v) in zip(_cols(per_row), items[i:i + per_row]):
+            c.markdown(T.stat(v["label"], f"{cpm.get(n, '—')}", "comandos/min de media", v["color"]), unsafe_allow_html=True)
     ac = pd.DataFrame(res.get("action_counts") or [])
     if not ac.empty:
         with st.expander("Comandos por tipo"):
@@ -215,18 +235,20 @@ def render_historial(data_dir):
     f1, f2, f3 = _cols(3)
     civ = f1.multiselect("Tu civilización", sorted(h["Tu civ"].unique())); riv = f2.multiselect("Civ rival", sorted(h["Civ rival"].unique()))
     rs = f3.multiselect("Resultado", sorted(h.Resultado.unique()))
-    x = h
-    if civ: x = x[x["Tu civ"].isin(civ)]
-    if riv: x = x[x["Civ rival"].isin(riv)]
-    if rs: x = x[x.Resultado.isin(rs)]
-    st.caption(f"{len(x)} de {len(h)} partidas. Sin `my_profile_ids` 'Tu civ' es el jugador 1 y el resultado queda desconocido.")
-    hx = x[["Fecha", "Duración", "Mapa", "Tu civ", "Civ rival", "Resultado"]].copy(); cfg = {}
-    u1, u2 = [A.default().data_uri("civs", c) for c in hx["Tu civ"]], [A.default().data_uri("civs", c) for c in hx["Civ rival"]]
+    keep = pd.Series(True, index=h.index)
+    for col, wanted in (("Tu civ", civ), ("Civ rival", riv), ("Resultado", rs)):
+        if wanted: keep &= h[col].isin(wanted)
+    x = h.loc[keep]
+    st.caption(f"{len(x)} de {len(h)} partidas. 'Civ rival' y resultado solo en 1v1 ranked. Sin `my_profile_ids`, en 1v1 'Tu civ' es el jugador 1.")
+    hx = x[["Fecha", "Duración", "Mapa", "Jugadores", "Tu civ", "Civ rival", "Resultado"]].copy(); cfg = {}
+    u1, u2 = ([A.default().data_uri("civs", c) or "" for c in hx[col]] for col in ("Tu civ", "Civ rival"))  # None se vería como texto
     if any(u1) or any(u2):  # emblemas pequeños solo si hay iconos
-        hx.insert(3, "Tú", u1); hx.insert(5, "Rival", u2)
+        hx.insert(hx.columns.get_loc("Tu civ"), "Tú", u1); hx.insert(hx.columns.get_loc("Civ rival"), "Rival", u2)
         cfg = {"Tú": st.column_config.ImageColumn("", width="small"), "Rival": st.column_config.ImageColumn("", width="small")}
     st.dataframe(hx, hide_index=True, width="stretch", column_config=cfg or None)
-    pick = st.selectbox("Abrir partida", x.match_id.tolist(), format_func=lambda i: f"{x[x.match_id == i].Fecha.iloc[0]} · {x[x.match_id == i]['Tu civ'].iloc[0]} vs {x[x.match_id == i]['Civ rival'].iloc[0]}") if len(x) else None
+    labels = {r["match_id"]: f"{r['Fecha']} · {r['Tu civ']} vs {r['Civ rival']}" if r["Civ rival"] != "—" else f"{r['Fecha']} · {r['Jugadores']} jugadores · {r['Tu civ']}"
+              for r in x.to_dict("records")}
+    pick = st.selectbox("Abrir partida", x.match_id.tolist(), format_func=labels.get) if len(x) else None
     st.subheader("Llegada a Feudal por partida")
     if len(x) >= 1 and x.feudal_tu_s.notna().any():
         _chart(C.history_points(x))
@@ -239,7 +261,8 @@ def render_tecnica(res, obs):
     st.subheader("Procedencia y calidad de datos")
     prov = {"Archivo": res["file"], "SHA-256": res["sha256"], "Tamaño (B)": res["size"], "Analizado": res["analyzed_at"], "App": res["app_version"],
             "Esquema de resultado": res.get("result_schema", 1), "Parser": m["parser"], "Parser de cabecera": m["header_parser"], "Dataset de referencia": m["refdata"],
-            "Versión de guardado": m.get("save_version"), "Versión de juego (cabecera)": m.get("game_version_header"), "Cabecera validada": m.get("header_validated"),
+            "Versión de guardado": m.get("save_version"), "Build del juego (cabecera)": m.get("game_build"), "Leaderboard del rating": m.get("rating_leaderboard_id"),
+            "Versión de juego (cabecera)": m.get("game_version_header"), "Cabecera validada": m.get("header_validated"),
             "Cuerpo leído completo": m["parse_complete"], "Final confirmado (postgame)": m["end_confirmed"], "Modo (inferido)": f"{m['mode']} · {m['mode_source']}",
             "Resultado": f"{m['result_source']} · fiabilidad {m['result_reliability']}", "Mapeo de rating validado": m.get("rating_mapping_validated"), "Errores": "; ".join(m["errors"]) or "ninguno"}
     _df(pd.DataFrame({"Campo": list(prov), "Valor": [str(v) for v in prov.values()]}))

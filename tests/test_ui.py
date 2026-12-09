@@ -7,16 +7,16 @@ from rtslab.ui import data as D
 MID = "0123456789abcdef"
 
 
-def synth(**over):
+def synth(**over) -> dict:
     """Resultado mínimo y coherente: jugador 1 (tú) y 2 (rival), 12 min."""
-    meta = dict(me=1, duration_ms=720_000, map_name="Arabia", mode="ranked_1v1", ranked_1v1=True, my_result="win", end_confirmed=True, usable=True,
+    meta: dict = dict(me=1, duration_ms=720_000, map_name="Arabia", mode="ranked_1v1", ranked_1v1=True, my_result="win", end_confirmed=True, usable=True,
                 parser="mgz==x", header_parser="h", refdata="r", save_version=68.9, game_version_header="VER 9.4", header_validated=True,
                 parse_complete=True, mode_source="s", result_source="RESIGN (inferido)", result_reliability="medium", errors=[], winner=1, map_status="ok")
     age = lambda p, a, order, arr, w: dict(player=p, age=a, order_ms=order, effective_start_ms=arr - 130_000, arrival_ms=arr, queue_wait_s=w, implied_speed=1.0)
     vil = lambda p, t, n: dict(player=p, t_ms=t, unit="Villager", unit_id=83, amount=n, category="villager", building_ids=[1], seq=t)
     mil = lambda p, t, u, n: dict(player=p, t_ms=t, unit=u, unit_id=74, amount=n, category="military_or_other", building_ids=[2], seq=t)
     bo = lambda p, t, k, w: dict(player=p, t_ms=t, kind=k, what=w, seq=t, evidence="observed")
-    res = dict(match_id=MID, sha256=MID * 4, file="a.aoe2record", size=1, played_at="2026-01-02T10:00:00", analyzed_at="x", app_version="t", status="ok", meta=meta,
+    res: dict = dict(match_id=MID, sha256=MID * 4, file="a.aoe2record", size=1, played_at="2026-01-02T10:00:00", analyzed_at="x", app_version="t", status="ok", meta=meta,
                players=[dict(number=1, civ="Franks"), dict(number=2, civ="Mongols")], result_schema=2, calibration=None,
                action_counts=[dict(player=1, action="MOVE", n=240), dict(player=2, action="MOVE", n=120)],
                activity=[dict(player=1, minute=0, n=30), dict(player=1, minute=2, n=10), dict(player=2, minute=1, n=5)],
@@ -77,6 +77,51 @@ class Pure(unittest.TestCase):
         self.assertEqual(sorted(v["label"] for v in R.values()), ["Jugador 1", "Jugador 2"]); self.assertFalse(any(v["is_me"] for v in R.values()))
 
 
+CIVS = ["Franks", "Mongols", "Britons", "Aztecs", "Goths", "Persians", "Huns", "Celts"]
+
+
+def synth_team(n=8, mode="ranked_team", **over):
+    """Misma partida sintética con n participantes y sin duelo confirmado."""
+    r = synth(**over)
+    r["meta"].update(mode=mode, ranked_1v1=False if mode == "ranked_team" else None, my_result=None, winner=None)
+    r["players"] = [dict(number=i + 1, civ=CIVS[i], rating_postgame=None, rank_postgame=None) for i in range(n)]
+    r["result_schema"] = over.get("result_schema", 3)
+    return r
+
+
+class NoDuel(unittest.TestCase):
+    def test_no_rival_ally_or_pairing_without_confirmed_duel(self):
+        for r in (synth_team(), synth_team(2, "desconocido"), synth_team(4, "desconocido")):
+            with self.subTest(n=len(r["players"]), mode=r["meta"]["mode"]):
+                R = D.roles(r)
+                self.assertEqual([v["label"] for v in R.values()][:2], ["Tú", "Jugador 2"])
+                self.assertEqual(len({v["color"] for v in R.values()}), len(R))
+                self.assertIsNone(D.duo(r)); self.assertEqual(D.findings(r), [])
+
+    def test_confirmed_duel_keeps_previous_behaviour(self):
+        r = synth(); self.assertEqual(D.duo(r), (1, 2)); self.assertEqual(D.roles(r)[2]["label"], "Rival")
+
+    def test_eight_distinct_colors_when_me_unknown(self):
+        r = synth_team(); r["meta"]["me"] = None
+        self.assertEqual(len({v["color"] for v in D.roles(r).values()}), 8)
+
+    def test_old_result_view_drops_unsupported_claims_without_rewriting_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            old = synth_team(2, "desconocido", result_schema=2)
+            old["meta"].update(winner=1, my_result="win", result_source="RESIGN (inferido)")
+            old["players"][0].update(rating_postgame=1500, rank_postgame=9)
+            S.save(d, old); f = next(Path(d).rglob("*.json")); before = f.read_bytes()
+            r = S.load(d, MID) or {}
+            self.assertEqual((r["meta"]["winner"], r["meta"]["my_result"], r["players"][0]["rating_postgame"]), (None, None, None))
+            self.assertIsNone(S.history(d)[0]["my_result"]); self.assertEqual(f.read_bytes(), before)
+            S.save(d, synth()); self.assertEqual((S.load(d, MID) or {})["meta"]["my_result"], "win")  # 1v1 ranked intacto
+
+    def test_history_keeps_team_games_without_rival(self):
+        with tempfile.TemporaryDirectory() as d:
+            S.save(d, synth_team()); h = D.history_frame(d).iloc[0]
+            self.assertEqual((h["Jugadores"], h["Tu civ"], h["Civ rival"], h["Resultado"]), (8, "Franks", "—", "desconocido"))
+
+
 class App(unittest.TestCase):
     """Recorre todas las secciones con AppTest sobre datos sintéticos, completos e incompletos."""
     def setUp(self):
@@ -100,6 +145,38 @@ class App(unittest.TestCase):
     def test_all_sections_render_incomplete_result(self):
         r = synth(); r["tables"] = dict(age_ups=r["tables"]["age_ups"]); r["activity"] = []; r["timeline_extra"] = []; r["action_counts"] = []
         self.assertEqual(self._run(r)[1], {})  # sin producción, build order ni idle TC: la UI no debe romperse
+
+    def test_team_game_sections_name_no_rival_or_winner(self):
+        from streamlit.testing.v1 import AppTest
+        S.save(self.tmp, synth_team())
+        at = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "src/rtslab/ui/app.py"), default_timeout=60).run()
+        for s in ["Resumen", "Economía", "Militar", "Build order", "Timeline", "Actividad", "Validación técnica"]:
+            at.radio(key="nav").set_value(s).run()
+            self.assertFalse(at.exception, s)
+            text = " ".join(str(x.value) for x in (*at.markdown, *at.caption))
+            for bad in ('>Rival', "Rival 1", "Victoria", "Derrota", "frente a"):
+                self.assertNotIn(bad, text, s)
+            if s == "Resumen":
+                for civ in CIVS:
+                    self.assertIn(civ, text)
+
+    def test_all_sections_render_unranked_two_players(self):
+        self.assertEqual(self._run(synth_team(2, "desconocido"))[1], {})
+
+    def test_open_team_game_from_history(self):
+        from streamlit.testing.v1 import AppTest
+        S.save(self.tmp, synth()); S.save(self.tmp, synth_team(match_id="f" * 16, played_at="2026-01-01T10:00:00"))
+        at = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "src/rtslab/ui/app.py"), default_timeout=60).run()
+        at.radio(key="nav").set_value("Historial").run()
+        result_filter = next(m for m in at.multiselect if m.label == "Resultado")
+        result_filter.set_value(["desconocido"]).run()
+        self.assertEqual(len(at.dataframe[0].value), 1)  # solo la de equipo
+        next(m for m in at.multiselect if m.label == "Resultado").set_value([]).run()
+        self.assertEqual(len(at.dataframe[0].value), 2)
+        next(s for s in at.selectbox if s.label == "Abrir partida").set_value("f" * 16).run()
+        next(b for b in at.button if b.label == "Abrir esta partida en el resumen").click().run()
+        self.assertFalse(at.exception)
+        self.assertEqual((at.radio(key="nav").value, at.selectbox(key="hist").value), ("Resumen", "f" * 16))
 
     def test_unusable_result_shows_error_not_metrics(self):
         r = synth(status="no_usable", tables={}); r["meta"]["errors"] = ["body: EOF"]

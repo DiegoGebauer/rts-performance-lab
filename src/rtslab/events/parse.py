@@ -10,11 +10,13 @@ import json, os, re, time
 from importlib import metadata
 from mgz import fast
 from mgz.fast.enums import Operation
+from ..duel import NO_DUEL, is_confirmed_duel
 from ..ingest import header as H
 from ..knowledge import refdata as R
 
 HEADER_PARSER = "rtslab-header 0.2"
 AGE_MSG = re.compile(r"advanced to the (\w+) Age")
+RATING_LEADERBOARDS = {"ranked_1v1": (1, 3, 13), "ranked_team": (2, 4, 14)}
 
 
 def _json(b):
@@ -37,7 +39,8 @@ def parse_replay(path, my_profile_ids=()):
                 errors=[], header_ok=False, parse_complete=False, end_confirmed=False, usable=False,
                 n_players=0, n_actions=0, duration_ms=0, mode="desconocido", ranked_1v1=None, winner=None,
                 me=None, my_result=None, resigned=[], result_source="no determinado", result_reliability="none",
-                leaderboard_ids=[], mode_source="no determinado", map_id=None, map_name=None, map_status="no_parseado")
+                leaderboard_ids=[], mode_source="no determinado", map_id=None, map_name=None, map_status="no_parseado",
+                game_build=None, rating_leaderboard_id=None)
     out = dict(meta=meta, players=[], events=[], chat=[], postgame=None)
 
     def fail(stage, e):
@@ -46,7 +49,7 @@ def parse_replay(path, my_profile_ids=()):
     try:
         hl, raw, game, save = H.read_header(path)
         meta.update(game_version_header=game, save_version=save, header_len=hl,
-                    header_validated=save in H.VALIDATED_SAVE)
+                    header_validated=save in H.VALIDATED_SAVE, game_build=H.parse_build(raw, save))
         players = H.parse_players(raw, save); meta.update(H.parse_map(raw, save))
     except H.HeaderError as e:
         fail("header", e); meta["parse_seconds"] = round(time.time() - t0, 2); return out
@@ -91,17 +94,21 @@ def parse_replay(path, my_profile_ids=()):
     elif lb and len(players) > 2 and any(i in (2, 4, 14) for i in lb_ids):
         meta["mode"], meta["ranked_1v1"] = "ranked_team", False
     # Rating: solo si los 'number' del postgame son exactamente {player_id-1}; si no, desconocido.
-    pg = {x["number"] + 1: (x["rating"], x["rank"]) for x in (lb[0]["players"] if lb else [])}
-    pg_ok = bool(pg) and set(pg) == nums
+    cands = [x for x in lb if x["id"] in RATING_LEADERBOARDS.get(str(meta["mode"]), ())]
+    rows = cands[0]["players"] if len(cands) == 1 else []  # dos candidatos: ambiguo
+    pg = {x["number"] + 1: (x["rating"], x["rank"]) for x in rows}
+    pg_ok = bool(pg) and len(pg) == len(rows) and set(pg) == nums  # filas duplicadas o ausentes: desconocido
+    meta["rating_leaderboard_id"] = cands[0]["id"] if pg_ok else None
     for p in players:
         p["rating_postgame"], p["rank_postgame"] = pg.get(p["number"], (None, None)) if pg_ok else (None, None)
         p["civ"] = R.civ(p["civ_id"])
     meta["rating_mapping_validated"] = False  # number = player_id-1 sigue sin contrastarse con el juego
-    # Resultado: 1v1 con 2 ids distintos validados y UN RESIGN de uno de ellos.
+    # Resultado: solo en duelo confirmado, con 2 ids distintos validados y UN RESIGN de uno de ellos.
     resigns = sorted({e["player"] for e in events if e["action"] == "RESIGN"}); meta["resigned"] = resigns
     mine = [p["number"] for p in players if p["profile_id"] in set(my_profile_ids)]
     meta["me"] = mine[0] if len(mine) == 1 else None
-    meta["winner"], meta["result_source"] = infer_winner(nums, resigns, meta["usable"], len(players))
+    meta["winner"], meta["result_source"] = (infer_winner(nums, resigns, meta["usable"], len(players))
+                                             if is_confirmed_duel(meta["mode"], len(players)) else (None, NO_DUEL))
     if meta["winner"] is not None:
         meta["result_reliability"] = "medium"
     meta["my_result"] = (None if meta["me"] is None or meta["winner"] is None

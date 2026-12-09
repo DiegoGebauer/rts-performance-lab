@@ -58,8 +58,8 @@ section = st.session_state.get("nav", SECTIONS[0])
 if section == "Historial":
     st.header("Historial")
     pick = P.render_historial(DATA)
-    if pick and st.button("Abrir esta partida en el resumen"):
-        st.session_state["sel"] = pick; st.session_state["nav"] = "Resumen"; st.rerun()
+    if pick:  # callback: el estado de los widgets de la barra lateral solo puede cambiarse antes de crearlos
+        st.button("Abrir esta partida en el resumen", on_click=lambda: st.session_state.update(sel=pick, hist=pick, nav="Resumen"))
     st.stop()
 
 res = S.load(DATA, st.session_state["sel"])

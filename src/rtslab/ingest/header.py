@@ -52,6 +52,11 @@ def _u32(raw, p):
     return struct.unpack("<I", raw[p:p + 4])[0] if 0 <= p <= len(raw) - 4 else None
 
 
+def parse_build(raw, save=None):
+    """Número de update del juego (u32 en el byte 16); None en versiones de guardado no validadas."""
+    return _u32(raw, 16) if save in VALIDATED_SAVE else None
+
+
 def civ_field(raw, s):
     """-> (civ_id|None, status). status: ok | not_found | ambiguous."""
     hits = []

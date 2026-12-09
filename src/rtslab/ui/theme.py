@@ -37,6 +37,10 @@ h2 {{ border-bottom:1px solid {LINE}; padding-bottom:.35rem; }}
 .mono {{ display:inline-flex; align-items:center; justify-content:center; vertical-align:middle; margin:0 .7rem; border:1px solid {GOLD}; border-radius:50%;
         font-family:"Palatino Linotype",Georgia,serif; font-size:1.1rem; background:#10151c; }}
 h3.ic, h4.ic {{ display:flex; align-items:center; }}
+.roster {{ display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:.6rem; margin-bottom:1rem; }}
+.player {{ display:flex; align-items:center; background:{PANEL}; border:1px solid {LINE}; border-top:3px solid var(--c); border-radius:3px; padding:.6rem .4rem; }}
+.player .civ {{ font-family:"Palatino Linotype","Book Antiqua",Georgia,serif; font-size:1.3rem; line-height:1.1; }}
+.player small {{ display:block; font-family:"Segoe UI",sans-serif; font-size:.82rem; color:var(--c); }}
 .hero-meta .ico {{ margin-right:.3rem; }}
 @media (max-width:760px) {{ .hero {{ grid-template-columns:1fr; text-align:center; }} .hero .own,.hero .riv {{ text-align:center; }} }}
 :focus-visible {{ outline:2px solid {GOLD}; outline-offset:2px; }}
@@ -57,6 +61,13 @@ def hero(R, a, b, result, mapa, dur, mode, emb_a="", emb_b="", map_icon="", res_
             f'<div class="seal"><div class="vs">frente a</div><div class="res" style="color:{col}">{res_icon}{txt}</div></div>'
             f'<div class="side riv">{emb_b}{escape(rb["civ"])}<small>{escape(rb["label"])}</small></div></div>'
             f'<div class="hero-meta">{map_icon}{escape(mapa)} · {escape(dur)} · {escape(mode)}</div>')
+
+
+def roster(R, emblems):
+    """Participantes sin bandos: una tarjeta por jugador, en orden de número."""
+    cards = "".join(f'<div class="player" style="--c:{v["color"]}">{emblems[n]}<div class="civ">{escape(v["civ"])}<small>{escape(v["label"])}</small></div></div>'
+                    for n, v in R.items())
+    return f'<div class="roster">{cards}</div>'
 
 
 def stat(label, value, sub="", color=None, tags="", icon=""):
