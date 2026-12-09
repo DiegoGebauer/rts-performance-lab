@@ -306,6 +306,105 @@ class ModeTests(unittest.TestCase):
         self.assertFalse(m["usable"]); self.assertIsNone(m["winner"])
 
 
+class PostgameTests(unittest.TestCase):
+    duration = 60_000
+
+    def parse(self, tail: bytes) -> dict:
+        header = raw_header(player_block(1, 24), player_block(2, 12))
+        compressed = zlib.compress(header, wbits=-15)
+        prefix = struct.pack("<II", 8 + len(compressed), 0) + compressed
+        log_meta = struct.pack("<I32x", 500)
+        sync = struct.pack("<II", Operation.SYNC.value, self.duration)
+        stop = struct.pack("<IIBbhI", Operation.ACTION.value, 4, fast.Action.STOP.value, 1, 0, 1)
+        resign = struct.pack("<IIBbhBI", Operation.ACTION.value, 5, fast.Action.RESIGN.value, 2, 1, 0, 2)
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "synthetic.aoe2record"
+            path.write_bytes(prefix + log_meta + sync + stop + resign + tail)
+            return parse_replay(path)
+
+    def postgame(self, identifier: int, block: bytes) -> bytes:
+        reversed_tail = b"\0" * 8 + struct.pack(">IIII", 1, 1, identifier, len(block)) + block[::-1]
+        return struct.pack("<I", Operation.POSTGAME.value) + reversed_tail[::-1]
+
+    def assert_unreadable_postgame(self, result: dict, error_type: str):
+        meta = result["meta"]
+        self.assertTrue(meta["usable"])
+        self.assertTrue(meta["parse_complete"])
+        self.assertFalse(meta["end_confirmed"])
+        self.assertEqual(meta["postgame_status"], "unreadable")
+        self.assertTrue(meta["postgame_error"].startswith(f"{error_type}:"))
+        self.assertEqual(meta["errors"], [f"postgame: {meta['postgame_error']}"])
+        self.assertIsNone(result["postgame"])
+        self.assertEqual(result["events"], self.parse(b"")["events"])
+        self.assertEqual(meta["n_actions"], 2)
+        self.assertEqual(meta["mode"], "desconocido")
+        self.assertIsNone(meta["winner"])
+        self.assertIsNone(meta["rating_leaderboard_id"])
+        self.assertEqual([p["rating_postgame"] for p in result["players"]], [None, None])
+
+    def test_unknown_block(self):
+        self.assert_unreadable_postgame(self.parse(self.postgame(99, b"")), "ValueError")
+
+    def test_known_but_unparsed_block(self):
+        # En la versión fijada todos los miembros del enum tienen decodificador.
+        with mock.patch.object(fast, "Postgame", return_value=object()):
+            result = self.parse(self.postgame(99, b""))
+        self.assert_unreadable_postgame(result, "RuntimeError")
+        self.assertEqual(result["meta"]["postgame_error"], "RuntimeError: unparsed postgame block")
+
+    def test_truncated_postgame(self):
+        tail = self.postgame(fast.Postgame.WORLD_TIME.value, b"\0")
+        self.assert_unreadable_postgame(self.parse(tail), "EOFError")
+
+    def test_postgame_read_error_is_retained(self):
+        tail = self.postgame(fast.Postgame.WORLD_TIME.value, struct.pack("<I", self.duration))
+        with mock.patch.object(fast, "postgame", side_effect=OSError("lectura interrumpida")):
+            result = self.parse(tail)
+        self.assert_unreadable_postgame(result, "OSError")
+        self.assertEqual(result["meta"]["postgame_error"], "OSError: lectura interrumpida")
+
+    def test_postgame_fields_when_header_fails(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "invalid.aoe2record"
+            path.write_bytes(b"\0" * 100)
+            result: dict = parse_replay(path)
+        meta = result["meta"]
+        self.assertFalse(meta["header_ok"])
+        self.assertEqual(meta["postgame_status"], "absent")
+        self.assertIsNone(meta["postgame_error"])
+
+    def test_failed_non_postgame_operation(self):
+        # ACTION sin longitud y un id desconocido que mgz intenta leer como SAVE.
+        for op_id in (Operation.ACTION.value, 99):
+            with self.subTest(op_id=op_id):
+                meta = self.parse(struct.pack("<I", op_id))["meta"]
+                self.assertFalse(meta["parse_complete"])
+                self.assertFalse(meta["usable"])
+                self.assertEqual(meta["postgame_status"], "absent")
+                self.assertIsNone(meta["postgame_error"])
+                self.assertTrue(meta["errors"][0].startswith("body:"))
+
+    def test_absent_postgame(self):
+        meta = self.parse(b"")["meta"]
+        self.assertTrue(meta["usable"])
+        self.assertFalse(meta["end_confirmed"])
+        self.assertEqual(meta["postgame_status"], "absent")
+        self.assertIsNone(meta["postgame_error"])
+
+    def test_readable_postgame_confirms_matching_duration_only(self):
+        for world_time in (self.duration, self.duration + 1):
+            with self.subTest(world_time=world_time):
+                tail = self.postgame(fast.Postgame.WORLD_TIME.value, struct.pack("<I", world_time))
+                result = self.parse(tail)
+                meta = result["meta"]
+                self.assertEqual(result["postgame"], {"world_time": world_time})
+                self.assertTrue(meta["usable"])
+                self.assertEqual(meta["postgame_status"], "ok")
+                self.assertIsNone(meta["postgame_error"])
+                self.assertEqual(meta["end_confirmed"], world_time == self.duration)
+                self.assertEqual(meta["errors"], [])
+
+
 class Integration(unittest.TestCase):
     def test_raw_replays_parse_and_hash(self):
         cfg = load(); man = I.load_manifest(cfg["data_dir"] / "raw" / "manifest.jsonl")

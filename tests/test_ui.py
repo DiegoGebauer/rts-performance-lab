@@ -568,5 +568,47 @@ class App(unittest.TestCase):
         self.assertFalse(at.exception); self.assertTrue(any("no es utilizable" in e.value for e in at.error))
 
 
+class CompletionNotes(unittest.TestCase):
+    def test_status_notes_distinguish_all_new_states_and_keep_details(self):
+        cases = [
+            ("incompleta", "awaiting_end", "Aún no se encontró el postgame.", ["body: preserved"]),
+            ("final_no_verificado", "end_unverified", "No se pudo leer el postgame.", ["postgame: preserved"]),
+            ("no_usable", "unreadable", "Cabecera inválida.", ["header: preserved"]),
+            ("ok", "complete", "El final coincide.", []),
+        ]
+        notes = []
+        for status, state, reason, errors in cases:
+            result: dict = {"status": status, "completeness": {"state": state, "reasons": [reason]}, "meta": {"errors": errors}}
+            note = D.status_note(result); notes.append(note)
+            self.assertTrue(note)
+            self.assertIn(reason, note)
+            for error in errors:
+                self.assertIn(error, note)
+        self.assertEqual(len(set(notes)), 4)
+
+    def test_old_result_note_and_match_markers(self):
+        old = synth(status="ok")
+        old.pop("completeness", None)
+        self.assertTrue(D.status_note(old))
+        incomplete = synth(status="incompleta")
+        unverified = synth(status="final_no_verificado")
+        self.assertIn("Grabación incompleta", D.match_label(incomplete))
+        self.assertIn("Final no verificado", D.match_label(unverified))
+
+    def test_history_only_contains_ok_and_loads_legacy_schema(self):
+        with tempfile.TemporaryDirectory() as d:
+            old = synth()
+            old.pop("completeness", None)
+            old["result_schema"] = 3
+            S.save(d, old)
+            for status in ("incompleta", "final_no_verificado", "no_usable"):
+                S.save(d, synth(match_id=(str(len(status)) * 16)[:16], status=status))
+            loaded = S.load(d, MID)
+            self.assertIsNotNone(loaded)
+            if loaded is not None:
+                self.assertEqual(len(loaded["match_id"]), 16)
+            self.assertEqual(len(D.history_frame(d)), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

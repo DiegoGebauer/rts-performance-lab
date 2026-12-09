@@ -110,7 +110,7 @@ def main():
             st.session_state["hist"] = result["match_id"]
             st.success("Partida nueva analizada." if state == "nuevo" else "Ya estaba analizada (mismo SHA-256): no se duplica.")
             if result["status"] != "ok":
-                st.warning("No se pudo analizar por completo: " + "; ".join(result["meta"]["errors"])[:300])
+                st.warning(D.status_note(result))
 
     matches, labels = read_history(data_dir)
     with match_selector:
@@ -136,7 +136,7 @@ def main():
         if res is None:
             st.error("No se pudo leer el resultado guardado de esta partida.")
         elif res["status"] != "ok":
-            st.error("Esta partida no es utilizable: no se calculan métricas. Detalle: " + ("; ".join(res["meta"]["errors"]) or "sin detalle"))
+            st.error(D.status_note(res))
         else:
             with match_header:
                 roles = D.roles(res)

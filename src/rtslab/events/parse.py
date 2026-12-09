@@ -3,7 +3,7 @@
 Cabecera: parser propio (ingest/header.py). Cuerpo: mgz.fast. Todo evento aquí es 'observed':
 un comando emitido o un mensaje registrado, nunca una acción completada.
 Estados: header_ok (cabecera interpretable y coherente con el cuerpo) · parse_complete (cuerpo leído
-hasta EOF sin error) · end_confirmed (postgame presente y su world_time == duración del cuerpo).
+sin error antes del postgame) · end_confirmed (postgame presente y su world_time == duración del cuerpo).
 `usable` = header_ok y parse_complete: solo esas partidas alimentan métricas.
 """
 import json, os, re, time
@@ -15,6 +15,7 @@ from ..ingest import header as H
 from ..knowledge import refdata as R
 
 HEADER_PARSER = "rtslab-header 0.2"
+POSTGAME_OPCODE = Operation.POSTGAME.value.to_bytes(4, "little")
 AGE_MSG = re.compile(r"advanced to the (\w+) Age")
 RATING_LEADERBOARDS = {"ranked_1v1": (1, 3, 13), "ranked_team": (2, 4, 14)}
 
@@ -40,11 +41,13 @@ def parse_replay(path, my_profile_ids=()):
                 n_players=0, n_actions=0, duration_ms=0, mode="desconocido", ranked_1v1=None, winner=None,
                 me=None, my_result=None, resigned=[], result_source="no determinado", result_reliability="none",
                 leaderboard_ids=[], mode_source="no determinado", map_id=None, map_name=None, map_status="no_parseado",
-                game_build=None, rating_leaderboard_id=None)
+                game_build=None, rating_leaderboard_id=None, postgame_status="absent", postgame_error=None)
     out = dict(meta=meta, players=[], events=[], chat=[], postgame=None)
 
     def fail(stage, e):
-        meta["errors"].append(f"{stage}: {type(e).__name__}: {e}")
+        error = f"{type(e).__name__}: {e}"
+        meta["errors"].append(f"{stage}: {error}")
+        return error
 
     try:
         hl, raw, game, save = H.read_header(path)
@@ -62,8 +65,20 @@ def parse_replay(path, my_profile_ids=()):
             fail("meta", e)
         else:
             try:
-                while f.tell() < size:
-                    op, d = fast.operation(f)
+                while (op_start := f.tell()) < size:
+                    try:
+                        op, d = fast.operation(f)
+                    except Exception as e:
+                        # mgz solo devuelve el tipo tras leer la operación. Recupera el id si falla.
+                        failed_at = f.tell()
+                        f.seek(op_start)
+                        if f.read(4) != POSTGAME_OPCODE:
+                            f.seek(failed_at)
+                            raise
+                        meta["postgame_status"] = "unreadable"
+                        meta["postgame_error"] = fail("postgame", e)
+                        post = None
+                        break
                     if op is Operation.SYNC:
                         t += d[0]
                     elif op is Operation.ACTION:
@@ -73,6 +88,7 @@ def parse_replay(path, my_profile_ids=()):
                         chat.append((t, _json(d)))
                     elif op is Operation.POSTGAME:
                         post = d
+                        meta["postgame_status"] = "ok"
                 meta["parse_complete"] = True
             except Exception as e:  # EOF a mitad de operación, formato desconocido...
                 fail("body", f"{e!r} en byte {f.tell()}/{size}")

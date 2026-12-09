@@ -4,12 +4,13 @@ import time
 from collections import Counter
 from pathlib import Path
 from .events.parse import parse_replay
+from .ingest.completeness import assess
 from .ingest import ingest as I
 from .metrics.metrics import compute
 from .storage import results as S
 
 APP_VERSION = "alpha-0.2"
-RESULT_SCHEMA = 3  # 2: añade `activity`; 3: rating del leaderboard del modo y ganador solo en duelo confirmado. Tablas sin cambios
+RESULT_SCHEMA = 4  # 4: ok exige final confirmado; añade estados de cierre y `completeness`. 3: rating del leaderboard y ganador solo en duelo confirmado
 SETTLE_S = 60  # un archivo modificado hace menos de esto puede seguir escribiéndose: no es una partida finalizada
 
 
@@ -36,19 +37,24 @@ def analyze(path, data_dir, my_profile_ids=(), force=False):
     known = next((x for x in I.load_manifest(Path(data_dir) / "raw" / "manifest.jsonl") if x["sha256"] == digest), None)
     played = known["source_mtime"] if known else time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(path.stat().st_mtime))  # la copia en raw no conserva la fecha original
     m = r["meta"]
+    completeness = assess(m)
+    status = {"complete": "ok", "awaiting_end": "incompleta",
+              "end_unverified": "final_no_verificado", "unreadable": "no_usable"}[completeness.state]
     res = dict(match_id=mid, sha256=digest, file=path.name, size=path.stat().st_size,
                played_at=played,
                analyzed_at=time.strftime("%Y-%m-%dT%H:%M:%S"), app_version=APP_VERSION,
-               status="ok" if m["usable"] else "no_usable", meta=m,
+               status=status, completeness={"state": completeness.state, "reasons": list(completeness.reasons)}, meta=m,
                players=[{k: p.get(k) for k in ("number", "civ", "civ_id", "rating_postgame", "rank_postgame")} for p in r["players"]],
                tables={}, action_counts=[], calibration=None, result_schema=RESULT_SCHEMA, activity=[])
-    if m["usable"]:
+    if status == "ok":
         tabs, cal = compute(r)
         res.update(tables=_clean(tabs), calibration=cal,
                    action_counts=[dict(player=p, action=a, n=n) for (p, a), n in sorted(Counter((e["player"], e["action"]) for e in r["events"]).items())])
         res["activity"] = [dict(player=p, minute=mi, n=n) for (p, mi), n in sorted(Counter((e["player"], e["t_ms"] // 60000) for e in r["events"]).items())]
         res["timeline_extra"] = [dict(t_ms=e["t_ms"], player=e["player"], action=e["action"]) for e in r["events"] if e["action"] in ("RESIGN", "DELETE", "BUY", "SELL", "TOWN_BELL")]
         I.ingest([path], Path(data_dir) / "raw", Path(data_dir) / "raw" / "manifest.jsonl")  # copia verificada de la partida válida
+    elif status == "final_no_verificado":
+        I.ingest([path], Path(data_dir) / "raw", Path(data_dir) / "raw" / "manifest.jsonl")
     S.save(data_dir, res)
     return "nuevo", res
 

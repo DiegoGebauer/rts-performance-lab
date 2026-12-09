@@ -100,7 +100,29 @@ def match_label(res):
         parts.append("Resultado ilegible · partida no utilizable")
     elif res.get("status") == "no_usable":
         parts.append("Partida no utilizable")
+    elif res.get("status") == "incompleta":
+        parts.append("Grabación incompleta")
+    elif res.get("status") == "final_no_verificado":
+        parts.append("Final no verificado")
     return " · ".join(parts) or "Partida sin detalles"
+
+
+def status_note(res) -> str:
+    """Explica el estado de cierre y conserva íntegros motivos y errores del parser."""
+    completeness = res.get("completeness")
+    errors = (res.get("meta") or {}).get("errors") or []
+    if not completeness:
+        return "Esta partida no es utilizable: no se calculan métricas. Detalle: " + ("; ".join(errors) or "sin detalle")
+    prefixes = {
+        "ok": "Partida completa",
+        "incompleta": "Grabación incompleta",
+        "final_no_verificado": "Final no verificado",
+        "no_usable": "Partida no utilizable",
+    }
+    prefix = prefixes.get(res.get("status"), "Análisis no válido")
+    details = list(completeness.get("reasons") or [])
+    details.extend(errors)
+    return prefix + (": " + "; ".join(str(detail) for detail in details) if details else ".")
 
 
 def distinct_labels(labels):

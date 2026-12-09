@@ -25,6 +25,8 @@ Alternativa por lotes **[impl]**: `cli.py process` genera CSV en `data/processed
 |---|---|---|
 | `src/rtslab/config.py` | `config.local.toml` + `RTSLAB_REPLAY_DIR`; rutas relativas a la raíz | impl |
 | `ingest/ingest.py` | escaneo, SHA-256, copia atómica verificada, manifiesto con lock, duplicado = mismo hash | impl |
+| `ingest/completeness.py` | clasificación de la evidencia de cierre y del tramo estable de observaciones | **[impl]** |
+| `ingest/snapshot.py` | instantánea con SHA-256 y verificación de cambios del origen durante la copia | **[impl]** |
 | `ingest/header.py` | parser propio de cabecera (mgz solo llega a save 66.6; aquí 68.9) | impl |
 | `events/parse.py` | `parse_replay`: cabecera + cuerpo (`mgz.fast`) → eventos observados, estados `header_ok/parse_complete/end_confirmed/usable`, modo y resultado inferidos | impl |
 | `knowledge/refdata.py` | nombres de civs/unidades/techs/mapas (aocref, dataset 33315) y duraciones nominales del TC | impl; sin costes |
