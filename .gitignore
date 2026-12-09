@@ -57,3 +57,6 @@ research/_local/
 # Iconos locales opcionales: NUNCA se versionan (assets del juego protegidos); solo su README
 /assets/*
 !/assets/README.md
+# Playwright CLI: configuración local y salida (puede contener datos de la partida)
+.playwright/
+.playwright-cli/

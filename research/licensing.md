@@ -56,3 +56,9 @@ Las reglas de Xbox incluyen restricciones sobre ingeniería inversa de assets y 
   - Un colaborador que ejecute el importador lo hace para su uso personal; compartir la carpeta `assets/` o ponerla en el repositorio queda fuera de lo permitido.
 - **Comercialización: no cubierta.** Las reglas exigen permiso para promover un negocio con Game Content y prohíben cobrar o monetizar con él. Antes de cualquier uso comercial habría que sustituir los iconos por arte propio o licenciado, o pedir permiso a Microsoft.
 - **Riesgo residual:** la licencia es revocable y la página puede haber cambiado desde su fecha; la procedencia de los PNG no es nuestra y no está verificada por nosotros.
+
+## Datos numéricos y textos de aoe2techtree (Fase 3A, 2026-12-08; no es asesoría legal)
+- `data/data.json`, árboles y cadenas se generan desde el DAT y los recursos de una instalación del juego (`scripts/generateDataFiles.py`). La MIT del repositorio no puede conceder derechos que su autor no tiene sobre ese contenido.
+- Mismo criterio que con los iconos: uso local, personal y no comercial; **no** se versionan ni redistribuyen. En el repositorio solo entrarían código propio, un manifiesto (commit y hashes) y correcciones de autoría propia (alias, mapeos).
+- Los textos de bonos son redacción del juego: no copiarlos al repositorio; los modificadores curados se expresan como datos propios.
+- Sin resolver: si los datos derivados por terceros son "Game Content" a efectos de las reglas, y la situación de `aocref` (sin licencia).
