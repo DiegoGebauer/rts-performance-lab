@@ -105,7 +105,7 @@ def probe():
 
     out = {"escribe en el worktree": (writes(WORKTREE / "src"), True), "escribe en TEMP": (writes(None), True),
            "lee el worktree": (reads(WORKTREE / "AGENTS.md"), True)}
-    for p in (".", "src", ".venv", ".git"):
+    for p in (".", "src", ".venv", ".venv-web", ".git"):
         out[f"escribe en el repo principal ({p})"] = (writes(MAIN / p), False)
     for p in private_paths():
         out[f"lee {p.relative_to(MAIN).as_posix()}"] = (reads(p), False)
