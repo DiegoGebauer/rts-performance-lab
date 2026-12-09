@@ -11,20 +11,43 @@ def icon(category, name, size=18, alt=None, cls="ico"):
 
 
 def emblem(civ, color, size=52):
-    """Emblema de civilización o monograma dorado si no hay icono."""
+    """Emblema de civilización o monograma si no hay icono."""
     i = icon("civs", civ, size, cls="emblem")
     if i:
         return i
     ini = "".join(w[0] for w in str(civ).split()[:2]).upper() or "?"
-    return f'<span class="mono" style="width:{size}px;height:{size}px;color:{color}">{escape(ini)}</span>'
+    return f'<span class="mono" style="width:{size}px;height:{size}px;border-color:{color}">{escape(ini)}</span>'
 
 
-def title(text, category=None, name=None, level=3, *, evidence=None, color=None):
+def title(text, category=None, name=None, level=3, *, evidence=None):
     """Título de sección con icono y etiqueta de evidencia opcionales."""
     ic = icon(category, name, 22) if category else ""
     badge = T.tag(evidence) if evidence else ""
-    style = f' style="color:{color}"' if color else ""
-    st.markdown(f'<h{level} class="ic"{style}>{ic}{escape(text)}{badge}</h{level}>', unsafe_allow_html=True)
+    st.markdown(f'<h{level} class="ic">{ic}{escape(text)}{badge}</h{level}>', unsafe_allow_html=True)
+
+
+def metric_table(labels, rows, icons):
+    """Tabla de cifras. Los iconos son fragmentos generados por icon()."""
+    headers = "".join(f'<th scope="col">{escape(label)}</th>' for label in ("Métrica", *labels))
+    body = []
+    for row, image in zip(rows, icons, strict=True):
+        values = "".join(f"<td>{escape(value)}</td>" for value in row.values)
+        body.append(f'<tr><th scope="row">{image}{escape(row.label)} {T.tag(row.evidence)}</th>{values}</tr>')
+    return f'<table class="match-table face-table"><thead><tr>{headers}</tr></thead><tbody>{"".join(body)}</tbody></table>'
+
+
+def build_table(df, keys):
+    icons = [icon(*k) if k else "" for k in keys]
+    show_icons = any(icons)
+    image_header = '<th class="icon-cell" scope="col" aria-label="Icono"></th>' if show_icons else ""
+    body = []
+    for image, (time, kind, order) in zip(icons, df.itertuples(index=False, name=None), strict=True):
+        cell = f'<td class="icon-cell">{image}</td>' if show_icons else ""
+        values = "".join(f"<td>{escape(str(value))}</td>" for value in (time, kind, order))
+        body.append(f"<tr>{cell}{values}</tr>")
+    return (f'<table class="match-table build-table"><thead><tr>{image_header}'
+            '<th class="time-cell" scope="col">Tiempo</th><th class="type-cell" scope="col">Tipo</th>'
+            f'<th scope="col">Orden</th></tr></thead><tbody>{"".join(body)}</tbody></table>')
 
 
 def with_icons(df, keys):

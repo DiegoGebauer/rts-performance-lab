@@ -34,17 +34,35 @@ def synth(**over) -> dict:
 
 
 class Pure(unittest.TestCase):
+    def test_age_race_reserves_height_for_rows_and_axes(self):
+        from rtslab.ui import charts as C
+
+        for res in (synth(), synth_team()):
+            n = len(res["players"])
+            with self.subTest(participants=n):
+                self.assertGreaterEqual(C.age_race(res).to_dict()["height"], 40 * n + 60)
+
+    def test_age_race_axis_uses_whole_minutes(self):
+        from rtslab.ui import charts as C
+
+        spec = C.age_race(synth()).to_dict()
+        axes = [layer["encoding"]["x"].get("axis") for layer in spec["layer"] if "axis" in layer["encoding"].get("x", {})]
+        self.assertTrue(axes)
+        for axis in axes:
+            self.assertEqual((axis["format"], axis["tickMinStep"]), ("d", 1))
+
     def test_amount_text_uses_distinct_buildings_and_keeps_both_readings(self):
         for ids, expected in (([1, 2], "3 o 6"), ([1, 1], "3"), ([1], "3"), ([], "3")):
             with self.subTest(ids=ids):
                 self.assertEqual(D.amount_text(*D.order_amounts([dict(amount=3, building_ids=ids)])), expected)
         self.assertEqual(D.order_amounts([dict(amount=3, building_ids=[1, 2]), dict(amount=2)]), (5, 8))
 
-    def test_villager_card_findings_and_group_use_the_same_readings(self):
+    def test_villager_row_and_group_use_the_same_readings(self):
         r = synth()
         D.production(r, "villager")[0]["building_ids"] = [1, 2]
         self.assertEqual(D.villagers_at_ten(r, [1, 2]), {1: "9 o 13", 2: "5"})
-        self.assertIn("Tú 9 o 13, Rival 5", " ".join(D.findings(r)))
+        row = next(row for row in D.face_to_face(r) if row.label.startswith("Aldeanos"))
+        self.assertEqual((row.values, row.evidence), (("9 o 13", "5"), "reconstructed"))
         self.assertIn("Aldeanos pedidos ×6 o 10 (acumulado 6;", " ".join(D.group_villagers(D.build_rows(r)).Orden))
 
     def test_distribution_keeps_players_separate_even_for_the_same_unit(self):
@@ -161,15 +179,69 @@ class Pure(unittest.TestCase):
         b = D.build_rows(synth()); g = D.group_houses(b)
         self.assertEqual(sum(1 for o in g.Orden if o.startswith("Casas")), 2)  # (jugador 1: 2 casas seguidas) + (jugador 2)
 
-    def test_findings_are_descriptive_and_from_data(self):
-        txt = " ".join(D.findings(synth()))
-        self.assertIn("Feudal: Tú 9:20, Rival 9:00", txt); self.assertIn("no es eAPM", txt)
-        for w in ("porque", "debes", "deberías", "recomend"):
-            self.assertNotIn(w, txt)
+    def test_face_to_face_reports_times_and_amounts_without_causes(self):
+        r = synth()
+        D.production(r, "military")[0]["building_ids"] = [1, 2]
+        rows = {row.label: row for row in D.face_to_face(r)}
+        self.assertEqual(rows["Llegada a Feudal"].values, ("9:20", "9:00 · 20 s antes"))
+        self.assertEqual(rows["Llegada a Castillos"].values, ("no alcanzada", "10:50"))
+        self.assertEqual(rows["Primera orden militar"].values, ("7:00 · 30 s antes", "7:30"))
+        self.assertEqual(rows["Unidades militares pedidas"].values, ("3 o 6", "2"))
+        self.assertEqual(rows["Unidades militares pedidas"].evidence, "reconstructed")
+        self.assertEqual(rows["Casas ordenadas"].evidence, "observed")
+        self.assertIn("Comandos/min (no es eAPM)", rows)
+        self.assertNotIn("Llegada a Imperial", rows)
+        text = str(rows)
+        for bad in ("Idle TC", "porque", "debes", "deberías", "recomend"):
+            self.assertNotIn(bad, text)
+        r["meta"]["duration_ms"] = 599_999
+        self.assertFalse(any(row.label.startswith("Aldeanos") for row in D.face_to_face(r)))
+        r["tables"] = {}
+        r["action_counts"] = []
+        self.assertEqual(D.face_to_face(r), [])
 
-    def test_findings_skip_missing_data(self):
-        r = synth(); r["tables"] = {}; r["action_counts"] = []
-        self.assertEqual(D.findings(r), [])  # sin datos no se inventa nada
+    def test_face_to_face_rounds_time_differences_to_whole_seconds(self):
+        for diff_ms, expected in ((62_350, "9:00 · 62 s antes"), (620, "9:00 · 1 s antes"), (499, "9:00")):
+            with self.subTest(diff_ms=diff_ms):
+                res = synth()
+                next(row for row in res["tables"]["age_ups"] if row["player"] == 1)["arrival_ms"] = 540_000 + diff_ms
+                feudal = next(row for row in D.face_to_face(res) if row.label == "Llegada a Feudal")
+                self.assertEqual(feudal.values[1], expected)
+
+    def test_match_label_uses_civs_in_own_first_order_and_only_inferred_duel_result(self):
+        r = synth(played_at="2026-12-05T21:14:00")
+        r["meta"].update(duration_ms=2_050_000, me=2)
+        r["players"][1]["civ"] = "Britons"
+        self.assertEqual(D.match_label(r), "Britons vs Franks · Arabia · 34:10 · Victoria (inf.) · 05 dic 21:14")
+        r["meta"]["my_result"] = None
+        self.assertEqual(D.match_label(r), "Britons vs Franks · Arabia · 34:10 · 05 dic 21:14")
+        r["status"] = "no_usable"
+        self.assertTrue(D.match_label(r).endswith("Partida no utilizable"))
+
+    def test_team_match_label_drops_duel_fields(self):
+        r = synth_team(played_at="2026-12-03T20:02:00")
+        r["meta"].update(my_result="win", map_name="Black Forest", duration_ms=3_150_000)
+        label = D.match_label(r)
+        self.assertEqual(label, "8 jugadores · Tú: Franks · Black Forest · 52:30 · 03 dic 20:02")
+        for bad in ("vs", "Rival", "Victoria", "Derrota"):
+            self.assertNotIn(bad, label)
+
+    def test_identical_match_labels_remain_distinct_options(self):
+        label = D.match_label(synth())
+        self.assertEqual(D.distinct_labels({"a": label, "b": label, "c": "Arena"}),
+                         {"a": f"{label} · 1 de 2", "b": f"{label} · 2 de 2", "c": "Arena"})
+
+    def test_html_tables_escape_cell_content(self):
+        import pandas as pd
+        from rtslab.ui.render_helpers import build_table, metric_table
+        row = D.MetricRow("<métrica>", "observed", None, ("<valor>",))
+        face = metric_table(["<participante>"], [row], [""])
+        self.assertIn("&lt;métrica&gt;", face)
+        self.assertIn("&lt;valor&gt;", face)
+        self.assertIn("&lt;participante&gt;", face)
+        build = build_table(pd.DataFrame([("0:02", "Construcción", "<orden>")]), [None])
+        self.assertNotIn("<orden>", build)
+        self.assertIn("&lt;orden&gt;", build)
 
     def test_activity_fills_empty_minutes_and_none_for_old_schema(self):
         a = D.activity(synth()); self.assertEqual(int(a[(a.Jugador == "Tú") & (a.minuto == 1)].comandos.iloc[0]), 0)
@@ -200,9 +272,9 @@ class NoDuel(unittest.TestCase):
         for r in (synth_team(), synth_team(2, "desconocido"), synth_team(4, "desconocido")):
             with self.subTest(n=len(r["players"]), mode=r["meta"]["mode"]):
                 R = D.roles(r)
-                self.assertEqual([v["label"] for v in R.values()][:2], ["Tú", "Jugador 2"])
+                self.assertEqual([v["label"] for v in R.values()][:2], ["Tú", "Mongols (J2)"])
                 self.assertEqual(len({v["color"] for v in R.values()}), len(R))
-                self.assertIsNone(D.duo(r)); self.assertEqual(D.findings(r), [])
+                self.assertIsNone(D.duo(r)); self.assertEqual(D.face_to_face(r), [])
 
     def test_confirmed_duel_keeps_previous_behaviour(self):
         r = synth(); self.assertEqual(D.duo(r), (1, 2)); self.assertEqual(D.roles(r)[2]["label"], "Rival")
@@ -210,6 +282,10 @@ class NoDuel(unittest.TestCase):
     def test_eight_distinct_colors_when_me_unknown(self):
         r = synth_team(); r["meta"]["me"] = None
         self.assertEqual(len({v["color"] for v in D.roles(r).values()}), 8)
+        from rtslab.ui import theme as T
+        self.assertTrue(set(D.OTHERS).isdisjoint({D.RIVAL, T.GOLD}))
+        r["players"][4]["civ"] = None
+        self.assertEqual(D.roles(r)[5]["label"], "J5")
 
     def test_old_result_view_drops_unsupported_claims_without_rewriting_file(self):
         with tempfile.TemporaryDirectory() as d:
@@ -241,7 +317,7 @@ class App(unittest.TestCase):
         app = str(Path(__file__).resolve().parents[1] / "src/rtslab/ui/app.py")
         at = AppTest.from_file(app, default_timeout=60).run(); bad = {}
         for s in ["Resumen", "Economía", "Militar", "Build order", "Timeline", "Actividad", "Historial", "Validación técnica"]:
-            at.radio(key="nav").set_value(s).run()
+            at.segmented_control(key="nav").set_value(s).run()
             if at.exception: bad[s] = str(at.exception[0].value)[:200]
         return at, bad
 
@@ -254,20 +330,22 @@ class App(unittest.TestCase):
             row.update(multi_target_orders=int(row["player"] == 2), unknown_tc_orders=0)
         S.save(self.tmp, r)
         at = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "src/rtslab/ui/app.py")).run()
-        at.radio(key="nav").set_value("Economía").run()
-        self.assertEqual(at.segmented_control[0].options, ["Tú", "Rival"])
-        self.assertEqual(at.segmented_control[0].value, 1)
+        at.segmented_control(key="nav").set_value("Economía").run()
+        self.assertEqual(at.segmented_control[1].options, ["Tú", "Rival"])
+        self.assertEqual(at.segmented_control[1].value, 1)
         for player, label, n_tcs in ((1, "Tú", 1), (2, "Rival", 2)):
-            at.segmented_control[0].set_value(player).run()
+            at.segmented_control[1].set_value(player).run()
             self.assertFalse(at.exception)
-            spec = json.loads(at.get("vega_lite_chart")[1].proto.spec)
+            spec = json.loads(at.get("vega_lite_chart")[-1].proto.spec)
             self.assertEqual(spec["layer"][0]["encoding"]["color"]["scale"]["domain"], [label])
             self.assertEqual(spec["layer"][1]["encoding"]["text"]["field"], "idle_s")
             self.assertEqual([c.value for c in at.caption if "TC-segundos" in c.value],
                              [f"{label}: TC-segundos, suma de {n_tcs} TC"])
+            self.assertTrue(any(c.value.startswith(f"Idle TC acumulado en edades con estimación · {label}:")
+                                for c in at.caption))
             self.assertEqual(len(at.dataframe), 1)  # solo Mercado
         self.assertTrue(any("órdenes dirigidas a varios TC" in c.value for c in at.caption))
-        at.radio(key="nav").set_value("Validación técnica").run()
+        at.segmented_control(key="nav").set_value("Validación técnica").run()
         idle = next(t.value for t in at.dataframe if "multi_target_orders" in t.value.columns)
         self.assertEqual(len(idle), len(rows))
         self.assertEqual(set(idle.Jugador), {"Tú", "Rival"})
@@ -275,18 +353,33 @@ class App(unittest.TestCase):
         for row in rows:
             row["multi_target_orders"] = 0
         S.save(self.tmp, r)
-        at.radio(key="nav").set_value("Economía").run()
-        self.assertFalse(at.segmented_control)
-        spec = json.loads(at.get("vega_lite_chart")[1].proto.spec)
+        at.segmented_control(key="nav").set_value("Economía").run()
+        self.assertEqual(len(at.segmented_control), 2)
+        self.assertTrue(any("distinto número de TC" in c.value for c in at.caption))
+
+        for row in rows:
+            row["n_tcs"] = 1
+        S.save(self.tmp, r)
+        at.run()
+        self.assertEqual(len(at.segmented_control), 1)  # navegación
+        self.assertTrue(any("El mismo número de TC no implica el mismo tiempo operativo" in c.value for c in at.caption))
+        self.assertFalse(any("Idle TC acumulado" in c.value for c in at.caption))
+        spec = json.loads(at.get("vega_lite_chart")[-1].proto.spec)
         self.assertEqual(spec["layer"][0]["encoding"]["color"]["scale"]["domain"], ["Tú", "Rival"])
         self.assertEqual(len(at.dataframe), 1)
+
+        del rows[-1]["n_tcs"]
+        S.save(self.tmp, r)
+        at.run()
+        self.assertEqual(len(at.segmented_control), 2)
+        self.assertTrue(any("falta el número de TC" in c.value for c in at.caption))
 
     def test_economy_housed_has_no_number_and_market_reports_zero_or_unknown(self):
         from streamlit.testing.v1 import AppTest
         r = synth()
         S.save(self.tmp, r)
         at = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "src/rtslab/ui/app.py")).run()
-        at.radio(key="nav").set_value("Economía").run()
+        at.segmented_control(key="nav").set_value("Economía").run()
         housed = next(m.value for m in at.markdown if "Housed: no disponible" in m.value)
         self.assertNotRegex(housed, r"\d")
         self.assertIn("población ni bloqueos", housed)
@@ -303,16 +396,15 @@ class App(unittest.TestCase):
         from streamlit.testing.v1 import AppTest
         S.save(self.tmp, synth())
         at = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "src/rtslab/ui/app.py")).run()
-        house_card = next(m.value for m in at.markdown if "Casas ordenadas" in m.value)
-        self.assertIn(T.tag("observed"), house_card)
-        idle_card = next(m.value for m in at.markdown if "Idle TC de Tú" in m.value)
-        self.assertIn("TC-segundos, suma de 1 TC", idle_card)
-        self.assertIn("error medio ~34 s por edad", idle_card)
+        face = next(el.proto.body for el in at.get("html") if "face-table" in el.proto.body and "<table" in el.proto.body)
+        self.assertIn(f'Casas ordenadas {T.tag("observed")}', face)
+        self.assertTrue(any("TC-segundos, suma de 1 TC" in c.value for c in at.caption))
+        self.assertTrue(any("error medio fue de ~34 s por edad" in m.value for m in at.markdown))
         for section, warning in (("Economía", "“No alcanzada” no equivale a 0 s."),
                                  ("Timeline", "son órdenes emitidas, no completadas"),
                                  ("Actividad", "no es eAPM (no distingue los comandos efectivos)")):
             with self.subTest(section=section):
-                at.radio(key="nav").set_value(section).run()
+                at.segmented_control(key="nav").set_value(section).run()
                 self.assertTrue(any(warning in c.value for c in at.caption))
                 if section == "Economía":
                     house_title = next(m.value for m in at.markdown if "Casas ordenadas" in m.value)
@@ -325,7 +417,7 @@ class App(unittest.TestCase):
         at = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "src/rtslab/ui/app.py")).run()
         for section in ("Resumen", "Economía", "Militar", "Build order", "Timeline", "Actividad", "Historial"):
             with self.subTest(section=section):
-                at.radio(key="nav").set_value(section).run()
+                at.segmented_control(key="nav").set_value(section).run()
                 self.assertFalse(at.exception)
                 for table in at.dataframe:
                     self.assertNotIn("t_ms", table.value.columns)
@@ -349,7 +441,7 @@ class App(unittest.TestCase):
         S.save(self.tmp, no_feudal)
         at = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "src/rtslab/ui/app.py")).run()
         with patch.object(C, "history_points", wraps=C.history_points) as chart:
-            at.radio(key="nav").set_value("Historial").run()
+            at.segmented_control(key="nav").set_value("Historial").run()
             chart_input = chart.call_args.args[0]
         self.assertFalse(at.exception)
         self.assertEqual(at.dataframe[0].value["Fecha"].tolist(),
@@ -357,6 +449,8 @@ class App(unittest.TestCase):
         self.assertCountEqual(chart_input.match_id, [MID, older])
         spec = json.loads(at.get("vega_lite_chart")[0].proto.spec)
         self.assertEqual(spec["encoding"]["x"]["sort"], "ascending")
+        self.assertEqual(spec["encoding"]["y"]["axis"]["format"], ".2~f")
+        self.assertEqual(spec["encoding"]["tooltip"][-1]["title"], "Llegada a Feudal (min)")
         self.assertIn("Con 2 partidas no hay base para hablar de tendencia: se muestran los puntos, sin línea ni promedio.",
                       [c.value for c in at.caption])
 
@@ -376,8 +470,8 @@ class App(unittest.TestCase):
         from streamlit.testing.v1 import AppTest
         S.save(self.tmp, synth_team())
         at = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "src/rtslab/ui/app.py"), default_timeout=60).run()
-        for s in ["Resumen", "Economía", "Militar", "Build order", "Timeline", "Actividad", "Validación técnica"]:
-            at.radio(key="nav").set_value(s).run()
+        for s in ["Resumen", "Economía", "Militar", "Build order", "Timeline", "Actividad", "Historial", "Validación técnica"]:
+            at.segmented_control(key="nav").set_value(s).run()
             self.assertFalse(at.exception, s)
             text = " ".join(str(x.value) for x in (*at.markdown, *at.caption))
             for bad in ('>Rival', "Rival 1", "Victoria", "Derrota", "frente a"):
@@ -393,7 +487,7 @@ class App(unittest.TestCase):
         from streamlit.testing.v1 import AppTest
         S.save(self.tmp, synth()); S.save(self.tmp, synth_team(match_id="f" * 16, played_at="2026-01-01T10:00:00"))
         at = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "src/rtslab/ui/app.py"), default_timeout=60).run()
-        at.radio(key="nav").set_value("Historial").run()
+        at.segmented_control(key="nav").set_value("Historial").run()
         result_filter = next(m for m in at.multiselect if m.label == "Resultado")
         result_filter.set_value(["desconocido"]).run()
         self.assertEqual(len(at.dataframe[0].value), 1)  # solo la de equipo
@@ -402,7 +496,70 @@ class App(unittest.TestCase):
         next(s for s in at.selectbox if s.label == "Abrir partida").set_value("f" * 16).run()
         next(b for b in at.button if b.label == "Abrir esta partida en el resumen").click().run()
         self.assertFalse(at.exception)
-        self.assertEqual((at.radio(key="nav").value, at.selectbox(key="hist").value), ("Resumen", "f" * 16))
+        self.assertEqual((at.segmented_control(key="nav").value, at.selectbox(key="hist").value), ("Resumen", "f" * 16))
+
+    def test_global_team_selection_limits_build_columns_and_survives_navigation(self):
+        from streamlit.testing.v1 import AppTest
+        r = synth_team()
+        S.save(self.tmp, r)
+        at = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "src/rtslab/ui/app.py")).run()
+        key = f"players_{MID}"
+        at.segmented_control(key="nav").set_value("Build order").run()
+
+        def columns():
+            return [el.proto.id.split("-build-j")[-1] for el in at.get("flex_container")
+                    if "-build-j" in el.proto.id]
+
+        self.assertEqual(columns(), ["1"])
+        at.pills(key=key).set_value([3, 2, 1, 4]).run()
+        self.assertEqual(columns(), ["3", "2", "1"])
+        self.assertEqual(at.pills(key=key).value, [3, 2, 1])
+        self.assertTrue(any("3 primeros" in c.value for c in at.caption))
+        at.segmented_control(key="nav").set_value("Historial").run()
+        self.assertFalse(at.pills)
+        at.segmented_control(key="nav").set_value("Build order").run()
+        self.assertEqual(columns(), ["3", "2", "1"])
+        at.pills(key=key).set_value([]).run()
+        self.assertEqual(columns(), ["1"])
+        self.assertEqual(at.pills(key=key).value, [1])
+        build = next(el.proto.body for el in at.get("html") if el.proto.body.startswith('<table class="match-table build-table">'))
+        self.assertIn("Aldeanos pedidos", build)
+        self.assertNotIn('<th class="icon-cell"', build)
+        self.assertFalse(at.exception)
+
+    def test_attribution_is_visible_outside_data_popover_with_local_icons(self):
+        from unittest.mock import patch
+        from streamlit.testing.v1 import AppTest
+        assets = self.tmp / "assets"
+        civs = assets / "civs"
+        civs.mkdir(parents=True)
+        (civs / "franks.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"/>', encoding="utf-8")
+        S.save(self.tmp, synth())
+        with patch.dict(os.environ, {"RTSLAB_ASSETS_DIR": str(assets)}):
+            at = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "src/rtslab/ui/app.py")).run()
+            hero = next(m.value for m in at.markdown if 'class="hero"' in m.value)
+            self.assertIn('src="data:image/svg+xml;base64,', hero)
+            for section in at.segmented_control(key="nav").options:
+                at.segmented_control(key="nav").set_value(section).run()
+                self.assertTrue(any("Sin afiliación" in m.value for m in at.main.markdown if 'class="section-footer"' in m.value))
+            at.segmented_control(key="nav").set_value("Historial").run()
+            spec = json.loads(at.get("vega_lite_chart")[0].proto.spec)
+            self.assertEqual([layer["mark"]["type"] for layer in spec["layer"]], ["point", "image"])
+
+    def test_duel_summary_blocks_are_keyed_and_grid_never_hides_data(self):
+        from rtslab.ui import theme as T
+        from streamlit.testing.v1 import AppTest
+        S.save(self.tmp, synth())
+        at = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "src/rtslab/ui/app.py")).run()
+        keys = [block.proto.id.split("-", maxsplit=2)[-1] for block in at.get("flex_container")]
+        self.assertTrue({"resumen-grid", "resumen-edades", "resumen-frente", "resumen-idle",
+                         "resumen-aldeanos", "resumen-militar", "resumen-casas"}.issubset(keys))
+        for key in ("resumen-grid", "economia-grid", "historial-grid", "build-grid"):
+            self.assertIn(f".st-key-{key}", T.CSS)
+        self.assertNotRegex(T.CSS, r"st-key-[^{{]+{{[^}}]*display:\s*none")
+        self.assertNotRegex(T.CSS, r"block-container[^{{]*{{[^}}]*max-width")
+        self.assertEqual(at.segmented_control(key="nav").options,
+                         ["Resumen", "Militar", "Build order", "Economía", "Timeline", "Actividad", "Historial", "Validación técnica"])
 
     def test_unusable_result_shows_error_not_metrics(self):
         r = synth(status="no_usable", tables={}); r["meta"]["errors"] = ["body: EOF"]

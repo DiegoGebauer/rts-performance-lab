@@ -1,9 +1,14 @@
 [theme]
 base = "dark"
-primaryColor = "#e0a526"
-backgroundColor = "#0f1318"
-secondaryBackgroundColor = "#1a212b"
-textColor = "#e6e8eb"
+primaryColor = "#f0a35e"
+backgroundColor = "#101317"
+secondaryBackgroundColor = "#1c222b"
+textColor = "#e6edf2"
+borderColor = "#2c343f"
+font = "Bahnschrift, Segoe UI, sans-serif"
+
+[client]
+toolbarMode = "minimal"
 
 [server]
 headless = true

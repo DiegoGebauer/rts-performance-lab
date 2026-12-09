@@ -58,7 +58,7 @@ class UI(unittest.TestCase):
         os.environ["RTSLAB_ASSETS_DIR"] = str(assets_dir)
         at = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "src/rtslab/ui/app.py"), default_timeout=60).run(); bad = {}; html = ""
         for s in ["Resumen", "Economía", "Militar", "Build order", "Timeline"]:
-            at.radio(key="nav").set_value(s).run()
+            at.segmented_control(key="nav").set_value(s).run()
             if at.exception: bad[s] = str(at.exception[0].value)[:200]
             html += " ".join(str(m.value) for m in at.markdown)
         return bad, html

@@ -35,7 +35,7 @@ Alternativa por lotes **[impl]**: `cli.py process` genera CSV en `data/processed
 | `storage/results.py` | JSON por partida en `data/app/results/` (escritura atómica) | impl |
 | `storage/store.py` | CSV para el flujo por lotes | impl |
 | `validation/manual.py`, `sheet.py` | comparación observado/calculado; hoja de validación | impl |
-| `ui/app.py` | Streamlit: barra lateral, navegación y análisis | impl |
+| `ui/app.py` | Streamlit: barra superior, cabecera de partida, navegación, selectores y análisis | impl |
 | `ui/pages.py`, `ui/charts.py`, `ui/theme.py` | vistas por sección, gráficos Altair, CSS e identidad visual (Alpha 0.2) | impl (rama `feature/alpha-02-ui`) |
 | `ui/assets.py`, `ui/render_helpers.py`, `scripts/import_assets.py` | iconos locales opcionales: resolución con fallback, render y importador reejecutable (assets ignorados por Git) | impl |
 | `ui/data.py` | transformaciones puras de presentación (orden de edades, agrupación, hallazgos por reglas); no recalcula métricas del motor | impl |

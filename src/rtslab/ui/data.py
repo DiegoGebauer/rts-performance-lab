@@ -1,15 +1,17 @@
 """Transformaciones de PRESENTACIÓN (puras, sin Streamlit): ordenan, agrupan y suman tablas que ya calculó el motor.
 No recalculan métricas: idle TC, edades y órdenes vienen de `res["tables"]`. Dato ausente -> None/NaN, nunca 0."""
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
+from datetime import datetime
+from typing import NamedTuple
 import pandas as pd
 from ..duel import is_confirmed_duel
 from ..validation.manual import mmss
 
 AGES = ("Dark Age", "Feudal Age", "Castle Age", "Imperial Age")
 AGE_ES = {"Dark Age": "Oscura", "Feudal Age": "Feudal", "Castle Age": "Castillos", "Imperial Age": "Imperial"}
-OWN, RIVAL = "#4c8dff", "#e0524d"
-OTHERS = ["#d98a3d", "#b05fd1", "#3fb5b0", "#8bc34a", "#f06292", "#c9b458", "#9aa3ae"]  # sin rojo: solo marca a un rival confirmado
+OWN, RIVAL = "#16afc0", "#d9505f"
+OTHERS = ["#c98a0a", "#9887ef", "#2fa32f", "#e24d8b", "#8f8f16", "#338ced", "#e76624"]
 KIND_ES = {"age": "Avance de edad", "build": "Construcción", "research": "Tecnología", "train": "Producción", "market": "Mercado", "other": "Otros"}
 # shortcut: clasificación provisional por nombre hasta tener la base de conocimiento (issue "Base de conocimiento versionada").
 MILITARY_TECHS = {"Man-at-Arms", "Long Swordsman", "Two-Handed Swordsman", "Champion", "Pikeman", "Halberdier", "Crossbowman",
@@ -20,7 +22,7 @@ MILITARY_TECHS = {"Man-at-Arms", "Long Swordsman", "Two-Handed Swordsman", "Cham
                   "Chemistry", "Siege Engineers", "Conscription", "Murder Holes", "Heated Shot", "Elite Cavalry Archer"}
 
 
-def age_label(a):
+def age_label(a: str) -> str:
     return AGE_ES.get(a, a)
 
 
@@ -30,10 +32,12 @@ def is_duel(res):
 
 def roles(res):
     """número de jugador -> etiqueta, color y civ. 'Rival' solo en duelo confirmado; en el resto, participantes neutros."""
-    me = res["meta"].get("me"); nums = [p["number"] for p in res["players"]]
+    nums = sorted(p["number"] for p in res["players"])
+    me = res["meta"].get("me")
+    me = me if me in nums else None
     civ = {p["number"]: p.get("civ") or "?" for p in res["players"]}
     duel = is_duel(res); others = [n for n in nums if n != me]
-    palette = OTHERS if me in nums else [OWN] + OTHERS; out = {}
+    palette = OTHERS if me in nums else OTHERS + ["#9fb0bd"]; out = {}
     for n in nums:
         if n == me:
             out[n] = dict(label="Tú", color=OWN, is_me=True)
@@ -42,7 +46,8 @@ def roles(res):
         elif duel:
             out[n] = dict(label=f"Jugador {n}", color=OWN if n == nums[0] else RIVAL, is_me=False)
         else:
-            out[n] = dict(label=f"Jugador {n}", color=palette[others.index(n) % len(palette)], is_me=False)
+            label = f"{civ[n]} (J{n})" if civ[n] != "?" else f"J{n}"
+            out[n] = dict(label=label, color=palette[others.index(n) % len(palette)], is_me=False)
         out[n]["civ"] = civ[n]
     return out
 
@@ -51,10 +56,62 @@ def duo(res):
     """(a, b) para comparar: tú y tu rival (o los dos jugadores). None si no hay duelo confirmado: no se empareja a nadie."""
     if not is_duel(res):
         return None
-    nums = [p["number"] for p in res["players"]]; me = res["meta"].get("me")
+    nums = sorted(p["number"] for p in res["players"]); me = res["meta"].get("me")
     if me in nums:
         return me, next(n for n in nums if n != me)
     return nums[0], nums[1]
+
+
+def match_label(res):
+    """Etiqueta del selector, también para resultados antiguos o ilegibles."""
+    m = res.get("meta") or {}
+    players = res.get("players") or []
+    civs = {p["number"]: p.get("civ") for p in players}
+    me = m.get("me")
+    duel = is_confirmed_duel(m.get("mode"), len(players))
+    parts = []
+    if duel:
+        own_first = sorted(civs, key=lambda n: (n != me, n))
+        known_civs = [civs[n] for n in own_first if civs[n] and civs[n] != "?"]
+        if known_civs:
+            parts.append(" vs ".join(known_civs))
+    elif players:
+        parts.append(f"{len(players)} {'jugador' if len(players) == 1 else 'jugadores'}")
+        if civs.get(me) not in (None, "", "?"):
+            parts.append(f"Tú: {civs[me]}")
+    if m.get("map_name"):
+        parts.append(m["map_name"])
+    duration = m.get("duration_ms", res.get("duration_ms"))
+    if duration is not None:
+        parts.append(mmss(duration))
+    if duel and me in civs:
+        result = {"win": "Victoria (inf.)", "loss": "Derrota (inf.)"}.get(m.get("my_result") or "")
+        if result:
+            parts.append(result)
+    if res.get("played_at"):
+        try:
+            date = datetime.fromisoformat(res["played_at"])
+        except ValueError:
+            pass
+        else:
+            month = "ene feb mar abr may jun jul ago sep oct nov dic".split()[date.month - 1]
+            parts.append(f"{date.day:02d} {month} {date:%H:%M}")
+    if res.get("status") == "resultado_ilegible":
+        parts.append("Resultado ilegible · partida no utilizable")
+    elif res.get("status") == "no_usable":
+        parts.append("Partida no utilizable")
+    return " · ".join(parts) or "Partida sin detalles"
+
+
+def distinct_labels(labels):
+    """Streamlit identifica las opciones por su etiqueta visible."""
+    totals = Counter(labels.values())
+    seen = Counter()
+    unique = {}
+    for mid, label in labels.items():
+        seen[label] += 1
+        unique[mid] = f"{label} · {seen[label]} de {totals[label]}" if totals[label] > 1 else label
+    return unique
 
 
 def color_scale(R):
@@ -339,11 +396,15 @@ def idle_comparison_issues(res, players):
                         ("unknown_tc_orders", "hay órdenes de TC de duración desconocida")):
         if any(r.get(key) not in (None, 0) for r in rows):
             issues.append(reason)
+    if players != {r["player"] for r in rows} or any(pd.isna(r.get("n_tcs")) for r in rows):
+        issues.append("falta el número de TC de algún participante")
+    elif len({r["n_tcs"] for r in rows}) > 1:
+        issues.append("los participantes tienen distinto número de TC")
     return issues
 
 
 def idle_comparable(res, players):
-    """Indica si hay filas de todos los participantes y ambos contadores son cero."""
+    """Indica si las órdenes y el número de TC permiten la vista lado a lado."""
     players = set(players)
     return bool(players) and not idle_comparison_issues(res, players)
 
@@ -354,39 +415,65 @@ def idle_unit(n_tcs):
     return f"TC-segundos, suma de {int(n_tcs)} TC"
 
 
-def findings(res):
-    """Hallazgos descriptivos por reglas simples. Solo comparan cifras presentes; sin causas ni consejos."""
-    d = duo(res)
-    if not d:
-        return []
-    R = roles(res); a, b = d; la, lb = R[a]["label"], R[b]["label"]; arr = arrivals(res); out = []
+class MetricRow(NamedTuple):
+    label: str
+    evidence: str
+    icon: tuple[str, str] | None
+    values: tuple[str, ...]
+
+
+def _timed_values(times, missing, *, compare_times):
+    values = [missing if t is None else mmss(t) for t in times]
+    if compare_times:
+        first, second = times
+        if first is not None and second is not None and first != second:
+            delta = round(abs(first - second) / 1000)
+            if delta:
+                earlier = 0 if first < second else 1
+                values[earlier] += f" · {delta} s antes"
+    return tuple(values)
+
+
+def participant_rows(res, players, *, compare_times=False):
+    """Cifras descriptivas para los participantes mostrados, en el orden recibido."""
+    rows = []
+    arr = arrivals(res)
     for age in AGES[1:]:
-        ta, tb = arr.get(a, {}).get(age), arr.get(b, {}).get(age)
-        if ta is not None and tb is not None:
-            dt = (ta - tb) / 1000
-            who = f"{la} llegó antes" if dt < 0 else (f"{lb} llegó antes" if dt > 0 else "llegaron a la vez")
-            out.append(f"{age_label(age)}: {la} {mmss(ta)}, {lb} {mmss(tb)} ({who}, {abs(dt):.0f} s de diferencia).")
-        elif ta is not None or tb is not None:
-            w, t = (la, ta) if ta is not None else (lb, tb)
-            out.append(f"{age_label(age)}: solo {w} llegó, a las {mmss(t)}.")
-    dur = res["meta"].get("duration_ms") or 0
-    if dur >= 600_000 and production(res, "villager"):
-        v = villagers_at_ten(res, (a, b))
-        out.append(f"Hasta el minuto 10, órdenes de aldeano: {la} {v[a]}, {lb} {v[b]} (pedidos, no aldeanos producidos).")
-    mil = {n: [r["t_ms"] for r in production(res, "military") if r["player"] == n] for n in (a, b)}
-    if mil[a] and mil[b]:
-        out.append(f"Primera orden militar: {la} a las {mmss(min(mil[a]))}, {lb} a las {mmss(min(mil[b]))}.")
-    h = {n: sum(1 for r in houses(res) if r["player"] == n) for n in (a, b)}
-    if h[a] or h[b]:
-        out.append(f"Órdenes de construcción de casas: {la} {h[a]}, {lb} {h[b]} (colocadas, no necesariamente completadas).")
+        times = [arr.get(n, {}).get(age) for n in players]
+        if any(t is not None for t in times):
+            values = _timed_values(times, "no alcanzada", compare_times=compare_times)
+            rows.append(MetricRow(f"Llegada a {age_label(age)}", "observed", ("techs", age), values))
+
+    military = production(res, "military")
+    orders = [[r for r in military if r["player"] == n] for n in players]
+    if any(orders):
+        first = [min((r["t_ms"] for r in group), default=None) for group in orders]
+        values = _timed_values(first, "sin órdenes", compare_times=compare_times)
+        rows.append(MetricRow("Primera orden militar", "observed", None, values))
+
+    if (res["meta"].get("duration_ms") or 0) >= 600_000 and production(res, "villager"):
+        villagers = villagers_at_ten(res, players)
+        rows.append(MetricRow("Aldeanos pedidos hasta el minuto 10", "reconstructed", ("units", "Villager"),
+                              tuple(villagers[n] for n in players)))
+    if any(orders):
+        rows.append(MetricRow("Unidades militares pedidas", "reconstructed", None,
+                              tuple(amount_text(*order_amounts(group)) if group else "sin órdenes" for group in orders)))
+
+    homes = houses(res)
+    counts = [sum(r["player"] == n for r in homes) for n in players]
+    if any(counts):
+        rows.append(MetricRow("Casas ordenadas", "observed", ("buildings", "House"), tuple(map(str, counts))))
     cpm = commands_per_min(res)
-    if a in cpm and b in cpm:
-        out.append(f"Comandos registrados por minuto: {la} {cpm[a]}, {lb} {cpm[b]} (no es eAPM).")
-    ia = idle_by_age(res, a)
-    if not ia.empty and ia.idle_s.notna().any():
-        out.append(f"Idle TC estimado de {la}: {ia.idle_s.sum():.0f} {idle_unit(ia.n_tcs.max())} "
-                   "(error medio observado ~34 s por edad en una validación).")
-    return out
+    if any(n in cpm for n in players):
+        rows.append(MetricRow("Comandos/min (no es eAPM)", "observed", ("ui", "commands"),
+                              tuple(str(cpm[n]) if n in cpm else "desconocido" for n in players)))
+    return rows
+
+
+def face_to_face(res):
+    """Filas de Frente a frente, solo en un duelo confirmado."""
+    players = duo(res)
+    return participant_rows(res, players, compare_times=True) if players else []
 
 
 def history_frame(data_dir):
