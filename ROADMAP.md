@@ -72,6 +72,7 @@ Opciones de nueva fuente sin decidir: pruebas acotadas de visión computacional 
 
 ## Producto y precisión
 - Corrección de timings por civilización; mejora del idle TC (cancelaciones, rechazos, modelo por edificio); persistencia unificada y esquema versionado.
+- Idle TC Rate: idle TC normalizado por el tiempo operativo acumulado de los centros urbanos (`docs/backlog_issues.md` #15).
 - Pruebas automatizadas de interfaz y revisión visual con navegador (Playwright CLI local, `docs/dev_tools.md`).
 - Iconografía: se mantiene la de Age II **solo** para el prototipo local y personal, con las restricciones de `research/licensing.md`. El diseño de iconografía propia queda aplazado y es condición previa a cualquier uso no personal.
 

@@ -41,5 +41,8 @@ Prioridad: P0 antes de ampliar · P1 Alpha 0.2 · P2 investigación · P3 futuro
 ### 14. Semántica de `amount` con varios edificios: P1
 **Problema:** no está verificado si `amount` de una orden con varios edificios es total o por edificio; afecta cantidades e inversión. **Objetivo:** partida de control contra la IA con órdenes conocidas. **Dep.:** ninguna. **Aceptación:** regla documentada y con prueba antes de sumar costes.
 
+### 15. Idle TC Rate: P2 (futuro, sin implementar)
+**Problema:** el idle TC suma segundos de todos los TC; depende de cuántos hay y desde cuándo, así que no sirve para comparar jugadores ni partidas. `n_tcs` cuenta los TC con órdenes de aldeano en toda la partida, no los operativos en cada edad. **Objetivo:** por jugador y edad, Σ segundos sin cola ÷ Σ segundos operativos acumulados de los TC. **Límites:** el replay no registra construcción terminada ni destrucción, así que el tiempo operativo también sería una estimación; hereda los supuestos de #6 y #14. **Dep.:** #6, #14. **Aceptación:** tiempo operativo definido y contrastado con observación manual; `evidence = estimated`; algoritmo actual conservado como línea base; no se presenta como calidad de gestión sin validación.
+
 ### 10. Diseño de RAG y coaching multiagente: P3
 **Problema:** coaching estratégico futuro. **Objetivo:** documento de diseño (fuentes de conocimiento, agentes por área, contrato de métricas etiquetadas). **Dep.:** #3, #5. **Aceptación:** solo diseño; ningún agente cita métricas N ni sin etiqueta; evaluación y costes de LLM definidos antes de implementar.
