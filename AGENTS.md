@@ -13,6 +13,9 @@ Lee `README.md` y `ARCHITECTURE.md` antes de tocar código. No dupliques su cont
 ## Privacidad
 No leas ni imprimas `config.local.toml`, `data/`, `research/_local/`, `.env`, credenciales. No incluyas SteamID, profile IDs, nombres de jugadores ni rutas personales en código, docs, tests ni mensajes.
 
+## Flujo con agentes
+Claude planifica y audita; Codex implementa en un worktree; el usuario aprueba el plan y la integración. Ver `docs/agent_workflow.md`.
+
 ## Comandos
 `setup.bat` · `run_tests.bat` · `iniciar_alpha.bat`. Pruebas con `unittest` (`PYTHONPATH=src`); deben pasar sin grabaciones privadas.
 
