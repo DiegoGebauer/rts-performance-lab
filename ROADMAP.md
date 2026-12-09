@@ -13,7 +13,7 @@ RTS Performance Lab será un **micro-SaaS web** de entrenamiento personalizado p
 
 Streamlit queda como **laboratorio interno** (sin nuevas funciones visuales; UI.3 pospuesta con su especificación intacta). El motor (`events/`, `ingest/`, `metrics/`, `knowledge/`) se reutiliza tal cual detrás de una API.
 
-Documentos: `docs/web_architecture.md` (arquitectura, reutilización, localhost) · `docs/plan_motor_datos.md` (motor de datos) · `research/official_sources_matrix.md` (fuentes oficiales y condiciones) · `research/sage_s0_s1.md` (SAGE) · `research/proposal_world_edge.md` (contacto, **sin enviar**).
+Documentos: `docs/web_architecture.md` (arquitectura, reutilización, localhost) · `docs/plan_motor_datos.md` (motor de datos) · `research/official_sources_matrix.md` (fuentes oficiales y condiciones) · `research/sage_s0_s1.md` (SAGE) · `research/proposal_world_edge.md` (contacto, **sin enviar**: se pospone hasta tener una demostración web y una primera versión demostrable del Coach, con ejemplos para distintos niveles de ELO y, si es posible, opiniones iniciales de jugadores; no se dedica más tiempo a propuestas comerciales por ahora).
 
 **Meta tentativa:** beta web privada (gratuita) en febrero de 2027; posible lanzamiento comercial en marzo, **condicionado** a validación técnica, legal y comercial. Marzo es una decisión go/no-go, no un compromiso: el uso comercial de contenido del juego requiere permiso de Microsoft que hoy no consta.
 
@@ -26,15 +26,16 @@ Documentos: `docs/web_architecture.md` (arquitectura, reutilización, localhost)
 | E3 | Índice SQLite → **capa de persistencia del repositorio** (compatible con PostgreSQL) | reevaluado: tras E2 y W0 |
 | E4 | Detección automática por vigilancia de carpeta | **fuera de la ruta comercial** (choca con los principios); opción del laboratorio |
 | E5 | Compatibilidad por build y `check_updates` de solo lectura | **sube de prioridad**: la web recibirá replays de cualquier parche |
-| E6 | BUILD y órdenes múltiples (`amount`) | prioridad mantenida |
-| E7 | PoC acotado con SAGE: S0–S1 y **S2a hechos** (10 grabaciones en `data/external/sage/`; el cuerpo se lee en 10/10; hallazgo: llegada a edades no detectable en build 175278). S2b (exports de 60 s) pendiente de autorización | prioridad mantenida; ver `research/sage_s0_s1.md` y `research/sage_s2a.md` |
+| E6 | BUILD y órdenes múltiples (`amount`) | prioridad mantenida. SAGE S2c: `amount` es el **total** de la orden (69/69 casos con `amount = 1` y 2–3 edificios suben la cola como máximo 1); `idle_tc` lo aplica a cada TC y **subestima** el Idle TC en 6/6 jugadores (−9 a −329 s). Ver **E6a** |
+| E6a | **Siguiente tarea técnica**: especificar la corrección acotada de `idle_tc` (`amount` como total de la orden con reglas de reparto declaradas como estimación; Idle TC publicado como **cota inferior** mientras no se modelen las órdenes no ejecutadas) y su validación con las 3 partidas de S2c. Entrega: especificación y error objetivo antes de tocar `metrics/` | **propuesto, sin aprobar** |
+| E7 | PoC acotado con SAGE: S0–S1, **S2a, S2b y S2c hechos** (`research/sage_s2c.md`; `data/external/sage/`). Validado en build 175278: BUILD 900/900, colas 1 601/1 601, `RESEARCH` 251/251, llegadas de edad 36/36; `amount` total; Idle TC subestimado; órdenes = 56–94 % de la producción real. `age_ups` vacío = anonimización del chat. Pendientes: `maxPop` no interpretable (housed), daño y bajas sin evaluar, idioma del anuncio de edad, **equivalencia con el build 188329 sin demostrar**. Sin más descargas sin especificación | prioridad mantenida |
 | E8 | Captura visual como calibración | **fuera del MVP comercial** |
 
 ### Web
 | Fase | Contenido | Estado |
 |---|---|---|
-| W0 | Comprobación de versiones, compatibilidad, dependencias, licencias y estructura (`docs/web_w0.md`) | **hecha; propone dependencias, sin instalar**; a la espera de tu aprobación de la lista |
-| **W1** | **Subir una grabación, procesarla y ver el análisis** (`docs/tasks/w1_subir_y_ver.md`) | **especificación lista, a la espera de aprobación** |
+| W0 | Comprobación de versiones, compatibilidad, dependencias, licencias y estructura (`docs/web_w0.md`) | **hecha y aprobada**; dependencias instaladas el 2026-12-09 (`.venv-web`, `web/`, locks; ver `docs/web_w0.md` §8) |
+| **W1** | **Subir una grabación, procesarla y ver el análisis**: W1-API (`docs/tasks/w1a_api.md`) y W1-Web (`docs/tasks/w1b_web.md`), Codex `gpt-6.2-sol` medium; arranque: `docs/web_quickstart.md` | **integrado en local** (commit `36f5468`): API 20/20, web 13/13, `run_web.bat` verificado desde el repositorio principal; validado con una grabación real de build 188329 (edades, producción, Idle TC y evidencia coinciden con el resultado ya validado). Abierto: el rating de ambos jugadores se muestra con su valor exacto (ver decisión 46) |
 | W2 | Vista completa, capa `views/`, privacidad por diseño (alias, sin retención), carga múltiple | planificado |
 | W3 | Cuentas e historial, PostgreSQL, beta privada | planificado |
 | W4 | **Coach v0** por reglas, con métricas observadas o reconstruidas y su evidencia | planificado; objetivo central |
@@ -109,12 +110,40 @@ Opciones de nueva fuente sin decidir: pruebas acotadas de visión computacional 
 - Iconografía: se mantiene la de Age II **solo** para el prototipo local y personal, con las restricciones de `research/licensing.md`. El diseño de iconografía propia queda aplazado y es condición previa a cualquier uso no personal.
 
 ## Entrenador personal (posterior, sobre datos validados)
+**Visión de producto (decidida el 2026-12-09):** no existe una única forma correcta de jugar AoE2. El entrenador adaptará sus recomendaciones a: nivel de habilidad y ELO · estilo de juego · civilización · mapa y matchup · estrategia de la partida · fortalezas y debilidades individuales · historial de rendimiento · objetivos de entrenamiento. **Nivel de habilidad y estilo estratégico son cosas distintas** y no se confunden. Audiencia inicial de validación: aproximadamente **800 a 1600 de ELO**, sin excluir otros niveles; se quiere ayudar tanto a quien comete errores fundamentales como al jugador competitivo que optimiza decisiones.
+
+El **primer Coach usa reglas verificadas y recomendaciones interpretables**, antes de incorporar Machine Learning. Nada de esto se implementa todavía.
+
 Etapas, en orden:
 1. Reglas estratégicas interpretables: errores, oportunidades de mejora, decisiones y momentos relevantes, con su evidencia y confianza.
 2. Base de conocimiento, RAG y agentes especializados en economía, ejército, timings y estrategia.
-3. Recomendaciones accionables para la siguiente partida.
-4. **Feedback sobre las recomendaciones** (útil, incorrecta, aplicada o no) y personalización según errores recurrentes.
+3. Recomendaciones accionables para la siguiente partida, **contextualizadas** (nivel, civilización, mapa, matchup, estilo).
+4. **Feedback sobre las recomendaciones** (útil, incorrecta, aplicada o no), evaluación de su utilidad y personalización según errores recurrentes.
 5. **Validación con jugadores experimentados**: partidas anotadas por ellos como referencia y revisión humana de las recomendaciones.
+
+### Motor de recomendaciones: cinco dimensiones (decidido el 2026-12-09; sin implementar)
+El Coach combinará cinco dimensiones y no impondrá una forma universal de jugar: ofrecerá **alternativas** según el contexto.
+1. **Player Intelligence:** ELO, estilo habitual, historial, fortalezas, debilidades, experiencia y objetivos individuales.
+2. **Skill Intelligence:** competencias económicas, militares, temporales y estratégicas (producción, exploración, ejecución de aperturas, transiciones, adaptación).
+3. **Civilization Intelligence:** árbol tecnológico, unidades, mejoras, bonificaciones, costos, tiempos de producción e investigación y limitaciones de cada civilización **según el parche**.
+4. **Matchup Intelligence:** interacción entre civilización propia y rival, mapa, aperturas, composiciones, counters, ventanas de poder y transiciones posibles.
+5. **Recommendation Engine:** generación, **validación** y priorización de recomendaciones personalizadas.
+
+Reglas de producto:
+- Cada recomendación comprueba que las unidades y tecnologías sugeridas están **disponibles para la civilización y compatibles con el parche** analizado, y considera la edad alcanzada, los requisitos tecnológicos y la viabilidad económica **solo cuando hay evidencia suficiente**.
+- Se distinguen: **errores observados**, **hipótesis estratégicas**, **alternativas de juego** y **objetivos de entrenamiento**.
+- Estilo habitual del jugador ≠ estrategia de una partida concreta; ELO ≠ estilo. Sin número fijo de clusters. No se inventan métricas ni se atribuye causalidad a correlaciones entre decisiones y resultados.
+- Incorporación progresiva: reglas verificadas → perfiles de competencias → clasificación de estrategias → clustering → recomendación personalizada. Se evaluará más adelante un **grafo de conocimiento** (civilizaciones, unidades, tecnologías, bonificaciones, counters, estrategias). El catálogo tecnológico versionado es la base para validar las recomendaciones.
+- Acompañar la evolución del jugador, de los fundamentos a la optimización competitiva. Audiencia inicial de validación: ~800–1600 de ELO, sin excluir otros niveles.
+- **ELO:** variable fundamental. El jugador ve el suyo; el del rival se mostraría **por rangos** para reducir el riesgo de reidentificación (decisión 46). Un rating desconocido nunca se muestra como observado.
+
+Líneas de investigación futuras (sin número de grupos fijado de antemano, sin implementar):
+- Ingeniería de características por partida y por jugador.
+- Clasificación de aperturas y estrategias por partida.
+- Caracterización del estilo habitual del jugador.
+- Clustering exploratorio (el número de grupos **no se decide arbitrariamente**; se explora y se valida).
+- Recomendaciones contextualizadas por nivel, civilización, mapa y matchup.
+- Feedback de usuarios y evaluación de la utilidad de las recomendaciones.
 
 Condición común: solo citar métricas con su etiqueta observado/reconstruido/estimado; ningún agente usa métricas que el replay no contiene.
 

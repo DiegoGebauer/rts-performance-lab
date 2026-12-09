@@ -1,6 +1,6 @@
 # Tarea W1: primer incremento web, subir una grabación y ver su análisis
 
-Delegado por Claude. **Aprobación del usuario: PENDIENTE.** No se delega hasta que (a) apruebes esta especificación, (b) apruebes las dependencias nuevas (§Dependencias), (c) esté integrada E1 y (d) se haya hecho el spike W0. Si esta línea dice PENDIENTE, no modifiques nada y dilo.
+Delegado por Claude. **Aprobación del usuario: CONCEDIDA el 2026-12-09** (especificación, dependencias de `docs/web_w0.md` §3 y su instalación). Se ejecuta en **dos encargos secuenciales**: `docs/tasks/w1a_api.md` (W1-API) y `docs/tasks/w1b_web.md` (W1-Web, solo si W1-API supera la auditoría). Estos dos son las especificaciones que recibe Codex; este documento es la visión del incremento. Las diferencias con el texto original están en ellos (p. ej. sin `pyproject.toml` por ahora; límites de seguridad detallados; sin listado global de partidas).
 
 Modelo previsto: backend `gpt-6.2-sol` medium; frontend `gpt-6.2-sol` medium (o `gpt-6-luna` medium para componentes sencillos). Dos encargos secuenciales si el preflight lo exige: **W1-API** y **W1-Web**. Ramas `codex/w1-api` y `codex/w1-web`, desde la rama de la fase. Plan: `docs/web_architecture.md`. Lee también `AGENTS.md`, `docs/ui_design_system.md` y `docs/design/ui_mockup.html` (solo diseño).
 

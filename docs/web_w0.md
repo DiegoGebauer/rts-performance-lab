@@ -1,6 +1,6 @@
 # W0: comprobación acotada de versiones, compatibilidad, dependencias y estructura (2026-12-09)
 
-**Propuesta para aprobación. No se ha instalado nada.** Todo lo de abajo viene de consultas de solo lectura a los registros públicos (npm, PyPI) y a OSV, sin datos tuyos, y de la documentación vigente de FastAPI, Next.js y Tailwind. Contexto: `docs/web_architecture.md`, `docs/tasks/w1_subir_y_ver.md`.
+**Aprobada el 2026-12-09; instalada ese día (ver §8).** Todo lo de abajo viene de consultas de solo lectura a los registros públicos (npm, PyPI) y a OSV, sin datos tuyos, y de la documentación vigente de FastAPI, Next.js y Tailwind. Contexto: `docs/web_architecture.md`, `docs/tasks/w1_subir_y_ver.md`.
 
 Entorno de partida: Node 26.13.1, npm 11.20.0, Python 3.13.15 (`.venv` del laboratorio con Streamlit, pandas 3.1.2, pyarrow, starlette 1.10.0, anyio, click, h11 ya presentes).
 
@@ -97,4 +97,20 @@ rts-performance-lab/
 2. Crear `.venv-web` y la carpeta `web/`, y ejecutar la política de §6.
 3. El ajuste del adaptador de W1 (sin `ui/data.py`, sin pandas) y el cambio de nombre/ubicación del archivo de datos `data/web/`.
 
-Hasta entonces: **no se instala nada ni se ejecuta W1**.
+## 8. Resultado de la instalación (2026-12-09)
+Instalación según §6, en el worktree de Codex (rama `codex/w1-api`; nada nuevo en el repositorio principal salvo el entorno ignorado `.venv-web`). El laboratorio (`.venv`) no se tocó.
+
+**Python (`.venv-web`, `requirements-web.lock`, 22 paquetes):** pines exactos de §3; transitivas reales = las previstas (+ `anyio 4.16.0`, `h11 0.16.0`, `click 8.5.1`, `starlette 1.10.0`, `typing-extensions 4.16.0`). `pip check`: sin conflictos. **OSV: ningún aviso en los 22.** Licencias: MIT, BSD-3, Apache-2.0, PSF-2.0, MPL-2.0 (`certifi`) y **`aocref` sin licencia declarada** (ya conocido: bloqueo comercial de `refdata`, `docs/web_architecture.md` §6). `aocref` y `mgz` (y `construct` en su versión fija) no publican rueda en PyPI para esos pines: pip reutilizó la rueda `py3-none-any` **construida localmente desde el código fuente y guardada en su caché** cuando se montó el laboratorio (mismos pines y mismo origen; no se volvió a construir). El resto se instaló solo con ruedas binarias.
+
+**Node (`web/package-lock.json`):** `npm install --ignore-scripts --save-exact`; **ningún paquete declara scripts de instalación**; 472 entradas en el lock (390 instaladas en Windows; el resto, binarios de otras plataformas opcionales). `npm audit`: **0 vulnerabilidades**. Versiones instaladas = las de §3. `next 16.5.1`, `tsc 5.9.3`, `eslint 10.16.0`, `playwright 1.65.2`, `openapi-typescript 7.13.0` arrancan. `npm ci --dry-run` coherente con el lock.
+
+**Licencias (análisis del lock): sin copyleft fuerte en lo propio; tres avisos a registrar para el despliegue (no bloquean localhost):**
+| Paquete | Licencia | Dónde | Acción |
+|---|---|---|---|
+| `@img/sharp-win32-x64` (opcional de `next`, para optimizar imágenes) | Apache-2.0 **AND LGPL-3.0-or-later** (incluye libvips) | producción (opcional) | No se usa (`images.unoptimized: true`). Antes de desplegar: evitar instalarlo o cumplir la LGPL (aviso y sustituibilidad) |
+| `lightningcss` (+ binario) y `axe-core` | MPL-2.0 (copyleft de archivo) | solo desarrollo | Sin redistribución; no afecta al producto |
+| `caniuse-lite` | CC-BY-4.0 (datos) | producción de `next`/`browserslist` | Aviso de atribución si se redistribuye |
+Menores: `argparse` (Python-2.0), `minimatch`/`graceful-fs` (BlueOak-1.0.0), `tslib` (0BSD): permisivas.
+
+**No verificado:** vulnerabilidades aún no publicadas; el comportamiento en CI o en otros sistemas operativos; que el binario nativo de SWC funcione dentro del sandbox de Codex (si no, `next build` lo ejecuta Claude).
+

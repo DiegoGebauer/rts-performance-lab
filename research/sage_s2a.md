@@ -43,7 +43,7 @@ Autorizado por el usuario con la condición de comprobar antes las condiciones d
 | `game_build` en `meta` | `None`: el motor solo lo rellena para formatos validados |
 | Comandos | 1.631–4.006 por partida; los tipos dominantes son los mismos (`MOVE`, `ORDER`, `GATHER_POINT`, `DE_QUEUE`) |
 | `compute()` | Termina sin error en 10/10 |
-| **`age_ups`** | **0 filas en 10/10**: la llegada a cada edad sale de mensajes de chat en inglés ("advanced to the Feudal Age.") y en estas grabaciones **no aparecen** (en su lugar hay tokens codificados). Por eso el `idle_tc` se calcula sin particiones por edad: **fallo silencioso** |
+| **`age_ups`** | **(corregido en S2b: causa = anonimización del chat, no el build)** **0 filas en 10/10**: la llegada a cada edad sale de mensajes de chat en inglés ("advanced to the Feudal Age.") y en estas grabaciones **no aparecen** (en su lugar hay tokens codificados). Por eso el `idle_tc` se calcula sin particiones por edad: **fallo silencioso** |
 
 **Lectura de los resultados:**
 1. **El criterio de parada del PoC no se activa:** el cuerpo se lee en las diez. Se puede seguir con S2b (exports de 60 s) y S3/S4.
