@@ -1,8 +1,7 @@
 """Fragmentos de render con iconos opcionales (HTML/Streamlit). Resolución en `assets`; nombres de eventos en `data.icon_key`."""
 from html import escape
-import pandas as pd
 import streamlit as st
-from . import assets as A, data as D
+from . import assets as A, data as D, theme as T
 
 
 def icon(category, name, size=18, alt=None, cls="ico"):
@@ -20,10 +19,12 @@ def emblem(civ, color, size=52):
     return f'<span class="mono" style="width:{size}px;height:{size}px;color:{color}">{escape(ini)}</span>'
 
 
-def title(text, category=None, name=None, level=3):
-    """Título de sección con icono opcional."""
+def title(text, category=None, name=None, level=3, *, evidence=None, color=None):
+    """Título de sección con icono y etiqueta de evidencia opcionales."""
     ic = icon(category, name, 22) if category else ""
-    st.markdown(f'<h{level} class="ic">{ic}{escape(text)}</h{level}>', unsafe_allow_html=True)
+    badge = T.tag(evidence) if evidence else ""
+    style = f' style="color:{color}"' if color else ""
+    st.markdown(f'<h{level} class="ic"{style}>{ic}{escape(text)}{badge}</h{level}>', unsafe_allow_html=True)
 
 
 def with_icons(df, keys):

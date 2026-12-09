@@ -2,7 +2,7 @@
 import altair as alt
 import pandas as pd
 from . import assets as A
-from .data import AGES, age_label, arrivals, color_scale, roles
+from .data import AGES, age_label, amount_text, arrivals, color_scale, idle_unit, roles
 from .theme import GOLD, LINE, MUTE, TEXT
 
 
@@ -12,8 +12,8 @@ def _fin(c, h=260):
             .configure_legend(labelColor=TEXT, titleColor=MUTE, orient="top", title=None).configure_view(stroke=None))
 
 
-def _color(R):
-    d, r = color_scale(R); return alt.Color("Jugador:N", scale=alt.Scale(domain=d, range=r), legend=alt.Legend(title=None))
+def _color(R, **legend):
+    d, r = color_scale(R); return alt.Color("Jugador:N", scale=alt.Scale(domain=d, range=r), legend=alt.Legend(title=None, **legend))
 
 
 def age_race(res):
@@ -42,30 +42,74 @@ def age_race(res):
 
 def steps(df, res, ytitle):
     R = roles(res)
+    time = alt.Tooltip("minuto:Q", format=".1f")
+    if "acumulado_por_edificio" in df:
+        tip = ["Jugador", time, alt.Tooltip("acumulado:Q", title="Lectura total"),
+               alt.Tooltip("acumulado_por_edificio:Q", title="Lectura por edificio")]
+    else:
+        tip = ["Jugador", time, "acumulado"]
     c = alt.Chart(df).mark_line(interpolate="step-after", strokeWidth=2.4).encode(
         x=alt.X("minuto:Q", title="minuto de partida"), y=alt.Y("acumulado:Q", title=ytitle), color=_color(R),
-        tooltip=["Jugador", alt.Tooltip("minuto:Q", format=".1f"), "acumulado"])
+        tooltip=tip)
+    if "acumulado_por_edificio" in df:
+        different = df.loc[df.acumulado != df.acumulado_por_edificio, "Jugador"]
+        if not different.empty:
+            dashed = c.properties(data=df[df.Jugador.isin(different)]).mark_line(
+                interpolate="step-after", strokeWidth=2.4, strokeDash=[6, 4]
+            ).encode(y=alt.Y("acumulado_por_edificio:Q", title=ytitle))
+            return _fin(c + dashed)
     return _fin(c)
 
 
-def idle_bars(frames, res):
-    """frames: {jugador_label: DataFrame de idle_by_age}. Edades en orden cronológico; las no alcanzadas no dibujan barra."""
-    R = roles(res); rows = []
-    for lab, f in frames.items():
-        for _, r in f.iterrows():
-            rows.append(dict(Jugador=lab, Edad=r.Edad, idle_s=r.idle_s))
-    df = pd.DataFrame(rows).dropna(subset=["idle_s"])
+def idle_bars(frames: dict[str, pd.DataFrame], res):
+    """Conserva el espacio de cada edad y participante aunque falte la barra."""
+    R = {n: v for n, v in roles(res).items() if v["label"] in frames}
+    df = pd.concat([f.assign(Jugador=lab) for lab, f in frames.items()])
+    estimates = df.dropna(subset=["idle_s"]).assign(Unidad=lambda d: d.n_tcs.map(idle_unit))
     order = [age_label(a) for a in AGES]
-    c = alt.Chart(df).mark_bar().encode(x=alt.X("Edad:N", sort=order, title=None), xOffset="Jugador:N", y=alt.Y("idle_s:Q", title="segundos sin cola (estimado)"),
-                                        color=_color(R), tooltip=["Jugador", "Edad", alt.Tooltip("idle_s:Q", format=".1f")])
-    return _fin(c)
+    ytitle = estimates.Unidad.iloc[0] if estimates.Unidad.nunique() == 1 else "TC-segundos"
+    slots = alt.Chart().encode(
+        x=alt.X("Edad:N", sort=order, scale=alt.Scale(domain=order), title=None),
+        xOffset=alt.XOffset("Jugador:N", scale=alt.Scale(domain=list(frames))),
+    )
+    measured = slots.properties(data=estimates).encode(
+        y=alt.Y("idle_s:Q", title=ytitle),
+        tooltip=["Jugador", "Edad", "Unidad", alt.Tooltip("idle_s:Q", format=".1f", title="Idle TC")],
+    )
+    bars = measured.mark_bar().encode(color=_color(R))
+    labels = measured.mark_text(dy=-5, baseline="bottom", color=TEXT).encode(text=alt.Text("idle_s:Q", format=".1f"))
+    many_players = len(frames) > 2
+    unreached = slots.properties(data=df.loc[~df.alcanzada]).mark_text(
+        dy=-5, color=TEXT, angle=270 if many_players else 0,
+        align="left" if many_players else "center", baseline="middle" if many_players else "bottom",
+    ).encode(
+        y=alt.YValue("height"), text=alt.value("no alcanzada"), tooltip=["Jugador", "Edad"],
+    )
+    return _fin(bars + labels + unreached)
 
 
 def unit_bars(df, res):
-    R = roles(res); order = df.groupby("Unidad").Pedidas.sum().sort_values(ascending=False).index.tolist()
-    c = alt.Chart(df).mark_bar().encode(y=alt.Y("Unidad:N", sort=order, title=None), x=alt.X("Pedidas:Q", title="unidades pedidas (órdenes emitidas)"),
-                                        yOffset="Jugador:N", color=_color(R), tooltip=["Jugador", "Unidad", "Pedidas"])
-    return _fin(c, max(200, (26 if len(R) <= 2 else 11) * len(order) * max(1, len(R))))  # barras más finas con muchos jugadores
+    R = roles(res)
+    # La lectura por edificio siempre alcanza al menos la cantidad de la lectura total.
+    maxima = df.groupby("Unidad").Pedidas_por_edificio.max().sort_index()
+    order = maxima.sort_values(ascending=False, kind="stable").index.tolist()
+    df = df.assign(Cantidad=[amount_text(total, by_building) for total, by_building in
+                            zip(df.Pedidas, df.Pedidas_por_edificio)])
+    base = alt.Chart(df).encode(y=alt.Y("Unidad:N", scale=alt.Scale(domain=order), title=None),
+                                yOffset=alt.YOffset("Jugador:N", scale=alt.Scale(domain=sorted(df.Jugador.unique()))),
+                                tooltip=["Jugador", "Unidad", alt.Tooltip("Pedidas:Q", title="Lectura total"),
+                                         alt.Tooltip("Pedidas_por_edificio:Q", title="Lectura por edificio")])
+    # Reserva espacio en píxeles para el texto incluso cuando cambia el ancho del gráfico.
+    label_space = 10 * df.Cantidad.str.len().max() + 14
+    scale = alt.Scale(range=[0, alt.ExprRef(expr=f"max(1, width - {label_space})")])
+    title = "unidades pedidas (órdenes emitidas)"
+    x = alt.X("Pedidas:Q", title=title, scale=scale, stack=None)
+    x_end = alt.X("Pedidas_por_edificio:Q", title=title, scale=scale)
+    color = _color(R, symbolOpacity=1)
+    total = base.mark_bar().encode(x=x, color=color)
+    extra = base.mark_bar(opacity=.35).encode(x=x_end, x2="Pedidas:Q", color=color)
+    labels = base.mark_text(align="left", dx=5, color=TEXT, fontSize=11).encode(x=x_end, text="Cantidad:N")
+    return _fin(total + extra + labels, max(200, (26 if len(R) <= 2 else 11) * len(order) * max(1, len(R))))
 
 
 def activity_lines(df, res):
@@ -98,7 +142,7 @@ def timeline(ev, res):
 def history_points(df):
     d = df.dropna(subset=["feudal_tu_s"]).copy(); d["feudal_min"] = d.feudal_tu_s / 60
     c = alt.Chart(d).mark_point(filled=True, size=90, color="#4c8dff").encode(
-        x=alt.X("Fecha:N", title=None, sort=None), y=alt.Y("feudal_min:Q", title="llegada a Feudal (min)", scale=alt.Scale(zero=False)),
+        x=alt.X("Fecha:N", title=None, sort="ascending"), y=alt.Y("feudal_min:Q", title="llegada a Feudal (min)", scale=alt.Scale(zero=False)),
         tooltip=["Fecha", "Tu civ", "Civ rival", "Resultado", alt.Tooltip("feudal_min:Q", format=".1f")])
     return _fin(c, 220)
 

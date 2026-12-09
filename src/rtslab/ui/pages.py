@@ -10,6 +10,8 @@ from ..storage import results as S
 from ..validation.manual import compare, mmss
 
 AGE_OPTS = [D.age_label(a) for a in D.AGES]
+AMOUNT_LINES = ('La línea continua usa la lectura “total”. Cuando la lectura “por edificio” difiere, '
+                'se dibuja una línea discontinua. Son dos lecturas sin verificar.')
 _chart = lambda ch: st.altair_chart(ch, width="stretch", theme=None)
 _df = lambda d, **k: st.dataframe(d, hide_index=True, width="stretch", **k)
 
@@ -38,7 +40,7 @@ def render_participantes(res, R):
     st.markdown(f'<div class="hero-meta">{icon("ui", "map", 16)}{escape(m.get("map_name") or "Mapa desconocido")} · {mmss(m["duration_ms"])} · '
                 f'{escape(m["mode"])} · {len(R)} participantes</div>', unsafe_allow_html=True)
     st.markdown(T.roster(R, {n: emblem(v["civ"], v["color"], 52) for n, v in R.items()}), unsafe_allow_html=True)
-    st.subheader("Avance de edades")
+    title("Avance de edades", evidence="observed")
     _chart(C.age_race(res))
     st.caption("Llegadas observadas de cada participante. Los hallazgos comparativos requieren un duelo confirmado.")
 
@@ -72,16 +74,19 @@ def render_resumen(res):
         cards.append(T.stat(f"Llegada a {D.age_label(age)}", v, sub, col, T.tag("observed"), icon("techs", age)))
     for c, h in zip(_cols(max(1, len(cards))), cards):
         c.markdown(h, unsafe_allow_html=True)
-    cpm = D.commands_per_min(res); vil = {n: sum(r["amount"] for r in D.production(res, "villager") if r["player"] == n and r["t_ms"] <= 600_000) for n in (a, b)}
+    cpm = D.commands_per_min(res); vil = D.villagers_at_ten(res, (a, b))
     hs = {n: sum(1 for r in D.houses(res) if r["player"] == n) for n in (a, b)}; ia = D.idle_by_age(res, a)
     two = lambda x: f"{R[a]['label']} {x[a]} · {R[b]['label']} {x[b]}" if a in x and b in x else "—"
     st.write("")
     c1, c2, c3, c4 = _cols(4)
     c1.markdown(T.stat("Comandos por minuto", two(cpm), "registrados; no es eAPM", T.GOLD, T.tag("observed"), icon("ui", "commands")), unsafe_allow_html=True)
-    c2.markdown(T.stat("Aldeanos pedidos hasta el min 10", two(vil) if m["duration_ms"] >= 600_000 and D.production(res, "villager") else "—", "órdenes emitidas, no producidos", T.GOLD, T.tag("observed"), icon("units", "Villager")), unsafe_allow_html=True)
+    c2.markdown(T.stat("Aldeanos pedidos hasta el min 10", two(vil) if m["duration_ms"] >= 600_000 and D.production(res, "villager") else "—", "lecturas sin verificar de órdenes emitidas", T.GOLD, T.tag("reconstructed"), icon("units", "Villager")), unsafe_allow_html=True)
     c3.markdown(T.stat("Casas ordenadas", two(hs), "colocadas, no completadas", T.GOLD, T.tag("observed"), icon("buildings", "House")), unsafe_allow_html=True)
-    c4.markdown(T.stat(f"Idle TC de {R[a]['label']}", f"{ia.idle_s.sum():.0f} s" if not ia.empty and ia.idle_s.notna().any() else "—", "sin cola; error medio ~34 s por edad", T.GOLD, T.tag("estimated"), icon("ui", "idle_tc")), unsafe_allow_html=True)
-    st.subheader("Avance de edades")
+    has_idle = not ia.empty and ia.idle_s.notna().any()
+    idle_label = f"{D.idle_unit(ia.n_tcs.max())} · error medio ~34 s por edad" if has_idle else "Sin estimación disponible"
+    c4.markdown(T.stat(f"Idle TC de {R[a]['label']}", f"{ia.idle_s.sum():.0f}" if has_idle else "—", idle_label,
+                        T.GOLD, T.tag("estimated"), icon("ui", "idle_tc")), unsafe_allow_html=True)
+    title("Avance de edades", evidence="observed")
     _chart(C.age_race(res))
     st.subheader("Hallazgos")
     for f in D.findings(res):
@@ -91,62 +96,70 @@ def render_resumen(res):
 
 def render_economia(res, obs):
     R = D.roles(res)
-    title("Órdenes de aldeanos acumuladas", "units", "Villager")
+    title("Órdenes de aldeanos acumuladas", "units", "Villager", evidence="reconstructed")
     st.caption("Pedidos en la cola del TC, no aldeanos producidos: las órdenes rechazadas o canceladas no se ven en el archivo.")
     if D.production(res, "villager"):
         _chart(C.steps(D.cum_orders(D.production(res, "villager"), res), res, "aldeanos pedidos (acumulado)"))
+        st.caption(AMOUNT_LINES)
     else:
         st.caption("Sin órdenes de aldeanos registradas.")
-    title("Idle TC estimado por edad", "ui", "idle_tc")
+    title("Idle TC por edad", "ui", "idle_tc", evidence="estimated")
     st.markdown(T.warn("Estimación, no medición. Supone colas FIFO nominales, sin cancelaciones, rechazos por recursos o población, ni bonos de civilización. "
                        "En la única validación independiente el error medio fue de ~34 s por edad."), unsafe_allow_html=True)
-    frames = {R[n]["label"]: D.idle_by_age(res, n) for n in R}
+    players = list(R)
+    if players and not D.idle_comparable(res, players):
+        issues = D.idle_comparison_issues(res, players)
+        st.caption("Se muestra un participante a la vez porque " + " y ".join(issues) + ".")
+        me = res["meta"].get("me")
+        selected = st.segmented_control("Participante", players, default=me if me in R else players[0],
+                                        format_func=lambda n: R[n]["label"], key=f"idle_player_{res['match_id']}",
+                                        required=True)
+        players = [selected] if selected is not None else []
+    frames = {R[n]["label"]: D.idle_by_age(res, n) for n in players}
     frames = {k: v for k, v in frames.items() if not v.empty and v.idle_s.notna().any()}
     if frames:
         _chart(C.idle_bars(frames, res))
-        t = pd.concat([f.assign(Jugador=k) for k, f in frames.items()])
-        t = t.pivot(index="Edad", columns="Jugador", values="idle_s").reindex(AGE_OPTS)
-        st.dataframe(t.round(1).fillna("—").astype(str), width="stretch")
-        st.caption("— = edad no alcanzada (no es 0 s). Rango alternativo con descuento de lote n^0.8 en Validación técnica.")
+        st.caption(" · ".join(f"{label}: {D.idle_unit(frame.n_tcs.max())}" for label, frame in frames.items()))
+        st.caption("Las barras aparecen cuando hay una estimación para la edad. “No alcanzada” no equivale a 0 s. "
+                   "Validación técnica incluye el escenario alternativo con descuento por lote.")
     else:
         st.info("Sin TC con órdenes de aldeano: no hay estimación de idle TC.")
     if obs:
         rows = [r for r in compare(res, obs) if r[0].startswith("Idle TC")]
         if rows:
-            st.markdown("**Tus observaciones manuales frente a la estimación**")
+            title("Tus observaciones manuales frente a la estimación", level=4, evidence="estimated")
             _df(pd.DataFrame(rows, columns=["Métrica", "Observado", "Estimado", "Diferencia"]).fillna("—").astype(str))
-    title("Casas ordenadas", "buildings", "House")
+    st.markdown('<div class="unavailable"><strong>Housed: no disponible</strong><br>'
+                'El replay no registra población ni bloqueos por falta de espacio.</div>', unsafe_allow_html=True)
+    title("Casas ordenadas", "buildings", "House", evidence="observed")
     st.caption("Órdenes de construcción de casas (colocación), no casas completadas.")
     if D.houses(res):
         _chart(C.steps(D.cum_orders(D.houses(res), res, amount=None), res, "casas ordenadas (acumulado)"))
     else:
         st.caption("Sin órdenes de casas registradas.")
-    title("Mercado", "buildings", "Market")
-    st.markdown("".join(icon("ui", r, 22) for r in ("food", "wood", "gold", "stone")), unsafe_allow_html=True)
-    mk = [e for e in res.get("timeline_extra") or [] if e["action"] in ("BUY", "SELL")]
-    if not mk:
-        st.caption("Sin operaciones de compra o venta en el mercado registradas.")
+    mk = D.market_orders(res)
+    title("Mercado", "buildings", "Market", evidence="observed" if mk is not None else None)
+    if mk is None:
+        st.caption("Mercado desconocido porque el resultado guardado carece del registro de operaciones.")
     else:
-        df = pd.DataFrame(mk); df["Jugador"] = df.player.map(lambda n: R[n]["label"]); df["Operación"] = df.action.map({"BUY": "Compras", "SELL": "Ventas"})
-        _df(df.pivot_table(index="Jugador", columns="Operación", values="t_ms", aggfunc="count", fill_value=0).reset_index())
+        _df(mk)
         st.caption("Número de órdenes de mercado (cada una es un lote); no se conoce el saldo de recursos.")
 
 
 def render_militar(res):
     R = D.roles(res); un = D.unit_distribution(res)
-    st.subheader("Órdenes militares por tipo de unidad")
+    title("Órdenes militares por tipo de unidad", evidence="reconstructed")
     st.caption("Unidades pedidas (órdenes emitidas). El juego registra el botón base: 'Militia' incluye Man-at-Arms y líneas posteriores; 'Archer', 'Knight', 'Spearman' y 'Skirmisher' igual.")
     if un.empty:
         st.info("No hay órdenes militares registradas.")
     else:
         _chart(C.unit_bars(un, res))
-        tot = un.groupby("Unidad").Pedidas.sum().sort_values(ascending=False).reset_index()
-        if any(icon("units", u) for u in tot.Unidad):  # la tabla solo aparece si hay iconos que mostrar
-            table(tot, [("units", u) for u in tot.Unidad])
-        st.subheader("Evolución acumulada")
+        st.caption("Cada barra muestra la lectura “total” en sólido y la extensión de la lectura “por edificio” en tenue.")
+        title("Evolución acumulada", evidence="reconstructed")
         _chart(C.steps(D.cum_orders(D.production(res, "military"), res), res, "unidades militares pedidas (acumulado)"))
+        st.caption(AMOUNT_LINES)
     mil, other = D.military_techs(res)
-    st.subheader("Tecnologías y mejoras militares ordenadas")
+    title("Tecnologías y mejoras militares ordenadas", evidence="observed")
     if mil:
         t = pd.DataFrame(mil); t["Jugador"] = t.player.map(lambda n: R[n]["label"]); t["Tiempo"] = t.t_ms.map(mmss)
         t = t.sort_values("t_ms"); table(t[["Tiempo", "Jugador", "tech"]].rename(columns={"tech": "Tecnología"}), [("techs", x) for x in t.tech])
@@ -155,6 +168,7 @@ def render_militar(res):
         st.caption("Sin tecnologías militares reconocidas en las órdenes.")
     if other:
         with st.expander(f"Otras tecnologías ordenadas ({len(other)})"):
+            title("Órdenes registradas", level=4, evidence="observed")
             t = pd.DataFrame(other); t["Jugador"] = t.player.map(lambda n: R[n]["label"]); t["Tiempo"] = t.t_ms.map(mmss)
             _df(t.sort_values("t_ms")[["Tiempo", "Jugador", "tech"]].rename(columns={"tech": "Tecnología"}))
     st.markdown('<div class="soon">Próximamente: inversión en recursos (requiere la base de costes). '
@@ -177,11 +191,15 @@ def render_build(res):
         me = res["meta"].get("me")
         shown = [st.selectbox("Participante", ps, index=ps.index(me) if me in ps else 0, format_func=lambda n: f"{R[n]['label']} · {R[n]['civ']}")]
     for col, n in zip(_cols(len(shown)), shown):
-        v = R[n]; col.markdown(f'<h4 style="color:{v["color"]}">{v["label"]} · {v["civ"]}</h4>', unsafe_allow_html=True)
-        x = b[b.player == n]
+        v = R[n]
+        x = b.loc[b.player == n]
         with col:
-            table(x[["Tiempo", "Tipo", "Orden", "t_ms"]], keys_for(x, "tipo", "Orden"), height=520)
-    st.caption("Órdenes emitidas, en orden cronológico; `t_ms` es el tiempo original de partida. Para ver las filas sin agrupar, desmarca las casillas. Edad según las llegadas observadas de cada jugador.")
+            title(f"{v['label']} · {v['civ']}", level=4, evidence="reconstructed", color=v["color"])
+            display = x.assign(Orden=[D.order_label(text, order) for text, order in zip(x.Orden, x.produccion)])
+            table(display[["Tiempo", "Tipo", "Orden"]], keys_for(x, "tipo", "Orden"), height=520)
+    st.caption("Órdenes emitidas en orden cronológico y edad según las llegadas observadas. "
+               "El acumulado de aldeanos usa la lectura “total”. Cuando aparecen dos cantidades, son las lecturas "
+               "“total” y “por edificio”, ambas sin verificar. Desmarca las casillas para ver las filas individuales.")
 
 
 def render_timeline(res):
@@ -196,10 +214,13 @@ def render_timeline(res):
     if not farms: e = e[~e.evento.str.contains("Farm|Wall|Palisade|Gate", regex=True)]
     if e.empty:
         st.info("Ningún evento con esos filtros."); return
+    title("Eventos por participante", evidence="observed")
     _chart(C.timeline(e, res))
-    st.caption("Las marcas pequeñas son órdenes de casas. Construcciones, tecnologías y producción son órdenes emitidas, no completadas.")
+    st.caption("Las marcas pequeñas son órdenes de casas. Construcciones, tecnologías y producción son órdenes emitidas, no completadas. "
+               "Si aparecen dos cantidades, corresponden a las lecturas “total” y “por edificio”, ambas sin verificar.")
     with st.expander("Tabla de eventos (tiempos originales)"):
-        table(e[["Tiempo", "t_ms", "Jugador", "Tipo", "evento"]].rename(columns={"evento": "Evento"}),
+        title("Eventos registrados", level=4, evidence="observed")
+        table(e[["Tiempo", "Jugador", "Tipo", "evento"]].rename(columns={"evento": "Evento"}),
               [D.icon_key(r.tipo, r.evento, r.edad) for r in e.itertuples()], height=420)
 
 
@@ -213,17 +234,23 @@ def render_actividad(res, data_dir, cfg):
             except (OSError, KeyError) as e:
                 st.error(f"No se pudo reanalizar ({type(e).__name__}).")
         return
-    st.subheader("Comandos registrados por minuto")
-    st.caption("Todos los comandos del archivo; no es eAPM (no distingue los efectivos). Un minuto en 0 significa sin comandos registrados.")
-    _chart(C.activity_lines(a, res))
+    title("Comandos registrados por minuto", evidence="observed")
+    st.caption("El gráfico muestra minutos completos y omite el minuto final si está incompleto. "
+               "Un minuto en 0 significa que no se registraron comandos. El recuento incluye todos los comandos registrados y "
+               "no es eAPM (no distingue los comandos efectivos).")
+    if a.empty:
+        st.info("Sin minutos completos para mostrar.")
+    else:
+        _chart(C.activity_lines(a, res))
     cpm = D.commands_per_min(res); R = D.roles(res)
     items = list(R.items()); per_row = min(4, len(items)) or 1
     for i in range(0, len(items), per_row):
         for c, (n, v) in zip(_cols(per_row), items[i:i + per_row]):
-            c.markdown(T.stat(v["label"], f"{cpm.get(n, '—')}", "comandos/min de media", v["color"]), unsafe_allow_html=True)
+            c.markdown(T.stat(v["label"], f"{cpm.get(n, '—')}", "comandos/min de media", v["color"], T.tag("observed")), unsafe_allow_html=True)
     ac = pd.DataFrame(res.get("action_counts") or [])
     if not ac.empty:
         with st.expander("Comandos por tipo"):
+            title("Recuento por tipo de comando", level=4, evidence="observed")
             ac["Jugador"] = ac.player.map(lambda n: R[n]["label"])
             st.dataframe(ac.pivot_table(index="action", columns="Jugador", values="n", fill_value=0), width="stretch")
 
@@ -245,14 +272,23 @@ def render_historial(data_dir):
     if any(u1) or any(u2):  # emblemas pequeños solo si hay iconos
         hx.insert(hx.columns.get_loc("Tu civ"), "Tú", u1); hx.insert(hx.columns.get_loc("Civ rival"), "Rival", u2)
         cfg = {"Tú": st.column_config.ImageColumn("", width="small"), "Rival": st.column_config.ImageColumn("", width="small")}
+    title("Partidas analizadas", evidence="reconstructed")
     st.dataframe(hx, hide_index=True, width="stretch", column_config=cfg or None)
     labels = {r["match_id"]: f"{r['Fecha']} · {r['Tu civ']} vs {r['Civ rival']}" if r["Civ rival"] != "—" else f"{r['Fecha']} · {r['Jugadores']} jugadores · {r['Tu civ']}"
               for r in x.to_dict("records")}
     pick = st.selectbox("Abrir partida", x.match_id.tolist(), format_func=labels.get) if len(x) else None
-    st.subheader("Llegada a Feudal por partida")
-    if len(x) >= 1 and x.feudal_tu_s.notna().any():
-        _chart(C.history_points(x))
-    st.caption(f"Con {len(x)} partidas no hay base para hablar de tendencia: se muestran los puntos, sin línea ni promedio." if len(x) < 20 else "Interpreta con cautela: la muestra mezcla mapas y rivales.")
+    title("Llegada a Feudal por partida", evidence="observed")
+    duels = x.loc[x.duelo_confirmado & x.feudal_tu_s.notna()]
+    n_points = len(duels)
+    if n_points:
+        _chart(C.history_points(duels))
+    else:
+        st.caption("Sin llegadas a Feudal registradas en los duelos seleccionados.")
+    st.caption("El gráfico incluye solo duelos 1v1 confirmados, de la partida más antigua a la más reciente.")
+    if n_points < 20:
+        st.caption(f"Con {n_points} partidas no hay base para hablar de tendencia: se muestran los puntos, sin línea ni promedio.")
+    else:
+        st.caption("Interpreta con cautela: la muestra mezcla mapas y rivales.")
     return pick
 
 
@@ -281,8 +317,8 @@ def render_tecnica(res, obs):
     if not it.empty:
         it["Jugador"] = it.player.map(lambda n: R[n]["label"]); it["Edad"] = it.age.map(D.age_label)
         it["_o"] = it.age.map({a: i for i, a in enumerate(D.AGES)})
-        _df(it.sort_values(["Jugador", "_o", "batch_exponent"])[["Jugador", "Edad", "batch_exponent", "idle_s", "idle_inner_s", "idle_tail_s", "n_tcs", "queue_resync_phantom_s", "evidence"]])
-        st.caption("Valores por edad sin ocultar las no alcanzadas: el motor las reporta como 0; en las vistas se muestran como '—'.")
+        _df(it.sort_values(["Jugador", "_o", "batch_exponent"]).drop(columns="_o"))
+        st.caption("El motor reporta 0 para las edades no alcanzadas. En el gráfico de Economía figuran como “no alcanzada”.")
     st.subheader("Comparación con tus observaciones manuales")
     if obs:
         _df(pd.DataFrame(compare(res, obs), columns=["Métrica", "Observado", "Calculado", "Diferencia"]).fillna("—").astype(str))

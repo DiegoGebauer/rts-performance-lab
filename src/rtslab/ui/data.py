@@ -1,6 +1,7 @@
 """Transformaciones de PRESENTACIÓN (puras, sin Streamlit): ordenan, agrupan y suman tablas que ya calculó el motor.
 No recalculan métricas: idle TC, edades y órdenes vienen de `res["tables"]`. Dato ausente -> None/NaN, nunca 0."""
 import re
+from collections import defaultdict
 import pandas as pd
 from ..duel import is_confirmed_duel
 from ..validation.manual import mmss
@@ -97,16 +98,45 @@ def age_rows(res):
     return df.sort_values(["_o", "player"]).drop(columns="_o").reset_index(drop=True)
 
 
-def cum_orders(rows, res, amount="amount"):
+def order_amounts(rows, *, amount_key="amount"):
+    """(total, por edificio): dos lecturas sin verificar de las mismas órdenes."""
+    total = by_building = 0
+    for row in rows:
+        amount = row[amount_key]
+        total += amount
+        by_building += amount * max(1, len(set(row.get("building_ids") or [])))
+    return total, by_building
+
+
+def amount_text(total, by_building):
+    return str(total) if total == by_building else f"{total} o {by_building}"
+
+
+def villagers_at_ten(res, players):
+    rows = [r for r in production(res, "villager") if r["t_ms"] <= 600_000]
+    return {n: amount_text(*order_amounts(r for r in rows if r["player"] == n)) for n in players}
+
+
+def cum_orders(rows, res, amount: str | None = "amount"):
     """Serie escalonada de órdenes acumuladas por jugador (con punto inicial y final de la partida)."""
     R = roles(res); dur = (res["meta"].get("duration_ms") or 0) / 60000; out = []
-    df = pd.DataFrame(rows)
+    by_player = defaultdict(list)
+    for row in rows:
+        by_player[row["player"]].append(row)
     for n, v in R.items():
-        d = df[df.player == n].sort_values("t_ms") if not df.empty else df
-        c = 0; out.append(dict(Jugador=v["label"], minuto=0.0, acumulado=0))
-        for _, r in (d.iterrows() if not df.empty else []):
-            c += int(r[amount]) if amount else 1; out.append(dict(Jugador=v["label"], minuto=r.t_ms / 60000, acumulado=c))
-        out.append(dict(Jugador=v["label"], minuto=dur, acumulado=c))
+        total = by_building = 0
+        points = [(0.0, 0, 0)]
+        for row in sorted(by_player[n], key=lambda r: r["t_ms"]):
+            a, b = order_amounts([row], amount_key=amount) if amount is not None else (1, 1)
+            total += a
+            by_building += b
+            points.append((row["t_ms"] / 60000, total, by_building))
+        points.append((dur, total, by_building))
+        for minute, total, by_building in points:
+            point = dict(Jugador=v["label"], minuto=minute, acumulado=total)
+            if amount is not None:
+                point["acumulado_por_edificio"] = by_building
+            out.append(point)
     return pd.DataFrame(out)
 
 
@@ -122,12 +152,29 @@ def military_techs(res):
 
 
 def unit_distribution(res):
-    R = roles(res); df = pd.DataFrame(production(res, "military"))
-    if df.empty:
-        return df
-    g = df.groupby(["player", "unit"], dropna=False).amount.sum().reset_index()
-    g["Jugador"] = g.player.map(lambda n: R[n]["label"]); g["unit"] = g.unit.fillna("(desconocida)")
-    return g.rename(columns={"unit": "Unidad", "amount": "Pedidas"})
+    R = roles(res)
+    groups = defaultdict(list)
+    for row in production(res, "military"):
+        if row["player"] in R:
+            groups[row["player"], row["unit"]].append(row)
+    rows = []
+    for (player, unit), group in groups.items():
+        total, by_building = order_amounts(group)
+        rows.append(dict(player=player, Jugador=R[player]["label"], Unidad=unit if unit is not None else "(desconocida)",
+                         Pedidas=total, Pedidas_por_edificio=by_building))
+    return pd.DataFrame(rows)
+
+
+def market_orders(res):
+    """Compras y ventas por participante, o None si el resultado carece del registro."""
+    if "timeline_extra" not in res:
+        return None
+    operations = {"BUY": "Compras", "SELL": "Ventas"}
+    counts = {n: dict(Jugador=v["label"], Compras=0, Ventas=0) for n, v in roles(res).items()}
+    for event in res["timeline_extra"] or []:
+        if event["player"] in counts and event["action"] in operations:
+            counts[event["player"]][operations[event["action"]]] += 1
+    return pd.DataFrame(counts.values())
 
 
 def houses(res):
@@ -144,8 +191,11 @@ def build_rows(res):
         return bo
     arr = arrivals(res); R = roles(res); ages = set(AGES)
     kind = bo.apply(lambda r: "age" if r.kind == "research" and r.what in ages else r.kind, axis=1)
+    prod = {(r["player"], r["seq"], r["t_ms"]): r for r in (res.get("tables") or {}).get("production_orders", []) if "seq" in r}
+    orders = [prod.get((r["player"], r.get("seq"), r["t_ms"])) if r["kind"] == "train" else None
+              for r in bo.to_dict("records")]
     return pd.DataFrame(dict(player=bo.player, Jugador=bo.player.map(lambda n: R[n]["label"]), t_ms=bo.t_ms, Tiempo=bo.t_ms.map(mmss),
-                             tipo=kind, Tipo=kind.map(KIND_ES), Orden=bo.what, evidencia=bo.evidence,
+                             tipo=kind, Tipo=kind.map(KIND_ES), Orden=bo.what, evidencia=bo.evidence, produccion=orders,
                              edad=[age_at(t, arr.get(p, {})) for t, p in zip(bo.t_ms, bo.player)]))
 
 
@@ -161,10 +211,10 @@ def _group(df, key, label, gap_s=60):
             if not key(r):
                 rows.append(r.to_dict()); continue
             if run and r.t_ms - run[-1].t_ms > gap_s * 1000:
-                rows.append({**run[0].to_dict(), "Orden": label(run)}); run = []
+                rows.append({**run[0].to_dict(), "Orden": label(run), "produccion": None}); run = []
             run.append(r)
         if run:
-            rows.append({**run[0].to_dict(), "Orden": label(run)})
+            rows.append({**run[0].to_dict(), "Orden": label(run), "produccion": None})
     return pd.DataFrame(rows).sort_values("t_ms", kind="stable").reset_index(drop=True)
 
 
@@ -178,14 +228,26 @@ def _is_house(r):
 
 def group_villagers(df, gap_s=60):
     def label(run):
-        last = int(_VIL.fullmatch(run[-1].Orden).group(2)); n = sum(int(_VIL.fullmatch(x.Orden).group(1)) for x in run); first = last - n + 1
-        rng = f"{first}" if first == last else f"{first}–{last}"
-        return f"Aldeanos pedidos {rng} ({len(run)} {'orden' if len(run) == 1 else 'órdenes'}, hasta {mmss(run[-1].t_ms)})"
+        matches = [_VIL.findall(row.Orden)[0] for row in run]
+        last = int(matches[-1][1])
+        orders = [row.get("produccion") or {"amount": int(qty)} for row, (qty, _) in zip(run, matches)]
+        qty = amount_text(*order_amounts(orders))
+        return f"Aldeanos pedidos ×{qty} (acumulado {last}; {len(run)} {'orden' if len(run) == 1 else 'órdenes'}, hasta {mmss(run[-1].t_ms)})"
     return _group(df, _is_vil, label, gap_s)
 
 
 def group_houses(df, gap_s=60):
     return _group(df, _is_house, lambda run: f"Casas ×{len(run)} (hasta {mmss(run[-1].t_ms)})", gap_s)
+
+
+def order_label(text, order):
+    """Muestra ambas lecturas también en las órdenes de producción individuales."""
+    if order is None:
+        return text
+    total, by_building = order_amounts([order])
+    if total == by_building:
+        return text
+    return re.sub(r" x\d+(?= \(acum\. \d+\)$|$)", f" x{amount_text(total, by_building)}", text, count=1)
 
 
 def icon_key(tipo, text, edad=None):
@@ -196,7 +258,7 @@ def icon_key(tipo, text, edad=None):
     if tipo == "train":
         if s.startswith("Aldeanos") or s.startswith("Villager"):
             return ("units", "Villager")
-        return ("units", re.sub(r"\s+x\d+$", "", s))
+        return ("units", re.sub(r"\s+x\d+(?: o \d+)?$", "", s))
     if tipo == "research":
         return ("techs", s)
     if tipo == "age":
@@ -214,7 +276,7 @@ def timeline_events(res):
         for _, r in b.iterrows():
             if r.tipo == "train" and _VIL.fullmatch(str(r.Orden)):
                 continue
-            rows.append(dict(player=r.player, t_ms=r.t_ms, tipo=r.tipo, evento=r.Orden, edad=r.edad))
+            rows.append(dict(player=r.player, t_ms=r.t_ms, tipo=r.tipo, evento=order_label(r.Orden, r.produccion), edad=r.edad))
     for r in (res.get("tables") or {}).get("age_ups", []):
         rows.append(dict(player=r["player"], t_ms=r["arrival_ms"], tipo="age", evento=f"Llegada a {age_label(r['age'])}", edad=r["age"]))
     for e in res.get("timeline_extra") or []:
@@ -238,8 +300,8 @@ def activity(res):
     rows = []
     for n, v in R.items():
         d = df[df.player == n].set_index("minute").n if not df.empty else pd.Series(dtype=int)
-        rows += [dict(Jugador=v["label"], minuto=m, comandos=int(d.get(m, 0))) for m in range(dur + 1)]  # 0 = minuto sin comandos (observado)
-    return pd.DataFrame(rows)
+        rows += [dict(Jugador=v["label"], minuto=m, comandos=int(d.get(m, 0))) for m in range(dur)]  # solo minutos completos
+    return pd.DataFrame(rows, columns=["Jugador", "minuto", "comandos"])
 
 
 def commands_per_min(res):
@@ -258,8 +320,38 @@ def idle_by_age(res, player, exponent=1.0):
     reached = {AGES[0]} | set(arrivals(res).get(player, {}))
     d = df[(df.player == player) & (df.batch_exponent == exponent)].set_index("age")
     return pd.DataFrame([dict(edad=a, Edad=age_label(a), idle_s=(d.idle_s.get(a) if a in reached and a in d.index else None),
+                              alcanzada=a in reached,
+                              n_tcs=(d["n_tcs"].get(a) if "n_tcs" in d and a in reached else None),
                               interno_s=(d.idle_inner_s.get(a) if a in reached and a in d.index else None),
                               final_s=(d.idle_tail_s.get(a) if a in reached and a in d.index else None)) for a in AGES])
+
+
+def idle_comparison_issues(res, players):
+    """Motivos por los que no se pueden comparar las filas de Idle TC de estos jugadores."""
+    players = set(players)
+    rows = [r for r in (res.get("tables") or {}).get("idle_tc", []) if r["player"] in players]
+    issues = []
+    if players != {r["player"] for r in rows} or any(
+        r.get(key) is None for r in rows for key in ("multi_target_orders", "unknown_tc_orders")
+    ):
+        issues.append("faltan datos para comprobar las órdenes de TC de todos los participantes")
+    for key, reason in (("multi_target_orders", "hay órdenes dirigidas a varios TC"),
+                        ("unknown_tc_orders", "hay órdenes de TC de duración desconocida")):
+        if any(r.get(key) not in (None, 0) for r in rows):
+            issues.append(reason)
+    return issues
+
+
+def idle_comparable(res, players):
+    """Indica si hay filas de todos los participantes y ambos contadores son cero."""
+    players = set(players)
+    return bool(players) and not idle_comparison_issues(res, players)
+
+
+def idle_unit(n_tcs):
+    if n_tcs is None or pd.isna(n_tcs):
+        return "TC-segundos, cantidad de TC desconocida"
+    return f"TC-segundos, suma de {int(n_tcs)} TC"
 
 
 def findings(res):
@@ -279,7 +371,7 @@ def findings(res):
             out.append(f"{age_label(age)}: solo {w} llegó, a las {mmss(t)}.")
     dur = res["meta"].get("duration_ms") or 0
     if dur >= 600_000 and production(res, "villager"):
-        v = {n: sum(r["amount"] for r in production(res, "villager") if r["player"] == n and r["t_ms"] <= 600_000) for n in (a, b)}
+        v = villagers_at_ten(res, (a, b))
         out.append(f"Hasta el minuto 10, órdenes de aldeano: {la} {v[a]}, {lb} {v[b]} (pedidos, no aldeanos producidos).")
     mil = {n: [r["t_ms"] for r in production(res, "military") if r["player"] == n] for n in (a, b)}
     if mil[a] and mil[b]:
@@ -292,7 +384,8 @@ def findings(res):
         out.append(f"Comandos registrados por minuto: {la} {cpm[a]}, {lb} {cpm[b]} (no es eAPM).")
     ia = idle_by_age(res, a)
     if not ia.empty and ia.idle_s.notna().any():
-        out.append(f"Idle TC estimado de {la}: {ia.idle_s.sum():.0f} s en total (estimación; error medio observado ~34 s por edad en una validación).")
+        out.append(f"Idle TC estimado de {la}: {ia.idle_s.sum():.0f} {idle_unit(ia.n_tcs.max())} "
+                   "(error medio observado ~34 s por edad en una validación).")
     return out
 
 
@@ -313,6 +406,7 @@ def history_frame(data_dir):
         res_txt = {"win": "Victoria", "loss": "Derrota"}.get(m.get("my_result"), "desconocido")
         feudal = lambda n: arr.get(n, {}).get("Feudal Age", float("nan")) / 1000
         rows.append(dict(match_id=r["match_id"], Fecha=(r.get("played_at") or "")[:16].replace("T", " "), Duración=mmss(m["duration_ms"]),
+                         duelo_confirmado=is_duel(r),
                          duracion_ms=m["duration_ms"], Mapa=m.get("map_name") or "—", Jugadores=len(R),
                          **{"Tu civ": R[a]["civ"] if a is not None else "—", "Civ rival": R[b]["civ"] if b is not None else "—"},
                          Resultado=res_txt, tu_identificado=m.get("me") is not None, feudal_tu_s=feudal(a), feudal_rival_s=feudal(b),

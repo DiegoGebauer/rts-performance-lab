@@ -27,8 +27,9 @@ h2 {{ border-bottom:1px solid {LINE}; padding-bottom:.35rem; }}
 .stat .k {{ color:{MUTE}; font-size:.78rem; }} .stat .v {{ font-size:1.35rem; font-variant-numeric:tabular-nums; font-weight:600; }}
 .stat .s {{ color:{MUTE}; font-size:.78rem; }}
 .good {{ color:{WIN}; }} .bad {{ color:{RIVAL}; }} .mute {{ color:{MUTE}; }}
-.tag {{ display:inline-block; padding:0 .45rem; border-radius:3px; font-size:.72rem; border:1px solid {LINE}; color:{MUTE}; margin-right:.3rem; }}
-.tag.est {{ color:#e0a526; border-color:#e0a526; }} .tag.obs {{ color:{WIN}; border-color:{WIN}; }} .tag.rec {{ color:#c9b458; border-color:#c9b458; }}
+.tag {{ display:inline-block; padding:0 .45rem; border-radius:3px; font:400 .72rem/1.5 "Segoe UI",sans-serif;
+        border:1px solid {MUTE}; color:{MUTE}; margin-right:.3rem; }}
+.tag.rec {{ border-style:dotted; }} .tag.est {{ border-style:dashed; }}
 .finding {{ padding:.35rem 0 .35rem .8rem; border-left:2px solid {GOLD}; margin:.25rem 0; }}
 .warn {{ border:1px solid #6b4f12; background:#1d1608; color:#e8cf8a; padding:.5rem .8rem; border-radius:3px; font-size:.88rem; }}
 .soon {{ color:{MUTE}; font-size:.88rem; border-top:1px dashed {LINE}; padding-top:.6rem; margin-top:1rem; }}
@@ -36,7 +37,9 @@ h2 {{ border-bottom:1px solid {LINE}; padding-bottom:.35rem; }}
 .emblem {{ vertical-align:middle; margin:0 .7rem; object-fit:contain; filter:drop-shadow(0 1px 3px #000a); }}
 .mono {{ display:inline-flex; align-items:center; justify-content:center; vertical-align:middle; margin:0 .7rem; border:1px solid {GOLD}; border-radius:50%;
         font-family:"Palatino Linotype",Georgia,serif; font-size:1.1rem; background:#10151c; }}
-h3.ic, h4.ic {{ display:flex; align-items:center; }}
+h3.ic, h4.ic {{ display:flex; align-items:center; flex-wrap:wrap; }}
+.ic .tag {{ margin-left:.5rem; }}
+.unavailable {{ color:{MUTE}; border-left:2px solid {LINE}; padding:.35rem .8rem; }}
 .roster {{ display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:.6rem; margin-bottom:1rem; }}
 .player {{ display:flex; align-items:center; background:{PANEL}; border:1px solid {LINE}; border-top:3px solid var(--c); border-radius:3px; padding:.6rem .4rem; }}
 .player .civ {{ font-family:"Palatino Linotype","Book Antiqua",Georgia,serif; font-size:1.3rem; line-height:1.1; }}
