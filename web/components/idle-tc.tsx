@@ -15,6 +15,8 @@ export function IdleTCVersion({ version, stale }: { version: number; stale: bool
       SAGE respalda un total de un aldeano por orden a varios TC en el build 175278. Aplicar esa regla al build 188329
       o interpretar cantidades mayores como un total son hipótesis. El modelo asigna cada unidad al TC cuya cola
       termina antes. En caso de empate elige el primero de la orden. El cálculo omite las bonificaciones de producción de civilización.
+      Versión experimental: se validó solo con seis jugadores de SAGE, los mismos que sirvieron para diagnosticar el error, así que
+      no es una evaluación independiente.
     </p>}
   </>;
 }

@@ -31,5 +31,11 @@ Detalle en `research/e6a_validacion.md`. MAE por jugador: **150,3 → 76,6 s** (
 - Un 409 en un análisis antiguo obliga a volver a subir la grabación; la web ya muestra ese mensaje. Es el mismo comportamiento que tras el cambio de contrato de W1 a R1.
 - Las órdenes de producción no-aldeano repartidas entre varios TC siguen la misma regla. Es coherente, porque comparten la cola del TC.
 
-## Veredicto
-Apta para integrar, pendiente de la aprobación del usuario. La equivalencia en el build 188329 sigue siendo una hipótesis (P1).
+## Veredicto e integración
+Integrada el 2026-12-10 como commit `da3bb15`, aprobada como **mejora experimental**. El commit pasa las pruebas por sí solo (núcleo 141, API 52), así que puede conservarse aunque se revierta K1. Se mantienen explícitas sus limitaciones (decisión 70). La nota de la web añade que la validación no es independiente.
+
+## Incidencias de la verificación en el repositorio principal
+- **Grabaciones privadas:** la suite del núcleo, ejecutada en el repositorio principal, procesó las grabaciones privadas de `data/raw` (`tests/test_service.py`, clase `Real`). No se imprimió ningún dato, pero excede la restricción del usuario. Desde ahora, las suites del núcleo se ejecutan solo en el worktree o en una copia sin `data/`.
+- **`test_service.Real.test_matches_engine_and_dedup`** falla porque compara Idle TC con el CSV de la versión 1. La v2 produce cuatro variantes y otros valores, así que la falla es esperada. Debe actualizarse (comparar `per_building` con el CSV de la v1, o comprobar la versión), pero solo puede verificarse con grabaciones privadas: pendiente de autorización.
+- **Dos pruebas de `test_ui.App`** fallan solo cuando existen los iconos locales. Con `RTSLAB_ASSETS_DIR` vacío pasan. Dependen del entorno, no de K1 ni de E6a.
+- **`test_openapi_and_import_boundary`** falla en el repositorio principal porque `core.autocrlf=true` escribe `api/openapi.json` con CRLF y la API lo genera con LF. Fijar `api/openapi.json` con `eol=lf` en `.gitattributes` lo resolvería; no se cambió sin aprobación.

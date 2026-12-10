@@ -82,3 +82,12 @@
 65. **Match Review** (sustituye al Informe): entender la partida en unos 30 s, con resultado, estrategia propia y rival, hasta tres diferencias relevantes, qué funcionó, qué revisar y uno o dos objetivos. Con nombres, iconos, colores y comparaciones directas, sin textos repetitivos ni precisión temporal innecesaria.
 66. Navegación futura: **Match Review · Economy · Military · Strategy · Performance**. Técnica pasa a **Data & Methodology**, sin eliminar información. No se desarrolla otro rediseño completo todavía.
 67. Knowledge Engine: separar reglas verificables del juego (por civ y build) del conocimiento estratégico contextual, y no mantener indefinidamente tablas manuales duplicadas (`docs/knowledge_engine_v2.md`). Economía: la inversión nominal nunca se confunde con gasto efectivo, recursos disponibles ni recolectados (`docs/economy_engine_proposal.md`).
+68. **K1 y E6a integrados** en `feature/alpha-03-p0` (2026-12-10) como commits separados: `da3bb15` (E6a) y `3c3cb5f` (K1), sin push. Catálogo de conocimiento en esquema 3; los catálogos anteriores (`-s1`, `-s2`) y los análisis almacenados se conservan.
+69. **Órdenes de monjes en el análisis de counters** (ampliación de alcance de K1, aprobada). Cuentan para detectar la línea predominante del rival, junto con las órdenes militares. Que predominen las órdenes de monjes no prueba que haya monjes en el ejército. Caballería ligera aparece solo como **alternativa contextual por explorar** (hipótesis), nunca como respuesta universal, y solo si el catálogo de la civ y la build confirma la unidad, su edad ya alcanzada y la mejora necesaria.
+70. **Idle TC v2 es experimental.** Se mantienen explícitas sus limitaciones:
+    - validado con seis jugadores de SAGE, sin evaluación independiente;
+    - equivalencia entre builds pendiente (P1);
+    - sin modelar bonificaciones de civilización, cancelaciones, órdenes rechazadas ni housed;
+    - el reparto entre edificios es una hipótesis.
+    
+    Nunca se presenta como cota inferior.
