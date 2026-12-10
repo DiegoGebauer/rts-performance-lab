@@ -17,6 +17,20 @@ Documentos: `docs/web_architecture.md` (arquitectura, reutilización, localhost)
 
 **Meta tentativa:** beta web privada (gratuita) en febrero de 2027; posible lanzamiento comercial en marzo, **condicionado** a validación técnica, legal y comercial. Marzo es una decisión go/no-go, no un compromiso: el uso comercial de contenido del juego requiere permiso de Microsoft que hoy no consta.
 
+## Prioridades (2026-12-10, tras integrar R1 y C1)
+La limitación principal ya no es la interfaz, sino la calidad y profundidad de los datos económicos y militares. Se priorizan **datos nuevos, útiles y fiables** sobre gráficos nuevos. Ninguna fase se ejecuta sin aprobación.
+
+| Orden | Id | Qué | Documento | Estado |
+|---|---|---|---|---|
+| 1 | **K1** | Catálogo v2: edad por civ, edificio, requisitos, líneas y sustituciones; el Coach deja de usar tablas manuales; mensajes «el motor actual no puede…» | `docs/knowledge_engine_v2.md`, `docs/next_task.md` | **propuesto como próximo encargo** |
+| 1 (paralelo) | **E6a** | Corrección acotada de Idle TC (`amount` total) | `docs/tasks/e6a_idle_tc.md` | especificado, pendiente de aprobación |
+| 2 | **GS-P** | Pruebas acotadas del Game State Engine: P3 y P4 (manuales), P2, P1, P5/P6 con SAGE ya descargado | `research/game_state_engine.md` | pendiente de aprobación |
+| 3 | **I1–I3** | Inversión nominal por recurso, edad, participante y tipo; validación SAGE; tabla en Economía y hallazgos del Coach | `docs/economy_engine_proposal.md` | tras K1 |
+| 4 | **C2** | Match Review en 30 s, terminología competitiva en inglés, navegación Match Review · Economy · Military · Strategy · Performance; Técnica → Data & Methodology sin perder información | decisiones 64–66 | tras K1 e I1; sin rediseño completo |
+| 5 | **R2** | Historial | arriba | tras C2 |
+
+Auditoría de métricas: `docs/metrics_history_audit.md` (sin regresiones de cálculo; tres capacidades no expuestas en la web).
+
 ### Motor de datos
 | Id | Incremento | Estado |
 |---|---|---|
@@ -27,7 +41,7 @@ Documentos: `docs/web_architecture.md` (arquitectura, reutilización, localhost)
 | E4 | Detección automática por vigilancia de carpeta | **fuera de la ruta comercial** (choca con los principios); opción del laboratorio |
 | E5 | Compatibilidad por build y `check_updates` de solo lectura | **sube de prioridad**: la web recibirá replays de cualquier parche |
 | E6 | BUILD y órdenes múltiples (`amount`) | prioridad mantenida. SAGE S2c: `amount` es el **total** de la orden (69/69 casos con `amount = 1` y 2–3 edificios suben la cola como máximo 1); `idle_tc` lo aplica a cada TC y **subestima** el Idle TC en 6/6 jugadores (−9 a −329 s). Ver **E6a** |
-| E6a | **Siguiente tarea técnica**: especificar la corrección acotada de `idle_tc` (`amount` como total de la orden con reglas de reparto declaradas como estimación) y su validación con las 3 partidas de S2c. Entrega: especificación y error objetivo antes de tocar `metrics/`. **Idle TC sigue siendo `estimated`: no se publica como cota inferior** porque SAGE (3 partidas, otro build) no demuestra que siempre subestime | **prioridad técnica paralela**; sin ejecutar hasta su aprobación |
+| E6a | Corrección acotada de `idle_tc` (`amount` como total de la orden con reglas de reparto declaradas como estimación), validada con las 3 partidas de S2c. **Especificada:** `docs/tasks/e6a_idle_tc.md` (error medio objetivo ≤ 90 s desde 150 s). **Idle TC sigue siendo `estimated`: no se publica como cota inferior** porque SAGE (3 partidas, otro build) no demuestra que siempre subestime | **prioridad técnica paralela**; sin ejecutar hasta su aprobación |
 | E7 | PoC acotado con SAGE: S0–S1, **S2a, S2b y S2c hechos** (`research/sage_s2c.md`; `data/external/sage/`). Validado en build 175278: BUILD 900/900, colas 1 601/1 601, `RESEARCH` 251/251, llegadas de edad 36/36; `amount` total; Idle TC subestimado; órdenes = 56–94 % de la producción real. `age_ups` vacío = anonimización del chat. Pendientes: `maxPop` no interpretable (housed), daño y bajas sin evaluar, idioma del anuncio de edad, **equivalencia con el build 188329 sin demostrar**. Sin más descargas sin especificación | prioridad mantenida |
 | E8 | Captura visual como calibración | **fuera del MVP comercial** |
 

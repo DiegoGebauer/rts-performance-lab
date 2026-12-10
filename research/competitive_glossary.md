@@ -61,3 +61,35 @@ Formato: EN / ES · definición comunitaria · definición operativa · cómo lo
 - Nada de esto es oficial de Microsoft. Las definiciones de CaptureAge pueden cambiar entre versiones del cliente (ver changelog); anotar la versión usada al comparar.
 - Los umbrales de la guía de Guild Order son opinión, no estándar.
 - Pendiente (manual, sin coste): leer los tooltips del dashboard de CaptureAge para Idle TC y Housed; es la fuente más cercana a una definición oficial.
+
+---
+
+# English-first: terminología del producto (2026-12-10)
+
+Decisión del usuario: el producto comercial usa **inglés como idioma principal**; el español queda como opción futura. Las reglas analíticas emiten **identificadores** (`opening.drush`, `finding.idle_tc_high`…), no frases. Cada idioma es un catálogo de mensajes aparte, de modo que cambiar de idioma no toca ninguna regla.
+
+**Fuentes y grado.** Liquipedia (`liquipedia.net/ageofempires/Glossary`) rechazó la lectura (403, 2026-12-10) y no se reintentó. Los términos se apoyan en el uso público y habitual de casters y jugadores (T90, TheViper, Hera, The Survivalist, Spirit of the Law) y en las fuentes ya leídas arriba. Llevan grado **[C]** hasta contrastarlos con una página concreta. No se descargaron vídeos ni transcripciones. Las definiciones son **originales**.
+
+| Término (UI, EN) | ES (futuro) | Definición original | Cuándo lo usa el motor (regla) |
+|---|---|---|---|
+| **Drush** | Drush | Militia rush in the Dark Age, clicked up to Feudal right after | ≥3 Militia orders before the Feudal click |
+| **MAA** | Hombres de armas | Men-at-Arms: upgraded Militia, usually a Feudal opening | Militia-line orders **and** a Man-at-Arms research order; otherwise "Militia line" |
+| **Militia line** | Línea de milicia | Militia and its upgrades, when the upgrade is not confirmed | Default label for Militia button orders |
+| **Scouts** | Scouts | Scout Cavalry opening or raid in Feudal | Dominant class in the first 4 min of Feudal |
+| **Archers** | Arqueros | Archer opening (Feudal) | Idem |
+| **Skirms** | Escaramuzadores | Skirmishers; cheap anti-archer trash unit | Idem |
+| **Spears** | Lanceros | Spearmen; anti-cavalry trash unit | Idem |
+| **Trush** | Torres | Tower rush | ≥2 tower build orders early in Feudal |
+| **Fast Castle (FC)** | Fast Castle | Skipping Feudal army to reach Castle Age early | Castle click < 3:00 after Feudal arrival with no military orders in between |
+| **Boom** | Boom | Prioritising villagers and extra TCs over army | ≥2 extra TC orders soon after Castle arrival (threshold to calibrate) |
+| **All-in** | All-in | Committing economy to army, villager production stops | Military orders keep going while villager orders stop for ≥ N min (to calibrate) |
+| **Age-up timing** | Momento de subida | When you clicked and when you arrived in an age | Observed click and arrival |
+| **Idle TC** | TC ocioso | Time a Town Center produced nothing | Estimated queue gap (always labelled *estimated*) |
+| **Housed** | Bloqueado por población | Production stopped because population hit the cap | Our current engine cannot obtain it reliably |
+| **Floating resources** | Recursos flotantes | Unspent stockpile above what the plan needs | Our current engine cannot obtain it reliably |
+| **Power spike** | Pico de poder | Moment a tech or unit makes an army clearly stronger | Key tech orders (e.g. Crossbowman, Bloodlines) |
+| **Tech switch** | Cambio de composición | Changing the main unit line to answer the opponent | Change of dominant class between segments |
+| **Eco upgrades** | Mejoras económicas | Wheelbarrow, Double-Bit Axe, Horse Collar and similar | Research orders by tech ID |
+| **Nominal investment** | Inversión nominal | Catalog cost of what you ordered, not what you spent | Economy engine (proposal) |
+
+Reglas de estilo para la UI en inglés: frases cortas en segunda persona («You clicked Feudal 40 s later than your opponent»), abreviaturas competitivas en vez de nombres largos (MAA, FC, Skirms), tiempos redondeados a 5 s salvo en Data & Methodology, y ninguna precisión que el dato no tenga.
