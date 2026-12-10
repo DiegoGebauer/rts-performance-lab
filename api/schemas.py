@@ -76,6 +76,7 @@ class Version(ContractModel):
     engine: str
     result_schema: int
     parser: str
+    idle_tc_version: int
 
 
 class Health(ContractModel):
@@ -150,6 +151,8 @@ class IdleTC(ContractModel):
     comparable: bool
     issues: list[str]
     note: str
+    algorithm_version: int = 1
+    stale: bool = True
 
 
 class TimedEvent(ContractModel):
@@ -325,6 +328,7 @@ class IdleSensitivity(ContractModel):
     queue_resync_phantom_s: float | None
     speed: float | None
     evidence: Literal["estimated"]
+    algorithm_version: int = 1
 
 
 class Technical(ContractModel):

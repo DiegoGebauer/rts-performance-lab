@@ -21,7 +21,7 @@ from api.export_openapi import render_openapi
 from api.main import create_app
 from api.repo import SQLiteRepository
 from api.sandbox import run_analysis
-from api.schemas import metric
+from api.schemas import StoredAnalysis, metric
 from api.settings import ROOT, Settings
 from api.tests.fixtures import DEMO_BLUE, SEEDS, complete_recording, engine_replay, engine_tables, recording
 from api.version import signature, versions
@@ -54,6 +54,34 @@ class AdapterTests(unittest.TestCase):
         for row in analysis.idle_tc:
             self.assertTrue(row.comparable, row.age)
             self.assertEqual(row.issues, [], row.age)
+
+    def test_idle_tc_projects_one_main_row_per_player_and_age(self):
+        replay = engine_replay("complete")
+        replay["players"].append(dict(replay["players"][0], number=2))
+        tables = engine_tables()
+        legacy = tables["idle_tc"]
+        base = [dict(row, algorithm_version=2, multi_tc_rule="earliest_finish") for row in legacy]
+        alternate = [dict(row, multi_tc_rule="per_building", idle_s=14) for row in base]
+        tables["idle_tc"] = [*legacy, *base, *alternate, *(dict(row, player=2) for row in base + alternate)]
+        analysis = adapt(replay, "complete", tables).analysis
+        self.assertEqual(len(analysis.idle_tc), 8)
+        self.assertEqual(len({(row.player, row.age) for row in analysis.idle_tc}), 8)
+        dark = [row for row in analysis.idle_tc if row.age == "Dark Age"]
+        self.assertEqual([row.idle_s.value for row in dark], [2.5, 2.5])
+        self.assertTrue(all(row.algorithm_version == 2 and not row.stale for row in analysis.idle_tc))
+        self.assertEqual([(row.player, row.idle_s, row.algorithm_version) for row in analysis.technical.idle_sensitivity],
+                         [(1, 99, 2), (2, 99, 2)])
+
+    def test_idle_tc_version_one_is_stale_in_adapter_and_saved_json(self):
+        analysis = adapt(engine_replay("complete"), "complete", engine_tables()).analysis
+        self.assertTrue(all(row.algorithm_version == 1 and row.stale for row in analysis.idle_tc))
+        self.assertEqual(analysis.technical.idle_sensitivity[0].algorithm_version, 1)
+        saved = analysis.model_dump()
+        for row in saved["idle_tc"]:
+            del row["algorithm_version"], row["stale"]
+        for row in saved["technical"]["idle_sensitivity"]:
+            del row["algorithm_version"]
+        self.assertEqual(StoredAnalysis.model_validate(saved), analysis)
 
 
 class ApiTests(unittest.TestCase):
@@ -162,6 +190,38 @@ class ApiTests(unittest.TestCase):
                                                              "recorder": None, "recorder_evidence": "observed"})
             self.assertNotIn(SEEDS[1], recognized.text)
             self.assertEqual(client.delete("/api/profile").status_code, 204)
+
+    def test_reupload_creates_idle_tc_v2_without_replacing_version_one(self):
+        sha = hashlib.sha256(recording()).hexdigest()
+        mid = sha[:32]
+        versions_now = versions()
+        previous = f"{versions_now.result_schema}/{versions_now.parser}/c1/{versions_now.contract}"
+        replay = engine_replay("complete")
+        tables = engine_tables()
+        legacy = adapt(replay, "complete", tables).analysis.model_dump_json()
+        tables["idle_tc"] = [dict(row, algorithm_version=2, multi_tc_rule="earliest_finish")
+                             for row in tables["idle_tc"]]
+        with self.client(runner=lambda *_: adapt(replay, "complete", tables)) as client:
+            repo = SQLiteRepository(self.data / "web.sqlite3")
+            with repo.connect() as db:
+                db.execute("INSERT INTO matches (match_id, sha, signature, result_json) VALUES (?, ?, ?, ?)",
+                           (mid, sha, previous, legacy))
+            route = f"/api/matches/{mid}"
+            response = client.get(route)
+            self.assertEqual(response.status_code, 409)
+            self.assertEqual(response.json()["error"]["code"], "outdated_analysis")
+            self.assertEqual(client.get(f"{route}/build-order").status_code, 409)
+            upload = self.upload(client)
+            self.assertEqual(upload.status_code, 202)
+            self.assertEqual(self.wait(client, upload.json()["job_id"])["match_id"], mid)
+            current = client.get(route)
+            self.assertEqual(current.status_code, 200)
+            self.assertTrue(all(row["algorithm_version"] == 2 and not row["stale"] for row in current.json()["idle_tc"]))
+            self.assertEqual(self.upload(client).json()["duplicate"], True)
+            with repo.connect() as db:
+                stored = dict(db.execute("SELECT signature, result_json FROM matches WHERE match_id = ?", (mid,)))
+            self.assertEqual(set(stored), {previous, signature()})
+            self.assertEqual(stored[previous], legacy)
 
     def check_metrics(self, value):
         if isinstance(value, list):

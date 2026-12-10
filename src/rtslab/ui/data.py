@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import NamedTuple
 import pandas as pd
 from ..duel import is_confirmed_duel
-from ..validation.manual import mmss
+from ..validation.manual import mmss, primary_idle_rows
 
 AGES = ("Dark Age", "Feudal Age", "Castle Age", "Imperial Age")
 AGE_ES = {"Dark Age": "Oscura", "Feudal Age": "Feudal", "Castle Age": "Castillos", "Imperial Age": "Imperial"}
@@ -141,7 +141,8 @@ def color_scale(R):
 
 
 def tbl(res, name):
-    return pd.DataFrame((res.get("tables") or {}).get(name) or [])
+    rows = (res.get("tables") or {}).get(name) or []
+    return pd.DataFrame(primary_idle_rows(rows) if name == "idle_tc" else rows)
 
 
 def arrivals(res):
@@ -408,7 +409,8 @@ def idle_by_age(res, player, exponent=1.0):
 def idle_comparison_issues(res, players):
     """Motivos por los que no se pueden comparar las filas de Idle TC de estos jugadores."""
     players = set(players)
-    rows = [r for r in (res.get("tables") or {}).get("idle_tc", []) if r["player"] in players]
+    rows = [r for r in primary_idle_rows((res.get("tables") or {}).get("idle_tc", []))
+            if r["player"] in players]
     issues = []
     if players != {r["player"] for r in rows} or any(
         r.get(key) is None for r in rows for key in ("multi_target_orders", "unknown_tc_orders")

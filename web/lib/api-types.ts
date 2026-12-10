@@ -495,6 +495,11 @@ export interface components {
              * @enum {string}
              */
             age: "Dark Age" | "Feudal Age" | "Castle Age" | "Imperial Age";
+            /**
+             * Algorithm Version
+             * @default 1
+             */
+            algorithm_version: number;
             /** Batch Exponent */
             batch_exponent: number;
             /**
@@ -528,6 +533,11 @@ export interface components {
              * @enum {string}
              */
             age: "Dark Age" | "Feudal Age" | "Castle Age" | "Imperial Age";
+            /**
+             * Algorithm Version
+             * @default 1
+             */
+            algorithm_version: number;
             /** Comparable */
             comparable: boolean;
             idle_s: components["schemas"]["Metric"];
@@ -538,6 +548,11 @@ export interface components {
             note: string;
             /** Player */
             player: number;
+            /**
+             * Stale
+             * @default true
+             */
+            stale: boolean;
         };
         /** JobStatus */
         JobStatus: {
@@ -864,6 +879,8 @@ export interface components {
             contract: string;
             /** Engine */
             engine: string;
+            /** Idle Tc Version */
+            idle_tc_version: number;
             /** Parser */
             parser: string;
             /** Result Schema */

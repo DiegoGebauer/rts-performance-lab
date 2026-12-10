@@ -12,7 +12,7 @@ from pydantic import ValidationError
 
 from .identity import participant_hash, profile_view, resolve_identity
 from .schemas import (
-    CONTRACT_VERSION, BuildEvent, BuildPage, ChildAnalysis, Error, Identity, JobStatus, Profile, StoredAnalysis,
+    BuildEvent, BuildPage, ChildAnalysis, Error, Identity, JobStatus, Profile, StoredAnalysis,
     UploadResult,
 )
 
@@ -202,11 +202,13 @@ class SQLiteRepository:
 
     @staticmethod
     def _match_row(db: sqlite3.Connection, match_id: str, signature: str) -> sqlite3.Row | None:
-        return db.execute("""
+        row = db.execute("""
             SELECT signature, result_json FROM matches WHERE match_id = ?
-            ORDER BY CASE WHEN signature = ? THEN 0 WHEN signature LIKE ? THEN 1 ELSE 2 END,
-                     signature DESC LIMIT 1
-            """, (match_id, signature, "%/" + CONTRACT_VERSION)).fetchone()
+            ORDER BY (signature = ?) DESC LIMIT 1
+            """, (match_id, signature)).fetchone()
+        if row is not None and row["signature"] != signature:
+            raise ApiError("outdated_analysis")
+        return row
 
     @staticmethod
     def _analysis(row: sqlite3.Row) -> StoredAnalysis:

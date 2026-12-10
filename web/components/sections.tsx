@@ -6,7 +6,7 @@ import { presentMetric, type MetricData } from "../lib/evidence";
 import { ageNames, amountText, clock, secondDifference, secondsText } from "../lib/match-events";
 import { Bar, ChartBlock, OrderChart, SeriesChart } from "./charts";
 import { Detail, OrderIcon } from "./events";
-import { IdleTC } from "./idle-tc";
+import { IdleTC, IdleTCVersion } from "./idle-tc";
 import { PlayerKey, useMatch } from "./match";
 import { LocalIcon } from "./local-icon";
 import { Empty, EvidenceMark, Method, Metric } from "./metric";
@@ -251,7 +251,11 @@ export function Technical() {
   const { match, players } = useMatch();
   const { technical } = match;
   const names = new Map(players.map((p) => [p.number, p.label]));
-  const baseIdle = new Map(match.idle_tc.map((row) => [`${row.player}-${row.age}`, row.idle_s]));
+  const idleVersion = Math.max(1, ...match.idle_tc.map((row) => row.algorithm_version ?? 1));
+  const idleRows = match.idle_tc.filter((row) => (row.algorithm_version ?? 1) === idleVersion);
+  const baseIdle = new Map(idleRows.map((row) => [`${row.player}-${row.age}`, row.idle_s]));
+  const idleSensitivity = technical.idle_sensitivity.filter((row) => (row.algorithm_version ?? 1) === idleVersion
+    && baseIdle.has(`${row.player}-${row.age}`));
   const source = [["Contrato", match.contract_version], ["Motor", technical.engine], ["Esquema de resultado", technical.result_schema],
     ["Parser", technical.parser], ["Parser de cabecera", technical.header_parser], ["Catálogo", technical.refdata]];
   const inconsistencies = match.age_ups.flatMap((row) => {
@@ -263,11 +267,12 @@ export function Technical() {
     <div className="blocks">
       <ChartBlock title="Sensibilidad de Idle TC"
         caption="Estimación base y con exponente 0,8 para las órdenes por lote. Escala por participante."
-        evidence={technical.idle_sensitivity.length ? "estimated" : "unknown"}>
-        {technical.idle_sensitivity.length ? <>
+        evidence={idleSensitivity.length ? "estimated" : "unknown"}>
+        {idleRows.length > 0 && <IdleTCVersion version={idleVersion} stale={idleRows[0].stale ?? (idleVersion === 1)} />}
+        {idleSensitivity.length ? <>
           <p className="caption">Barra superior · base. Barra inferior tenue · exponente 0,8. Valores en TC-segundos.</p>
           {players.map((player) => {
-            const rows = technical.idle_sensitivity.filter((r) => r.player === player.number);
+            const rows = idleSensitivity.filter((r) => r.player === player.number);
             const baseline = (age: keyof typeof ageNames) => baseIdle.get(`${player.number}-${age}`);
             const maximum = Math.max(1, ...rows.flatMap((row) => {
               const base = baseline(row.age);
@@ -295,7 +300,7 @@ export function Technical() {
             </div>;
           })}
           <Detail label="Parámetros de sensibilidad">
-            {technical.idle_sensitivity.map((row, i) => <details key={i} className="method">
+            {idleSensitivity.map((row, i) => <details key={i} className="method">
               <summary>{names.get(row.player)} · {ageNames[row.age]}</summary>
               <dl className="technical-facts">{([
                 ["Idle entre órdenes", row.idle_inner_s, "TC-segundos"], ["Idle al final", row.idle_tail_s, "TC-segundos"],

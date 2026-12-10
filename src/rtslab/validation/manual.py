@@ -10,6 +10,14 @@ def mmss(ms):
     return "—" if ms is None else f"{int(ms) // 60000}:{(int(ms) // 1000) % 60:02d}"
 
 
+def primary_idle_rows(rows):
+    """Selecciona la regla principal de una sola versión, con sus exponentes de lote."""
+    primary = [row for row in rows if row.get("multi_tc_rule") == "earliest_finish"
+               or ("multi_tc_rule" not in row and row.get("algorithm_version", 1) == 1)]
+    version = max((row.get("algorithm_version", 1) for row in primary), default=1)
+    return [row for row in primary if row.get("algorithm_version", 1) == version]
+
+
 def compare(res, obs):
     """Filas (métrica, observado, calculado, diferencia) con lo que `obs` tenga; nada se inventa ni se rellena con 0."""
     m = res["meta"]; me = m.get("me"); rows = []
@@ -27,7 +35,8 @@ def compare(res, obs):
     for age, ob in (obs.get("arrival") or {}).items():
         got = A.get(age); rows.append((f"Llegada {age}", ob, mmss(got["arrival_ms"]) if got else None,
                                        f"{got['arrival_ms'] / 1000 - sec(ob):+.1f} s" if got else None))
-    I = [r for r in res["tables"].get("idle_tc", []) if r["player"] == me and r["batch_exponent"] == 1.0]
+    I = [r for r in primary_idle_rows(res["tables"].get("idle_tc", []))
+         if r["player"] == me and r["batch_exponent"] == 1.0]
     for age, ob in (obs.get("idle_by_age") or {}).items():
         got = sum(r["idle_s"] for r in I if r["age"] == age) if I else None
         rows.append((f"Idle TC {age} (s)", ob, None if got is None else round(got, 1), None if got is None else f"{got - ob:+.1f} s"))

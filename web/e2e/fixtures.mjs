@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 
 const ids = Object.fromEntries(Object.entries({
   complete: "a", awaiting: "b", unvalidated: "c", noAges: "d", unconfirmed: "e",
-  incompatibleIdle: "f", unknown: "1", noMilitary: "2", outdated: "3", loading: "4", missing: "0",
+  incompatibleIdle: "f", unknown: "1", noMilitary: "2", outdated: "3", loading: "4", staleIdle: "5", missing: "0",
 }).map(([name, pattern]) => [name, pattern.repeat(32)]));
 export { ids };
 const coachCases = JSON.parse(readFileSync("e2e/coach-fixtures.json", "utf8"));
@@ -97,7 +97,7 @@ const timeline = [...fullBuild.filter((r) => !isVillager(r)), ...marketEvents, .
   })).sort((a, b) => a.t_s - b.t_s);
 const idle = participants.flatMap((player) => ages.map((age, i) => ({
   player, age, idle_s: metric([12, 31, 122, 43][i] + (player - 1) * 17, "estimated", "TC-s"),
-  n_tcs: metric(i < 2 ? 1 : 2, "reconstructed"), comparable: true, issues: [], note: idleNote,
+  n_tcs: metric(i < 2 ? 1 : 2, "reconstructed"), comparable: true, issues: [], note: idleNote, algorithm_version: 2, stale: false,
 })));
 const commands = participants.flatMap((player) => Array.from({ length: 40 }, (_, minute) => ({
   player, minute, commands: Math.round(29 + minute * .19 + 12 * Math.sin(minute * 1.07 + player) + minute % 7 * 2), evidence: "observed",
@@ -171,7 +171,7 @@ const complete = {
   activity: { per_minute: commands, commands_per_min: cpm, by_type: byType },
   limitations,
   technical: { parser: "fixture-parser", header_parser: "fixture-header", refdata: "fixture-catalog", result_schema: 2, engine: "fixture-engine",
-    idle_sensitivity: idle.map((row) => ({ player: row.player, age: row.age, batch_exponent: .8, evidence: "estimated",
+    idle_sensitivity: idle.map((row) => ({ player: row.player, age: row.age, batch_exponent: .8, evidence: "estimated", algorithm_version: 2,
       idle_s: row.idle_s.value + 3, idle_inner_s: row.idle_s.value, idle_tail_s: 3, speed: 1,
       n_tcs: row.n_tcs.value, multi_target_orders: 0, unknown_tc_orders: 0, queue_resync_phantom_s: 0 })) },
   findings: [
@@ -223,6 +223,13 @@ export const fixtures = new Map([
   [ids.incompatibleIdle, { ...complete, idle_tc: idle.map((r) => ({
     ...r, comparable: false, issues: [r.player === 1 ? "hay órdenes dirigidas a varios TC" : "hay órdenes de TC de duración desconocida"],
   })) }],
+  [ids.staleIdle, { ...complete,
+    idle_tc: idle.map((row) => ({ ...row, algorithm_version: 1, stale: true })),
+    technical: { ...complete.technical, idle_sensitivity: [
+      ...complete.technical.idle_sensitivity.map((row) => ({ ...row, algorithm_version: 1 })),
+      { ...complete.technical.idle_sensitivity[0], idle_s: 999 },
+    ] },
+  }],
 ]);
 
 function legacyCoach(match) {

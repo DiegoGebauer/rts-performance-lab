@@ -6,6 +6,7 @@ from mgz.fast import Action
 from rtslab.duel import NO_DUEL, is_confirmed_duel
 from rtslab.events.parse import HEADER_PARSER
 from rtslab.knowledge.refdata import dataset_id
+from rtslab.validation.manual import primary_idle_rows
 
 from .schemas import (
     AgeProduction, AgeUp, BuildEvent, ChildAnalysis, Compatibility, Completeness, Header, IdleSensitivity,
@@ -120,11 +121,14 @@ def idle_issues(players: set[int], rows: list[Row]) -> list[str]:
 
 
 def idle_by_age(players: set[int], tables: Tables, arrivals: dict[int, dict[Age, int]]) -> list[IdleTC]:
-    rows = [r for r in tables.get("idle_tc", []) if r["player"] in players and r["batch_exponent"] == 1.0]
+    rows = [r for r in primary_idle_rows(tables.get("idle_tc", []))
+            if r["player"] in players and r["batch_exponent"] == 1.0]
     if not rows:
         return []
     indexed = {(r["player"], r["age"]): r for r in rows}
     issues = idle_issues(players, rows)
+    algorithm_version = rows[0].get("algorithm_version", 1)
+    stale = algorithm_version < versions().idle_tc_version
     result = []
     for player in sorted(players):
         reached = {AGES[0]} | set(arrivals[player])
@@ -134,7 +138,8 @@ def idle_by_age(players: set[int], tables: Tables, arrivals: dict[int, dict[Age,
                           note=None if row.get("idle_s") is not None else "Sin estimación para esta edad.")
             result.append(IdleTC(player=player, age=age, idle_s=idle,
                                  n_tcs=metric(row.get("n_tcs"), "reconstructed"),
-                                 comparable=not issues, issues=issues, note=IDLE_NOTE))
+                                 comparable=not issues, issues=issues, note=IDLE_NOTE,
+                                 algorithm_version=algorithm_version, stale=stale))
     return result
 
 
@@ -182,7 +187,7 @@ def event_summary(events: list[Row], players: set[int]) -> Row:
 def technical(tables: Tables, arrivals: dict[int, dict[Age, int]]) -> Technical:
     version = versions()
     sensitivity = []
-    for row in tables.get("idle_tc", []):
+    for row in primary_idle_rows(tables.get("idle_tc", [])):
         player, age = row["player"], row["age"]
         if (row["batch_exponent"] != .8 or player not in arrivals
                 or age not in {AGES[0], *arrivals[player]} or row.get("idle_s") is None):
@@ -192,6 +197,7 @@ def technical(tables: Tables, arrivals: dict[int, dict[Age, int]]) -> Technical:
             idle_tail_s=row.get("idle_tail_s"), n_tcs=row.get("n_tcs"), speed=row.get("speed"),
             multi_target_orders=row.get("multi_target_orders"), unknown_tc_orders=row.get("unknown_tc_orders"),
             queue_resync_phantom_s=row.get("queue_resync_phantom_s"), evidence="estimated",
+            algorithm_version=row.get("algorithm_version", 1),
         ))
     return Technical(parser=version.parser, header_parser=HEADER_PARSER, refdata=dataset_id(),
                      result_schema=version.result_schema, engine=version.engine, idle_sensitivity=sensitivity)

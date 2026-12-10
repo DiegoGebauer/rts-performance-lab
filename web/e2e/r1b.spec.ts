@@ -231,6 +231,30 @@ test("muestra Idle TC no comparable de un solo participante con sus incidencias"
   await expect(idle.getByText("31 TC-segundos", { exact: true })).toHaveCount(0);
 });
 
+for (const [id, version] of [[ids.complete, 2], [ids.staleIdle, 1]] as const) {
+  test(`muestra la versión ${version} de Idle TC y su sensibilidad`, async ({ page }) => {
+    const label = `Versión ${version} del algoritmo de Idle TC.`;
+    const stale = "Calculado con la versión 1 del algoritmo. Vuelve a analizar la partida para usar la versión 2.";
+    for (const [section, title] of [["economia", "Idle TC por edad"], ["tecnica", "Sensibilidad de Idle TC"]]) {
+      await openSection(page, id, section);
+      const block = page.locator(".analysis-block").filter({ has: page.getByRole("heading", { name: new RegExp(title) }) });
+      await expect(block.getByText(label)).toBeVisible();
+      await expect(block.locator(".evidence-mark")).toHaveText(/estimado/i);
+      await expect(block.getByText(/cota inferior/i)).toHaveCount(0);
+      if (version === 1) {
+        await expect(block.getByText(stale)).toBeVisible();
+      } else {
+        await expect(block.getByText(stale)).toHaveCount(0);
+        await expect(block.getByText(/build 175278.*bonificaciones de producción de civilización/)).toBeVisible();
+      }
+      if (section === "tecnica") {
+        await expect(block.getByText("Exp. 0,8", { exact: true })).toHaveCount(8);
+        await expect(block.getByText("999", { exact: true })).toHaveCount(0);
+      }
+    }
+  });
+}
+
 test("mantiene la cabecera del análisis al cambiar de ancho en la misma vista", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto(base);

@@ -25,6 +25,9 @@ la perspectiva observada de una cabecera validada y se usa como identidad provis
 infiere de la rendición en un duelo confirmado, con independencia de la identidad.
 
 SQLite guarda trabajos y análisis en `data/web`. `RTSLAB_WEB_DATA_DIR` permite cambiar esa carpeta.
+La firma de análisis incluye la versión del algoritmo de Idle TC. Al actualizarla, la API devuelve
+`409 outdated_analysis` para una partida que solo tiene análisis de una firma anterior. Reenviar la misma
+grabación encola un análisis con la firma vigente. SQLite conserva los resultados bajo sus firmas originales.
 
 ### Persistencia local
 
@@ -35,9 +38,9 @@ SQLite guarda trabajos y análisis en `data/web`. `RTSLAB_WEB_DATA_DIR` permite 
 
 El Informe se calcula en cada lectura. La API lee el catálogo de la misma build en `data/knowledge/`.
 `RTSLAB_WEB_CATALOG_DIR` permite cambiar la carpeta que contiene `knowledge/`.
-Las comparaciones usan llegadas observadas y órdenes emitidas. El catálogo permite comprobar la disponibilidad;
-las alternativas militares siguen siendo hipótesis. Los análisis de R1 siguen disponibles y se pueden volver
-a subir para leer el nombre y la perspectiva de la grabación.
+Las comparaciones usan llegadas observadas y órdenes emitidas. El catálogo permite comprobar la disponibilidad.
+Las alternativas militares siguen siendo hipótesis. Puedes volver a subir una grabación para registrar
+el nombre y la perspectiva que contiene.
 
 `GET /api/icons/status` comunica la disponibilidad y la atribución. `GET /api/icons/{category}?name=…`
 sirve PNG, WebP o JPEG del directorio local `RTSLAB_ASSETS_DIR` o `assets_dir`, hasta 300 KB. Ambos endpoints
@@ -49,5 +52,6 @@ un tope de 5 MiB y la expansión de JSON tiene un tope de 32 MiB. Si se exceden 
 Ajusta los demás límites con `RTSLAB_WEB_MAX_UPLOAD_BYTES`, `RTSLAB_WEB_ANALYSIS_TIMEOUT_S` y `RTSLAB_WEB_ANALYSIS_MEMORY_MB`.
 Usa `RTSLAB_WEB_CORS_ORIGIN` para cambiar el único origen permitido. El valor inicial es `http://localhost:3000`.
 Regenera el contrato con `& $pythonWeb -m api.export_openapi`.
+Regenera los tipos de la web con `npm run gen:api` desde `web/`.
 Regenera las respuestas sintéticas de C1 para Playwright con
 `& $pythonWeb -m api.tests.coach_fixtures web/e2e/coach-fixtures.json`.

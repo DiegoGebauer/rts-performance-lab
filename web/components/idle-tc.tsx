@@ -7,9 +7,22 @@ import { Bar, ChartBlock } from "./charts";
 import { PlayerKey, useMatch } from "./match";
 import { Empty, Method, Metric } from "./metric";
 
+export function IdleTCVersion({ version, stale }: { version: number; stale: boolean }) {
+  return <>
+    <p className="caption">Versión {version} del algoritmo de Idle TC.</p>
+    {stale && <p className="limitation-note">Calculado con la versión {version} del algoritmo. Vuelve a analizar la partida para usar la versión 2.</p>}
+    {version === 2 && <p className="limitation-note">
+      SAGE respalda un total de un aldeano por orden a varios TC en el build 175278. Aplicar esa regla al build 188329
+      o interpretar cantidades mayores como un total son hipótesis. El modelo asigna cada unidad al TC cuya cola
+      termina antes. En caso de empate elige el primero de la orden. El cálculo omite las bonificaciones de producción de civilización.
+    </p>}
+  </>;
+}
+
 export function IdleTC() {
   const { match, players } = useMatch();
-  const rows = match.idle_tc;
+  const version = Math.max(1, ...match.idle_tc.map((row) => row.algorithm_version ?? 1));
+  const rows = match.idle_tc.filter((row) => (row.algorithm_version ?? 1) === version);
   const available = players.filter((p) => rows.some((row) => row.player === p.number));
   const [selected, setSelected] = useState<number | null>(null);
   const comparable = rows.every((row) => row.comparable);
@@ -26,6 +39,7 @@ export function IdleTC() {
   return <ChartBlock title="Idle TC por edad" caption="Tiempo ocioso estimado, en TC-segundos, por edad y participante."
     evidence={hasEstimate ? "estimated" : "unknown"}>
     {!rows.length ? <Empty reason={reason} /> : <>
+      <IdleTCVersion version={version} stale={rows[0].stale ?? (version === 1)} />
       {!comparable && <div className="idle-selection">
         <p className="muted">Idle TC no comparable. Consulta un participante cada vez.</p>
         <label>Participante <select value={selection} onChange={(e) => setSelected(Number(e.target.value))}>

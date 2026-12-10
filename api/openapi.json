@@ -896,6 +896,11 @@
             "title": "Age",
             "type": "string"
           },
+          "algorithm_version": {
+            "default": 1,
+            "title": "Algorithm Version",
+            "type": "integer"
+          },
           "batch_exponent": {
             "maximum": 0.8,
             "minimum": 0.8,
@@ -1023,6 +1028,11 @@
             "title": "Age",
             "type": "string"
           },
+          "algorithm_version": {
+            "default": 1,
+            "title": "Algorithm Version",
+            "type": "integer"
+          },
           "comparable": {
             "title": "Comparable",
             "type": "boolean"
@@ -1047,6 +1057,11 @@
           "player": {
             "title": "Player",
             "type": "integer"
+          },
+          "stale": {
+            "default": true,
+            "title": "Stale",
+            "type": "boolean"
           }
         },
         "required": [
@@ -2041,6 +2056,10 @@
             "title": "Engine",
             "type": "string"
           },
+          "idle_tc_version": {
+            "title": "Idle Tc Version",
+            "type": "integer"
+          },
           "parser": {
             "title": "Parser",
             "type": "string"
@@ -2055,7 +2074,8 @@
           "contract",
           "engine",
           "result_schema",
-          "parser"
+          "parser",
+          "idle_tc_version"
         ],
         "title": "Version",
         "type": "object"

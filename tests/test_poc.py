@@ -44,7 +44,8 @@ def age_row(p, age, order, arrival):
 
 
 def total(rows, exp=1.0, **k):
-    return sum(r["idle_s"] for r in rows if r["batch_exponent"] == exp and all(r[a] == b for a, b in k.items()))
+    return sum(r["idle_s"] for r in rows if r["batch_exponent"] == exp and r["multi_tc_rule"] == "earliest_finish"
+               and all(r[a] == b for a, b in k.items()))
 
 
 # ---------- cabecera ----------
@@ -135,13 +136,15 @@ class ResultTests(unittest.TestCase):
 class IdleTests(unittest.TestCase):
     def test_gap_between_queues_and_continuous_queue(self):
         rows, _ = idle_tc([vq(0), vq(40_000)], [], [], 60_000, 1.0)
-        self.assertAlmostEqual(sum(r["idle_inner_s"] for r in rows if r["batch_exponent"] == 1.0), 15.0, places=1)
+        self.assertAlmostEqual(sum(r["idle_inner_s"] for r in rows if r["batch_exponent"] == 1.0
+                                   and r["multi_tc_rule"] == "earliest_finish"), 15.0, places=1)
         rows, _ = idle_tc([vq(0), vq(10_000)], [], [], 50_000, 1.0)
         self.assertEqual(sum(r["idle_s"] for r in rows), 0)
 
     def test_tail_until_game_end_is_counted_separately(self):
         rows, gaps = idle_tc([vq(0)], [], [], 100_000, 1.0)  # ocupado hasta 25 s; fin a 100 s
-        self.assertAlmostEqual(sum(r["idle_tail_s"] for r in rows if r["batch_exponent"] == 1.0), 75.0, places=1)
+        self.assertAlmostEqual(sum(r["idle_tail_s"] for r in rows if r["batch_exponent"] == 1.0
+                                   and r["multi_tc_rule"] == "earliest_finish"), 75.0, places=1)
         self.assertEqual([g["kind"] for g in gaps], ["tail"])
 
     def test_gap_crossing_age_boundary_is_split(self):
@@ -156,7 +159,8 @@ class IdleTests(unittest.TestCase):
         res = [ageres(5_000)]
         ages = [age_row(1, "Feudal Age", 5_000, 135_000)]
         rows, _ = idle_tc(prod, res, ages, 200_000, 1.0)
-        self.assertAlmostEqual(sum(r["idle_tail_s"] for r in rows if r["batch_exponent"] == 1.0), 65.0, places=1)  # 200-135
+        self.assertAlmostEqual(sum(r["idle_tail_s"] for r in rows if r["batch_exponent"] == 1.0
+                                   and r["multi_tc_rule"] == "earliest_finish"), 65.0, places=1)  # 200-135
         self.assertGreater(rows[0]["queue_resync_phantom_s"], 100)
 
     def test_simultaneous_and_unknown_orders_do_not_crash(self):
@@ -167,7 +171,7 @@ class IdleTests(unittest.TestCase):
     def test_batches_and_multiple_tcs(self):
         rows, _ = idle_tc([vq(0, n=5), vq(0, tc=2, n=5)], [], [], 400_000, 1.0)
         for e, dur in ((1.0, 125), (0.8, 25 * 5 ** 0.8)):
-            tail = sum(r["idle_tail_s"] for r in rows if r["batch_exponent"] == e)
+            tail = sum(r["idle_tail_s"] for r in rows if r["batch_exponent"] == e and r["multi_tc_rule"] == "earliest_finish")
             self.assertAlmostEqual(tail, 2 * (400 - dur), places=0)
         self.assertEqual(rows[0]["n_tcs"], 2)
         multi = dict(vq(0), building_ids=[1, 2])

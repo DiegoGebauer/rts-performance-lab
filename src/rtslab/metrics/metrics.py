@@ -12,6 +12,9 @@ ECON = QUEUE | {"BUILD", "RESEARCH", "GATHER_POINT", "DE_MULTI_GATHERPOINT", "BU
 MIN_IDLE_S = 2.0      # huecos de cola menores se ignoran (ruido de reencolado)
 GAP_S = 30.0          # umbral "sin órdenes"
 BATCH_EXPONENTS = (1.0, 0.8)  # sin descuento por lote / n^0.8 (supuesto; rango bajo-alto)
+IDLE_TC_VERSION = 2
+IDLE_TC_RULES = ("earliest_finish", "per_building")
+IDLE_TC_AMOUNT_EVIDENCE = "sage_build_175278"
 
 
 def _ids(p):
@@ -99,11 +102,14 @@ def _split(a, b, bounds):
 
 
 def idle_tc(prod, res, ages, duration_ms, speed):
-    """Tiempo SIN COLA estimado por TC (no es tiempo sin órdenes ni inactividad medida).
-    TC = edificio que recibió órdenes de aldeano. Ventana de cada TC: desde 0 (si su 1.ª orden es <10 s) o desde
-    su 1.ª orden, hasta el FINAL de la partida (duration_ms); el tramo tras la última cola cuenta como 'tail'.
-    Supuestos no verificados: sin cancelaciones, sin rechazos por recursos/población, sin bonos de civ, y que
-    `amount` de una orden con varios object_ids se aplica a cada TC (multi_target_orders lo contabiliza)."""
+    """Estima el tiempo sin cola desde la primera orden de cada TC (desde 0 si es anterior a 10 s)
+    hasta el final de la partida, incluido el tramo tras la última cola.
+
+    SAGE respalda `amount=1` como total en el build 175278. Su equivalencia en el 188329 y usar el
+    total para `amount>1` son hipótesis. Se estima el reparto por la cola que termina antes.
+    `per_building` conserva la regla anterior para sensibilidad. El modelo omite cancelaciones,
+    rechazos por recursos o población, housed y bonificaciones de producción de civilización.
+    """
     tcs = defaultdict(set)
     for o in prod:
         if o["category"] == "villager":
@@ -115,46 +121,77 @@ def idle_tc(prod, res, ages, duration_ms, speed):
             eff_start[(r["player"], r["order_ms"])] = r["effective_start_ms"]
     rows, gaps = [], []
     for pl, ids in sorted(tcs.items()):
-        unknown = sum(1 for o in res if o["player"] == pl and set(o["building_ids"]) & ids and R.TC_SECONDS.get(o["tech"]) is None)             + sum(1 for o in prod if o["player"] == pl and set(o["building_ids"]) & ids and R.TC_SECONDS.get(o["unit"]) is None)
-        multi = sum(1 for o in prod + res if o["player"] == pl and len(set(o["building_ids"]) & ids) > 1)
-        phantom = {}
-        for exp in BATCH_EXPONENTS:
-            inner, tail = defaultdict(float), defaultdict(float)
-            phantom[exp] = 0.0
-            for tc in sorted(ids):
-                seq = [(o["t_ms"], o["seq"], R.TC_SECONDS.get(o["unit"]), o["amount"] ** exp, None) for o in prod
-                       if o["player"] == pl and tc in o["building_ids"]]
-                seq += [(o["t_ms"], o["seq"], R.TC_SECONDS.get(o["tech"]), 1, eff_start.get((pl, o["t_ms"])) if o["is_age_up"] else None) for o in res
-                        if o["player"] == pl and tc in o["building_ids"]]
-                seq = [s for s in sorted(seq, key=lambda s: (s[0], s[1])) if s[2] is not None]
-                busy = None
+        orders = []
+        unknown = multi = ambiguous = 0
+        for is_production, source in ((True, prod), (False, res)):
+            for o in source:
+                if o["player"] != pl:
+                    continue
+                targets = [tc for tc in dict.fromkeys(o["building_ids"]) if tc in ids]
+                if not targets:
+                    continue
+                multi += int(len(targets) > 1)
+                amount = o["amount"] if is_production else 1
+                distribute = is_production and len(targets) > 1
+                ambiguous += int(distribute and amount > 1)
+                d = R.TC_SECONDS.get(o["unit"] if is_production else o["tech"])
+                if d is None:
+                    unknown += 1
+                    continue
+                t = o["t_ms"]
+                eff = eff_start.get((pl, t)) if not is_production and o["is_age_up"] else None
+                orders.append((t, o["seq"], d, amount, eff, targets, distribute))
+        orders.sort(key=lambda o: (o[0], o[1]))
 
-                def add(a, b, kind):
-                    for age, ms in _split(a, b, bounds[pl]):
-                        (inner if kind == "inner" else tail)[age] += ms / 1000
-                        if exp == BATCH_EXPONENTS[0]:
-                            gaps.append(dict(player=pl, tc_id=tc, kind=kind, age=age, start_ms=int(max(a, 0)), end_ms=int(b),
-                                             seconds=round(ms / 1000, 1), evidence="estimated"))
-                for t, _, d, n, eff in seq:
-                    if busy is None:
-                        busy = 0 if t < 10_000 else t
-                    if t - busy >= MIN_IDLE_S * 1000:
-                        add(busy, t, "inner")
-                    if eff is not None and eff >= t - 1000:  # tolerancia 1 s (redondeo de reloj)
-                        eff = max(eff, t)
-                        # Resincronización con un hecho observado: la cola es FIFO, así que si la edad empezó en `eff`
-                        # la cola previa ya estaba vacía en `eff`. Si el modelo creía más cola, esa parte era fantasma.
-                        if busy > eff:
-                            phantom[exp] += (busy - eff) / 1000
-                        busy = eff + d * 1000 / speed
+        for rule in IDLE_TC_RULES:
+            for exp in BATCH_EXPONENTS:
+                provenance = dict(algorithm_version=IDLE_TC_VERSION, multi_tc_rule=rule, evidence="estimated")
+                busy, tc_gaps, tc_phantom = {}, defaultdict(list), defaultdict(list)
+                for t, _, d, amount, eff, targets, distribute in orders:
+                    for tc in targets:
+                        busy.setdefault(tc, 0 if t < 10_000 else t)
+
+                    if distribute and rule == "earliest_finish":
+                        # El descuento del lote se aplica a las unidades que recibe cada TC en esta orden.
+                        allocated = defaultdict(int)
+                        for _ in range(amount):
+                            tc = min(targets, key=lambda tc: max(busy[tc], t) + d * allocated.get(tc, 0) ** exp * 1000 / speed)
+                            allocated[tc] += 1
+                        batches = allocated.items()
                     else:
-                        busy = max(busy, t) + d * n * 1000 / speed
-                if busy is not None and duration_ms - busy >= MIN_IDLE_S * 1000:
-                    add(busy, duration_ms, "tail")
-            for a in ("Dark Age", "Feudal Age", "Castle Age", "Imperial Age"):
-                rows.append(dict(player=pl, age=a, batch_exponent=exp, idle_s=round(inner[a] + tail[a], 1),
-                                 idle_inner_s=round(inner[a], 1), idle_tail_s=round(tail[a], 1), n_tcs=len(ids),
-                                 multi_target_orders=multi, unknown_tc_orders=unknown, queue_resync_phantom_s=round(phantom[exp], 1), speed=speed, evidence="estimated"))
+                        batches = ((tc, amount) for tc in targets)
+
+                    for tc, n in batches:
+                        if t - busy[tc] >= MIN_IDLE_S * 1000:
+                            tc_gaps[tc].append((busy[tc], t, "inner"))
+                        if eff is not None and eff >= t - 1000:  # tolerancia de redondeo del reloj
+                            start = max(eff, t)
+                            # Al empezar la edad la cola previa ya estaba vacía por FIFO.
+                            if busy[tc] > start:
+                                tc_phantom[tc].append((busy[tc] - start) / 1000)
+                            busy[tc] = start + d * 1000 / speed
+                        else:
+                            busy[tc] = max(busy[tc], t) + d * n ** exp * 1000 / speed
+
+                inner, tail = defaultdict(float), defaultdict(float)
+                phantom_s = 0.0
+                for tc in sorted(busy):
+                    # Conserva el orden de suma de la versión 1 para mantener su redondeo.
+                    for seconds in tc_phantom[tc]:
+                        phantom_s += seconds
+                    if duration_ms - busy[tc] >= MIN_IDLE_S * 1000:
+                        tc_gaps[tc].append((busy[tc], duration_ms, "tail"))
+                    for start, end, kind in tc_gaps[tc]:
+                        for age, ms in _split(start, end, bounds[pl]):
+                            (inner if kind == "inner" else tail)[age] += ms / 1000
+                            if rule == IDLE_TC_RULES[0] and exp == BATCH_EXPONENTS[0]:
+                                gaps.append(dict(player=pl, tc_id=tc, kind=kind, age=age, start_ms=int(max(start, 0)),
+                                                 end_ms=int(end), seconds=round(ms / 1000, 1), **provenance))
+                for age in ("Dark Age", "Feudal Age", "Castle Age", "Imperial Age"):
+                    rows.append(dict(player=pl, age=age, batch_exponent=exp, idle_s=round(inner[age] + tail[age], 1),
+                                     idle_inner_s=round(inner[age], 1), idle_tail_s=round(tail[age], 1), n_tcs=len(ids),
+                                     multi_target_orders=multi, ambiguous_multi_orders=ambiguous, unknown_tc_orders=unknown,
+                                     queue_resync_phantom_s=round(phantom_s, 1), speed=speed, **provenance))
     return rows, gaps
 
 
@@ -176,6 +213,8 @@ def compute(r):
     dur = r["meta"]["duration_ms"]
     ages = age_ups(res, r["chat"], dur)
     cal = speed_check(ages)
+    cal.update(idle_tc_version=IDLE_TC_VERSION, multi_tc_rule=IDLE_TC_RULES[0],
+               amount_rule_evidence=IDLE_TC_AMOUNT_EVIDENCE)
     idle, idle_gaps = idle_tc(prod, res, ages, dur, cal["speed"])
     players = [p["number"] for p in r["players"]]
     return dict(production_orders=prod, research_orders=res, build_order=build_order(prod, res, build),
