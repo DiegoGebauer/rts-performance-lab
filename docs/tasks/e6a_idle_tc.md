@@ -70,3 +70,9 @@ Validación que hace Claude tras tu entrega (no la repitas):
 
 Prohibido: commits, instalar dependencias, subagentes, leer datos privados o grabaciones, red.
 Informa: cambios por archivo según cada criterio, pruebas ejecutadas con resultados, lo no verificado y las desviaciones.
+
+## Ampliación de alcance (Claude, 2026-12-10, dentro del objetivo aprobado)
+Codex detectó en su primera ejecución, sin hacer cambios, dos huecos de esta especificación. Ambos son necesarios para cumplir lo aprobado («versiona el algoritmo… evita que resultados almacenados con la versión anterior se confundan» y «ausencia de regresiones»). Se autorizan además estos archivos:
+1. **`api/version.py`**: la firma del análisis incluye la versión de Idle TC, de modo que reenviar el mismo archivo crea un análisis nuevo con la versión 2. Los análisis anteriores **se conservan** en SQLite bajo su firma y no se sirven ni se mezclan con los nuevos, como ya ocurrió con el cambio de contrato de W1 a R1. `api/repo.py` solo si hace falta para eso, sin cambiar el esquema de la base. Se documenta en `api/README.md`. El aviso `stale` de la web se mantiene para cualquier resultado sin `algorithm_version` que llegue a servirse.
+2. **`src/rtslab/ui/data.py` (`idle_by_age` y cualquier otro lector de `idle_tc`) y `src/rtslab/validation/manual.py`**: elegir siempre la variante principal. Las filas sin `multi_tc_rule` ni `algorithm_version` son la variante principal de la versión 1. Sin cambios visuales en Streamlit. Prueba: valores sintéticos de dos variantes nunca se suman (el caso 75 + 50 → 125 que detectaste).
+El error previo de Pyright en `metrics.py` se informa y no se corrige si no lo causa este cambio. No se sube `RESULT_SCHEMA`.
