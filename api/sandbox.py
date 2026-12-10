@@ -5,16 +5,14 @@ import sys
 import time
 from pathlib import Path
 
-from pydantic import TypeAdapter
-
 from .analysis_child import MEMORY_EXIT, START
 from .errors import ApiError
-from .schemas import MatchAnalysis, Unreadable
+from .schemas import ChildAnalysis, Unreadable
 from .settings import OUTPUT_LIMIT, Settings
+from .transport import decode_result
 from .windows_job import WindowsJob
 
 CHILD = Path(__file__).with_name("analysis_child.py").resolve()
-RESULT = TypeAdapter(MatchAnalysis | Unreadable)
 POLL_S = 0.025
 WINDOWS_MEMORY_STATUS = {0xC0000017, 0xC000009A, 0xC000012D}
 
@@ -39,7 +37,7 @@ def stop_tree(process: subprocess.Popen, job: WindowsJob | None):
 
 
 def run_analysis(source: Path, work_dir: Path, settings: Settings, *, stub: Path | None = None
-                 ) -> MatchAnalysis | Unreadable:
+                 ) -> ChildAnalysis | Unreadable:
     output = work_dir / "analysis.json"
     memory = settings.analysis_memory_mb * 1024 * 1024
     command = [sys.executable, "-X", "utf8", "-P", "-E", "-B", "-s", str(CHILD),
@@ -90,4 +88,4 @@ def run_analysis(source: Path, work_dir: Path, settings: Settings, *, stub: Path
         data = result.read(OUTPUT_LIMIT + 1)
     if len(data) > OUTPUT_LIMIT:
         raise RuntimeError("La salida del subproceso supera el límite.")
-    return RESULT.validate_json(data)
+    return decode_result(data)

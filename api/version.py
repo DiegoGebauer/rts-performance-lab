@@ -23,4 +23,4 @@ def versions() -> Version:
 
 def signature() -> str:
     info = versions()
-    return f"{info.result_schema}/{info.parser}/{info.contract}"
+    return f"{info.result_schema}/{info.parser}/c1/{info.contract}"

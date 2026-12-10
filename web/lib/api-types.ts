@@ -21,6 +21,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/icons/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Icon Status */
+        get: operations["icon_status_api_icons_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/icons/{category}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Icon */
+        get: operations["icon_api_icons__category__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/jobs/{job_id}": {
         parameters: {
             query?: never;
@@ -50,6 +84,76 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/matches/{match_id}/build-order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Build Order */
+        get: operations["get_build_order_api_matches__match_id__build_order_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/matches/{match_id}/identity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Put Identity */
+        put: operations["put_identity_api_matches__match_id__identity_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/matches/{match_id}/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Remember Profile */
+        put: operations["remember_profile_api_matches__match_id__profile_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Profile */
+        get: operations["get_profile_api_profile_get"];
+        /** Put Profile */
+        put: operations["put_profile_api_profile_put"];
+        post?: never;
+        /** Delete Profile */
+        delete: operations["delete_profile_api_profile_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -93,6 +197,31 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** ActionCount */
+        ActionCount: {
+            /** Action */
+            action: string;
+            /**
+             * Evidence
+             * @constant
+             */
+            evidence: "observed";
+            /** N */
+            n: number;
+            /** Player */
+            player: number;
+        };
+        /** Activity */
+        Activity: {
+            /** By Type */
+            by_type: components["schemas"]["ActionCount"][];
+            /** Commands Per Min */
+            commands_per_min: {
+                [key: string]: components["schemas"]["Metric"];
+            };
+            /** Per Minute */
+            per_minute: components["schemas"]["MinuteCommands"][];
+        };
         /** AgeProduction */
         AgeProduction: {
             /**
@@ -112,12 +241,19 @@ export interface components {
             age: "Dark Age" | "Feudal Age" | "Castle Age" | "Imperial Age";
             arrival_s: components["schemas"]["Metric"];
             effective_start_s: components["schemas"]["Metric"];
+            implied_speed: components["schemas"]["Metric"];
             order_s: components["schemas"]["Metric"];
             /** Player */
             player: number;
+            queue_wait_s: components["schemas"]["Metric"];
         };
         /** BuildEvent */
         BuildEvent: {
+            /**
+             * Age
+             * @enum {string}
+             */
+            age: "Dark Age" | "Feudal Age" | "Castle Age" | "Imperial Age";
             /**
              * Evidence
              * @enum {string}
@@ -127,11 +263,103 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "build" | "research" | "train";
+            kind: "age" | "build" | "research" | "train";
             /** Player */
             player: number;
-            t_s: components["schemas"]["Metric"];
-            what: components["schemas"]["Metric"];
+            /** Qty Per Building */
+            qty_per_building: number | null;
+            /** Qty Total */
+            qty_total: number | null;
+            /** T S */
+            t_s: number;
+            /** What */
+            what: string | null;
+        };
+        /** BuildPage */
+        BuildPage: {
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Rows */
+            rows: components["schemas"]["BuildEvent"][];
+            /** Total */
+            total: number;
+        };
+        /** Coach */
+        Coach: {
+            /** Hypotheses */
+            hypotheses: components["schemas"]["CoachItem"][];
+            /** Improvements */
+            improvements: components["schemas"]["CoachItem"][];
+            /** Moments */
+            moments: components["schemas"]["CoachItem"][];
+            /** Notes */
+            notes: string[];
+            /** Practice */
+            practice: components["schemas"]["CoachItem"][];
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "ready" | "limited" | "insufficient";
+            /** Strengths */
+            strengths: components["schemas"]["CoachItem"][];
+            /** Summary */
+            summary: components["schemas"]["CoachItem"][];
+        };
+        /** CoachIcon */
+        CoachIcon: {
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "civs" | "units" | "buildings" | "techs" | "ui";
+            /** Name */
+            name: string;
+        };
+        /** CoachItem */
+        CoachItem: {
+            /** Calculation */
+            calculation: string;
+            /** Detail */
+            detail: string;
+            /**
+             * Evidence
+             * @enum {string}
+             */
+            evidence: "observed" | "reconstructed" | "estimated" | "unknown";
+            icon?: components["schemas"]["CoachIcon"] | null;
+            /** Players */
+            players: number[];
+            /**
+             * Section
+             * @enum {string}
+             */
+            section: "resumen" | "economia" | "militar" | "build-order" | "timeline" | "actividad" | "tecnica";
+            /** T S */
+            t_s?: number | null;
+            /** Title */
+            title: string;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "fact" | "difference" | "verified_error" | "hypothesis" | "recommendation";
+        };
+        /** Comparison */
+        Comparison: {
+            /**
+             * Evidence
+             * @enum {string}
+             */
+            evidence: "observed" | "reconstructed" | "estimated" | "unknown";
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Values */
+            values: components["schemas"]["PlayerMetric"][];
         };
         /** Compatibility */
         Compatibility: {
@@ -157,13 +385,22 @@ export interface components {
              */
             state: "complete" | "awaiting_end" | "end_unverified";
         };
+        /** Economy */
+        Economy: {
+            house_series: components["schemas"]["OrdersSeries"];
+            /** Market */
+            market: {
+                [key: string]: components["schemas"]["Market"];
+            } | null;
+            villager_series: components["schemas"]["OrdersSeries"];
+        };
         /** Error */
         Error: {
             /**
              * Code
              * @enum {string}
              */
-            code: "empty_file" | "bad_extension" | "too_large" | "invalid_header" | "header_too_large" | "unreadable_recording" | "analysis_timeout" | "analysis_memory" | "analysis_failed" | "not_found" | "bad_request";
+            code: "empty_file" | "bad_extension" | "too_large" | "invalid_header" | "header_too_large" | "unreadable_recording" | "analysis_timeout" | "analysis_memory" | "analysis_failed" | "not_found" | "bad_request" | "outdated_analysis";
             /** Message */
             message: string;
         };
@@ -171,8 +408,35 @@ export interface components {
         ErrorResponse: {
             error: components["schemas"]["Error"];
         };
+        /** Finding */
+        Finding: {
+            /** Detail */
+            detail: string;
+            /**
+             * Evidence
+             * @enum {string}
+             */
+            evidence: "observed" | "reconstructed" | "estimated" | "unknown";
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "descriptive" | "limitation";
+            /** Limitation */
+            limitation: string | null;
+            /** Players */
+            players: number[];
+            /** Title */
+            title: string;
+            /** Values */
+            values: components["schemas"]["PlayerMetric"][];
+        };
         /** Header */
         Header: {
+            /** Duel Confirmed */
+            duel_confirmed: boolean;
             duration_s: components["schemas"]["Metric"];
             game_build: components["schemas"]["Metric"];
             game_version: components["schemas"]["Metric"];
@@ -180,6 +444,8 @@ export interface components {
             header_validated: boolean;
             map: components["schemas"]["Metric"];
             mode: components["schemas"]["Metric"];
+            /** Owner */
+            owner?: number | null;
             save_version: components["schemas"]["Metric"];
         };
         /** Health */
@@ -189,6 +455,71 @@ export interface components {
              * @constant
              */
             status: "ok";
+        };
+        /** IconStatus */
+        IconStatus: {
+            /** Attribution */
+            attribution: string | null;
+            /** Enabled */
+            enabled: boolean;
+        };
+        /** Identity */
+        Identity: {
+            /** Me */
+            me: number | null;
+            /** Note */
+            note: string | null;
+            /** Recorder */
+            recorder?: number | null;
+            /**
+             * Recorder Evidence
+             * @default observed
+             * @constant
+             */
+            recorder_evidence: "observed";
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "manual" | "profile" | "recorder" | "unknown";
+        };
+        /** IdentityInput */
+        IdentityInput: {
+            /** Player */
+            player: number | null;
+        };
+        /** IdleSensitivity */
+        IdleSensitivity: {
+            /**
+             * Age
+             * @enum {string}
+             */
+            age: "Dark Age" | "Feudal Age" | "Castle Age" | "Imperial Age";
+            /** Batch Exponent */
+            batch_exponent: number;
+            /**
+             * Evidence
+             * @constant
+             */
+            evidence: "estimated";
+            /** Idle Inner S */
+            idle_inner_s: number | null;
+            /** Idle S */
+            idle_s: number;
+            /** Idle Tail S */
+            idle_tail_s: number | null;
+            /** Multi Target Orders */
+            multi_target_orders: number | null;
+            /** N Tcs */
+            n_tcs: number | null;
+            /** Player */
+            player: number;
+            /** Queue Resync Phantom S */
+            queue_resync_phantom_s: number | null;
+            /** Speed */
+            speed: number | null;
+            /** Unknown Tc Orders */
+            unknown_tc_orders: number | null;
         };
         /** IdleTC */
         IdleTC: {
@@ -203,6 +534,8 @@ export interface components {
             /** Issues */
             issues: string[];
             n_tcs: components["schemas"]["Metric"];
+            /** Note */
+            note: string;
             /** Player */
             player: number;
         };
@@ -223,8 +556,37 @@ export interface components {
              */
             status: "queued" | "running" | "done" | "failed";
         };
+        /** Limitation */
+        Limitation: {
+            /** Code */
+            code: string;
+            /** Text */
+            text: string;
+        };
+        /** Market */
+        Market: {
+            buys: components["schemas"]["Metric"];
+            /** Resources */
+            resources?: components["schemas"]["MarketResource"][];
+            sells: components["schemas"]["Metric"];
+        };
+        /** MarketResource */
+        MarketResource: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "buys" | "sells";
+            orders: components["schemas"]["Metric"];
+            /**
+             * Resource
+             * @enum {string}
+             */
+            resource: "food" | "wood" | "stone" | "gold";
+        };
         /** MatchAnalysis */
         MatchAnalysis: {
+            activity: components["schemas"]["Activity"];
             /** Age Ups */
             age_ups: components["schemas"]["AgeUp"][];
             /** Age Ups Note */
@@ -234,25 +596,39 @@ export interface components {
              * @enum {string}
              */
             age_ups_status: "available" | "none_detected";
-            /** Build Order */
-            build_order: components["schemas"]["BuildEvent"][];
-            /** Build Order Truncated */
-            build_order_truncated: boolean;
+            /** Build Order Totals */
+            build_order_totals: {
+                [key: string]: number;
+            };
+            coach: components["schemas"]["Coach"];
+            /** Comparison */
+            comparison: components["schemas"]["Comparison"][];
             compatibility: components["schemas"]["Compatibility"];
             completeness: components["schemas"]["Completeness"];
             /**
              * Contract Version
-             * @default 1
+             * @default 2
              * @constant
              */
-            contract_version: "1";
+            contract_version: "2";
+            economy: components["schemas"]["Economy"];
+            /** Findings */
+            findings: components["schemas"]["Finding"][];
             header: components["schemas"]["Header"];
+            identity: components["schemas"]["Identity"];
             /** Idle Tc */
             idle_tc: components["schemas"]["IdleTC"][];
+            /** Limitations */
+            limitations: components["schemas"]["Limitation"][];
+            military: components["schemas"]["Military"];
             /** Players */
             players: components["schemas"]["Player"][];
             /** Production */
             production: components["schemas"]["Production"][];
+            result: components["schemas"]["Result"];
+            technical: components["schemas"]["Technical"];
+            /** Timeline */
+            timeline: components["schemas"]["TimelineEvent"][];
             /** Warnings */
             warnings: string[];
         };
@@ -270,14 +646,101 @@ export interface components {
             /** Value */
             value: number | string | null;
         };
+        /** Military */
+        Military: {
+            series: components["schemas"]["OrdersSeries"];
+            /** Techs */
+            techs: components["schemas"]["MilitaryTech"][];
+            /** Units */
+            units: components["schemas"]["MilitaryUnit"][];
+        };
+        /** MilitaryTech */
+        MilitaryTech: {
+            /**
+             * Evidence
+             * @constant
+             */
+            evidence: "observed";
+            /** Is Military */
+            is_military: boolean;
+            /** Player */
+            player: number;
+            /** T S */
+            t_s: number;
+            /** Tech */
+            tech: string;
+        };
+        /** MilitaryUnit */
+        MilitaryUnit: {
+            /**
+             * Evidence
+             * @constant
+             */
+            evidence: "reconstructed";
+            /** First Order S */
+            first_order_s: number;
+            /** Ordered Per Building */
+            ordered_per_building: number;
+            /** Ordered Total */
+            ordered_total: number;
+            /** Player */
+            player: number;
+            /** Unit */
+            unit: string | null;
+        };
+        /** MinuteCommands */
+        MinuteCommands: {
+            /** Commands */
+            commands: number;
+            /**
+             * Evidence
+             * @constant
+             */
+            evidence: "observed";
+            /** Minute */
+            minute: number;
+            /** Player */
+            player: number;
+        };
+        /** OrdersPoint */
+        OrdersPoint: {
+            /** Minute */
+            minute: number;
+            /** Per Building */
+            per_building: number | null;
+            /** Player */
+            player: number;
+            /** Total */
+            total: number;
+        };
+        /** OrdersSeries */
+        OrdersSeries: {
+            /**
+             * Evidence
+             * @enum {string}
+             */
+            evidence: "observed" | "reconstructed" | "estimated" | "unknown";
+            /** Note */
+            note: string;
+            /** Points */
+            points: components["schemas"]["OrdersPoint"][];
+        };
         /** Player */
         Player: {
             /** Alias */
             alias: string;
             civ: components["schemas"]["Metric"];
+            /** Name */
+            name?: string | null;
             /** Number */
             number: number;
             rating: components["schemas"]["Metric"];
+        };
+        /** PlayerMetric */
+        PlayerMetric: {
+            metric: components["schemas"]["Metric"];
+            /** Player */
+            player: number;
         };
         /** Production */
         Production: {
@@ -288,12 +751,96 @@ export interface components {
             player: number;
             villager_orders: components["schemas"]["Metric"];
         };
+        /** Profile */
+        Profile: {
+            /** Configured */
+            configured: boolean;
+            /** Masked */
+            masked: string | null;
+            /**
+             * Remembered
+             * @default false
+             */
+            remembered: boolean;
+        };
+        /** ProfileInput */
+        ProfileInput: {
+            /** Profile Id */
+            profile_id: string;
+        };
+        /** RememberProfileInput */
+        RememberProfileInput: {
+            /** Player */
+            player: number;
+        };
+        /** Result */
+        Result: {
+            /**
+             * Evidence
+             * @enum {string}
+             */
+            evidence: "reconstructed" | "unknown";
+            /** Note */
+            note: string | null;
+            /** Reliability */
+            reliability: string;
+            /** Resigned */
+            resigned: number[];
+            /** Source */
+            source: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "determined" | "unknown";
+            /** Winner */
+            winner: number | null;
+        };
         /** Suppressed */
         Suppressed: {
             /** Field */
             field: string;
             /** Reason */
             reason: string;
+        };
+        /** Technical */
+        Technical: {
+            /** Engine */
+            engine: string;
+            /** Header Parser */
+            header_parser: string;
+            /** Idle Sensitivity */
+            idle_sensitivity: components["schemas"]["IdleSensitivity"][];
+            /** Parser */
+            parser: string;
+            /** Refdata */
+            refdata: string;
+            /** Result Schema */
+            result_schema: number;
+        };
+        /** TimelineEvent */
+        TimelineEvent: {
+            /**
+             * Age
+             * @enum {string}
+             */
+            age: "Dark Age" | "Feudal Age" | "Castle Age" | "Imperial Age";
+            /**
+             * Evidence
+             * @enum {string}
+             */
+            evidence: "observed" | "reconstructed" | "estimated" | "unknown";
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "age" | "build" | "research" | "train" | "market" | "other";
+            /** Player */
+            player: number;
+            /** T S */
+            t_s: number;
+            /** What */
+            what: string | null;
         };
         /** UploadResult */
         UploadResult: {
@@ -347,6 +894,97 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Health"];
+                };
+            };
+        };
+    };
+    icon_status_api_icons_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IconStatus"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    icon_api_icons__category__get: {
+        parameters: {
+            query: {
+                name: string;
+            };
+            header?: never;
+            path: {
+                category: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                    "image/png": string;
+                    "image/webp": string;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };
@@ -429,8 +1067,337 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Unprocessable Content */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_build_order_api_matches__match_id__build_order_get: {
+        parameters: {
+            query?: {
+                player?: number | null;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                match_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuildPage"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    put_identity_api_matches__match_id__identity_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                match_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdentityInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Identity"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    remember_profile_api_matches__match_id__profile_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                match_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RememberProfileInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Identity"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_profile_api_profile_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Profile"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    put_profile_api_profile_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfileInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Profile"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_profile_api_profile_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -67,7 +67,9 @@ def main():
         sys.argv = [stub[0], source, target]
         runpy.run_path(stub[0], run_name="__main__")
         return 0
-    result = analyse(Path(source)).model_dump_json().encode("utf8")
+    from api.transport import encode_result
+
+    result = encode_result(analyse(Path(source)), int(output_limit))
     if len(result) > int(output_limit):
         return 1
     with Path(target).open("xb") as output:

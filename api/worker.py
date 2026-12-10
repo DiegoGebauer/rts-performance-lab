@@ -11,12 +11,12 @@ from threading import Event, Thread
 from .errors import ApiError
 from .repo import Repository, Work
 from .sandbox import run_analysis
-from .schemas import MatchAnalysis, Reason, Unreadable
+from .schemas import ChildAnalysis, Reason, Unreadable
 from .settings import Settings
 from .version import signature
 
 LOGGER = logging.getLogger(__name__)
-AnalysisRunner = Callable[[Path, Path, Settings], MatchAnalysis | Unreadable]
+AnalysisRunner = Callable[[Path, Path, Settings], ChildAnalysis | Unreadable]
 REASONS: dict[Reason, str] = {
     "header": "El motor rechazó la cabecera.",
     "meta": "El motor no pudo leer los metadatos del cuerpo.",

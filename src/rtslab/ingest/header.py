@@ -57,6 +57,23 @@ def parse_build(raw, save=None):
     return _u32(raw, 16) if save in VALIDATED_SAVE else None
 
 
+def parse_owner(raw, save, players):
+    """Perspectiva observada, únicamente con un patrón inequívoco en una versión validada."""
+    if save not in VALIDATED_SAVE:
+        return None
+    hit = None
+    for k in range(21, min(20_000, len(raw) - 4)):
+        if (1 <= raw[k] <= 8 and raw[k + 1] == 0 and 2 <= raw[k + 2] <= 9
+                and raw[k + 4] in (0, 1) and 0.3 < struct.unpack_from('<f', raw, k - 21)[0] < 4):
+            if hit is not None:
+                return None
+            hit = k
+    if (hit is not None and raw[hit + 2] == len(players) + 1
+            and any(p['number'] == raw[hit] for p in players)):
+        return raw[hit]
+    return None
+
+
 def civ_field(raw, s):
     """-> (civ_id|None, status). status: ok | not_found | ambiguous."""
     hits = []

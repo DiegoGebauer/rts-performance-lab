@@ -1,49 +1,69 @@
 "use client";
 
 import { useState } from "react";
-import type { components } from "../lib/api-types";
-import { ages } from "../lib/match-labels";
-import { Metric } from "./metric";
-import { Card, Table } from "./ui";
+import { presentMetric } from "../lib/evidence";
+import { ageKeys, ageNames } from "../lib/match-events";
+import { Bar, ChartBlock } from "./charts";
+import { PlayerKey, useMatch } from "./match";
+import { Empty, Method, Metric } from "./metric";
 
-type IdleRow = components["schemas"]["IdleTC"];
-
-export function IdleTC({ rows, aliases }: { rows: IdleRow[]; aliases: Record<number, string> }) {
-  const players = [...new Set(rows.map((row) => row.player))];
-  const [selected, setSelected] = useState<number | undefined>(players[0]);
+export function IdleTC() {
+  const { match, players } = useMatch();
+  const rows = match.idle_tc;
+  const available = players.filter((p) => rows.some((row) => row.player === p.number));
+  const [selected, setSelected] = useState<number | null>(null);
   const comparable = rows.every((row) => row.comparable);
-  const visible = comparable ? rows : rows.filter((row) => row.player === selected);
+  const selection = selected ?? available[0]?.number;
+  const visible = comparable ? available : available.filter((p) => p.number === selection);
+  const max = Math.max(1, ...rows.filter((r) => visible.some((p) => p.number === r.player))
+    .map((r) => presentMetric(r.idle_s).available && typeof r.idle_s.value === "number" ? r.idle_s.value : 0));
+  const issues = [...new Set(rows.filter((r) => r.player === selection).flatMap((r) => r.issues))];
+  const notes = [...new Set(rows.map((r) => r.note))];
+  const reason = match.compatibility.suppressed.find((s) => s.field === "idle_tc")?.reason
+    ?? "La grabación no permite estimar Idle TC.";
+  const hasEstimate = rows.some((r) => visible.some((p) => p.number === r.player) && presentMetric(r.idle_s).available);
 
-  return (
-    <Card title="Idle TC por edad">
-      {rows.length === 0 ? <p className="muted">No disponible para esta grabación.</p> : (
-        <>
-          <p className="muted">{comparable
-            ? "Comparable según las condiciones del análisis. Tener el mismo número de TC puede implicar distinto tiempo operativo."
-            : "Idle TC no comparable. Consulta los límites de un participante a la vez."}</p>
-          {!comparable && (
-            <label className="player-select">
-              Participante
-              <select value={selected} onChange={(event) => setSelected(Number(event.target.value))}>
-                {players.map((player) => <option key={player} value={player}>{aliases[player]}</option>)}
-              </select>
-            </label>
-          )}
-          <Table columns={comparable ? ["Participante y edad", "Idle TC", "TC"] : ["Edad", "Idle TC", "TC"]}>
-            {visible.map((row) => (
-              <tr key={`${row.player}-${row.age}`}>
-                <th scope="row">
-                  {comparable && <span className="row-player">{aliases[row.player]}</span>}
-                  <span className="age-label">{ages[row.age]}</span>
-                  {row.issues.map((issue, index) => <span className="row-note" key={index}>{issue}</span>)}
-                </th>
-                <td><Metric data={row.idle_s} unit="TC-segundos" /></td>
-                <td><Metric data={row.n_tcs} /></td>
-              </tr>
-            ))}
-          </Table>
-        </>
-      )}
-    </Card>
-  );
+  return <ChartBlock title="Idle TC por edad" caption="Tiempo ocioso estimado, en TC-segundos, por edad y participante."
+    evidence={hasEstimate ? "estimated" : "unknown"}>
+    {!rows.length ? <Empty reason={reason} /> : <>
+      {!comparable && <div className="idle-selection">
+        <p className="muted">Idle TC no comparable. Consulta un participante cada vez.</p>
+        <label>Participante <select value={selection} onChange={(e) => setSelected(Number(e.target.value))}>
+          {available.map((p) => <option value={p.number} key={p.number}>{p.label}</option>)}
+        </select></label>
+        {issues.length > 0 && <ul>{issues.map((issue) => <li key={issue}>{issue}</li>)}</ul>}
+      </div>}
+      {!hasEstimate && <Empty reason={reason} />}
+      <div className="bar-list">
+        {ageKeys.map((age) => <div className="bar-group" key={age}>
+          <h3>{ageNames[age]}</h3>
+          {visible.map((p) => {
+            const row = rows.find((r) => r.player === p.number && r.age === age);
+            const value = row?.idle_s.value;
+            const reached = age === "Dark Age" || match.age_ups.some((r) =>
+              r.player === p.number && r.age === age && presentMetric(r.arrival_s).available);
+            const notReached = !reached && match.age_ups_status === "available" && match.completeness.state === "complete" &&
+              match.header.header_validated && match.age_ups.some((r) => r.player === p.number && presentMetric(r.arrival_s).available);
+            return <div className="bar-row" key={p.number}>
+              <PlayerKey player={p} />
+              {typeof value === "number" && row && presentMetric(row.idle_s).available
+                ? <><Bar value={value} maximum={max} color={p.color} />
+                  <Metric data={{ ...row.idle_s, unit: "TC-segundos" }} /></>
+                : <span className="muted">{notReached && row ? "— no alcanzada" : <Metric data={row?.idle_s} />}</span>}
+            </div>;
+          })}
+        </div>)}
+      </div>
+      {notes.map((note) => <p className="limitation-note" key={note}>{note}</p>)}
+    </>}
+    <Method>
+      <p>Un TC-segundo representa un segundo de inactividad de un centro urbano. Tener el mismo número de TC puede implicar distinto tiempo operativo.</p>
+      {rows.length > 0 && <ul>{visible.map((p) => <li key={p.number}>
+        {p.label} · {ageKeys.flatMap((age) => {
+          const row = rows.find((r) => r.player === p.number && r.age === age);
+          return row && presentMetric(row.n_tcs).available ? [`${ageNames[age]}: ${row.n_tcs.value} TC`] : [];
+        }).join(", ") || "Cantidad de TC desconocida."}
+      </li>)}</ul>}
+    </Method>
+  </ChartBlock>;
 }

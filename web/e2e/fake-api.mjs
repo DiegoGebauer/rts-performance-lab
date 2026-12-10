@@ -1,121 +1,34 @@
 import { createHash, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
+import { fixtures, fullBuild, ids } from "./fixtures.mjs";
 
-const completeId = "a".repeat(32);
-const awaitingId = "b".repeat(32);
-const unvalidatedId = "c".repeat(32);
-const noAgesId = "d".repeat(32);
-const unverifiedId = "e".repeat(32);
-const incomparableIdleId = "f".repeat(32);
-const metric = (value, evidence = "observed", unit = null, note = null) => ({
-  value, evidence, note, unit,
-});
-const missing = (note) => metric(null, "unknown", null, note);
-const estimated = (value, unit) => metric(value, "estimated", unit);
-const orders = (value) => metric(value, "observed", null, "órdenes emitidas, no unidades producidas");
-const noCatalog = "La versión de guardado no está validada para usar el catálogo.";
+const completeId = ids.complete;
+const origin = "http://localhost:3000";
+const cors = {
+  "Access-Control-Allow-Origin": origin,
+  "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type",
+};
+const identity = new Map();
+const reads = new Map();
+let profile = { configured: false, masked: null };
+let iconsEnabled = false;
+const syntheticPngs = [
+  "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAe0lEQVR4nGNgGAWDDdzeYPeflnjUAUQ7wC5uNlXxqAOGpwNe3DkAxjR3AMwiUvHwCYFRB4w6YGQ5gBRHEOsAkiwnxRHEOIAsy/E5gialH6UhQXWfU+oIqlpOqiNoYjmxjqCp5YQcQRfLcTmCrpajO2JALEd3xIBYPmwAAIWzCnIYOGvJAAAAAElFTkSuQmCC",
+  "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAe0lEQVR4nGNgGAWDDdzeYPeflnjUAUQ7YI6DKVXxqAOGpwNe3DkAxjR3AMwiUvHwCYFRB4w6YGQ5gBRHEOsAkiwnxRHEOIAsy/E5gialH6UhQXWfU+oIqlpOqiNoYjmxjqCp5YQcQRfLcTmCrpajO2JALEd3xIBYPmwAAKyM3Ks3lgcsAAAAAElFTkSuQmCC",
+].map((value) => Buffer.from(value, "base64"));
 
-const complete = {
-  contract_version: "1",
-  completeness: { state: "complete", label: "Grabación completa", reasons: [] },
-  compatibility: { catalog: "validated", notes: [], suppressed: [] },
-  header: {
-    mode: metric("ranked_1v1", "reconstructed"),
-    map: metric("Mapa de prueba"),
-    duration_s: metric(1830, "observed", "s"),
-    game_build: metric(12345),
-    game_version: metric("1.0.12345"),
-    save_version: metric(68.9),
-    header_validated: true,
-  },
-  players: [
-    { number: 1, alias: "Jugador 1", civ: metric("Civilización A"), rating: metric(1450) },
-    { number: 2, alias: "Jugador 2", civ: metric("Civilización B"), rating: missing("El postgame no incluye rating.") },
-  ],
-  age_ups: [{
-    player: 1, age: "Feudal Age", order_s: metric(490, "observed", "s"),
-    arrival_s: metric(610, "observed", "s"), effective_start_s: metric(480, "reconstructed", "s"),
-  }],
-  age_ups_status: "available",
-  age_ups_note: null,
-  production: [
-    {
-      player: 1, villager_orders: orders(24), house_orders: orders(6),
-      by_age: [{ age: "Feudal Age", villager_orders: orders(10), house_orders: orders(2) }],
-    },
-    {
-      player: 2, villager_orders: orders(20), house_orders: orders(4),
-      by_age: [{ age: "Feudal Age", villager_orders: orders(8), house_orders: orders(1) }],
-    },
-  ],
-  idle_tc: [
-    {
-      player: 1, age: "Feudal Age", comparable: true, idle_s: estimated(31, "TC-s"),
-      n_tcs: metric(1, "reconstructed"), issues: [],
-    },
-    {
-      player: 2, age: "Feudal Age", comparable: true, idle_s: estimated(48, "TC-s"),
-      n_tcs: metric(1, "reconstructed"), issues: [],
-    },
-  ],
-  build_order: [
-    { player: 1, t_s: metric(13, "observed", "s"), kind: "build", what: metric("Casa"), evidence: "observed" },
-  ],
-  build_order_truncated: true,
-  warnings: [],
-};
-const partial = {
-  ...complete,
-  header: { ...complete.header, duration_s: missing("No se dispone de duración final.") },
-  age_ups: [], age_ups_status: "none_detected", age_ups_note: "Sin análisis de llegadas para esta grabación.",
-  production: [], idle_tc: [], build_order: [], build_order_truncated: false,
-};
-const fixtures = new Map([
-  [completeId, complete],
-  [awaitingId, {
-    ...partial,
-    completeness: {
-      state: "awaiting_end", label: "Grabación incompleta",
-      reasons: ["Aún no se encontró el postgame."],
-    },
-  }],
-  [unverifiedId, {
-    ...partial,
-    completeness: { state: "end_unverified", label: "Final no verificable", reasons: ["Falta evidencia de cierre."] },
-  }],
-  [noAgesId, { ...complete, age_ups_status: "none_detected", age_ups: [], age_ups_note: "No se detectaron llegadas a edades." }],
-  [unvalidatedId, {
-    ...partial,
-    header: {
-      ...complete.header,
-      header_validated: false,
-      mode: metric("ranked_team", "reconstructed"),
-      duration_s: metric(1069.203, "observed", "s"),
-      map: missing(null),
-      game_build: missing(null),
-    },
-    players: complete.players.map((player) => ({ ...player, civ: missing(null) })),
-    compatibility: {
-      catalog: "unvalidated", notes: [noCatalog],
-      suppressed: ["civ", "map", "game_build", "age_ups.order_s", "age_ups.effective_start_s",
-        "production", "idle_tc", "build_order"].map((field) => ({ field, reason: noCatalog })),
-    },
-    warnings: [noCatalog, "Aviso adicional de prueba."],
-  }],
-  [incomparableIdleId, {
-    ...complete,
-    idle_tc: [
-      { ...complete.idle_tc[0], comparable: false, issues: ["Tiene órdenes simultáneas a varios TC."] },
-      { ...complete.idle_tc[1], comparable: false, issues: ["Tiene órdenes de duración desconocida."] },
-    ],
-  }],
-]);
+async function readJson(request) {
+  const chunks = [];
+  for await (const chunk of request) chunks.push(chunk);
+  return JSON.parse(Buffer.concat(chunks).toString());
+}
 
 const jobs = new Map();
 const completedHashes = new Map();
 
 function send(response, status, data) {
-  response.writeHead(status, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "http://localhost:3000" });
+  response.writeHead(status, { "Content-Type": "application/json", ...cors });
   response.end(JSON.stringify(data));
 }
 
@@ -161,7 +74,7 @@ function jobStatus(response, id) {
   if (!job) return error(response, 404, "not_found");
   const elapsed = Date.now() - job.start;
   const running = elapsed >= 1700;
-  const finished = elapsed >= (job.scenario === "slow" ? 6500 : 3800);
+  const finished = elapsed >= (job.scenario.startsWith("slow") ? 6500 : 3800);
   const failed = finished && job.scenario === "analysis_timeout";
   if (finished && !failed) completedHashes.set(job.hash, completeId);
   send(response, 200, {
@@ -170,24 +83,82 @@ function jobStatus(response, id) {
     match_id: finished && !failed ? completeId : null,
     error: failed ? { code: "analysis_timeout", message: "Mensaje interno del servidor simulado." } : null,
     created_at: new Date(job.start).toISOString(),
-    finished_at: finished ? new Date(job.start + (job.scenario === "slow" ? 6500 : 3800)).toISOString() : null,
+    finished_at: finished ? new Date(job.start + (job.scenario.startsWith("slow") ? 6500 : 3800)).toISOString() : null,
   });
 }
 
 async function route(request, response) {
-  if (request.method === "POST" && request.url === "/api/uploads") return upload(request, response);
-  if (request.method !== "GET") return error(response, 404, "not_found");
-  if (request.url === "/api/health") return send(response, 200, { status: "ok" });
-  if (request.url === "/api/version") {
-    return send(response, 200, { api: "test", contract: "1", engine: "test", parser: "test", result_schema: 1 });
+  const url = new URL(request.url, "http://localhost:8100");
+  const method = request.method;
+  if (method === "OPTIONS") {
+    response.writeHead(204, cors);
+    return response.end();
   }
-  const match = /^\/api\/(jobs|matches)\/([^/]+)$/.exec(request.url ?? "");
+  if (["POST", "PUT", "DELETE"].includes(method) && request.headers.origin !== origin) return error(response, 400, "bad_request");
+  if (method === "POST" && url.pathname === "/api/uploads") return upload(request, response);
+  if (url.pathname === "/api/health") return send(response, 200, { status: "ok" });
+  if (url.pathname === "/__test/match-reads") return send(response, 200, { count: reads.get(url.searchParams.get("match")) ?? 0 });
+  if (url.pathname === "/__test/icons" && method === "PUT") {
+    iconsEnabled = url.searchParams.get("enabled") === "1";
+    return send(response, 200, { enabled: iconsEnabled });
+  }
+  if (url.pathname === "/api/icons/status") return send(response, 200,
+    { enabled: iconsEnabled, attribution: iconsEnabled ? "Iconos sintéticos. Microsoft · Atribución de prueba." : null });
+  if (url.pathname.startsWith("/api/icons/")) {
+    if (!iconsEnabled) return error(response, 404, "not_found");
+    response.writeHead(200, { "Content-Type": "image/png", "Cache-Control": "no-store", ...cors });
+    return response.end(syntheticPngs[url.searchParams.get("name") === "Britons" ? 1 : 0]);
+  }
+  if (url.pathname === "/api/version") {
+    return send(response, 200, { api: "test", contract: "2", engine: "test", parser: "test", result_schema: 2 });
+  }
+  if (url.pathname === "/api/profile") {
+    if (method === "DELETE") {
+      profile = { configured: false, masked: null };
+      response.writeHead(204, cors);
+      return response.end();
+    }
+    if (method === "PUT") {
+      const { profile_id: id } = await readJson(request);
+      if (typeof id !== "string" || !/^[0-9]{1,12}$/.test(id)) return error(response, 422, "bad_request");
+      profile = { configured: true, masked: "…" + id.slice(-3) };
+    }
+    return send(response, 200, profile);
+  }
+
+  const match = /^\/api\/(jobs|matches)\/([^/]+)(?:\/([^/]+))?$/.exec(url.pathname);
   if (!match) return error(response, 404, "not_found");
-  const [, resource, id] = match;
+  const [, resource, id, subroute] = match;
   if (!/^[a-f0-9]{32}$/.test(id)) return error(response, 422, "bad_request");
   if (resource === "jobs") return jobStatus(response, id);
+  if (id === ids.outdated) return error(response, 409, "outdated_analysis");
   const result = fixtures.get(id);
-  return result ? send(response, 200, result) : error(response, 404, "not_found");
+  if (!result) return error(response, 404, "not_found");
+
+  if ((subroute === "identity" || subroute === "profile") && method === "PUT") {
+    const { player } = await readJson(request);
+    if (player !== null && !result.players.some((p) => p.number === player)) return error(response, 422, "bad_request");
+    if (player === null) identity.delete(id);
+    else identity.set(id, { ...result.identity, state: "manual", me: player, note: null });
+    if (subroute === "profile") profile = { configured: true, masked: null, remembered: true };
+    return send(response, 200, identity.get(id) ?? result.identity);
+  }
+  if (subroute === "build-order" && method === "GET") {
+    const offset = Number(url.searchParams.get("offset") ?? 0);
+    const limit = Number(url.searchParams.get("limit") ?? 200);
+    const player = url.searchParams.get("player");
+    if (!Number.isInteger(offset) || offset < 0 || !Number.isInteger(limit) || limit < 1 || limit > 500) {
+      return error(response, 422, "bad_request");
+    }
+    let all = Object.keys(result.build_order_totals).length ? fullBuild : [];
+    if (id === ids.noMilitary) all = all.filter((r) => r.kind !== "train" || r.what.startsWith("Villager"));
+    if (player !== null) all = all.filter((r) => r.player === Number(player));
+    return send(response, 200, { total: all.length, offset, limit, rows: all.slice(offset, offset + limit) });
+  }
+  if (method !== "GET" || subroute) return error(response, 404, "not_found");
+  reads.set(id, (reads.get(id) ?? 0) + 1);
+  if (id === ids.loading) await new Promise((resolve) => setTimeout(resolve, 2000));
+  return send(response, 200, { ...result, identity: identity.get(id) ?? result.identity });
 }
 
 createServer((request, response) => {

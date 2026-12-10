@@ -2,19 +2,38 @@ import re
 from collections import Counter
 from typing import Any, cast
 
+from mgz.fast import Action
+from rtslab.duel import NO_DUEL, is_confirmed_duel
+from rtslab.events.parse import HEADER_PARSER
+from rtslab.knowledge.refdata import dataset_id
+
 from .schemas import (
-    Age, AgeProduction, AgeUp, BuildEvent, Compatibility, Completeness, Header, IdleTC,
-    MatchAnalysis, Metric, Player, Production, Reason, State, Suppressed, Unreadable, metric,
+    AgeProduction, AgeUp, BuildEvent, ChildAnalysis, Compatibility, Completeness, Header, IdleSensitivity,
+    IdleTC, Limitation, Metric, Participant, Player, Production, PROFILE_PATTERN, Reason, Result,
+    State, StoredAnalysis, Suppressed, Technical, Unreadable, metric,
 )
+from .version import versions
+from .views import AGES, EXTRA, NO_AGES, Age, Tables, age_at, project
 
 Row = dict[str, Any]
-Tables = dict[str, list[Row]]
-AGES: tuple[Age, ...] = ("Dark Age", "Feudal Age", "Castle Age", "Imperial Age")
 ORDERS_NOTE = "órdenes emitidas, no unidades producidas"
-NO_AGES = "No se detectó la llegada a cada edad. Puede deberse a incompatibilidad del formato."
+IDLE_NOTE = ("Estimación, no medición: supone colas nominales sin cancelaciones, rechazos por recursos o población, "
+             "ni bonos de civilización. Las comparaciones con otra versión del juego mostraron diferencias; "
+             "su magnitud y sentido en este build no están validados.")
+LIMITATIONS = (
+    ("housed", "La grabación no permite conocer los bloqueos de población (housed)."),
+    ("resources", "La grabación no permite conocer los recursos disponibles."),
+    ("population", "La grabación no permite conocer la población real."),
+    ("army_alive", "La grabación no permite conocer el ejército vivo."),
+    ("damage", "La grabación no permite medir el daño."),
+    ("casualties", "La grabación no permite contar las bajas."),
+    ("orders", "Las órdenes emitidas no indican cuántas unidades se produjeron."),
+    ("idle_tc", IDLE_NOTE),
+)
 NO_CATALOG = "La versión de guardado no está validada para usar el catálogo."
 SUPPRESSED = ("civ", "map", "game_build", "age_ups.order_s", "age_ups.effective_start_s",
-              "production", "idle_tc", "build_order")
+              "age_ups.queue_wait_s", "age_ups.implied_speed", "production", "idle_tc", "build_order",
+              "economy.villager_series", "economy.house_series", "military", "technical.idle_sensitivity")
 LABELS = {"complete": "Partida completa", "awaiting_end": "Grabación incompleta",
           "end_unverified": "Final no verificable"}
 REASONS = {
@@ -35,21 +54,14 @@ def unreadable(meta: Row) -> Unreadable:
 
 
 def seconds(value: int | float | None, evidence: str = "observed") -> Metric:
-    return metric(value / 1000 if value is not None else None, evidence, unit="s")
+    return metric(value / 1000 if value is not None else None, evidence, unit="s",
+                  note=None if value is not None else "Tiempo no disponible en el análisis.")
 
 
 def postgame_rating(value: int | None) -> Metric:
     if value is None or value <= 0:
         return metric(None, note="El postgame no incluye rating.")
     return metric(value, note="Rating del postgame.")
-
-
-def age_at(time_ms: int, arrivals: dict[Age, int]) -> Age:
-    current = AGES[0]
-    for age in AGES[1:]:
-        if age in arrivals and time_ms >= arrivals[age]:
-            current = age
-    return current
 
 
 def production(players: set[int], tables: Tables, arrivals: dict[int, dict[Age, int]]) -> list[Production]:
@@ -65,7 +77,7 @@ def production(players: set[int], tables: Tables, arrivals: dict[int, dict[Age, 
             houses[player, age_at(row["t_ms"], arrivals[player])] += 1
 
     def count(value: int | None) -> Metric:
-        return metric(value, note=ORDERS_NOTE)
+        return metric(value, note=ORDERS_NOTE if value is not None else "Sin datos para este recuento.")
 
     result = []
     for player in sorted(players):
@@ -118,28 +130,74 @@ def idle_by_age(players: set[int], tables: Tables, arrivals: dict[int, dict[Age,
         reached = {AGES[0]} | set(arrivals[player])
         for age in AGES:
             row = indexed.get((player, age), {}) if age in reached else {}
-            idle = metric(row.get("idle_s"), row.get("evidence", "estimated"), unit="TC-s")
-            result.append(IdleTC(player=player, age=age, idle_s=idle, n_tcs=metric(row.get("n_tcs"), "reconstructed"),
-                                 comparable=not issues, issues=issues))
+            idle = metric(row.get("idle_s"), "estimated", unit="TC-s",
+                          note=None if row.get("idle_s") is not None else "Sin estimación para esta edad.")
+            result.append(IdleTC(player=player, age=age, idle_s=idle,
+                                 n_tcs=metric(row.get("n_tcs"), "reconstructed"),
+                                 comparable=not issues, issues=issues, note=IDLE_NOTE))
     return result
 
 
-def build_order(players: set[int], tables: Tables) -> tuple[list[BuildEvent], bool]:
-    events = []
-    counts: Counter[int] = Counter()
-    for row in tables.get("build_order", []):
-        player = row["player"]
-        if player not in players:
+def result_summary(meta: Row, players: set[int], duel: bool, complete: bool,
+                   resign_commands: list[int] | None) -> Result:
+    resigned = sorted(players.intersection(meta.get("resigned") or []))
+    winner = meta.get("winner")
+    if (complete and duel and len(players) == 2 and len(resigned) == 1 and winner in players - set(resigned)
+            and (resign_commands is None or resign_commands == resigned)):
+        return Result(state="determined", winner=winner, resigned=resigned, source="RESIGN (inferido)",
+                      reliability="medium", evidence="reconstructed", note="Resultado inferido de una rendición.")
+    if not complete:
+        note = "El final de la partida no está confirmado."
+        source = "no determinado"
+    elif not duel:
+        note = "El resultado solo se infiere en un duelo confirmado."
+        source = NO_DUEL
+    else:
+        note = "Se requiere una única rendición de un participante y un ganador inferido por el motor."
+        source = (f"RESIGN anómalo {resigned} (no se infiere ganador)" if resigned else "sin RESIGN: desconocido")
+    return Result(state="unknown", winner=None, resigned=resigned, source=source, reliability="none",
+                  evidence="unknown", note=note)
+
+
+def event_summary(events: list[Row], players: set[int]) -> Row:
+    minutes: Counter[tuple[int, int]] = Counter()
+    actions: Counter[tuple[int, str]] = Counter()
+    extra = []
+    for event in events:
+        player, action, time = event["player"], event["action"], event["t_ms"]
+        if player not in players or action not in Action.__members__:
             continue
-        counts[player] += 1
-        if counts[player] <= 80:
-            what = metric(row.get("what"), row["evidence"])
-            events.append(BuildEvent(player=player, t_s=seconds(row["t_ms"], row["evidence"]),
-                                     kind=row["kind"], what=what, evidence=what.evidence))
-    return events, any(count > 80 for count in counts.values())
+        minutes[player, time // 60_000] += 1
+        actions[player, action] += 1
+        if action in EXTRA:
+            resource = event.get("p", {}).get("resource_id") if action in ("BUY", "SELL") else None
+            extra.append(dict(player=player, action=action, t_ms=time, resource=resource))
+    return dict(
+        activity=[dict(player=p, minute=m, n=n) for (p, m), n in sorted(minutes.items())],
+        action_counts=[dict(player=p, action=a, n=n) for (p, a), n in sorted(actions.items())],
+        timeline_extra=extra,
+    )
 
 
-def adapt(replay: Row, state: State, tables: Tables) -> MatchAnalysis:
+def technical(tables: Tables, arrivals: dict[int, dict[Age, int]]) -> Technical:
+    version = versions()
+    sensitivity = []
+    for row in tables.get("idle_tc", []):
+        player, age = row["player"], row["age"]
+        if (row["batch_exponent"] != .8 or player not in arrivals
+                or age not in {AGES[0], *arrivals[player]} or row.get("idle_s") is None):
+            continue
+        sensitivity.append(IdleSensitivity(
+            player=player, age=age, batch_exponent=.8, idle_s=row["idle_s"], idle_inner_s=row.get("idle_inner_s"),
+            idle_tail_s=row.get("idle_tail_s"), n_tcs=row.get("n_tcs"), speed=row.get("speed"),
+            multi_target_orders=row.get("multi_target_orders"), unknown_tc_orders=row.get("unknown_tc_orders"),
+            queue_resync_phantom_s=row.get("queue_resync_phantom_s"), evidence="estimated",
+        ))
+    return Technical(parser=version.parser, header_parser=HEADER_PARSER, refdata=dataset_id(),
+                     result_schema=version.result_schema, engine=version.engine, idle_sensitivity=sensitivity)
+
+
+def adapt(replay: Row, state: State, tables: Tables) -> ChildAnalysis:
     """Proyecta únicamente campos públicos y textos de procedencia conocida."""
     meta = replay["meta"]
     validated = meta.get("header_validated") is True
@@ -156,13 +214,15 @@ def adapt(replay: Row, state: State, tables: Tables) -> MatchAnalysis:
     if not isinstance(game_version, str) or not re.fullmatch(r"VER [0-9.]{3}", game_version):
         game_version = None
     mode = meta.get("mode")
+    duel = is_confirmed_duel(mode, len(replay["players"]))
     header = Header(
         mode=metric(mode if mode in ("ranked_1v1", "ranked_team") else None, "reconstructed"),
         map=metric(meta.get("map_name") if validated and meta.get("map_status") == "ok" else None),
         duration_s=seconds(meta.get("duration_ms"), "observed" if complete else "reconstructed"),
         game_build=metric(meta.get("game_build") if validated else None),
         save_version=metric(meta.get("save_version")), game_version=metric(game_version),
-        header_validated=validated,
+        header_validated=validated, duel_confirmed=duel,
+        owner=meta.get("owner") if validated else None,
     )
     players = [
         Player(number=p["number"], alias=f"Jugador {p['number']}",
@@ -182,11 +242,22 @@ def adapt(replay: Row, state: State, tables: Tables) -> MatchAnalysis:
         ages.append(AgeUp(player=player, age=age, order_s=seconds(row.get("order_ms") if validated else None),
                           arrival_s=seconds(arrival),
                           effective_start_s=seconds(row.get("effective_start_ms") if validated else None,
-                                                    "reconstructed")))
+                                                    "reconstructed"),
+                          queue_wait_s=metric(row.get("queue_wait_s") if validated else None,
+                                              "reconstructed", unit="s",
+                                              note="La espera supone una duración nominal del avance." if validated
+                                              and row.get("queue_wait_s") is not None else "Espera de cola no disponible."),
+                          implied_speed=metric(row.get("implied_speed") if validated else None, "reconstructed",
+                                               note=None if validated and row.get("implied_speed") is not None
+                                               else "Velocidad implícita no disponible.")))
 
     show_catalog_tables = complete and validated
-    events, truncated = build_order(numbers, tables) if show_catalog_tables else ([], False)
-    return MatchAnalysis(
+    public_tables = tables if show_catalog_tables else {}
+    has_events = complete and "events" in replay
+    summary = event_summary(replay["events"], numbers) if has_events else {}
+    projected, build = project(dict(meta=meta, tables=public_tables, **summary), arrivals)
+    resigns = [row["player"] for row in summary["timeline_extra"] if row["action"] == "RESIGN"] if has_events else None
+    analysis = StoredAnalysis(
         completeness=Completeness(state=state, label=LABELS[state], reasons=[reason]),
         header=header,
         compatibility=Compatibility(catalog="validated" if validated else "unvalidated", notes=notes,
@@ -198,7 +269,17 @@ def adapt(replay: Row, state: State, tables: Tables) -> MatchAnalysis:
         age_ups_note=None if ages else NO_AGES,
         production=production(numbers, tables, arrivals) if show_catalog_tables else [],
         idle_tc=idle_by_age(numbers, tables, arrivals) if show_catalog_tables else [],
-        build_order=events,
-        build_order_truncated=truncated,
         warnings=warnings,
+        result=result_summary(meta, numbers, duel, complete, resigns),
+        technical=technical(public_tables, arrivals),
+        limitations=[Limitation(code=code, text=text) for code, text in LIMITATIONS],
+        **projected,
     )
+    participants = []
+    for player in replay["players"]:
+        profile_id = player.get("profile_id")
+        valid_id = type(profile_id) is int and profile_id > 0 and re.fullmatch(PROFILE_PATTERN, str(profile_id))
+        participants.append(Participant(number=player["number"], profile_id=str(profile_id) if valid_id else None,
+                                        name=player.get("name") or None))
+    return ChildAnalysis(analysis=analysis, build_order=[BuildEvent.model_validate(row) for row in build],
+                         participants=participants)

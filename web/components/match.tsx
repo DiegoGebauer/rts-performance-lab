@@ -1,169 +1,186 @@
+"use client";
+
 import Link from "next/link";
-import type { MatchAnalysis } from "../lib/api";
-import { ages, modeLabel } from "../lib/match-labels";
-import { IdleTC } from "./idle-tc";
-import { Metric } from "./metric";
-import { Card, Table } from "./ui";
+import { useSelectedLayoutSegment } from "next/navigation";
+import { createContext, useContext, useState, type ReactNode } from "react";
+import { getMatch, matchPath, rememberProfile, requestMessage, setIdentity, type MatchAnalysis } from "../lib/api";
+import { presentMetric } from "../lib/evidence";
+import { modeLabel } from "../lib/match-labels";
+import { EvidenceMark, Metric } from "./metric";
+import { CivEmblem } from "./local-icon";
 
-const kinds = { build: "Construcción", research: "Investigación", train: "Entrenamiento" };
-const ordersNote = "órdenes emitidas, no unidades producidas";
-const suppressedLabels = new Map([
-  ["civ", "Civilizaciones"],
-  ["map", "Mapa"],
-  ["game_build", "Build del juego"],
-  ["age_ups.order_s", "Orden de avance de edad"],
-  ["age_ups.effective_start_s", "Inicio efectivo del avance de edad"],
-  ["production", "Órdenes de aldeanos y casas"],
-  ["idle_tc", "Idle TC"],
-  ["build_order", "Build order"],
-]);
+const colors = ["#3f74e0", "#e0483d", "#2fa32f", "#e6c929", "#42dce1", "#ab55cd", "#9a9a9a", "#e98631"];
+export const sections = [["", "Informe"], ["resumen", "Resumen"], ["economia", "Economía"], ["militar", "Militar"], ["build-order", "Build order"],
+  ["timeline", "Timeline"], ["actividad", "Actividad"], ["tecnica", "Técnica"]];
+const suppressedLabels: Record<string, string> = {
+  civ: "civilizaciones", map: "mapa", game_build: "build del juego",
+  "age_ups.order_s": "órdenes de avance", "age_ups.effective_start_s": "inicio efectivo",
+  "age_ups.queue_wait_s": "espera en cola", "age_ups.implied_speed": "velocidad implícita",
+  production: "producción", idle_tc: "Idle TC", build_order: "build order",
+  economy: "economía", "economy.villager_series": "acumulado de aldeanos",
+  "economy.house_series": "acumulado de casas", "technical.idle_sensitivity": "sensibilidad de Idle TC",
+  military: "militar", timeline: "timeline", comparison: "frente a frente",
+};
 
-function MatchHeader({ match }: { match: MatchAnalysis }) {
-  const { compatibility, completeness, header } = match;
-  const complete = completeness.state === "complete";
-  const reasons = complete ? [] : [...new Set(completeness.reasons)].filter((reason) => reason !== completeness.label);
-  const shown = new Set([completeness.label, ...reasons]);
-  const compatibilityNotes = [...new Set([
-    ...compatibility.suppressed.map(({ reason }) => reason),
-    ...compatibility.notes,
-  ])].filter((note) => !shown.has(note));
-  const warnings = [...new Set(match.warnings)].filter((warning) =>
-    !shown.has(warning) && !compatibilityNotes.includes(warning),
-  );
-  return (
-    <header className="match-header">
-      <Link className="back-link" href="/">Subir otra grabación</Link>
-      <h1>Análisis de la partida</h1>
-      {complete ? (
-        <p className="completion">{completeness.label}</p>
-      ) : (
-        <section className="notice" aria-labelledby="completeness-title">
-          <h2 id="completeness-title">{completeness.label}</h2>
-          {reasons.length > 0 && <ul>{reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>}
-        </section>
-      )}
-      {compatibility.catalog === "validated" ? (
-        <>
-          <p className="compatibility">Catálogo validado para esta versión.</p>
-          {compatibilityNotes.map((note) => <p key={note} className="muted">{note}</p>)}
-        </>
-      ) : (
-        <section className="notice" aria-labelledby="compatibility-title">
-          <h2 id="compatibility-title">Versión sin validar</h2>
-          {compatibilityNotes.map((note) => <p key={note}>{note}</p>)}
-          {compatibility.suppressed.length > 0 && (
-            <ul>
-              {compatibility.suppressed.map(({ field }) => (
-                <li key={field}>{suppressedLabels.get(field) ?? field}</li>
-              ))}
-            </ul>
-          )}
-          {compatibility.notes.length === 0 && compatibility.suppressed.length === 0 && (
-            <p>La API carece de un catálogo validado para esta versión.</p>
-          )}
-        </section>
-      )}
-      {warnings.length > 0 && (
-        <ul className="match-warnings">{warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>
-      )}
-      <dl className="match-facts">
-        <div><dt>Modo</dt><dd><Metric data={{ ...header.mode, value: modeLabel(header.mode.value) }} /></dd></div>
-        <div><dt>Mapa</dt><dd><Metric data={header.map} /></dd></div>
-        <div><dt>Duración</dt><dd><Metric data={header.duration_s} /></dd></div>
-        <div><dt>Build</dt><dd><Metric data={header.game_build} /></dd></div>
-      </dl>
-    </header>
-  );
+function participants(match: MatchAnalysis) {
+  const duel = match.header.duel_confirmed && match.players.length === 2;
+  const me = match.players.find((p) => p.number === match.identity.me)?.number;
+  const ordered = [...match.players].sort((a, b) => Number(b.number === me) - Number(a.number === me) || a.number - b.number);
+  return ordered.map((p) => ({
+    ...p,
+    displayName: p.name || p.alias,
+    label: p.name || (p.number === me ? "Tú" : duel && me !== undefined ? "Rival" : p.alias),
+    color: colors[p.number - 1] ?? "#9a9a9a",
+  }));
 }
 
-export function Match({ match }: { match: MatchAnalysis }) {
-  const aliases = Object.fromEntries(match.players.map((player) => [player.number, player.alias]));
-  return (
-    <>
-      <MatchHeader match={match} />
-      <div className="blocks" data-testid="analysis-blocks">
-        <Card title="Participantes">
-          {match.players.length === 0 ? <p className="muted">No disponible para esta grabación.</p> : (
-            <Table columns={["Participante", "Civilización", "Rating"]}>
-              {match.players.map((player) => (
-                <tr key={player.number}>
-                  <th scope="row">{player.alias}</th>
-                  <td className="civilization"><Metric data={player.civ} /></td>
-                  <td><Metric data={player.rating} /></td>
-                </tr>
-              ))}
-            </Table>
-          )}
-        </Card>
-        <Card title="Llegadas a cada edad">
-          {match.age_ups_note && <p className="muted">{match.age_ups_note}</p>}
-          {match.age_ups_status === "available" && match.age_ups.length > 0 && (
-            <Table columns={["Participante y edad", "Llegada"]}>
-              {match.age_ups.map((row) => (
-                <tr key={`${row.player}-${row.age}`}>
-                  <th scope="row">
-                    <span className="row-player">{aliases[row.player]}</span>
-                    <span className="age-label">{ages[row.age]}</span>
-                  </th>
-                  <td><Metric data={row.arrival_s} /></td>
-                </tr>
-              ))}
-            </Table>
-          )}
-          {match.age_ups.length === 0 && !match.age_ups_note && <p className="muted">No disponible para esta grabación.</p>}
-        </Card>
-        <Card title="Órdenes de aldeanos y casas">
-          <p className="muted">{ordersNote}</p>
-          {match.production.length === 0 ? <p className="muted">No disponible para esta grabación.</p> : (
-            <Table columns={["Participante y edad", "Aldeanos", "Casas"]}>
-              {match.production.map((row) => (
-                <ProductionRows key={row.player} row={row} alias={aliases[row.player]} />
-              ))}
-            </Table>
-          )}
-        </Card>
-        <IdleTC rows={match.idle_tc} aliases={aliases} />
-        <Card title="Build order resumido">
-          {match.build_order_truncated && <p className="notice">Build order truncado. El análisis solo incluye las primeras órdenes del resumen.</p>}
-          {match.build_order.length === 0 ? <p className="muted">No disponible para esta grabación.</p> : (
-            <Table columns={["Participante y tipo", "Tiempo", "Orden"]}>
-              {match.build_order.map((event, index) => (
-                <tr key={index}>
-                  <th scope="row">
-                    <span className="row-player">{aliases[event.player]}</span>
-                    <span className="row-note">{kinds[event.kind]}</span>
-                  </th>
-                  <td><Metric data={event.t_s} /></td>
-                  <td><Metric data={event.what} /></td>
-                </tr>
-              ))}
-            </Table>
-          )}
-        </Card>
+export type Participant = ReturnType<typeof participants>[number];
+const MatchContext = createContext<{ id: string; match: MatchAnalysis; players: Participant[] } | null>(null);
+
+export function useMatch() {
+  const context = useContext(MatchContext);
+  if (!context) throw new Error("Falta el contexto de la partida.");
+  return context;
+}
+
+export function PlayerKey({ player }: { player: Participant }) {
+  return <span className="player-key"><i style={{ backgroundColor: player.color }} />{player.label}</span>;
+}
+
+export function EvidenceLegend() {
+  return <details className="evidence-legend">
+    <summary>Cómo leer la evidencia</summary>
+    <div>
+      <p><EvidenceMark evidence="observed" /> <strong>Observado.</strong> Registrado en la grabación.</p>
+      <p><EvidenceMark evidence="reconstructed" /> <strong>Reconstruido.</strong> Derivado de los comandos.</p>
+      <p><EvidenceMark evidence="estimated" /> Depende de supuestos.</p>
+      <p><EvidenceMark evidence="unknown" /> El análisis carece del dato.</p>
+    </div>
+  </details>;
+}
+
+function MatchNotices({ match }: { match: MatchAnalysis }) {
+  const { compatibility, completeness } = match;
+  const reasons = completeness.state === "complete" ? [] : completeness.reasons;
+  const notes = [...new Set([...reasons, ...compatibility.notes,
+    ...compatibility.suppressed.map((item) => item.reason), ...match.warnings])]
+    .filter((note) => note !== completeness.label);
+  const unvalidated = compatibility.catalog === "unvalidated";
+  const suppressed = [...new Set(compatibility.suppressed.map(({ field }) => suppressedLabels[field]).filter(Boolean))];
+  if (completeness.state === "complete" && !unvalidated && !notes.length) return null;
+  return <aside className="notice match-notice" aria-label="Calidad de la grabación">
+    {completeness.state !== "complete" && <strong>{completeness.label}</strong>}
+    {unvalidated && <strong>Versión sin validar</strong>}
+    {notes.map((note) => <p key={note}>{note}</p>)}
+    {suppressed.length > 0 && <p>Datos restringidos · {suppressed.join(", ")}</p>}
+  </aside>;
+}
+
+function ParticipantSeal({ player, compactMissing, civReason }: {
+  player: Participant; compactMissing: boolean; civReason?: string;
+}) {
+  return <div className="participant-seal" style={{ borderColor: player.color }}>
+    <CivEmblem civ={playerCiv(player)} color={player.color} />
+    <div><div className="civilization"><Metric data={player.civ} fallback={civReason} showMissingReason={!compactMissing} /></div>
+      <div className="participant-meta"><PlayerKey player={player} /><span>Rating <Metric data={player.rating} showMissingReason={!compactMissing} /></span></div>
+    </div>
+  </div>;
+}
+
+export function playerCiv(player: Participant) {
+  return typeof player.civ.value === "string" && player.civ.evidence !== "unknown" ? player.civ.value : null;
+}
+
+export function verdict(match: MatchAnalysis) {
+  const { result, identity, coach } = match;
+  const outcome = coach.summary[0];
+  const winner = match.players.find((p) => p.number === result.winner);
+  const winnerText = winner ? `Ganó ${winner.name || winner.alias}` : "Ganador no determinado";
+  return {
+    title: winner && identity.me !== null ? (result.winner === identity.me ? "Victoria" : "Derrota") : winnerText,
+    detail: outcome?.detail || result.note,
+    note: winner && identity.me !== null ? "Inferida de una rendición" : null,
+  };
+}
+
+function MatchHeader({ update }: { update: (match: MatchAnalysis) => void }) {
+  const { id, match, players } = useMatch();
+  const segment = useSelectedLayoutSegment();
+  const [editing, setEditing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const { result, identity, header } = match;
+  const unvalidated = match.compatibility.catalog === "unvalidated";
+  const hasMissingFields = [header.map, ...players.flatMap((p) => [p.civ, p.rating])]
+    .some((data) => !presentMetric(data).available);
+  const suppressedReason = (field: string) => match.compatibility.suppressed.find((item) => item.field === field)?.reason;
+  const { title, detail, note } = verdict(match);
+  const recorder = identity.state === "recorder" ? players.find((p) => p.number === identity.recorder) : undefined;
+
+  async function select(player: number | null, remember = false) {
+    setBusy(true);
+    setError("");
+    try {
+      if (remember && player !== null) await rememberProfile(id, player);
+      else await setIdentity(id, player);
+      update(await getMatch(id));
+      setEditing(false);
+    } catch (cause) {
+      setError(requestMessage(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <header className="match-header">
+    {segment !== null && <div className="match-strip" data-duel={header.duel_confirmed}>
+      {players[0] && <ParticipantSeal player={players[0]} compactMissing={unvalidated} civReason={suppressedReason("civ")} />}
+      <div className="match-center">
+        <strong title={result.note ?? undefined} data-evidence={result.evidence}>{title}</strong>
+        <small>{detail}</small>{note && <small>{note}</small>}
+        <div className="match-meta">
+          <Metric data={header.map} fallback={suppressedReason("map")} showMissingReason={!unvalidated} /><span aria-hidden="true">·</span>
+          <Metric data={header.duration_s} /><span aria-hidden="true">·</span>
+          <Metric data={{ ...header.mode, value: modeLabel(header.mode.value) }} />
+          {match.completeness.state === "complete" && <>
+            <span aria-hidden="true">·</span>
+            <span title={match.completeness.reasons.join(" ")}>{match.completeness.label}</span>
+          </>}
+        </div>
+        {unvalidated && hasMissingFields && <small>Datos no disponibles en esta versión</small>}
       </div>
-    </>
-  );
+      {players.slice(1).map((p) => <ParticipantSeal key={p.number} player={p} compactMissing={unvalidated} civReason={suppressedReason("civ")} />)}
+    </div>}
+    <MatchNotices match={match} />
+    {(identity.state === "unknown" || editing || identity.state === "manual" || recorder) && <div className="identity-bar">
+      {identity.state === "unknown" && <strong>No sé cuál eres</strong>}
+      {recorder && !editing && <>
+        <span>Te identificamos como {recorder.displayName} porque la grabación se guardó desde su partida</span>
+        <button className="button button-primary compact" disabled={busy} onClick={() => select(recorder.number, true)}>Sí, soy yo</button>
+        <button className="button compact" disabled={busy} onClick={() => setEditing(true)}>No soy yo</button>
+      </>}
+      {(identity.state === "unknown" || editing) && <>
+        {identity.note && identity.state === "unknown" && <span className="muted">{identity.note}</span>}
+        {players.map((p) => <button className="button compact" key={p.number} disabled={busy}
+          onClick={() => select(p.number)}>Soy {p.displayName}</button>)}
+        {identity.state === "manual" && <button className="button compact" disabled={busy} onClick={() => select(null)}>Quitar selección</button>}
+        <Link href="/ajustes">Ajustes</Link>
+      </>}
+      {identity.state === "manual" && <button className="text-button" type="button" aria-expanded={editing} onClick={() => setEditing(!editing)}>{editing ? "Cerrar" : "Cambiar"}</button>}
+      {error && <span role="alert">{error}</span>}
+    </div>}
+    <nav className="match-nav" aria-label="Secciones de la partida">
+      {sections.map(([path, label]) => <Link key={path} href={matchPath(id) + (path ? "/" + path : "")}
+        aria-current={(segment ?? "") === path ? "page" : undefined}>{label}</Link>)}
+    </nav>
+  </header>;
 }
 
-function OrderMetric({ data }: { data: MatchAnalysis["production"][number]["villager_orders"] }) {
-  return <Metric data={data.note === ordersNote ? { ...data, note: null } : data} />;
-}
-
-function ProductionRows({ row, alias }: { row: MatchAnalysis["production"][number]; alias: string }) {
-  return (
-    <>
-      <tr>
-        <th scope="row"><span className="row-player">{alias}</span>Total</th>
-        <td><OrderMetric data={row.villager_orders} /></td>
-        <td><OrderMetric data={row.house_orders} /></td>
-      </tr>
-      {row.by_age?.map((age) => (
-        <tr key={age.age}>
-          <th scope="row"><span className="row-player">{alias}</span><span className="age-label">{ages[age.age]}</span></th>
-          <td><OrderMetric data={age.villager_orders} /></td>
-          <td><OrderMetric data={age.house_orders} /></td>
-        </tr>
-      ))}
-    </>
-  );
+export function MatchScope({ id, initialMatch, children }: { id: string; initialMatch: MatchAnalysis; children: ReactNode }) {
+  const [override, setOverride] = useState<{ previous: MatchAnalysis; updated: MatchAnalysis }>();
+  const match = override?.previous === initialMatch ? override.updated : initialMatch;
+  return <MatchContext.Provider value={{ id, match, players: participants(match) }}>
+    <MatchHeader update={(updated) => setOverride({ previous: initialMatch, updated })} />
+    {children}
+  </MatchContext.Provider>;
 }

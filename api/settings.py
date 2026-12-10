@@ -17,9 +17,12 @@ class Settings:
     analysis_memory_mb: int = 1024
     cors_origin: str = "http://localhost:3000"
     start_worker: bool = True
+    assets_dir: Path | None = None
+    catalog_dir: Path = ROOT / "data"
 
     def __post_init__(self):
         object.__setattr__(self, "data_dir", self.data_dir.resolve())
+        object.__setattr__(self, "catalog_dir", self.catalog_dir.resolve())
         if any((directory.parent.name.casefold(), directory.name.casefold()) == ("data", "app")
                for directory in (self.data_dir, *self.data_dir.parents)):
             raise ValueError("La API requiere una carpeta de datos propia.")
@@ -33,15 +36,19 @@ class Settings:
 
     @classmethod
     def from_env(cls):
+        from rtslab.ui.assets import default
+
         defaults = cls()
         return cls(
             data_dir=Path(os.environ.get("RTSLAB_WEB_DATA_DIR", str(defaults.data_dir))),
+            catalog_dir=Path(os.environ.get("RTSLAB_WEB_CATALOG_DIR", str(defaults.catalog_dir))),
             max_upload_bytes=int(os.environ.get("RTSLAB_WEB_MAX_UPLOAD_BYTES", defaults.max_upload_bytes)),
             max_header_inflated_bytes=int(os.environ.get(
                 "RTSLAB_WEB_MAX_HEADER_INFLATED_BYTES", defaults.max_header_inflated_bytes)),
             analysis_timeout_s=float(os.environ.get("RTSLAB_WEB_ANALYSIS_TIMEOUT_S", defaults.analysis_timeout_s)),
             analysis_memory_mb=int(os.environ.get("RTSLAB_WEB_ANALYSIS_MEMORY_MB", defaults.analysis_memory_mb)),
             cors_origin=os.environ.get("RTSLAB_WEB_CORS_ORIGIN", defaults.cors_origin),
+            assets_dir=default().root,
         )
 
     @property

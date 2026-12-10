@@ -1,21 +1,26 @@
 import sqlite3
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Annotated
+from typing import Annotated, cast, get_args
 from uuid import uuid4
 
-from fastapi import FastAPI, Path, Request, Response
+from fastapi import Depends, FastAPI, Path, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
+from rtslab.knowledge.catalog import load as load_catalog
 
-from .errors import STATUS, ApiError
+from . import icons
+from .coach import make_coach
+from .errors import ApiError
+from .findings import findings
 from .repo import Repository, SQLiteRepository
 from .sandbox import run_analysis
 from .schemas import (
-    API_VERSION, ID_PATTERN, ErrorResponse, Health, JobStatus, MatchAnalysis, UploadResult, Version,
+    API_VERSION, ID_PATTERN, BuildPage, ErrorResponse, Health, Identity, IdentityInput, JobStatus, MatchAnalysis,
+    IconCategory, IconStatus, Profile, ProfileInput, RememberProfileInput, StoredAnalysis, UploadResult, Version,
 )
 from .settings import Settings
 from .validation import receive_upload, validate_header
@@ -51,15 +56,22 @@ def create_app(settings: Settings | None = None, *, runner: AnalysisRunner = run
     app = FastAPI(title="RTS Performance Lab API", version=API_VERSION, lifespan=lifespan,
                   docs_url=None, redoc_url=None, openapi_url=None)
     app.add_middleware(CORSMiddleware, allow_origins=[config.cors_origin],
-                       allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
+                       allow_methods=["GET", "POST", "PUT", "DELETE"], allow_headers=["Content-Type"])
+
+    def require_local_origin(request: Request):
+        origins = request.headers.getlist("origin")
+        if origins and origins != [config.cors_origin]:
+            raise ApiError("bad_request", "El origen de la petición no está permitido.")
+
+    mutating = [Depends(require_local_origin)]
 
     @app.exception_handler(ApiError)
     async def api_error(_request: Request, exc: ApiError):
-        return JSONResponse(ErrorResponse(error=exc.detail).model_dump(), status_code=STATUS[exc.detail.code])
+        return JSONResponse(ErrorResponse(error=exc.detail).model_dump(), status_code=exc.status)
 
     @app.exception_handler(RequestValidationError)
     async def invalid_parameter(_request: Request, _exc: RequestValidationError):
-        detail = ApiError("bad_request", "El identificador no tiene el formato requerido.").detail
+        detail = ApiError("bad_request", "La petición contiene parámetros o campos con un formato no válido.").detail
         return JSONResponse(ErrorResponse(error=detail).model_dump(), status_code=422)
 
     @app.exception_handler(HTTPException)
@@ -76,10 +88,8 @@ def create_app(settings: Settings | None = None, *, runner: AnalysisRunner = run
 
     @app.post("/api/uploads", status_code=202, response_model=UploadResult,
               responses={200: {"model": UploadResult}, 400: ERROR, 413: ERROR, 415: ERROR, 422: ERROR, 500: ERROR},
-              openapi_extra=UPLOAD_BODY)
+              openapi_extra=UPLOAD_BODY, dependencies=mutating)
     async def upload(request: Request, response: Response) -> UploadResult:
-        if request.headers.get("origin", config.cors_origin) != config.cors_origin:
-            raise ApiError("bad_request", "El origen de la subida no está permitido.")
         job_id = uuid4().hex
         source = config.uploads / job_id
         retained = False
@@ -106,13 +116,79 @@ def create_app(settings: Settings | None = None, *, runner: AnalysisRunner = run
             raise ApiError("not_found")
         return job
 
-    @app.get("/api/matches/{match_id}", responses={404: ERROR, 422: ERROR, 500: ERROR})
+    @app.get("/api/matches/{match_id}", responses={404: ERROR, 409: ERROR, 422: ERROR, 500: ERROR})
     def get_match(match_id: Identifier, request: Request) -> MatchAnalysis:
         repo: Repository = request.app.state.repo
-        match = repo.get_match(match_id, signature())
+        match = repo.get_report_data(match_id, signature())
         if match is None:
             raise ApiError("not_found")
-        return match
+        analysis, identity, build_rows = match
+        build = analysis.header.game_build.value
+        catalog = None
+        if (type(build) is int and analysis.header.header_validated and analysis.header.duel_confirmed
+                and analysis.completeness.state == "complete"):
+            catalog, _status = load_catalog(build, config.catalog_dir)
+        payload = {field: getattr(analysis, field) for field in StoredAnalysis.model_fields}
+        return MatchAnalysis(**payload, identity=identity, findings=findings(analysis),
+                             coach=make_coach(analysis, build_rows, identity, catalog))
+
+    @app.get("/api/matches/{match_id}/build-order", responses={404: ERROR, 409: ERROR, 422: ERROR, 500: ERROR})
+    def get_build_order(match_id: Identifier, request: Request, player: int | None = None,
+                        offset: Annotated[int, Query(ge=0)] = 0,
+                        limit: Annotated[int, Query(ge=1, le=500)] = 200) -> BuildPage:
+        repo: Repository = request.app.state.repo
+        return repo.get_build_order(match_id, signature(), player, offset, limit)
+
+    @app.put("/api/matches/{match_id}/identity", dependencies=mutating,
+             responses={400: ERROR, 404: ERROR, 409: ERROR, 422: ERROR, 500: ERROR})
+    def put_identity(match_id: Identifier, data: IdentityInput, request: Request) -> Identity:
+        repo: Repository = request.app.state.repo
+        return repo.set_identity(match_id, signature(), data.player)
+
+    @app.put("/api/matches/{match_id}/profile", dependencies=mutating,
+             responses={400: ERROR, 404: ERROR, 409: ERROR, 422: ERROR, 500: ERROR})
+    def remember_profile(match_id: Identifier, data: RememberProfileInput, request: Request) -> Identity:
+        repo: Repository = request.app.state.repo
+        return repo.remember_profile(match_id, signature(), data.player)
+
+    @app.get("/api/profile", responses={500: ERROR})
+    def get_profile(request: Request) -> Profile:
+        repo: Repository = request.app.state.repo
+        return repo.get_profile()
+
+    @app.put("/api/profile", dependencies=mutating, responses={400: ERROR, 422: ERROR, 500: ERROR})
+    def put_profile(data: ProfileInput, request: Request) -> Profile:
+        repo: Repository = request.app.state.repo
+        return repo.set_profile(data.profile_id)
+
+    @app.delete("/api/profile", status_code=204, dependencies=mutating, responses={400: ERROR, 500: ERROR})
+    def delete_profile(request: Request) -> Response:
+        repo: Repository = request.app.state.repo
+        repo.set_profile(None)
+        return Response(status_code=204)
+
+    def require_loopback(request: Request):
+        if request.client is None or request.client.host not in ("127.0.0.1", "::1"):
+            raise HTTPException(403)
+
+    local_icon = [Depends(require_loopback), Depends(require_local_origin)]
+
+    @app.get("/api/icons/status", dependencies=local_icon, responses={403: ERROR})
+    def icon_status() -> IconStatus:
+        return icons.status(config.assets_dir)
+
+    @app.get("/api/icons/{category}", dependencies=local_icon, response_class=Response,
+             responses={200: {"content": {mime: {"schema": {"type": "string", "format": "binary"}}
+                                          for mime in icons.CONTENT_TYPES}},
+                        400: ERROR, 403: ERROR, 404: ERROR, 422: ERROR})
+    def icon(category: str, name: Annotated[str, Query(min_length=1, max_length=160)]) -> Response:
+        if category not in get_args(IconCategory):
+            raise ApiError("not_found")
+        result = icons.read_icon(config.assets_dir, cast(IconCategory, category), name)
+        if result is None:
+            raise ApiError("not_found")
+        content, mime = result
+        return Response(content, media_type=mime, headers=icons.HEADERS)
 
     @app.get("/api/health")
     def health() -> Health:

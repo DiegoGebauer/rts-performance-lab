@@ -1,6 +1,69 @@
 {
   "components": {
     "schemas": {
+      "ActionCount": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "evidence": {
+            "const": "observed",
+            "title": "Evidence",
+            "type": "string"
+          },
+          "n": {
+            "title": "N",
+            "type": "integer"
+          },
+          "player": {
+            "title": "Player",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "player",
+          "action",
+          "n",
+          "evidence"
+        ],
+        "title": "ActionCount",
+        "type": "object"
+      },
+      "Activity": {
+        "additionalProperties": false,
+        "properties": {
+          "by_type": {
+            "items": {
+              "$ref": "#/components/schemas/ActionCount"
+            },
+            "title": "By Type",
+            "type": "array"
+          },
+          "commands_per_min": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Metric"
+            },
+            "title": "Commands Per Min",
+            "type": "object"
+          },
+          "per_minute": {
+            "items": {
+              "$ref": "#/components/schemas/MinuteCommands"
+            },
+            "title": "Per Minute",
+            "type": "array"
+          }
+        },
+        "required": [
+          "per_minute",
+          "commands_per_min",
+          "by_type"
+        ],
+        "title": "Activity",
+        "type": "object"
+      },
       "AgeProduction": {
         "additionalProperties": false,
         "properties": {
@@ -48,12 +111,18 @@
           "effective_start_s": {
             "$ref": "#/components/schemas/Metric"
           },
+          "implied_speed": {
+            "$ref": "#/components/schemas/Metric"
+          },
           "order_s": {
             "$ref": "#/components/schemas/Metric"
           },
           "player": {
             "title": "Player",
             "type": "integer"
+          },
+          "queue_wait_s": {
+            "$ref": "#/components/schemas/Metric"
           }
         },
         "required": [
@@ -61,7 +130,9 @@
           "age",
           "order_s",
           "arrival_s",
-          "effective_start_s"
+          "effective_start_s",
+          "queue_wait_s",
+          "implied_speed"
         ],
         "title": "AgeUp",
         "type": "object"
@@ -69,6 +140,16 @@
       "BuildEvent": {
         "additionalProperties": false,
         "properties": {
+          "age": {
+            "enum": [
+              "Dark Age",
+              "Feudal Age",
+              "Castle Age",
+              "Imperial Age"
+            ],
+            "title": "Age",
+            "type": "string"
+          },
           "evidence": {
             "enum": [
               "observed",
@@ -81,6 +162,7 @@
           },
           "kind": {
             "enum": [
+              "age",
               "build",
               "research",
               "train"
@@ -92,21 +174,320 @@
             "title": "Player",
             "type": "integer"
           },
+          "qty_per_building": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qty Per Building"
+          },
+          "qty_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qty Total"
+          },
           "t_s": {
-            "$ref": "#/components/schemas/Metric"
+            "title": "T S",
+            "type": "number"
           },
           "what": {
-            "$ref": "#/components/schemas/Metric"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "What"
           }
         },
         "required": [
           "player",
           "t_s",
-          "kind",
           "what",
-          "evidence"
+          "age",
+          "evidence",
+          "kind",
+          "qty_total",
+          "qty_per_building"
         ],
         "title": "BuildEvent",
+        "type": "object"
+      },
+      "BuildPage": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/BuildEvent"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "offset",
+          "limit",
+          "rows"
+        ],
+        "title": "BuildPage",
+        "type": "object"
+      },
+      "Coach": {
+        "additionalProperties": false,
+        "properties": {
+          "hypotheses": {
+            "items": {
+              "$ref": "#/components/schemas/CoachItem"
+            },
+            "title": "Hypotheses",
+            "type": "array"
+          },
+          "improvements": {
+            "items": {
+              "$ref": "#/components/schemas/CoachItem"
+            },
+            "maxItems": 3,
+            "title": "Improvements",
+            "type": "array"
+          },
+          "moments": {
+            "items": {
+              "$ref": "#/components/schemas/CoachItem"
+            },
+            "maxItems": 5,
+            "title": "Moments",
+            "type": "array"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "practice": {
+            "items": {
+              "$ref": "#/components/schemas/CoachItem"
+            },
+            "maxItems": 2,
+            "title": "Practice",
+            "type": "array"
+          },
+          "state": {
+            "enum": [
+              "ready",
+              "limited",
+              "insufficient"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "strengths": {
+            "items": {
+              "$ref": "#/components/schemas/CoachItem"
+            },
+            "maxItems": 3,
+            "title": "Strengths",
+            "type": "array"
+          },
+          "summary": {
+            "items": {
+              "$ref": "#/components/schemas/CoachItem"
+            },
+            "title": "Summary",
+            "type": "array"
+          }
+        },
+        "required": [
+          "state",
+          "summary",
+          "strengths",
+          "improvements",
+          "moments",
+          "practice",
+          "hypotheses",
+          "notes"
+        ],
+        "title": "Coach",
+        "type": "object"
+      },
+      "CoachIcon": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "enum": [
+              "civs",
+              "units",
+              "buildings",
+              "techs",
+              "ui"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "category",
+          "name"
+        ],
+        "title": "CoachIcon",
+        "type": "object"
+      },
+      "CoachItem": {
+        "additionalProperties": false,
+        "properties": {
+          "calculation": {
+            "title": "Calculation",
+            "type": "string"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "evidence": {
+            "enum": [
+              "observed",
+              "reconstructed",
+              "estimated",
+              "unknown"
+            ],
+            "title": "Evidence",
+            "type": "string"
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoachIcon"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "players": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Players",
+            "type": "array"
+          },
+          "section": {
+            "enum": [
+              "resumen",
+              "economia",
+              "militar",
+              "build-order",
+              "timeline",
+              "actividad",
+              "tecnica"
+            ],
+            "title": "Section",
+            "type": "string"
+          },
+          "t_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "T S"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "fact",
+              "difference",
+              "verified_error",
+              "hypothesis",
+              "recommendation"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "detail",
+          "evidence",
+          "calculation",
+          "players",
+          "section"
+        ],
+        "title": "CoachItem",
+        "type": "object"
+      },
+      "Comparison": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence": {
+            "enum": [
+              "observed",
+              "reconstructed",
+              "estimated",
+              "unknown"
+            ],
+            "title": "Evidence",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "values": {
+            "items": {
+              "$ref": "#/components/schemas/PlayerMetric"
+            },
+            "title": "Values",
+            "type": "array"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "evidence",
+          "values"
+        ],
+        "title": "Comparison",
         "type": "object"
       },
       "Compatibility": {
@@ -175,6 +556,38 @@
         "title": "Completeness",
         "type": "object"
       },
+      "Economy": {
+        "additionalProperties": false,
+        "properties": {
+          "house_series": {
+            "$ref": "#/components/schemas/OrdersSeries"
+          },
+          "market": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/Market"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Market"
+          },
+          "villager_series": {
+            "$ref": "#/components/schemas/OrdersSeries"
+          }
+        },
+        "required": [
+          "villager_series",
+          "house_series",
+          "market"
+        ],
+        "title": "Economy",
+        "type": "object"
+      },
       "Error": {
         "additionalProperties": false,
         "properties": {
@@ -190,7 +603,8 @@
               "analysis_memory",
               "analysis_failed",
               "not_found",
-              "bad_request"
+              "bad_request",
+              "outdated_analysis"
             ],
             "title": "Code",
             "type": "string"
@@ -220,9 +634,85 @@
         "title": "ErrorResponse",
         "type": "object"
       },
+      "Finding": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "evidence": {
+            "enum": [
+              "observed",
+              "reconstructed",
+              "estimated",
+              "unknown"
+            ],
+            "title": "Evidence",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "descriptive",
+              "limitation"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "limitation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limitation"
+          },
+          "players": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Players",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "values": {
+            "items": {
+              "$ref": "#/components/schemas/PlayerMetric"
+            },
+            "title": "Values",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "detail",
+          "players",
+          "values",
+          "evidence",
+          "limitation"
+        ],
+        "title": "Finding",
+        "type": "object"
+      },
       "Header": {
         "additionalProperties": false,
         "properties": {
+          "duel_confirmed": {
+            "title": "Duel Confirmed",
+            "type": "boolean"
+          },
           "duration_s": {
             "$ref": "#/components/schemas/Metric"
           },
@@ -242,6 +732,17 @@
           "mode": {
             "$ref": "#/components/schemas/Metric"
           },
+          "owner": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner"
+          },
           "save_version": {
             "$ref": "#/components/schemas/Metric"
           }
@@ -253,7 +754,8 @@
           "game_build",
           "save_version",
           "game_version",
-          "header_validated"
+          "header_validated",
+          "duel_confirmed"
         ],
         "title": "Header",
         "type": "object"
@@ -271,6 +773,241 @@
           "status"
         ],
         "title": "Health",
+        "type": "object"
+      },
+      "IconStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "attribution": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attribution"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled",
+          "attribution"
+        ],
+        "title": "IconStatus",
+        "type": "object"
+      },
+      "Identity": {
+        "additionalProperties": false,
+        "properties": {
+          "me": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Me"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "recorder": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recorder"
+          },
+          "recorder_evidence": {
+            "const": "observed",
+            "default": "observed",
+            "title": "Recorder Evidence",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "manual",
+              "profile",
+              "recorder",
+              "unknown"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "me",
+          "note"
+        ],
+        "title": "Identity",
+        "type": "object"
+      },
+      "IdentityInput": {
+        "additionalProperties": false,
+        "properties": {
+          "player": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Player"
+          }
+        },
+        "required": [
+          "player"
+        ],
+        "title": "IdentityInput",
+        "type": "object"
+      },
+      "IdleSensitivity": {
+        "additionalProperties": false,
+        "properties": {
+          "age": {
+            "enum": [
+              "Dark Age",
+              "Feudal Age",
+              "Castle Age",
+              "Imperial Age"
+            ],
+            "title": "Age",
+            "type": "string"
+          },
+          "batch_exponent": {
+            "maximum": 0.8,
+            "minimum": 0.8,
+            "title": "Batch Exponent",
+            "type": "number"
+          },
+          "evidence": {
+            "const": "estimated",
+            "title": "Evidence",
+            "type": "string"
+          },
+          "idle_inner_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idle Inner S"
+          },
+          "idle_s": {
+            "title": "Idle S",
+            "type": "number"
+          },
+          "idle_tail_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idle Tail S"
+          },
+          "multi_target_orders": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Multi Target Orders"
+          },
+          "n_tcs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "N Tcs"
+          },
+          "player": {
+            "title": "Player",
+            "type": "integer"
+          },
+          "queue_resync_phantom_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Queue Resync Phantom S"
+          },
+          "speed": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Speed"
+          },
+          "unknown_tc_orders": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unknown Tc Orders"
+          }
+        },
+        "required": [
+          "player",
+          "age",
+          "batch_exponent",
+          "idle_s",
+          "idle_inner_s",
+          "idle_tail_s",
+          "n_tcs",
+          "multi_target_orders",
+          "unknown_tc_orders",
+          "queue_resync_phantom_s",
+          "speed",
+          "evidence"
+        ],
+        "title": "IdleSensitivity",
         "type": "object"
       },
       "IdleTC": {
@@ -303,6 +1040,10 @@
           "n_tcs": {
             "$ref": "#/components/schemas/Metric"
           },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
           "player": {
             "title": "Player",
             "type": "integer"
@@ -314,7 +1055,8 @@
           "idle_s",
           "n_tcs",
           "comparable",
-          "issues"
+          "issues",
+          "note"
         ],
         "title": "IdleTC",
         "type": "object"
@@ -384,9 +1126,88 @@
         "title": "JobStatus",
         "type": "object"
       },
+      "Limitation": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "text"
+        ],
+        "title": "Limitation",
+        "type": "object"
+      },
+      "Market": {
+        "additionalProperties": false,
+        "properties": {
+          "buys": {
+            "$ref": "#/components/schemas/Metric"
+          },
+          "resources": {
+            "items": {
+              "$ref": "#/components/schemas/MarketResource"
+            },
+            "title": "Resources",
+            "type": "array"
+          },
+          "sells": {
+            "$ref": "#/components/schemas/Metric"
+          }
+        },
+        "required": [
+          "buys",
+          "sells"
+        ],
+        "title": "Market",
+        "type": "object"
+      },
+      "MarketResource": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "buys",
+              "sells"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "orders": {
+            "$ref": "#/components/schemas/Metric"
+          },
+          "resource": {
+            "enum": [
+              "food",
+              "wood",
+              "stone",
+              "gold"
+            ],
+            "title": "Resource",
+            "type": "string"
+          }
+        },
+        "required": [
+          "resource",
+          "kind",
+          "orders"
+        ],
+        "title": "MarketResource",
+        "type": "object"
+      },
       "MatchAnalysis": {
         "additionalProperties": false,
         "properties": {
+          "activity": {
+            "$ref": "#/components/schemas/Activity"
+          },
           "age_ups": {
             "items": {
               "$ref": "#/components/schemas/AgeUp"
@@ -413,16 +1234,22 @@
             "title": "Age Ups Status",
             "type": "string"
           },
-          "build_order": {
-            "items": {
-              "$ref": "#/components/schemas/BuildEvent"
+          "build_order_totals": {
+            "additionalProperties": {
+              "type": "integer"
             },
-            "title": "Build Order",
-            "type": "array"
+            "title": "Build Order Totals",
+            "type": "object"
           },
-          "build_order_truncated": {
-            "title": "Build Order Truncated",
-            "type": "boolean"
+          "coach": {
+            "$ref": "#/components/schemas/Coach"
+          },
+          "comparison": {
+            "items": {
+              "$ref": "#/components/schemas/Comparison"
+            },
+            "title": "Comparison",
+            "type": "array"
           },
           "compatibility": {
             "$ref": "#/components/schemas/Compatibility"
@@ -431,13 +1258,26 @@
             "$ref": "#/components/schemas/Completeness"
           },
           "contract_version": {
-            "const": "1",
-            "default": "1",
+            "const": "2",
+            "default": "2",
             "title": "Contract Version",
             "type": "string"
           },
+          "economy": {
+            "$ref": "#/components/schemas/Economy"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            },
+            "title": "Findings",
+            "type": "array"
+          },
           "header": {
             "$ref": "#/components/schemas/Header"
+          },
+          "identity": {
+            "$ref": "#/components/schemas/Identity"
           },
           "idle_tc": {
             "items": {
@@ -445,6 +1285,16 @@
             },
             "title": "Idle Tc",
             "type": "array"
+          },
+          "limitations": {
+            "items": {
+              "$ref": "#/components/schemas/Limitation"
+            },
+            "title": "Limitations",
+            "type": "array"
+          },
+          "military": {
+            "$ref": "#/components/schemas/Military"
           },
           "players": {
             "items": {
@@ -458,6 +1308,19 @@
               "$ref": "#/components/schemas/Production"
             },
             "title": "Production",
+            "type": "array"
+          },
+          "result": {
+            "$ref": "#/components/schemas/Result"
+          },
+          "technical": {
+            "$ref": "#/components/schemas/Technical"
+          },
+          "timeline": {
+            "items": {
+              "$ref": "#/components/schemas/TimelineEvent"
+            },
+            "title": "Timeline",
             "type": "array"
           },
           "warnings": {
@@ -478,9 +1341,19 @@
           "age_ups_note",
           "production",
           "idle_tc",
-          "build_order",
-          "build_order_truncated",
-          "warnings"
+          "warnings",
+          "result",
+          "comparison",
+          "economy",
+          "military",
+          "build_order_totals",
+          "timeline",
+          "activity",
+          "limitations",
+          "technical",
+          "identity",
+          "findings",
+          "coach"
         ],
         "title": "MatchAnalysis",
         "type": "object"
@@ -547,6 +1420,216 @@
         "title": "Metric",
         "type": "object"
       },
+      "Military": {
+        "additionalProperties": false,
+        "properties": {
+          "series": {
+            "$ref": "#/components/schemas/OrdersSeries"
+          },
+          "techs": {
+            "items": {
+              "$ref": "#/components/schemas/MilitaryTech"
+            },
+            "title": "Techs",
+            "type": "array"
+          },
+          "units": {
+            "items": {
+              "$ref": "#/components/schemas/MilitaryUnit"
+            },
+            "title": "Units",
+            "type": "array"
+          }
+        },
+        "required": [
+          "units",
+          "series",
+          "techs"
+        ],
+        "title": "Military",
+        "type": "object"
+      },
+      "MilitaryTech": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence": {
+            "const": "observed",
+            "title": "Evidence",
+            "type": "string"
+          },
+          "is_military": {
+            "title": "Is Military",
+            "type": "boolean"
+          },
+          "player": {
+            "title": "Player",
+            "type": "integer"
+          },
+          "t_s": {
+            "title": "T S",
+            "type": "number"
+          },
+          "tech": {
+            "title": "Tech",
+            "type": "string"
+          }
+        },
+        "required": [
+          "player",
+          "t_s",
+          "tech",
+          "is_military",
+          "evidence"
+        ],
+        "title": "MilitaryTech",
+        "type": "object"
+      },
+      "MilitaryUnit": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence": {
+            "const": "reconstructed",
+            "title": "Evidence",
+            "type": "string"
+          },
+          "first_order_s": {
+            "title": "First Order S",
+            "type": "number"
+          },
+          "ordered_per_building": {
+            "title": "Ordered Per Building",
+            "type": "integer"
+          },
+          "ordered_total": {
+            "title": "Ordered Total",
+            "type": "integer"
+          },
+          "player": {
+            "title": "Player",
+            "type": "integer"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          }
+        },
+        "required": [
+          "player",
+          "unit",
+          "ordered_total",
+          "ordered_per_building",
+          "first_order_s",
+          "evidence"
+        ],
+        "title": "MilitaryUnit",
+        "type": "object"
+      },
+      "MinuteCommands": {
+        "additionalProperties": false,
+        "properties": {
+          "commands": {
+            "title": "Commands",
+            "type": "integer"
+          },
+          "evidence": {
+            "const": "observed",
+            "title": "Evidence",
+            "type": "string"
+          },
+          "minute": {
+            "title": "Minute",
+            "type": "integer"
+          },
+          "player": {
+            "title": "Player",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "player",
+          "minute",
+          "commands",
+          "evidence"
+        ],
+        "title": "MinuteCommands",
+        "type": "object"
+      },
+      "OrdersPoint": {
+        "additionalProperties": false,
+        "properties": {
+          "minute": {
+            "title": "Minute",
+            "type": "number"
+          },
+          "per_building": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Per Building"
+          },
+          "player": {
+            "title": "Player",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "player",
+          "minute",
+          "total",
+          "per_building"
+        ],
+        "title": "OrdersPoint",
+        "type": "object"
+      },
+      "OrdersSeries": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence": {
+            "enum": [
+              "observed",
+              "reconstructed",
+              "estimated",
+              "unknown"
+            ],
+            "title": "Evidence",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/OrdersPoint"
+            },
+            "title": "Points",
+            "type": "array"
+          }
+        },
+        "required": [
+          "evidence",
+          "note",
+          "points"
+        ],
+        "title": "OrdersSeries",
+        "type": "object"
+      },
       "Player": {
         "additionalProperties": false,
         "properties": {
@@ -556,6 +1639,17 @@
           },
           "civ": {
             "$ref": "#/components/schemas/Metric"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
           },
           "number": {
             "title": "Number",
@@ -572,6 +1666,24 @@
           "rating"
         ],
         "title": "Player",
+        "type": "object"
+      },
+      "PlayerMetric": {
+        "additionalProperties": false,
+        "properties": {
+          "metric": {
+            "$ref": "#/components/schemas/Metric"
+          },
+          "player": {
+            "title": "Player",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "player",
+          "metric"
+        ],
+        "title": "PlayerMetric",
         "type": "object"
       },
       "Production": {
@@ -611,6 +1723,135 @@
         "title": "Production",
         "type": "object"
       },
+      "Profile": {
+        "additionalProperties": false,
+        "properties": {
+          "configured": {
+            "title": "Configured",
+            "type": "boolean"
+          },
+          "masked": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Masked"
+          },
+          "remembered": {
+            "default": false,
+            "title": "Remembered",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "configured",
+          "masked"
+        ],
+        "title": "Profile",
+        "type": "object"
+      },
+      "ProfileInput": {
+        "additionalProperties": false,
+        "properties": {
+          "profile_id": {
+            "pattern": "^[0-9]{1,12}$",
+            "title": "Profile Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "profile_id"
+        ],
+        "title": "ProfileInput",
+        "type": "object"
+      },
+      "RememberProfileInput": {
+        "additionalProperties": false,
+        "properties": {
+          "player": {
+            "title": "Player",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "player"
+        ],
+        "title": "RememberProfileInput",
+        "type": "object"
+      },
+      "Result": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence": {
+            "enum": [
+              "reconstructed",
+              "unknown"
+            ],
+            "title": "Evidence",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "reliability": {
+            "title": "Reliability",
+            "type": "string"
+          },
+          "resigned": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Resigned",
+            "type": "array"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "determined",
+              "unknown"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "winner": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Winner"
+          }
+        },
+        "required": [
+          "state",
+          "winner",
+          "resigned",
+          "source",
+          "reliability",
+          "evidence",
+          "note"
+        ],
+        "title": "Result",
+        "type": "object"
+      },
       "Suppressed": {
         "additionalProperties": false,
         "properties": {
@@ -628,6 +1869,114 @@
           "reason"
         ],
         "title": "Suppressed",
+        "type": "object"
+      },
+      "Technical": {
+        "additionalProperties": false,
+        "properties": {
+          "engine": {
+            "title": "Engine",
+            "type": "string"
+          },
+          "header_parser": {
+            "title": "Header Parser",
+            "type": "string"
+          },
+          "idle_sensitivity": {
+            "items": {
+              "$ref": "#/components/schemas/IdleSensitivity"
+            },
+            "title": "Idle Sensitivity",
+            "type": "array"
+          },
+          "parser": {
+            "title": "Parser",
+            "type": "string"
+          },
+          "refdata": {
+            "title": "Refdata",
+            "type": "string"
+          },
+          "result_schema": {
+            "title": "Result Schema",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "parser",
+          "header_parser",
+          "refdata",
+          "result_schema",
+          "engine",
+          "idle_sensitivity"
+        ],
+        "title": "Technical",
+        "type": "object"
+      },
+      "TimelineEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "age": {
+            "enum": [
+              "Dark Age",
+              "Feudal Age",
+              "Castle Age",
+              "Imperial Age"
+            ],
+            "title": "Age",
+            "type": "string"
+          },
+          "evidence": {
+            "enum": [
+              "observed",
+              "reconstructed",
+              "estimated",
+              "unknown"
+            ],
+            "title": "Evidence",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "age",
+              "build",
+              "research",
+              "train",
+              "market",
+              "other"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "player": {
+            "title": "Player",
+            "type": "integer"
+          },
+          "t_s": {
+            "title": "T S",
+            "type": "number"
+          },
+          "what": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "What"
+          }
+        },
+        "required": [
+          "player",
+          "t_s",
+          "what",
+          "age",
+          "evidence",
+          "kind"
+        ],
+        "title": "TimelineEvent",
         "type": "object"
       },
       "UploadResult": {
@@ -737,6 +2086,127 @@
         "summary": "Health"
       }
     },
+    "/api/icons/status": {
+      "get": {
+        "operationId": "icon_status_api_icons_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IconStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "summary": "Icon Status"
+      }
+    },
+    "/api/icons/{category}": {
+      "get": {
+        "operationId": "icon_api_icons__category__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "category",
+            "required": true,
+            "schema": {
+              "title": "Category",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "maxLength": 160,
+              "minLength": 1,
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Icon"
+      }
+    },
     "/api/jobs/{job_id}": {
       "get": {
         "operationId": "get_job_api_jobs__job_id__get",
@@ -833,6 +2303,16 @@
             },
             "description": "Not Found"
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -855,6 +2335,408 @@
           }
         },
         "summary": "Get Match"
+      }
+    },
+    "/api/matches/{match_id}/build-order": {
+      "get": {
+        "operationId": "get_build_order_api_matches__match_id__build_order_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "match_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Match Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "player",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Player"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuildPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Get Build Order"
+      }
+    },
+    "/api/matches/{match_id}/identity": {
+      "put": {
+        "operationId": "put_identity_api_matches__match_id__identity_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "match_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Match Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Identity"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Put Identity"
+      }
+    },
+    "/api/matches/{match_id}/profile": {
+      "put": {
+        "operationId": "remember_profile_api_matches__match_id__profile_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "match_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Match Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RememberProfileInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Identity"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Remember Profile"
+      }
+    },
+    "/api/profile": {
+      "delete": {
+        "operationId": "delete_profile_api_profile_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Delete Profile"
+      },
+      "get": {
+        "operationId": "get_profile_api_profile_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Profile"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Get Profile"
+      },
+      "put": {
+        "operationId": "put_profile_api_profile_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Profile"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Put Profile"
       }
     },
     "/api/uploads": {

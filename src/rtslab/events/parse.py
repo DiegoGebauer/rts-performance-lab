@@ -54,6 +54,7 @@ def parse_replay(path, my_profile_ids=()):
         meta.update(game_version_header=game, save_version=save, header_len=hl,
                     header_validated=save in H.VALIDATED_SAVE, game_build=H.parse_build(raw, save))
         players = H.parse_players(raw, save); meta.update(H.parse_map(raw, save))
+        meta["owner"] = H.parse_owner(raw, save, players)
     except H.HeaderError as e:
         fail("header", e); meta["parse_seconds"] = round(time.time() - t0, 2); return out
     events, chat, post = [], [], None

@@ -14,10 +14,11 @@ const messages = {
   analysis_memory: "El análisis alcanzó su límite de memoria. Elige una grabación más pequeña.",
   analysis_failed: "No se pudo completar el análisis. Vuelve a intentar con la grabación.",
   not_found: "El resultado solicitado ya no está disponible. Vuelve a subir la grabación.",
+  outdated_analysis: "Esta partida se analizó con una versión anterior del motor. Vuelve a subir la grabación.",
   bad_request: "La solicitud no es válida. Vuelve a seleccionar la grabación e inténtalo de nuevo.",
 } satisfies Record<ErrorCode, string>;
 
-const unavailable = "No se pudo contactar con la API local. Comprueba que esté iniciada y vuelve a intentar.";
+const unavailable = "La API local no responde. Inicia run_web.bat y vuelve a intentar.";
 
 export function errorMessage(code: ErrorCode | undefined) {
   return code && Object.hasOwn(messages, code) ? messages[code] : messages.analysis_failed;
@@ -33,8 +34,10 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const response = await fetch(`${apiUrl}${path}`, { ...options, cache: "no-store" });
   if (!response.ok) {
     const body: components["schemas"]["ErrorResponse"] | null = await response.json().catch(() => null);
-    throw new ApiError(body?.error ? errorMessage(body.error.code) : unavailable);
+    const fallback = response.status === 404 ? "not_found" : response.status === 409 ? "outdated_analysis" : undefined;
+    throw new ApiError(body?.error || fallback ? errorMessage(body?.error?.code ?? fallback) : unavailable);
   }
+  if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
 }
 
@@ -58,4 +61,49 @@ export function getMatch(id: string) {
 
 export function matchPath(id: string) {
   return `/matches/${encodeURIComponent(id)}`;
+}
+
+export type Profile = components["schemas"]["Profile"];
+export type BuildPage = components["schemas"]["BuildPage"];
+
+function json(body: object) {
+  return { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    signal: AbortSignal.timeout(10_000) };
+}
+
+export function setIdentity(id: string, player: number | null) {
+  return request<MatchAnalysis["identity"]>(`/api${matchPath(id)}/identity`, json({ player }));
+}
+
+export function rememberProfile(id: string, player: number) {
+  return request<MatchAnalysis["identity"]>(`/api${matchPath(id)}/profile`, json({ player }));
+}
+
+export type IconStatus = components["schemas"]["IconStatus"];
+export type IconCategory = components["schemas"]["CoachIcon"]["category"];
+
+export async function getIconStatus(): Promise<IconStatus> {
+  return request<IconStatus>("/api/icons/status", { signal: AbortSignal.timeout(1500) })
+    .catch(() => ({ enabled: false, attribution: null }));
+}
+
+export function iconUrl(category: IconCategory, name: string) {
+  return `${apiUrl}/api/icons/${category}?${new URLSearchParams({ name })}`;
+}
+
+export function getProfile() {
+  return request<Profile>("/api/profile", { signal: AbortSignal.timeout(10_000) });
+}
+
+export function saveProfile(profile_id: string) {
+  return request<Profile>("/api/profile", json({ profile_id }));
+}
+
+export function deleteProfile() {
+  return request<void>("/api/profile", { method: "DELETE", signal: AbortSignal.timeout(10_000) });
+}
+
+export function getBuildPage(id: string, offset: number, signal: AbortSignal) {
+  return request<BuildPage>(`/api${matchPath(id)}/build-order?offset=${offset}&limit=200`,
+    { signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]) });
 }

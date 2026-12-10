@@ -11,8 +11,43 @@ $env:PYTHONPATH = "src;."
 Envía un único archivo en el campo multipart `file` a `POST /api/uploads`.
 Consulta `GET /api/jobs/{job_id}` hasta que termine y luego `GET /api/matches/{match_id}`.
 
+El contrato v2 incluye economía, actividad, órdenes, hallazgos descriptivos y `coach`.
+`GET /api/matches/{match_id}/build-order` devuelve el build order paginado con `offset` y `limit`
+(200 por defecto, hasta 500) y un filtro opcional `player`. Una partida guardada con v1 devuelve
+`409 outdated_analysis`. Vuelve a subir la grabación para analizarla con v2.
+
+`GET /api/profile` devuelve el estado del perfil local. `PUT /api/matches/{match_id}/profile` toma
+`{"player":n}`, fija la selección manual y recuerda el hash del perfil de ese participante.
+`PUT /api/profile` conserva la opción de configurar el ID manualmente. `DELETE /api/profile` borra el perfil recordado o configurado.
+`PUT /api/matches/{match_id}/identity` acepta `{"player":n}` o `{"player":null}` para borrar la selección.
+La selección manual prevalece sobre el reconocimiento por perfil. Sin perfil, `identity.recorder` indica
+la perspectiva observada de una cabecera validada y se usa como identidad provisional. El ganador se
+infiere de la rendición en un duelo confirmado, con independencia de la identidad.
+
 SQLite guarda trabajos y análisis en `data/web`. `RTSLAB_WEB_DATA_DIR` permite cambiar esa carpeta.
+
+### Persistencia local
+
+- `settings(key, value)` guarda la clave local de 32 bytes y el perfil recordado (`profile_hash`) o el ID configurado manualmente.
+- `participants(match_id, number, id_hash, name)` guarda el nombre local y un HMAC-SHA256 cuando hay ID disponible. Se borra al eliminar la partida.
+- `identity_overrides(match_id, player)` guarda la selección manual.
+- `build_order(match_id, signature, position, player, row_json)` guarda las filas completas y ordenadas por instante.
+
+El Informe se calcula en cada lectura. La API lee el catálogo de la misma build en `data/knowledge/`.
+`RTSLAB_WEB_CATALOG_DIR` permite cambiar la carpeta que contiene `knowledge/`.
+Las comparaciones usan llegadas observadas y órdenes emitidas. El catálogo permite comprobar la disponibilidad;
+las alternativas militares siguen siendo hipótesis. Los análisis de R1 siguen disponibles y se pueden volver
+a subir para leer el nombre y la perspectiva de la grabación.
+
+`GET /api/icons/status` comunica la disponibilidad y la atribución. `GET /api/icons/{category}?name=…`
+sirve PNG, WebP o JPEG del directorio local `RTSLAB_ASSETS_DIR` o `assets_dir`, hasta 300 KB. Ambos endpoints
+aceptan únicamente conexiones de loopback.
+
 La cabecera descomprimida tiene un límite de 64 MiB por defecto (`RTSLAB_WEB_MAX_HEADER_INFLATED_BYTES`).
+A partir de 5 MiB de JSON, el subproceso intenta comprimir la salida. El archivo de intercambio tiene
+un tope de 5 MiB y la expansión de JSON tiene un tope de 32 MiB. Si se exceden los límites, falla el trabajo.
 Ajusta los demás límites con `RTSLAB_WEB_MAX_UPLOAD_BYTES`, `RTSLAB_WEB_ANALYSIS_TIMEOUT_S` y `RTSLAB_WEB_ANALYSIS_MEMORY_MB`.
 Usa `RTSLAB_WEB_CORS_ORIGIN` para cambiar el único origen permitido. El valor inicial es `http://localhost:3000`.
 Regenera el contrato con `& $pythonWeb -m api.export_openapi`.
+Regenera las respuestas sintéticas de C1 para Playwright con
+`& $pythonWeb -m api.tests.coach_fixtures web/e2e/coach-fixtures.json`.

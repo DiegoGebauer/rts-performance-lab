@@ -1,0 +1,243 @@
+import { readFileSync } from "node:fs";
+
+const ids = Object.fromEntries(Object.entries({
+  complete: "a", awaiting: "b", unvalidated: "c", noAges: "d", unconfirmed: "e",
+  incompatibleIdle: "f", unknown: "1", noMilitary: "2", outdated: "3", loading: "4", missing: "0",
+}).map(([name, pattern]) => [name, pattern.repeat(32)]));
+export { ids };
+const coachCases = JSON.parse(readFileSync("e2e/coach-fixtures.json", "utf8"));
+export const coachIds = Object.fromEntries(Object.keys(coachCases).map((name, i) => [name, `c1${i.toString(16).padStart(30, "0")}`]));
+
+const metric = (value, evidence = "observed", unit = null, note = null) => ({ value, evidence, unit, note });
+const missing = (note) => metric(null, "unknown", null, note);
+const seconds = (value, evidence) => metric(value, evidence, "s");
+const idleNote = "Estimación, no medición: supone colas nominales sin cancelaciones, rechazos por recursos o población, ni bonos de civilización. Las comparaciones con otra versión del juego mostraron diferencias; su magnitud y sentido en este build no están validados.";
+const ordersNote = "Órdenes emitidas, no unidades producidas.";
+const amountsNote = "Dos lecturas sin verificar del campo amount: total y por edificio.";
+const noAgeNote = "No se detectaron llegadas a edades.";
+const noCatalog = "La versión de guardado no está validada para usar el catálogo.";
+const duration = 2412;
+const participants = [1, 2];
+const ages = ["Dark Age", "Feudal Age", "Castle Age", "Imperial Age"];
+const arrivalTimes = { 1: [0, 575, 1121, 1910], 2: [0, 603, 1042, 2040] };
+const ageAt = (player, t) => ages[arrivalTimes[player].findLastIndex((s) => s <= t)];
+const ageUps = participants.flatMap((player) => ages.slice(1).map((age, i) => {
+  const arrival = arrivalTimes[player][i + 1];
+  const nominal = [130, 160, 190][i];
+  return { player, age, arrival_s: seconds(arrival), order_s: seconds(arrival - nominal - 4),
+    queue_wait_s: seconds(4, "reconstructed"), effective_start_s: seconds(arrival - nominal, "reconstructed"),
+    implied_speed: metric(1, "reconstructed") };
+}));
+
+function event(player, t_s, what, kind, qty_total = null, qty_per_building = qty_total) {
+  return { player, t_s, what, kind, qty_total, qty_per_building, age: ageAt(player, t_s),
+    evidence: qty_total === qty_per_building ? "observed" : "reconstructed" };
+}
+
+export const fullBuild = participants.flatMap((player) => {
+  let cumulative = 0;
+  const villagers = Array.from({ length: 107 - 4 * player }, (_, i) => {
+    const qty = i > 42 && i % 6 === 0 ? 2 : 1;
+    cumulative += qty;
+    return event(player, 3 * player + i * (22 + (i > 60 ? .2 : 0)), `Villager x${qty} (acum. ${cumulative})`,
+      "train", qty, i > 50 && i % 8 === 0 ? qty * 2 : qty);
+  });
+  const buildings = [[20, "House"], [54, "House"], [111, "Lumber Camp"], [167, "Mill"], [303, "Palisade Wall"],
+    [353, "Barracks"], [478, "Farm"], [560, "Farm"], [669, "Blacksmith"], [825, "House"], [1095, "Farm"],
+    [1191, "Town Center"], [1227, "House"], [1424, "Monastery"], [1490, "House"], [1528, "House"],
+    [1755, "Castle"], [1864, "House"], [2007, "Farm"], [2139, "House"], [2351, "House"]].map(([t, name]) =>
+    event(player, t + player * 11, name, "build"));
+  const production = Array.from({ length: 34 }, (_, i) => {
+    const names = player === 1 ? ["Scout Cavalry", "Knight", "Battering Ram"] : ["Archer", "Skirmisher", "Spearman"];
+    const qty = 1 + (i % 4);
+    return event(player, 589 + player * 25 + i * 51, `${names[i % names.length]} x${qty}`, "train", qty, i > 13 && i % 2 ? qty * 2 : qty);
+  });
+  const techNames = player === 1 ? ["Loom", "Scale Barding Armor", "Forging", "Bloodlines", "Cavalier"]
+    : ["Loom", "Fletching", "Crossbowman", "Bodkin Arrow", "Bracer"];
+  const techs = techNames.map((tech, i) => event(player, i === 0 ? 457 + 3 * player : 625 + i * 336 + player * 27, tech, "research"));
+  const advancements = ageUps.filter((r) => r.player === player).map((r) => event(player, r.order_s.value, r.age, "age"));
+  return [...villagers, ...buildings, ...production, ...techs, ...advancements];
+}).sort((a, b) => a.t_s - b.t_s);
+
+function orders(filter, evidence, note) {
+  return { evidence, note, points: participants.flatMap((player) => {
+    let total = 0;
+    let perBuilding = 0;
+    const points = fullBuild.filter((event) => event.player === player && filter(event)).map((event) => {
+      total += event.qty_total ?? 1;
+      perBuilding += event.qty_per_building ?? 1;
+      return { player, minute: event.t_s / 60, total, per_building: perBuilding === total ? null : perBuilding };
+    });
+    return [{ player, minute: 0, total: 0, per_building: null }, ...points, { ...points.at(-1), minute: duration / 60 }];
+  }) };
+}
+
+const isVillager = (row) => row.kind === "train" && row.what.startsWith("Villager");
+const isMilitary = (row) => row.kind === "train" && !isVillager(row);
+const militaryOrders = fullBuild.filter(isMilitary);
+const villages = orders(isVillager, "reconstructed", `${ordersNote} ${amountsNote}`);
+const houses = orders((row) => row.what === "House", "observed", ordersNote);
+const militarySeries = orders(isMilitary, "reconstructed", `${ordersNote} ${amountsNote}`);
+const militaryUnits = participants.flatMap((player) => {
+  const rows = militaryOrders.filter((row) => row.player === player);
+  const groups = Object.groupBy(rows, (row) => row.what.replace(/ x\d+$/, ""));
+  return Object.entries(groups).map(([unit, events]) => ({
+    player, unit, ordered_total: events.reduce((n, r) => n + r.qty_total, 0),
+    ordered_per_building: events.reduce((n, r) => n + r.qty_per_building, 0),
+    first_order_s: events[0].t_s, evidence: "reconstructed",
+  }));
+});
+const marketEvents = participants.flatMap((player) => Array.from({ length: player + 2 }, (_, i) =>
+  event(player, 841 + i * 375 + 12 * player, i % 2 ? "Venta en el mercado" : "Compra en el mercado", "market")));
+const ageSpanish = ["Oscura", "Feudal", "Castillos", "Imperial"];
+const arrived = ageUps.map((r) => event(r.player, r.arrival_s.value, `Llegada a ${ageSpanish[ages.indexOf(r.age)]}`, "age"));
+const timeline = [...fullBuild.filter((r) => !isVillager(r)), ...marketEvents, ...arrived, event(2, duration, "Rendición", "other")]
+  .map(({ qty_total, qty_per_building, ...row }) => ({
+    ...row, what: qty_total !== qty_per_building ? row.what.replace(/ x\d+$/, ` x${qty_total} o ${qty_per_building}`) : row.what,
+  })).sort((a, b) => a.t_s - b.t_s);
+const idle = participants.flatMap((player) => ages.map((age, i) => ({
+  player, age, idle_s: metric([12, 31, 122, 43][i] + (player - 1) * 17, "estimated", "TC-s"),
+  n_tcs: metric(i < 2 ? 1 : 2, "reconstructed"), comparable: true, issues: [], note: idleNote,
+})));
+const commands = participants.flatMap((player) => Array.from({ length: 40 }, (_, minute) => ({
+  player, minute, commands: Math.round(29 + minute * .19 + 12 * Math.sin(minute * 1.07 + player) + minute % 7 * 2), evidence: "observed",
+})));
+const byType = participants.flatMap((player) => {
+  const total = commands.filter((r) => r.player === player).reduce((sum, r) => sum + r.commands, 0);
+  return [["MOVE", total - 340], ["QUEUE", 255], ["BUILD", 85]].map(([action, n]) => ({ player, action, n, evidence: "observed" }));
+});
+const cpm = Object.fromEntries(participants.map((player) => [player, metric(
+  Math.round(byType.filter((r) => r.player === player).reduce((sum, r) => sum + r.n, 0) / (duration / 60) * 10) / 10,
+  "observed", "comandos/min", "Comandos registrados por minuto. No es eAPM.",
+)]));
+const comparisonRow = (key, label, make, evidence = "observed") => ({
+  key, label, evidence, values: participants.map((player) => ({ player, metric: make(player) })),
+});
+function orderMetric(series, player, minute = Infinity) {
+  const point = series.points.filter((r) => r.player === player && r.minute <= minute).at(-1);
+  const value = point.per_building === null ? point.total : `${point.total} o ${point.per_building}`;
+  return metric(value, series.evidence, null, series.note);
+}
+
+const comparison = [
+  ...["Feudal", "Castillos", "Imperial"].map((age, i) => comparisonRow(
+    ["age_arrival_feudal", "age_arrival_castle", "age_arrival_imperial"][i], `Llegada a ${age}`, (p) => seconds(arrivalTimes[p][i + 1]),
+  )),
+  comparisonRow("first_military_order", "Primera orden militar", (p) => seconds(militaryOrders.find((r) => r.player === p).t_s)),
+  comparisonRow("villagers_by_10", "Aldeanos pedidos hasta el minuto 10", (p) => orderMetric(villages, p, 10), "reconstructed"),
+  comparisonRow("military_orders", "Unidades militares pedidas", (p) => orderMetric(militarySeries, p), "reconstructed"),
+  comparisonRow("houses_ordered", "Casas ordenadas", (p) => orderMetric(houses, p)),
+  comparisonRow("commands_per_min", "Comandos/min (no es eAPM)", (p) => cpm[p]),
+];
+const limitations = [
+  { code: "housed", text: "El replay no registra bloqueos de población." },
+  { code: "resources", text: "La grabación no contiene saldos de recursos." },
+  { code: "combat", text: "Daño, bajas y ejército vivo no están disponibles." },
+  { code: "idle_tc", text: idleNote },
+];
+const detail = limitations.filter((r) => r.code !== "idle_tc").map((r) => r.text).join(" ");
+const unknownIdentity = { state: "unknown", me: null, note: "Configura tu Profile ID o elige tu participante." };
+const unknownResult = { state: "unknown", winner: null, resigned: [], source: "no determinado",
+  reliability: "unknown", evidence: "unknown", note: "El final de la partida no está confirmado." };
+
+const complete = {
+  contract_version: "2",
+  completeness: { state: "complete", label: "Grabación completa", reasons: [] },
+  compatibility: { catalog: "validated", notes: [], suppressed: [] },
+  header: {
+    mode: metric("ranked_1v1", "reconstructed"), map: metric("Arabia"), duration_s: seconds(duration),
+    game_build: metric(188329), game_version: metric("VER 9.4"), save_version: metric(68.9),
+    header_validated: true, duel_confirmed: true,
+  },
+  players: [
+    { number: 1, alias: "Jugador 1", civ: metric("Franks"), rating: metric(1450) },
+    { number: 2, alias: "Jugador 2", civ: metric("Britons"), rating: metric(1474) },
+  ],
+  identity: { state: "profile", me: 1, note: null },
+  result: { state: "determined", winner: 1, resigned: [2], evidence: "reconstructed", source: "RESIGN (inferido)",
+    reliability: "medium", note: "Resultado inferido de una rendición." },
+  age_ups: ageUps, age_ups_status: "available", age_ups_note: null,
+  production: participants.map((p) => ({ player: p, villager_orders: orderMetric(villages, p), house_orders: orderMetric(houses, p), by_age: null })),
+  idle_tc: idle,
+  comparison,
+  economy: { villager_series: villages, house_series: houses, market: Object.fromEntries(participants.map((n) => [
+    n, { buys: metric(marketEvents.filter((r) => r.player === n && r.what.startsWith("Compra")).length),
+      sells: metric(marketEvents.filter((r) => r.player === n && r.what.startsWith("Venta")).length) },
+  ])) },
+  military: { units: militaryUnits, series: militarySeries, techs: fullBuild.filter((row) => row.kind === "research")
+    .map((r) => ({ player: r.player, t_s: r.t_s, tech: r.what, is_military: r.what !== "Loom", evidence: "observed" })) },
+  build_order_totals: Object.fromEntries(participants.map((p) => [p, fullBuild.filter((r) => r.player === p).length])),
+  timeline,
+  activity: { per_minute: commands, commands_per_min: cpm, by_type: byType },
+  limitations,
+  technical: { parser: "fixture-parser", header_parser: "fixture-header", refdata: "fixture-catalog", result_schema: 2, engine: "fixture-engine",
+    idle_sensitivity: idle.map((row) => ({ player: row.player, age: row.age, batch_exponent: .8, evidence: "estimated",
+      idle_s: row.idle_s.value + 3, idle_inner_s: row.idle_s.value, idle_tail_s: 3, speed: 1,
+      n_tcs: row.n_tcs.value, multi_target_orders: 0, unknown_tc_orders: 0, queue_resync_phantom_s: 0 })) },
+  findings: [
+    ...comparison.map((row) => ({
+      id: row.key, kind: "descriptive", title: row.key === "commands_per_min" ? "Comandos por minuto" : row.label,
+      evidence: row.evidence, players: participants, values: row.values,
+      detail: row.key === "age_arrival_feudal" ? "Jugador 1 llegó a Feudal 28 s antes que Jugador 2." :
+        row.key === "age_arrival_castle" ? "Jugador 2 llegó a Castillos 79 s antes que Jugador 1." :
+        row.values.map(({ player, metric }) => `Jugador ${player} (${String(metric.value).replace(".", ",")}${metric.unit === "s" ? " s" : ""})`).join(" y ") + ".",
+      limitation: row.key === "commands_per_min" ? "Cuenta todos los comandos registrados. No es eAPM." :
+        row.evidence === "reconstructed" ? amountsNote : null,
+    })),
+    { id: "idle_tc_peak", kind: "descriptive", title: "Idle TC por edad", detail: "La estimación más alta de ambos participantes corresponde a Castillos.",
+      evidence: "estimated", players: participants, values: [], limitation: idleNote },
+    { id: "unavailable_scope", kind: "limitation", title: "Alcance de la grabación", detail: "", players: [], values: [], evidence: "unknown", limitation: detail },
+  ],
+  warnings: [],
+};
+const emptySeries = { points: [], evidence: "observed", note: ordersNote };
+const noAges = { ...complete, age_ups: [], age_ups_status: "none_detected", age_ups_note: noAgeNote,
+  comparison: comparison.filter((r) => !r.key.startsWith("age_arrival_")),
+  findings: complete.findings.filter((r) => !r.id.startsWith("age_arrival_")),
+  timeline: timeline.filter((r) => r.kind !== "age") };
+const noMilitary = { ...complete, military: { units: [], series: emptySeries, techs: [] },
+  comparison: comparison.filter((r) => !r.key.includes("military")), findings: complete.findings.filter((r) => !r.id.includes("military")),
+  timeline: timeline.filter((r) => r.kind !== "train") };
+const partial = {
+  ...noAges, header: { ...complete.header, duration_s: missing("No se dispone de duración final.") }, result: unknownResult,
+  economy: { villager_series: emptySeries, house_series: emptySeries, market: null },
+  military: { units: [], series: emptySeries, techs: [] }, idle_tc: [], production: [], findings: [], comparison: [], timeline: [],
+  build_order_totals: {}, activity: { per_minute: [], commands_per_min: {}, by_type: [] },
+  technical: { ...complete.technical, idle_sensitivity: [] },
+};
+export const fixtures = new Map([
+  [ids.complete, complete],
+  [ids.loading, complete],
+  [ids.unknown, { ...complete, identity: unknownIdentity }],
+  [ids.noAges, noAges],
+  [ids.noMilitary, noMilitary],
+  [ids.awaiting, { ...partial, completeness: { state: "awaiting_end", label: "Grabación incompleta", reasons: ["Aún no se encontró el postgame."] } }],
+  [ids.unconfirmed, { ...partial, completeness: { state: "end_unverified", label: "Final no confirmado", reasons: ["Falta evidencia de cierre."] } }],
+  [ids.unvalidated, {
+    ...partial, result: complete.result, compatibility: { catalog: "unvalidated", notes: [noCatalog],
+      suppressed: ["civ", "map", "game_build", "production", "idle_tc", "build_order", "economy", "military"].map((field) => ({ field, reason: noCatalog })) },
+    header: { ...complete.header, header_validated: false, map: missing("Mapa no disponible para esta versión."), game_build: missing(null) },
+    players: complete.players.map((p) => ({ ...p, civ: missing(null), rating: missing("El postgame no incluye rating.") })),
+    warnings: [noCatalog],
+  }],
+  [ids.incompatibleIdle, { ...complete, idle_tc: idle.map((r) => ({
+    ...r, comparable: false, issues: [r.player === 1 ? "hay órdenes dirigidas a varios TC" : "hay órdenes de TC de duración desconocida"],
+  })) }],
+]);
+
+function legacyCoach(match) {
+  const item = { type: "fact", players: [1, 2], section: "resumen", t_s: null, icon: null };
+  const winner = match.players.find((p) => p.number === match.result.winner);
+  const summary = [{ ...item, title: winner ? `Ganó ${winner.alias}` : "Ganador no determinado",
+    detail: winner ? `Ganó ${winner.alias}. Jugador 2 se rindió.` : match.result.note,
+    evidence: match.result.evidence, calculation: "Resultado del motor." }];
+  const state = match.completeness.state !== "complete" || !match.header.header_validated ? "insufficient"
+    : match.identity.me === null ? "limited" : "ready";
+  return { state, summary, strengths: [], improvements: [], moments: [], practice: [], hypotheses: [], notes: [] };
+}
+
+for (const match of fixtures.values()) match.coach = legacyCoach(match);
+for (const [name, snapshot] of Object.entries(coachCases)) {
+  const source = name === "unvalidated" ? fixtures.get(ids.unvalidated) : complete;
+  fixtures.set(coachIds[name], { ...source, ...snapshot });
+}

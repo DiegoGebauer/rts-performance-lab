@@ -23,7 +23,7 @@ from api.repo import SQLiteRepository
 from api.sandbox import run_analysis
 from api.schemas import metric
 from api.settings import ROOT, Settings
-from api.tests.fixtures import SEEDS, complete_recording, engine_replay, engine_tables, recording
+from api.tests.fixtures import DEMO_BLUE, SEEDS, complete_recording, engine_replay, engine_tables, recording
 from api.version import signature, versions
 
 
@@ -37,7 +37,7 @@ class AdapterTests(unittest.TestCase):
                     player.pop("rating_postgame")
                 else:
                     player["rating_postgame"] = value
-                rating = adapt(replay, "complete", {}).players[0].rating
+                rating = adapt(replay, "complete", {}).analysis.players[0].rating
                 if value == 1450:
                     self.assertEqual(rating.value, 1450)
                     self.assertEqual(rating.evidence, "observed")
@@ -47,7 +47,7 @@ class AdapterTests(unittest.TestCase):
                     self.assertEqual(rating.note, "El postgame no incluye rating.")
 
     def test_unreached_age_does_not_prevent_idle_tc_comparison(self):
-        analysis = adapt(engine_replay("complete"), "complete", engine_tables())
+        analysis = adapt(engine_replay("complete"), "complete", engine_tables()).analysis
         imperial = next(row for row in analysis.idle_tc if row.age == "Imperial Age")
         self.assertIsNone(imperial.idle_s.value)
         self.assertEqual(imperial.idle_s.evidence, "unknown")
@@ -121,9 +121,10 @@ class ApiTests(unittest.TestCase):
             result = client.get("/api/matches/" + mid)
             self.assertEqual(result.status_code, 200)
             analysis = result.json()
-            self.assertEqual(analysis["contract_version"], "1")
+            self.assertEqual(analysis["contract_version"], "2")
             self.assertEqual(analysis["completeness"]["state"], "complete")
             self.assertEqual(analysis["players"][0]["alias"], "Jugador 1")
+            self.assertEqual(analysis["players"][0]["name"], DEMO_BLUE)
             self.assertEqual(analysis["players"][0]["rating"], {
                 "value": None, "evidence": "unknown", "note": "El postgame no incluye rating.", "unit": None,
             })
@@ -139,8 +140,9 @@ class ApiTests(unittest.TestCase):
             self.assertEqual(analysis["idle_tc"][1]["idle_s"]["value"], 0)
             self.assertIsNone(analysis["idle_tc"][2]["idle_s"]["value"])
             self.assertTrue(analysis["idle_tc"][0]["comparable"])
-            self.assertEqual(len(analysis["build_order"]), 80)
-            self.assertTrue(analysis["build_order_truncated"])
+            self.assertEqual(analysis["build_order_totals"], {"1": 81})
+            self.assertNotIn("build_order", analysis)
+            self.assertEqual(len(client.get(f"/api/matches/{mid}/build-order").json()["rows"]), 81)
             self.check_metrics(analysis)
             duplicate = self.upload(client)
             self.assertEqual(duplicate.status_code, 200)
@@ -153,13 +155,20 @@ class ApiTests(unittest.TestCase):
                 self.assertNotIn(seed.encode(), db)
             with closing(sqlite3.connect(self.data / "web.sqlite3")) as connection:
                 self.assertEqual(connection.execute("SELECT attempts FROM jobs").fetchall(), [(1,)])
+            profile = client.put("/api/profile", json={"profile_id": SEEDS[1]})
+            self.assertEqual(profile.json(), {"configured": True, "masked": "…" + SEEDS[1][-3:], "remembered": False})
+            recognized = client.get("/api/matches/" + mid)
+            self.assertEqual(recognized.json()["identity"], {"state": "profile", "me": 1, "note": None,
+                                                             "recorder": None, "recorder_evidence": "observed"})
+            self.assertNotIn(SEEDS[1], recognized.text)
+            self.assertEqual(client.delete("/api/profile").status_code, 204)
 
     def check_metrics(self, value):
         if isinstance(value, list):
             for item in value:
                 self.check_metrics(item)
         elif isinstance(value, dict):
-            if "value" in value or "unit" in value or "note" in value:
+            if "value" in value:
                 self.assertEqual(set(value), {"value", "evidence", "note", "unit"})
                 self.assertIn(value["evidence"], ("observed", "reconstructed", "estimated", "unknown"))
                 if value["value"] is None:
@@ -247,7 +256,7 @@ class ApiTests(unittest.TestCase):
                     self.assertEqual(analysis["header"]["duration_s"]["evidence"], "reconstructed")
                 self.assertFalse(analysis["production"])
                 self.assertFalse(analysis["idle_tc"])
-                self.assertFalse(analysis["build_order"])
+                self.assertFalse(analysis["build_order_totals"])
                 self.assertTrue(analysis["warnings"])
 
     def test_recover_and_sweep(self):
@@ -453,6 +462,7 @@ class ApiTests(unittest.TestCase):
             self.assertEqual(result.json()["completeness"]["state"], "complete")
             self.assertEqual(result.json()["header"]["duration_s"]["value"], 60)
             self.assertEqual(result.json()["players"][0]["alias"], "Jugador 1")
+            self.assertEqual(result.json()["players"][0]["name"], DEMO_BLUE)
             self.assertNotIn(SEEDS[0], result.text)
             self.empty_temporaries()
 

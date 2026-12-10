@@ -1,24 +1,27 @@
 import re
+from collections import Counter
 from typing import Literal, Self
 
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from .views import Age
 
 API_VERSION = "1"
-CONTRACT_VERSION = "1"
+CONTRACT_VERSION = "2"
 ID_PATTERN = r"^[0-9a-f]{32}$"
+PROFILE_PATTERN = r"^[0-9]{1,12}$"
 Evidence = Literal["observed", "reconstructed", "estimated", "unknown"]
-Age = Literal["Dark Age", "Feudal Age", "Castle Age", "Imperial Age"]
 State = Literal["complete", "awaiting_end", "end_unverified"]
 Status = Literal["queued", "running", "done", "failed"]
 ErrorCode = Literal["empty_file", "bad_extension", "too_large", "invalid_header", "header_too_large",
                     "unreadable_recording", "analysis_timeout", "analysis_memory", "analysis_failed",
-                    "not_found", "bad_request"]
+                    "not_found", "bad_request", "outdated_analysis"]
 Reason = Literal["header", "meta", "body", "inconsistent_header"]
 Value = int | float | str | None
 
 
 class ContractModel(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
+    model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False, hide_input_in_errors=True)
 
 
 class Metric(ContractModel):
@@ -93,6 +96,8 @@ class Header(ContractModel):
     save_version: Metric
     game_version: Metric
     header_validated: bool
+    duel_confirmed: bool
+    owner: int | None = None
 
 
 class Suppressed(ContractModel):
@@ -111,6 +116,7 @@ class Player(ContractModel):
     alias: str
     civ: Metric
     rating: Metric
+    name: str | None = Field(default=None, repr=False)
 
 
 class AgeUp(ContractModel):
@@ -119,6 +125,8 @@ class AgeUp(ContractModel):
     order_s: Metric
     arrival_s: Metric
     effective_start_s: Metric
+    queue_wait_s: Metric
+    implied_speed: Metric
 
 
 class AgeProduction(ContractModel):
@@ -141,18 +149,206 @@ class IdleTC(ContractModel):
     n_tcs: Metric
     comparable: bool
     issues: list[str]
+    note: str
 
 
-class BuildEvent(ContractModel):
+class TimedEvent(ContractModel):
     player: int
-    t_s: Metric
-    kind: Literal["build", "research", "train"]
-    what: Metric
+    t_s: float
+    what: str | None
+    age: Age
     evidence: Evidence
 
 
-class MatchAnalysis(ContractModel):
-    contract_version: Literal["1"] = CONTRACT_VERSION
+class TimelineEvent(TimedEvent):
+    kind: Literal["age", "build", "research", "train", "market", "other"]
+
+
+class BuildEvent(TimedEvent):
+    kind: Literal["age", "build", "research", "train"]
+    qty_total: int | None
+    qty_per_building: int | None
+
+
+class BuildPage(ContractModel):
+    total: int
+    offset: int
+    limit: int
+    rows: list[BuildEvent]
+
+
+class ProfileInput(ContractModel):
+    profile_id: str = Field(pattern=PROFILE_PATTERN, repr=False)
+
+
+class Profile(ContractModel):
+    configured: bool
+    masked: str | None
+    remembered: bool = False
+
+
+class IdentityInput(ContractModel):
+    player: int | None
+
+
+class Identity(ContractModel):
+    state: Literal["manual", "profile", "recorder", "unknown"]
+    me: int | None
+    note: str | None
+    recorder: int | None = None
+    recorder_evidence: Literal["observed"] = "observed"
+
+
+class RememberProfileInput(ContractModel):
+    player: int
+
+
+IconCategory = Literal["civs", "units", "buildings", "techs", "ui"]
+
+
+class IconStatus(ContractModel):
+    enabled: bool
+    attribution: str | None
+
+
+class Result(ContractModel):
+    state: Literal["determined", "unknown"]
+    winner: int | None
+    resigned: list[int]
+    source: str
+    reliability: str
+    evidence: Literal["reconstructed", "unknown"]
+    note: str | None
+
+
+class PlayerMetric(ContractModel):
+    player: int
+    metric: Metric
+
+
+class Comparison(ContractModel):
+    key: str
+    label: str
+    evidence: Evidence
+    values: list[PlayerMetric]
+
+
+class OrdersPoint(ContractModel):
+    player: int
+    minute: float
+    total: int
+    per_building: int | None
+
+
+class OrdersSeries(ContractModel):
+    evidence: Evidence
+    note: str
+    points: list[OrdersPoint]
+
+
+class MarketResource(ContractModel):
+    resource: Literal["food", "wood", "stone", "gold"]
+    kind: Literal["buys", "sells"]
+    orders: Metric
+
+
+class Market(ContractModel):
+    buys: Metric
+    sells: Metric
+    resources: list[MarketResource] = Field(default_factory=list)
+
+
+class Economy(ContractModel):
+    villager_series: OrdersSeries
+    house_series: OrdersSeries
+    market: dict[int, Market] | None
+
+
+class MilitaryUnit(ContractModel):
+    player: int
+    unit: str | None
+    ordered_total: int
+    ordered_per_building: int
+    first_order_s: float
+    evidence: Literal["reconstructed"]
+
+
+class MilitaryTech(ContractModel):
+    player: int
+    t_s: float
+    tech: str
+    is_military: bool
+    evidence: Literal["observed"]
+
+
+class Military(ContractModel):
+    units: list[MilitaryUnit]
+    series: OrdersSeries
+    techs: list[MilitaryTech]
+
+
+class MinuteCommands(ContractModel):
+    player: int
+    minute: int
+    commands: int
+    evidence: Literal["observed"]
+
+
+class ActionCount(ContractModel):
+    player: int
+    action: str
+    n: int
+    evidence: Literal["observed"]
+
+
+class Activity(ContractModel):
+    per_minute: list[MinuteCommands]
+    commands_per_min: dict[int, Metric]
+    by_type: list[ActionCount]
+
+
+class Limitation(ContractModel):
+    code: str
+    text: str
+
+
+class IdleSensitivity(ContractModel):
+    player: int
+    age: Age
+    batch_exponent: float = Field(ge=0.8, le=0.8)
+    idle_s: float
+    idle_inner_s: float | None
+    idle_tail_s: float | None
+    n_tcs: int | None
+    multi_target_orders: int | None
+    unknown_tc_orders: int | None
+    queue_resync_phantom_s: float | None
+    speed: float | None
+    evidence: Literal["estimated"]
+
+
+class Technical(ContractModel):
+    parser: str
+    header_parser: str
+    refdata: str
+    result_schema: int
+    engine: str
+    idle_sensitivity: list[IdleSensitivity]
+
+
+class Finding(ContractModel):
+    id: str
+    kind: Literal["descriptive", "limitation"]
+    title: str
+    detail: str
+    players: list[int]
+    values: list[PlayerMetric]
+    evidence: Evidence
+    limitation: str | None
+
+
+class StoredAnalysis(ContractModel):
+    contract_version: Literal["2"] = CONTRACT_VERSION
     completeness: Completeness
     header: Header
     compatibility: Compatibility
@@ -162,9 +358,79 @@ class MatchAnalysis(ContractModel):
     age_ups_note: str | None
     production: list[Production]
     idle_tc: list[IdleTC]
-    build_order: list[BuildEvent]
-    build_order_truncated: bool
     warnings: list[str]
+    result: Result
+    comparison: list[Comparison]
+    economy: Economy
+    military: Military
+    build_order_totals: dict[int, int]
+    timeline: list[TimelineEvent]
+    activity: Activity
+    limitations: list[Limitation]
+    technical: Technical
+
+
+class CoachIcon(ContractModel):
+    category: IconCategory
+    name: str
+
+
+class CoachItem(ContractModel):
+    type: Literal["fact", "difference", "verified_error", "hypothesis", "recommendation"]
+    title: str
+    detail: str
+    evidence: Evidence
+    calculation: str
+    players: list[int]
+    t_s: float | None = None
+    section: Literal["resumen", "economia", "militar", "build-order", "timeline", "actividad", "tecnica"]
+    icon: CoachIcon | None = None
+
+
+class Coach(ContractModel):
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
+    state: Literal["ready", "limited", "insufficient"]
+    summary: list[CoachItem]
+    strengths: list[CoachItem] = Field(default_factory=list, max_length=3)
+    improvements: list[CoachItem] = Field(default_factory=list, max_length=3)
+    moments: list[CoachItem] = Field(default_factory=list, max_length=5)
+    practice: list[CoachItem] = Field(default_factory=list, max_length=2)
+    hypotheses: list[CoachItem] = Field(default_factory=list)
+    notes: list[str] = Field(default_factory=list)
+
+
+class MatchAnalysis(StoredAnalysis):
+    identity: Identity
+    findings: list[Finding]
+    coach: Coach
+
+
+class Participant(ContractModel):
+    number: int
+    profile_id: str | None = Field(default=None, pattern=PROFILE_PATTERN, repr=False)
+    name: str | None = Field(default=None, repr=False)
+
+
+class ChildAnalysis(ContractModel):
+    analysis: StoredAnalysis
+    build_order: list[BuildEvent]
+    participants: list[Participant]
+
+    @model_validator(mode="after")
+    def check_rows(self) -> Self:
+        numbers = {player.number for player in self.analysis.players}
+        participants = [entry.number for entry in self.participants]
+        totals = Counter(row.player for row in self.build_order)
+        if (len(set(participants)) != len(participants) or not set(participants) <= numbers
+                or any(player.name is not None for player in self.analysis.players)
+                or not totals.keys() <= numbers or totals != self.analysis.build_order_totals):
+            raise ValueError("La salida contiene participantes o totales de build order incoherentes.")
+        return self
+
+
+class PackedAnalysis(ContractModel):
+    compressed: str = Field(repr=False)
 
 
 class Unreadable(ContractModel):
