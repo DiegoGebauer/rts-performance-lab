@@ -110,4 +110,4 @@ Todo vive en `web/` y `run_web.bat`. Borrar la carpeta (menos `package*.json`, q
 
 **Pruebas preexistentes que fallan** (no relacionadas con W1, decisión 43): `test_history_chart_filters_duels_and_uses_ascending_dates` y `test_global_team_selection_limits_build_columns_and_survives_navigation`.
 
-**Pendiente en la web:** Idle TC se publica como `estimated` sin advertir que SAGE S2c lo muestra como **cota inferior** (subestima en 6/6 casos); la advertencia se añade con E6a.
+**Pendiente en la web:** Idle TC se publica como `estimated` sin comunicar las limitaciones de la estimación. SAGE S2c (3 partidas, otro build) mostró subestimación en 6/6 casos, pero **no demuestra que siempre lo sea**: no se presenta como cota inferior (decisión 54).
