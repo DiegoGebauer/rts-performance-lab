@@ -33,7 +33,7 @@ export function IdleTC() {
   const issues = [...new Set(rows.filter((r) => r.player === selection).flatMap((r) => r.issues))];
   const notes = [...new Set(rows.map((r) => r.note))];
   const reason = match.compatibility.suppressed.find((s) => s.field === "idle_tc")?.reason
-    ?? "La grabación no permite estimar Idle TC.";
+    ?? "Nuestro motor actual no puede estimar Idle TC de forma fiable a partir de esta grabación.";
   const hasEstimate = rows.some((r) => visible.some((p) => p.number === r.player) && presentMetric(r.idle_s).available);
 
   return <ChartBlock title="Idle TC por edad" caption="Tiempo ocioso estimado, en TC-segundos, por edad y participante."

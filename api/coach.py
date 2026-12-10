@@ -6,14 +6,14 @@ from dataclasses import dataclass, field
 from math import inf
 
 from rtslab.knowledge.catalog import Catalog
-from rtslab.knowledge.refdata import NON_MILITARY
+from rtslab.knowledge.refdata import NON_MILITARY, obj, tech as tech_name
 
-from .coach_rules import (BASE_BUTTON, CLASSES, COUNTERS, COUNTER_METHOD, COUNTER_UNITS, ECON_CONTEXT, ECON_TECHS,
-                          TECH_AGE, TECH_IDS, TECH_PREREQUISITES)
+from .coach_rules import CLASSES, COUNTERS, COUNTER_METHOD, COUNTER_UNITS, ECON_CONTEXT, ECON_TECHS
 from .schemas import BuildEvent, Coach, CoachIcon, CoachItem, Identity, Metric, StoredAnalysis
 from .views import AGE_ES, AGES, TRAIN_QUANTITY, Age
 
 ACCUMULATED = re.compile(r" \(acum\. \d+\)$")
+UNVERIFIED_RULES = "Se omitieron reglas de desbloqueo o requisitos sin verificar en el catálogo de la civilización y la build."
 
 
 def number(data: Metric) -> float | None:
@@ -40,12 +40,21 @@ def unit(row: BuildEvent) -> str:
     return TRAIN_QUANTITY.sub("", ACCUMULATED.sub("", row.what or ""), count=1)
 
 
-def unlock_age(kind: str, ident: int, name: str, catalog: Catalog | None, fallback: str | None = None) -> Age | None:
-    """Edad de desbloqueo: la del catálogo versionado si la trae; si no, la de la tabla de reglas."""
-    entity = catalog.data["entities"].get(kind, {}).get(str(ident)) if catalog else None
-    age = entity.get("age") if isinstance(entity, dict) else None
-    found = age if age in AGES else (TECH_AGE.get(name, fallback) if kind == "tech" else fallback)
-    return next((known for known in AGES if known == found), None)
+def unverified(report: Coach):
+    if UNVERIFIED_RULES not in report.notes:
+        report.notes.append(UNVERIFIED_RULES)
+
+
+def unlock_age(civ: str | None, kind: str, ident: int, catalog: Catalog, report: Coach) -> Age | None:
+    status = catalog.tree_status(civ, kind, ident)
+    if status == "not_available":
+        return None
+    if status in ("available", "requires_research"):
+        age = catalog.age(civ, kind, ident)
+        if age in AGES:
+            return age
+    unverified(report)
+    return None
 
 
 def military(row: BuildEvent) -> bool:
@@ -81,7 +90,8 @@ class Orders:
         if not upgrades:
             return ""
         orders = ", ".join(f"{tech} en el {clock(self.techs[tech].t_s)}" for tech in upgrades)
-        return f" Mejoras ordenadas: {orders}; la grabación no confirma que estuvieran activas."
+        return (f" Mejoras ordenadas: {orders}. Nuestro motor actual no puede confirmar de forma fiable "
+                "si estaban activas a partir de la grabación.")
 
     def dominant(self, rows: list[BuildEvent], *, opening: bool = False) -> tuple[str | None, str | None]:
         groups: Counter[str] = Counter()
@@ -241,20 +251,30 @@ def time_in_age(p: Orders, age: Age, duration: float) -> float | None:
     return None if start is None else p.age_end(age, duration) - start
 
 
-def missing_tech(p: Orders, tech: str, age: Age, duration: float) -> bool:
-    """Sin orden de la mejora tras 10 min o más en su edad de desbloqueo, con su requisito ya ordenado."""
-    prerequisite = TECH_PREREQUISITES.get(tech)
+def omission_age(p: Orders, tech: str, ident: int, duration: float, catalog: Catalog, report: Coach) -> Age | None:
+    """Edad de desbloqueo si pasó al menos 10 min en ella, con su requisito previo ya ordenado."""
+    if not p.rows or tech in p.techs:
+        return None
+    age = unlock_age(p.civ, "tech", ident, catalog, report)
+    if age is None or age == AGES[0]:
+        return None
     stay = time_in_age(p, age, duration)
-    return (bool(p.rows) and tech not in p.techs and (prerequisite is None or prerequisite in p.techs)
-            and stay is not None and stay >= 600)
+    if stay is None or stay < 600:
+        return None
+    prerequisite = catalog.requires(p.civ, "tech", ident)
+    if prerequisite and prerequisite["kind"] == "building":
+        return age
+    if prerequisite and prerequisite["kind"] == "tech":
+        return age if tech_name(prerequisite["id"]) in p.techs else None
+    unverified(report)
+    return None
 
 
-def tech_contrasts(p: Orders, rival: Orders, duration: float, catalog: Catalog | None, report: Coach, me: int | None):
+def tech_contrasts(p: Orders, rival: Orders, duration: float, catalog: Catalog, report: Coach, me: int | None):
     """Una mejora ordenada frente a su ausencia en el rival: descriptiva, nunca un acierto automático."""
     for tech, ident in ECON_TECHS.items():
-        age = unlock_age("tech", ident, tech, catalog)
         order = p.techs.get(tech)
-        if age and age != AGES[0] and order and missing_tech(rival, tech, age, duration):
+        if order and (age := omission_age(rival, tech, ident, duration, catalog, report)):
             subject = "Ordenaste" if me == p.player else f"{p.name} ordenó"
             report.summary.append(item("difference", f"Orden de {tech}",
                 f"{subject} {tech} en el {clock(order.t_s)}; {rival.name} no la ordenó. Su valor depende del plan "
@@ -264,26 +284,23 @@ def tech_contrasts(p: Orders, rival: Orders, duration: float, catalog: Catalog |
                 (p.player, rival.player), "build-order", order.t_s, ("techs", tech)))
 
 
-def omissions(p: Orders, duration: float, catalog: Catalog | None, report: Coach, me: int | None):
+def omissions(p: Orders, duration: float, catalog: Catalog, report: Coach, me: int | None):
     """Una mejora no ordenada es un hecho y una posible oportunidad, no un error demostrado."""
     for tech, ident in ECON_TECHS.items():
-        age = unlock_age("tech", ident, tech, catalog)
-        if age is None or age == AGES[0] or not missing_tech(p, tech, age, duration):
-            continue
-        status = catalog.available(p.civ, "tech", ident) if catalog and p.civ else "unknown"
-        if status == "not_listed":
+        age = omission_age(p, tech, ident, duration, catalog, report)
+        if age is None:
             continue
         stay = int((time_in_age(p, age, duration) or 0) // 60)
-        source = (f"disponible para {p.civ} en la build {catalog.data['build']}" if status == "available" and catalog
-                  else "disponibilidad sin verificar en el árbol de la build")
+        source = f"disponible para {p.civ} en la build {catalog.data['build']}"
         context = ECON_CONTEXT.get(tech, "esa economía")
         report.improvements.append(item("fact", f"Sin orden de {tech}",
             f"{p.name} pasó {stay} min en {AGE_ES[age]} sin ordenar {tech} ({source}). Puede ser una oportunidad "
-            f"de mejora si {context} limitaba su plan; la grabación no muestra la recolección ni los recursos.",
+            f"de mejora si {context} limitaba su plan. Nuestro motor actual no puede reconstruir la recolección "
+            "ni los recursos disponibles de forma fiable a partir de la grabación.",
             "reconstructed", f"Se busca la orden en todo el build order de la partida completa. {tech} se desbloquea "
             f"en {AGE_ES[age]}; se mide el tiempo entre llegadas observadas o hasta el final de la partida.",
             (p.player,), "build-order", p.arrivals.get(age), ("techs", tech)))
-        if status == "available" and me == p.player:
+        if me == p.player:
             report.practice.append(item("recommendation", f"Revisa {tech} en tu plan de {AGE_ES[age]}",
                 f"Al revisar la grabación, comprueba si en {AGE_ES[age]} {context} limitó tu plan. "
                 f"Si fue así, incluye {tech} durante {AGE_ES[age]} y verifica en la próxima partida que aparece en "
@@ -315,12 +332,15 @@ def responses(rival: Orders, mine: Orders | None, catalog: Catalog | None, repor
     changes: list[CoachItem] = []
     replies: list[tuple[CoachItem, CoachItem]] = []
     hypotheses: list[tuple[float, CoachItem]] = []
+    # Los monjes cuentan para las contras aunque se excluyan del resumen de órdenes militares.
+    tactical_orders = [row for row in rival.rows if military(row)
+                       or (row.kind == "train" and rival.classify(row) == "Monjes")]
     for age in AGES:
         start = 0.0 if age == AGES[0] else rival.arrivals.get(age)
         if start is None:
             continue
         end = rival.age_end(age)
-        rows = rival.partition(start, end)
+        rows = [row for row in tactical_orders if start <= row.t_s < end]
         line, unclassified = rival.dominant(rows)
         if unclassified:
             t_s = next(row.t_s for row in rows if row.kind == "train" and unit(row) == unclassified)
@@ -339,31 +359,39 @@ def responses(rival: Orders, mine: Orders | None, catalog: Catalog | None, repor
                 f"En el tramo anterior predominaron las de {previous}.", "reconstructed", COUNTER_METHOD,
                 (rival.player,), "militar", first.t_s))
         previous = line
-        if not mine:
+        if not mine or catalog is None:
             continue
         alternatives: list[tuple[CoachItem, CoachItem]] = []
         own_rows = mine.partition(start, end)
-        # Solo unidades que el jugador podía producir cuando el rival empezó a pedir esa línea: edad alcanzada y,
-        # con catálogo, unidad y tecnología necesaria presentes en el árbol de su civ para esa build.
+        # La edad alcanzada y el árbol delimitan las alternativas. La orden del botón no prueba la mejora.
         reached = AGES.index(mine.age_at(first.t_s))
         for label in COUNTERS.get(line, ()):
-            units, needs = [], []
-            for ident, name, min_age, tech in COUNTER_UNITS[label]:
-                age_needed = unlock_age("unit", ident, name, catalog, min_age)
+            units, needs, buttons = [], [], set()
+            for ident in COUNTER_UNITS[label]:
+                age_needed = unlock_age(mine.civ, "unit", ident, catalog, report)
                 if age_needed is None or AGES.index(age_needed) > reached:
                     continue
-                if catalog and (not mine.civ or catalog.available(mine.civ, "unit", ident) != "available"
-                                or (tech and catalog.available(mine.civ, "tech", TECH_IDS[tech]) != "available")):
+                root = catalog.line_root(mine.civ, ident)
+                if root is None:
+                    unverified(report)
                     continue
-                units.append(name)
-                if tech:
-                    needs.append(tech)
+                requirement = catalog.requires(mine.civ, "unit", ident)
+                tech = (catalog.upgrade_tech(ident) if root != ident else
+                        requirement["id"] if requirement["kind"] == "tech" else None)
+                if tech is None and (root != ident or catalog.tree_status(mine.civ, "unit", ident) == "requires_research"):
+                    unverified(report)
+                    continue
+                if tech is not None:
+                    tech_age = unlock_age(mine.civ, "tech", tech, catalog, report)
+                    if tech_age is None or AGES.index(tech_age) > reached:
+                        continue
+                    needs.append(tech_name(tech))
+                units.append(obj(ident))
+                buttons.add(obj(root))
             if not units:
                 continue
-            available = (f"disponible para {mine.civ} en la build {catalog.data['build']}" if catalog
-                         else "árbol no verificado")
+            available = f"disponible para {mine.civ} en la build {catalog.data['build']}"
             requirement = f"; requiere investigar {' o '.join(needs)}" if needs else ""
-            buttons = {BASE_BUTTON.get(name, name) for name in units}
             reply = next((row for row in own_rows if unit(row) in buttons), None)
             timing = (f"Primera orden de esa línea de {mine.name} en el {clock(reply.t_s)}." if reply
                       else f"Sin una orden de esa línea registrada de {mine.name} en ese tramo.")
@@ -438,8 +466,9 @@ def make_coach(a: StoredAnalysis, rows: list[BuildEvent], identity: Identity, ca
     report = Coach(state="ready" if me is not None else "limited", summary=facts)
     if me is None:
         report.notes.append("Informe de ambos participantes hasta que se confirme la identidad.")
-    if not catalog or catalog.data["build"] != a.header.game_build.value:
+    if not catalog or catalog.schema < 3 or catalog.data["build"] != a.header.game_build.value:
         catalog = None
+        unverified(report)
     if Counter(row.player for row in rows) != a.build_order_totals or not rows:
         report.notes.append("El análisis carece de órdenes guardadas suficientes para una lectura de apertura.")
         return report
@@ -455,7 +484,7 @@ def make_coach(a: StoredAnalysis, rows: list[BuildEvent], identity: Identity, ca
             (player,), "build-order", p.arrivals.get("Feudal Age"), icon))
     left, right = data.values()
     duration = number(a.header.duration_s)
-    if duration is not None:
+    if duration is not None and catalog is not None:
         for p, other in ((left, right), (right, left)):
             if me == p.player or me is None:
                 tech_contrasts(p, other, duration, catalog, report, me)

@@ -137,14 +137,14 @@ function Market() {
         })}
       </div>)}
     </div> : <Empty reason={market === null ? "La grabación no aporta un registro de mercado." : "No se registraron compras ni ventas."} />}
-    <Method><p>Recuento observado de comandos de compra y venta. La grabación no indica el saldo de recursos.</p></Method>
+    <Method><p>Recuento observado de comandos de compra y venta. Nuestro motor actual no puede reconstruir el saldo de recursos de forma fiable a partir de la grabación.</p></Method>
   </ChartBlock>;
 }
 
 export function Economy() {
   const { match } = useMatch();
   return <Section title="Economía">
-    <p className="section-note">Los gráficos cuentan órdenes emitidas. La grabación no indica cuántas unidades llegaron a producirse.</p>
+    <p className="section-note">Las órdenes emitidas no indican cuántas unidades se produjeron.</p>
     <div className="blocks">
       <OrderChart title="Aldeanos pedidos" series={match.economy.villager_series} />
       <OrderChart title="Casas ordenadas" series={match.economy.house_series} />

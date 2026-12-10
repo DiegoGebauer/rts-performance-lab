@@ -7,7 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from fastapi.testclient import TestClient
-from rtslab.knowledge import catalog
+from rtslab.knowledge import aoe2techtree, catalog
 
 from api.adapter import adapt
 from api.main import create_app
@@ -23,36 +23,83 @@ PROFILE = 1001
 ORIGIN = {"Origin": "http://localhost:3000"}
 CASES = ("victory", "recorder", "absent", "noResign", "unvalidated", "fastCastle", "wheelbarrow",
          "noCatalog", "missingCounter", "limitedData", "realShape")
+UPGRADED_COUNTER_ORDERS = {
+    "militiaFeudal": ("Militia", "Spearman", 730),
+    "militiaCastle": ("Militia", "Spearman", 1380),
+    "lightCavalry": ("Scout Cavalry", "Monk", 1380),
+}
 
 
-def install_catalog(root: Path, *, missing_counter: bool = False, real_shape: bool = False):
-    units = (4, 7, 280, 448, 38, 358)
-    allowed = [] if missing_counter else [7, 280, 358] if real_shape else [7]
-    techs = [213, 203, 249, 197] if real_shape else [213]
-    entities = {"unit": {str(n): {} for n in units}, "building": {}, "tech": {str(n): {} for n in techs}}
-    tech_tree = {"unit": allowed, "building": [], "tech": techs}
-    britons = {**tech_tree, "unit": [4]} if real_shape else tech_tree
-    return catalog.write(root, {"build": BUILD, "entities": entities, "civs": {"Franks": tech_tree, "Britons": britons}},
-                         catalog.registry()[str(BUILD)])[0]
+def install_catalog(root: Path, *, missing_counter: bool = False, real_shape: bool = False,
+                    fast_castle: bool = False, upgraded_counters: bool = False):
+    unit_ages = {4: 2, 7: 2, 280: 3, 448: 2, 38: 3, 93: 2, 358: 3, 125: 3,
+                 329: 3, 546: 3, 74: 1, 75: 2, 77: 3, 2550: 1}
+    tech_ages = {22: 1, 213: 2, 249: 3, 202: 2, 203: 3, 14: 2}
+    upgrades = {75: (74, 222), 77: (75, 207), 358: (93, 197), 546: (448, 254)}
+    prerequisites = {249: 213, 203: 202}
+    trees = {}
+    civs = {}
+    for civ in ("Franks", "Britons", "Armenians"):
+        allowed = {7, 280, 93, 358} if real_shape else {7}
+        if fast_castle:
+            allowed = {7, 38, 93, 125, 280, 358, 448}
+        if upgraded_counters:
+            allowed = {74, 75, 77, 448, 546}
+        if missing_counter:
+            allowed = set()
+        if real_shape and civ == "Britons":
+            allowed = {4}
+        exception = civ == "Armenians"
+        units = []
+        for ident, age in unit_ages.items():
+            prior = upgrades[ident][0] if ident in upgrades else 74 if ident == 2550 else None
+            relation = "UnitUpgrade" if prior in upgrades else "Unit" if prior else "BuildingNonTech"
+            status = "ResearchRequired" if ident in upgrades else "ResearchedCompleted"
+            units.append(dict(use_type="Unit", node_id=ident, name=f"Unit {ident}", building_id=12,
+                              age_id={77: 2, 93: 1, 358: 2}.get(ident, age) if exception else age,
+                              node_status=status if ident in allowed else "NotAvailable",
+                              link_id=prior or 12, link_node_type=relation))
+        techs = [dict(use_type="Tech", node_id=ident, name=f"Tech {ident}", building_id=12,
+                      age_id=2 if exception and ident == 203 else age, node_status="ResearchedCompleted",
+                      link_id=prerequisites.get(ident, 12),
+                      link_node_type="Research" if ident in prerequisites else "BuildingTech")
+                 for ident, age in tech_ages.items()]
+        trees[civ] = dict(units_techs=units + techs, buildings=[])
+        civs[civ] = dict(Unit=sorted(allowed), Tech=sorted(tech_ages), Building=[])
+    entities = dict(Unit={str(n): {} for n in unit_ages}, Building={}, Tech={str(n): {} for n in tech_ages},
+                    unit_upgrades={str(target): {"ID": tech} for target, (_, tech) in upgrades.items()})
+    with TemporaryDirectory() as directory:
+        source = Path(directory)
+        tree_dir = source / "data" / "trees"
+        tree_dir.mkdir(parents=True)
+        for civ, tree in trees.items():
+            (tree_dir / f"{civ}.json").write_text(json.dumps(tree), encoding="utf8")
+        (tree_dir.parent / "data.json").write_text(json.dumps(dict(data=entities, civs=civs)), encoding="utf8")
+        normalized, _ = aoe2techtree.build(source, BUILD)
+    return catalog.write(root, normalized, catalog.registry()[str(BUILD)])[0]
 
 
 def save_fixture(repo: SQLiteRepository, case: str) -> str:
-    players = [dict(number=1, name=DEMO_BLUE, civ="Franks", profile_id=PROFILE),
+    early_rules = case in ("earlyRules", "standardRules", "noPrerequisite")
+    civ = "Armenians" if case in ("earlyRules", "noPrerequisite") else "Franks"
+    duration = 1750 if early_rules else 2100
+    players = [dict(number=1, name=DEMO_BLUE, civ=civ, profile_id=PROFILE),
                dict(number=2, name=DEMO_RED, civ="Britons", profile_id=1002)]
     validated = case != "unvalidated"
     resign = case != "noResign"
     real_shape = case == "realShape"
     meta = dict(header_validated=validated, mode="ranked_1v1", owner=2, winner=1 if resign else None,
                 resigned=[2] if resign else [], map_status="ok", map_name="Arabia", save_version=68.9 if validated else 69.1,
-                game_build=BUILD, duration_ms=2_100_000)
-    events: list[dict[str, object]] = [dict(player=2, action="RESIGN", t_ms=2_100_000)] if resign else []
+                game_build=BUILD, duration_ms=duration * 1000)
+    events: list[dict[str, object]] = [dict(player=2, action="RESIGN", t_ms=duration * 1000)] if resign else []
     events.append(dict(player=1, action="BUY", t_ms=1_599_000, p={"resource_id": 1, "amount": 2}))
     ages, rows = [], []
 
     def order(player, seconds, kind, name):
         rows.append(dict(player=player, t_ms=seconds * 1000, kind=kind, what=name))
 
-    for player, f, c in [(1, 600, 905 if case == "fastCastle" else 1300), (2, 615 if real_shape else 655, 1310)]:
+    rival_castle = 1000 if early_rules else 1310
+    for player, f, c in [(1, 600, 905 if case == "fastCastle" else 1300), (2, 615 if real_shape else 655, rival_castle)]:
         if case == "limitedData" and player == 2:
             continue
         for age, arrival, offset in [("Feudal Age", f, 130), ("Castle Age", c, 160)]:
@@ -63,11 +110,22 @@ def save_fixture(repo: SQLiteRepository, case: str) -> str:
                            ("Bow Saw", c + 35), ("Hand Cart", c + 120)]:
             if real_shape and ((player == 1 and tech == "Bow Saw") or (player == 2 and tech == "Hand Cart")):
                 continue
+            if early_rules and player == 1 and (tech == "Bow Saw" or
+                                                (case == "noPrerequisite" and tech == "Double-Bit Axe")):
+                continue
             order(player, time, "research", tech)
         if (real_shape and player == 1) or (not real_shape and
                 (player == 2 or case not in ("wheelbarrow", "noCatalog", "limitedData"))):
             order(player, f + 180, "research", "Wheelbarrow")
         order(player, c + 22, "build", "Town Center")
+        if case in UPGRADED_COUNTER_ORDERS:
+            own_unit, rival_unit, reply = UPGRADED_COUNTER_ORDERS[case]
+            order(player, reply if player == 1 else reply - 30, "train",
+                  f"{own_unit if player == 1 else rival_unit} x1")
+            continue
+        if early_rules:
+            order(player, 1180 if player == 1 else 1140, "train", "Spearman x1" if player == 1 else "Knight x1")
+            continue
         if real_shape:
             for n in range(1, 36):
                 order(player, (n - 1) * 45, "train", f"Villager x1 (acum. {n})")
@@ -111,8 +169,9 @@ def write_web_fixtures(target: Path):
         with TemporaryDirectory() as directory:
             root = Path(directory)
             catalog_dir = root / "catalog"
-            if case in ("wheelbarrow", "missingCounter", "victory", "realShape"):
-                install_catalog(catalog_dir, missing_counter=case == "missingCounter", real_shape=case == "realShape")
+            if case in ("wheelbarrow", "missingCounter", "victory", "realShape", "fastCastle"):
+                install_catalog(catalog_dir, missing_counter=case == "missingCounter", real_shape=case == "realShape",
+                                fast_castle=case == "fastCastle")
             app = create_app(Settings(data_dir=root / "web", catalog_dir=catalog_dir, start_worker=False))
             with TestClient(app) as client:
                 path = save_fixture(app.state.repo, case)

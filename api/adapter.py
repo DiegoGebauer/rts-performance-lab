@@ -22,12 +22,12 @@ IDLE_NOTE = ("Estimación, no medición: supone colas nominales sin cancelacione
              "ni bonos de civilización. Las comparaciones con otra versión del juego mostraron diferencias; "
              "su magnitud y sentido en este build no están validados.")
 LIMITATIONS = (
-    ("housed", "La grabación no permite conocer los bloqueos de población (housed)."),
-    ("resources", "La grabación no permite conocer los recursos disponibles."),
-    ("population", "La grabación no permite conocer la población real."),
-    ("army_alive", "La grabación no permite conocer el ejército vivo."),
-    ("damage", "La grabación no permite medir el daño."),
-    ("casualties", "La grabación no permite contar las bajas."),
+    ("housed", "Nuestro motor actual no puede detectar los bloqueos de población (housed) de forma fiable a partir de la grabación."),
+    ("resources", "Nuestro motor actual no puede reconstruir los recursos disponibles de forma fiable a partir de la grabación."),
+    ("population", "Nuestro motor actual no puede reconstruir la población real de forma fiable a partir de la grabación."),
+    ("army_alive", "Nuestro motor actual no puede determinar el ejército vivo de forma fiable a partir de la grabación."),
+    ("damage", "Nuestro motor actual no puede medir el daño de forma fiable a partir de la grabación."),
+    ("casualties", "Nuestro motor actual no puede contar las bajas de forma fiable a partir de la grabación."),
     ("orders", "Las órdenes emitidas no indican cuántas unidades se produjeron."),
     ("idle_tc", IDLE_NOTE),
 )

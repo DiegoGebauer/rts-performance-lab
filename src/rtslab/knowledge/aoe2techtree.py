@@ -13,6 +13,12 @@ LICENSE_NOTE = ("Datos derivados del juego (© Microsoft y estudios). La licenci
                 "Solo uso personal local; no redistribuir.")
 FIELDS = {"unit": ("Unit", "TrainTime"), "building": ("Building", "TrainTime"), "tech": ("Tech", "ResearchTime")}
 RESOURCES = ("Food", "Wood", "Gold", "Stone")
+NODE_KINDS = {key: kind for kind, (key, _) in FIELDS.items()}
+AGES = {1: "Dark Age", 2: "Feudal Age", 3: "Castle Age", 4: "Imperial Age"}
+STATUSES = {"ResearchedCompleted": "available", "NotAvailable": "not_available",
+            "ResearchRequired": "requires_research"}
+REQUIREMENT_KINDS = {"UnitUpgrade": "unit", "Unit": "unit", "Research": "tech",
+                     "BuildingTech": "building", "BuildingNonTech": "building"}
 
 
 def _read(path):
@@ -28,14 +34,106 @@ def _time(value):
     return value if isinstance(value, (int, float)) and value >= 0 else None
 
 
+def _id(value):
+    return int(value) if str(value).isdigit() and int(value) > 0 else None
+
+
+def _rule(node) -> dict:
+    relation = node.get("link_node_type")
+    building = _id(node.get("building_id"))
+    kind = REQUIREMENT_KINDS.get(relation)
+    link = _id(node.get("link_id"))
+    if kind == "building" and link is None:
+        link = building  # BuildingTech/BuildingNonTech solo enlazan con el edificio
+    return dict(age=AGES.get(node.get("age_id")), building=building, status=STATUSES.get(node.get("node_status")),
+                requires=dict(kind=kind, id=link, relation=relation) if kind and link else None,
+                evidence="source", source=node)
+
+
+def _civ_rules(nodes, upgrade_techs):
+    rules = {kind: {} for kind in FIELDS}
+    grouped = defaultdict(list)
+    for node in nodes:
+        grouped[NODE_KINDS[node["use_type"]], str(node["node_id"])].append(node)
+    for (kind, ident), group in grouped.items():
+        first, *others = [_rule(node) for node in group]
+        if others:
+            # Una entidad puede aparecer varias veces en el árbol. Solo conserva lo que coincide.
+            for key in ("age", "building", "status", "requires"):
+                if any(other[key] != first[key] for other in others):
+                    first[key] = None
+            first["source"] = group
+        rules[kind][ident] = first
+
+    lines = defaultdict(list)
+    # El primer paso puede enlazar como Unit. La fila en unit_upgrades confirma la mejora.
+    for target, upgrade in upgrade_techs.items():
+        unit = rules["unit"].get(target)
+        if unit and (requirement := unit["requires"]) and requirement["kind"] == "unit":
+            unit["upgrade_step"] = True
+            lines[str(upgrade["id"])].append((target, upgrade, unit, requirement))
+    for tech, transitions in lines.items():
+        if len(transitions) != 1:
+            continue  # No hay una transición única para esa tecnología y civ.
+        target, upgrade, unit, requirement = transitions[0]
+        prior = requirement["id"]
+        prior_unit = rules["unit"].get(str(prior))
+        prior_upgrade = upgrade_techs.get(str(prior))
+        previous = (dict(kind="tech", id=prior_upgrade["id"], relation="Research")
+                    if prior_unit and prior_unit.get("upgrade_step") and prior_upgrade else requirement)
+        tech_rule = rules["tech"].setdefault(tech, dict(evidence="source"))
+        for key in ("age", "building", "status"):
+            tech_rule.setdefault(key, unit[key])
+        tech_rule.setdefault("requires", previous)
+        tech_rule.update(line_from=prior, line_to=int(target),
+                         source=dict(tech=tech_rule.get("source"), unit=unit["source"], unit_upgrade=upgrade["source"],
+                                     prior_unit=prior_unit["source"] if prior_unit else None,
+                                     prior_upgrade=prior_upgrade["source"] if prior_upgrade else None))
+    return rules
+
+
+def _substitutions(rules):
+    # Una tecnología compartida permite comparar edificios entre árboles sin depender de sus nombres.
+    standard_techs = defaultdict(set)
+    for tree in rules.values():
+        for ident, tech in tree["tech"].items():
+            building = tree["building"].get(str(tech["building"]), {})
+            if building.get("status") == "available" and tech["status"] in ("available", "requires_research"):
+                standard_techs[tech["building"]].add(ident)
+    substitutions = {}
+    for civ, tree in rules.items():
+        replacements = {}
+        for old, building in tree["building"].items():
+            if building["status"] != "not_available":
+                continue
+            shared = {ident: tree["tech"][ident] for ident in standard_techs[int(old)] & tree["tech"].keys()
+                      if tree["tech"][ident]["status"] in ("available", "requires_research")}
+            candidates = {tech["building"] for tech in shared.values()}
+            if len(candidates) == 1:
+                new = next(iter(candidates))
+                if tree["building"].get(str(new), {}).get("status") == "available":
+                    replacements[old] = dict(buildings=[new], evidence="derived",
+                                             source=dict(unavailable=building["source"],
+                                                         replacement=tree["building"][str(new)]["source"],
+                                                         techs=sorted(map(int, shared))))
+        if replacements:
+            substitutions[civ] = replacements
+    return substitutions
+
+
 def build(src, game_build) -> tuple[dict, list]:
     """-> (catálogo, avisos)."""
     root = Path(src) / "data"
     raw = _read(root / "data.json")
     names = defaultdict(set)
+    trees = {}
+    civ_names = {civ.casefold(): civ for civ in raw["civs"]}
     for f in sorted((root / "trees").glob("*.json")):
         tree = _read(f)
-        for n in tree["units_techs"] + tree["buildings"]:
+        nodes = tree["units_techs"] + tree["buildings"]
+        if civ := civ_names.get(f.stem.casefold()):
+            trees[civ] = nodes
+        for n in nodes:
             names[n["use_type"], str(n["node_id"])].add(n["name"])
     entities = {}
     for kind, (key, time_key) in FIELDS.items():
@@ -45,8 +143,10 @@ def build(src, game_build) -> tuple[dict, list]:
 
     # `unit_upgrades` va indexado por unidad destino: una tecnología puede repetirse y solo se consolida lo que coincide.
     upgrades = defaultdict(list)
+    upgrade_techs = {}
     for target, row in raw["data"]["unit_upgrades"].items():
         upgrades[str(row["ID"])].append((int(target), row))
+        upgrade_techs[target] = dict(id=int(row["ID"]), evidence="source", source=row["ID"])
     warnings = []
     for tid, group in sorted(upgrades.items(), key=lambda x: int(x[0])):
         known = entities["tech"].get(tid)
@@ -67,7 +167,9 @@ def build(src, game_build) -> tuple[dict, list]:
         derived = {int(t) for t, group in upgrades.items() if any(u in listed["unit"] for u, _ in group)}
         listed["tech"] = sorted(set(listed["tech"]) | derived)
         civs[civ] = listed
-    return dict(schema=SCHEMA, build=int(game_build), entities=entities, civs=civs), warnings
+    rules = {civ: _civ_rules(nodes, upgrade_techs) for civ, nodes in trees.items()}
+    return dict(schema=SCHEMA, build=int(game_build), entities=entities, civs=civs,
+                rules=rules, upgrade_techs=upgrade_techs, substitutions=_substitutions(rules)), warnings
 
 
 def provenance(src, commit, warnings):

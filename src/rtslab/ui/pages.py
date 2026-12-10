@@ -154,7 +154,8 @@ def render_idle(res, players, section, obs=None):
                 title("Comparación con la estimación", level=4, evidence="estimated")
                 _df(pd.DataFrame(rows, columns=["Métrica", "Observado", "Estimado", "Diferencia"]).fillna("—").astype(str))
     st.markdown('<div class="unavailable"><strong>Housed: no disponible</strong><br>'
-                'El replay no registra población ni bloqueos por falta de espacio.</div>', unsafe_allow_html=True)
+                'Nuestro motor actual no puede reconstruir de forma fiable datos de población ni bloqueos por falta de espacio '
+                'a partir de la grabación.</div>', unsafe_allow_html=True)
 
 
 def render_economia(res, obs, players):

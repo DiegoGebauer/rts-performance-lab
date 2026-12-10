@@ -10,11 +10,12 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
+from rtslab.knowledge import catalog
 
 from api.main import create_app
 from api.repo import SQLiteRepository
 from api.settings import ROOT, Settings
-from api.tests.coach_fixtures import DEMO_BLUE, DEMO_RED, ORIGIN, PROFILE, fixture_profile, install_catalog, save_fixture
+from api.tests.coach_fixtures import BUILD, DEMO_BLUE, DEMO_RED, ORIGIN, PROFILE, fixture_profile, install_catalog, save_fixture
 
 PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aH9sAAAAASUVORK5CYII=")
 
@@ -74,11 +75,14 @@ class CoachApiTests(unittest.TestCase):
                             for entry in limited["summary"]))
 
     def test_fast_castle_suppresses_feudal_comparison_only(self):
+        install_catalog(self.catalog_dir, fast_castle=True)
         report = self.load("fastCastle")["coach"]
         self.assertTrue(any("Fast Castle" in item["detail"] for item in report["summary"]))
         self.assertNotIn("Llegada a Feudal", str(report))
         self.assertIn("Llegada a Castillos", str(report))
         self.assertIn("Centros urbanos adicionales", str(report))
+        self.assertIn(("Primera orden compatible", 760), [(entry["title"], entry["t_s"]) for entry in report["moments"]])
+        self.assertNotIn("Camellos frente a órdenes de Caballeros", str(report))
 
     def test_wheelbarrow_verified_with_local_catalog(self):
         install_catalog(self.catalog_dir)
@@ -147,6 +151,8 @@ class CoachApiTests(unittest.TestCase):
         self.assertFalse(any("Mangonel" in entry["detail"] for entry in report["hypotheses"]))
         pikes = next(entry for entry in report["hypotheses"] if entry["title"] == "Piqueros frente a órdenes de Caballeros")
         self.assertIn("requiere investigar Pikeman", pikes["detail"])
+        self.assertIn("Primera orden de esa línea", pikes["detail"])
+        self.assertEqual((pikes["t_s"], pikes["icon"]["name"]), (1380, "Spearman"))
         self.assertEqual([entry["title"] for entry in report["moments"]], [
             "Primera orden militar", "Cambio de clase dominante", "Primera orden compatible",
             "Cambio de clase dominante", "Primera orden compatible",
@@ -171,13 +177,79 @@ class CoachApiTests(unittest.TestCase):
         self.assertEqual(limited["strengths"], [])
         self.assertNotIn("Hand Cart", str(limited))
 
-    def test_no_catalog_leaves_fact_and_unverified_hypothesis(self):
+    def test_no_catalog_omits_rules_and_explains_why(self):
         report = self.load("noCatalog")["coach"]
-        omission = next(entry for entry in report["improvements"] if entry["title"] == "Sin orden de Wheelbarrow")
-        self.assertEqual(omission["type"], "fact")
-        self.assertEqual(report["practice"], [])
-        self.assertTrue(any("árbol no verificado" in entry["detail"] for entry in report["hypotheses"]))
-        self.assertEqual([entry["t_s"] for entry in report["hypotheses"]], [None, None, None])
+        for key in ("practice", "improvements", "hypotheses"):
+            self.assertEqual(report[key], [])
+        self.assertTrue(any("sin verificar" in note for note in report["notes"]))
+
+    def test_legacy_catalogs_omit_tree_rules_and_explain_why(self):
+        entities = dict(unit={"7": {}}, tech={"213": {}}, building={})
+        registry_entry = catalog.registry()[str(BUILD)]
+        for schema in (1, 2):
+            with self.subTest(schema=schema):
+                legacy = dict(schema=schema, build=BUILD, entities=entities, civs={})
+                if schema == 2:
+                    legacy["rules"] = {"Franks": {
+                        "unit": {"7": dict(age="Feudal Age", status="available",
+                                           requires=dict(kind="building", id=12, relation="BuildingNonTech"))},
+                        "tech": {"213": dict(age="Feudal Age", status="available",
+                                             requires=dict(kind="building", id=109, relation="BuildingTech"))},
+                    }}
+                catalog.write(self.catalog_dir, legacy, registry_entry)
+                report = self.load("wheelbarrow")["coach"]
+                for key in ("practice", "improvements", "hypotheses"):
+                    self.assertEqual(report[key], [])
+                self.assertEqual(len([note for note in report["notes"] if "sin verificar" in note]), 1)
+
+    def test_incomplete_catalog_leaves_unlocks_and_requirements_unverified(self):
+        catalog.write(self.catalog_dir, dict(
+            schema=catalog.SCHEMA, build=BUILD, entities=dict(unit={"7": {}}, tech={"213": {}}, building={}), civs={},
+            rules={"Franks": {"unit": {"7": {"status": "available"}},
+                              "tech": {"213": {"age": "Feudal Age", "status": "available"}}}},
+        ), catalog.registry()[str(BUILD)])
+        report = self.load("wheelbarrow")["coach"]
+        self.assertEqual(report["improvements"], [])
+        self.assertEqual(report["hypotheses"], [])
+        self.assertEqual(len([note for note in report["notes"] if "sin verificar" in note]), 1)
+
+    def test_base_button_orders_count_as_replies_for_upgraded_counters(self):
+        install_catalog(self.catalog_dir, upgraded_counters=True)
+        militia = "Línea de milicia mejorada frente a órdenes de Lanceros"
+        for case, title, button, seconds, research in (
+            ("militiaFeudal", militia, "Militia", 730, "Man-at-Arms"),
+            ("militiaCastle", militia, "Militia", 1380, "Man-at-Arms o Long Swordsman"),
+            ("lightCavalry", "Caballería ligera frente a órdenes de Monjes", "Scout Cavalry", 1380, "Light Cavalry"),
+        ):
+            with self.subTest(case=case):
+                report = self.load(case)["coach"]
+                reply, = [entry for entry in report["hypotheses"] if entry["title"] == title]
+                self.assertEqual((reply["t_s"], reply["icon"]["name"]), (seconds, button))
+                self.assertIn("Primera orden de esa línea", reply["detail"])
+                self.assertIn(f"requiere investigar {research}).", reply["detail"])
+
+    def test_omission_and_counter_use_the_civ_at_the_time_of_the_order(self):
+        install_catalog(self.catalog_dir, real_shape=True)
+        standard = self.load("standardRules")["coach"]
+        self.assertNotIn("Sin orden de Bow Saw", str(standard))
+        self.assertNotIn("Piqueros frente a órdenes de Caballeros", str(standard))
+
+        exception = self.load("earlyRules")["coach"]
+        bow, = [entry for entry in exception["improvements"] if entry["title"] == "Sin orden de Bow Saw"]
+        self.assertIn("11 min en Feudal sin ordenar Bow Saw", bow["detail"])
+        self.assertEqual(bow["t_s"], 600)
+        pike, = [entry for entry in exception["hypotheses"] if entry["title"] == "Piqueros frente a órdenes de Caballeros"]
+        self.assertIn("requiere investigar Pikeman", pike["detail"])
+        self.assertEqual((pike["t_s"], pike["icon"]["name"]), (1180, "Spearman"))
+
+        path = save_fixture(self.app.state.repo, "earlyRules")
+        self.client.put(path + "/identity", json={"player": 2}, headers=ORIGIN).raise_for_status()
+        contrast = self.client.get(path).raise_for_status().json()["coach"]
+        bow, = [entry for entry in contrast["summary"] if entry["title"] == "Orden de Bow Saw"]
+        self.assertIn("al menos 10 min en Feudal", bow["calculation"])
+
+        without_prerequisite = self.load("noPrerequisite")["coach"]
+        self.assertNotIn("Sin orden de Bow Saw", str(without_prerequisite))
 
     def test_unavailable_counter_is_omitted(self):
         install_catalog(self.catalog_dir, missing_counter=True)
@@ -288,18 +360,11 @@ class CoachRulesTests(unittest.TestCase):
     def test_rule_ids_match_reference_dataset(self):
         from rtslab.knowledge import refdata
         from api.coach_rules import COUNTER_UNITS, TECH_IDS
-        for options in COUNTER_UNITS.values():
-            for ident, name, _age, _tech in options:
-                self.assertEqual(refdata.obj(ident), name)
+        for ident in {ident for options in COUNTER_UNITS.values() for ident in options}:
+            self.assertIsInstance(ident, int)
+            self.assertNotEqual(refdata.obj(ident), f"unit_{ident}")
         for name, ident in TECH_IDS.items():
             self.assertEqual(refdata.tech_id(name), ident)
-
-    def test_unlock_age_prefers_versioned_catalog(self):
-        from api.coach import unlock_age
-        self.assertEqual(unlock_age("tech", 203, "Bow Saw", None), "Castle Age")
-        catalog = SimpleNamespace(data={"entities": {"tech": {"203": {"age": "Imperial Age"}}}})
-        self.assertEqual(unlock_age("tech", 203, "Bow Saw", catalog), "Imperial Age")  # type: ignore[arg-type]
-        self.assertEqual(unlock_age("unit", 280, "Mangonel", None, "Castle Age"), "Castle Age")
 
     def test_militia_upgrade_is_an_order_not_a_confirmation(self):
         from api.coach import Orders
@@ -307,6 +372,6 @@ class CoachRulesTests(unittest.TestCase):
         p.techs["Man-at-Arms"] = SimpleNamespace(t_s=700.0)  # type: ignore[assignment]
         note = p.upgrade_note("Línea de milicia", 800.0)
         self.assertIn("Man-at-Arms en el 11:40", note)
-        self.assertIn("no confirma que estuvieran activas", note)
+        self.assertIn("Nuestro motor actual no puede confirmar de forma fiable si estaban activas", note)
         self.assertEqual(p.upgrade_note("Línea de milicia", 600.0), "")
         self.assertEqual(p.upgrade_note("Arqueros", 800.0), "")

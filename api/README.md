@@ -36,7 +36,8 @@ grabación encola un análisis con la firma vigente. SQLite conserva los resulta
 - `identity_overrides(match_id, player)` guarda la selección manual.
 - `build_order(match_id, signature, position, player, row_json)` guarda las filas completas y ordenadas por instante.
 
-El Informe se calcula en cada lectura. La API lee el catálogo de la misma build en `data/knowledge/`.
+El Informe se calcula en cada lectura. Para comprobar las reglas del árbol, usa el catálogo de esquema 3 o
+superior de la misma build en `data/knowledge/`.
 `RTSLAB_WEB_CATALOG_DIR` permite cambiar la carpeta que contiene `knowledge/`.
 Las comparaciones usan llegadas observadas y órdenes emitidas. El catálogo permite comprobar la disponibilidad.
 Las alternativas militares siguen siendo hipótesis. Puedes volver a subir una grabación para registrar

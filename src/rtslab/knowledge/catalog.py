@@ -5,9 +5,10 @@ importados viven en `<data_dir>/knowledge/` (ignorado por Git). Un build sin cat
 """
 import hashlib, json, os, time
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any, NamedTuple
 
-SCHEMA = 1
+SCHEMA = 3
 KINDS = ("unit", "building", "tech")
 HERE = Path(__file__).parent
 
@@ -34,25 +35,39 @@ def verifications(build):
     return json.loads(p.read_text(encoding="utf8")) if p.exists() else {}
 
 
-def catalog_dir(data_dir, build, source, commit):
-    return Path(data_dir) / "knowledge" / str(build) / f"{source}-{commit[:12]}-s{SCHEMA}"
+def catalog_dir(data_dir, build, source, commit, schema=SCHEMA):
+    return Path(data_dir) / "knowledge" / str(build) / f"{source}-{commit[:12]}-s{schema}"
 
 
 def write(data_dir, catalog, provenance):
     """-> (carpeta, 'nuevo' | 'sin_cambios'). Nunca sobrescribe: contenido distinto con la misma identidad lanza CatalogExists."""
-    path = catalog_dir(data_dir, catalog["build"], provenance["source"], provenance["commit"])
+    schema = catalog.get("schema", SCHEMA)
+    if schema not in range(1, SCHEMA + 1):
+        raise ValueError(f"Esquema de catálogo no admitido: {schema}")
+    path = catalog_dir(data_dir, catalog["build"], provenance["source"], provenance["commit"], schema)
     body = json.dumps(catalog, ensure_ascii=False, sort_keys=True, indent=1).encode("utf8")
     digest = hashlib.sha256(body).hexdigest()
-    if path.exists():
+    def existing():
         old = path / "catalog.json"
         if (path / "manifest.json").is_file() and old.is_file() and hashlib.sha256(old.read_bytes()).hexdigest() == digest:
             return path, "sin_cambios"
         raise CatalogExists(f"{path} ya existe con otro contenido. Si cambió el normalizador, sube SCHEMA; si está dañado, bórralo a mano.")
-    tmp = path.with_name(path.name + ".part"); tmp.mkdir(parents=True, exist_ok=True)
-    (tmp / "catalog.json").write_bytes(body)
-    manifest = dict(provenance, schema=SCHEMA, build=catalog["build"], imported_at=time.strftime("%Y-%m-%dT%H:%M:%S"), catalog_sha256=digest)
-    (tmp / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1), encoding="utf8")
-    os.replace(tmp, path)  # la carpeta aparece completa o no aparece
+
+    if path.exists():
+        return existing()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=path.parent, prefix=".import-") as directory:
+        tmp = Path(directory) / path.name
+        tmp.mkdir()
+        (tmp / "catalog.json").write_bytes(body)
+        manifest = dict(provenance, schema=schema, build=catalog["build"], imported_at=time.strftime("%Y-%m-%dT%H:%M:%S"), catalog_sha256=digest)
+        (tmp / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1), encoding="utf8")
+        try:
+            os.replace(tmp, path)  # la carpeta aparece completa o no aparece
+        except OSError:
+            if path.exists():
+                return existing()
+            raise
     return path, "nuevo"
 
 
@@ -61,16 +76,19 @@ def load(build, data_dir, registry=None, verified=None):
     entry = (_default_registry() if registry is None else registry).get(str(build))
     if not entry:
         return None, "unsupported_build"
-    path = catalog_dir(data_dir, build, entry["source"], entry["commit"])
-    if not path.exists():
-        return None, "not_imported"
     try:
+        for schema in range(SCHEMA, 0, -1):
+            path = catalog_dir(data_dir, build, entry["source"], entry["commit"], schema)
+            if path.exists():
+                break
+        else:
+            return None, "not_imported"
         manifest = json.loads((path / "manifest.json").read_text(encoding="utf8"))
         body = (path / "catalog.json").read_bytes()
-        if (hashlib.sha256(body).hexdigest(), manifest["schema"], manifest["commit"]) != (manifest["catalog_sha256"], SCHEMA, entry["commit"]):
+        if (hashlib.sha256(body).hexdigest(), manifest["schema"], manifest["commit"]) != (manifest["catalog_sha256"], schema, entry["commit"]):
             return None, "invalid"
         data = json.loads(body)
-        if data["build"] != int(build) or set(data["entities"]) != set(KINDS):
+        if data.get("schema", schema) != schema or data["build"] != int(build) or set(data["entities"]) != set(KINDS):
             return None, "invalid"
     except (OSError, ValueError, KeyError, TypeError):
         return None, "invalid"
@@ -78,11 +96,12 @@ def load(build, data_dir, registry=None, verified=None):
 
 
 class Catalog:
-    """Consultas por (tipo, id) tal como aparece en el replay: sin alias ni sustituciones por civ."""
+    """Consultas por identidad de la orden y reglas del árbol de cada civilización."""
 
     def __init__(self, data, manifest, verified):
         self.data = data
-        self.id = f"{data['build']}/{manifest['source']}@{manifest['commit'][:12]}/s{SCHEMA}"
+        self.id = f"{data['build']}/{manifest['source']}@{manifest['commit'][:12]}/s{manifest['schema']}"
+        self.schema = manifest["schema"]
         self._verified = {(f["kind"], f["id"], f["field"]): f for f in verified.get("facts", [])}
         self._civ_names = verified.get("civ_names", {})
 
@@ -104,6 +123,55 @@ class Catalog:
         if listed is None or str(ident) not in self.data["entities"][kind]:
             return "unknown"
         return "available" if int(ident) in listed[kind] else "not_listed"
+
+    def _rule(self, civ, kind, ident):
+        if self.schema < 2:
+            return {}
+        name = self._civ_names.get(civ, civ)
+        return self.data.get("rules", {}).get(name, {}).get(kind, {}).get(str(ident), {})
+
+    def tree_status(self, civ, kind, ident):
+        return self._rule(civ, kind, ident).get("status")
+
+    def age(self, civ, kind, ident):
+        return self._rule(civ, kind, ident).get("age")
+
+    def building(self, civ, kind, ident):
+        return self._rule(civ, kind, ident).get("building")
+
+    def requires(self, civ, kind, ident):
+        return self._rule(civ, kind, ident).get("requires")
+
+    def line_root(self, civ, unit_id):
+        if self.schema < 3:
+            return None
+        seen = set()
+        while unit_id not in seen:
+            seen.add(unit_id)
+            rule = self._rule(civ, "unit", unit_id)
+            if rule.get("status") not in ("available", "requires_research"):
+                return None
+            requirement = rule.get("requires")
+            if requirement is None:
+                return None
+            if not rule.get("upgrade_step"):
+                return unit_id
+            unit_id = requirement["id"]
+        return None
+
+    def upgrade_tech(self, unit_id):
+        if self.schema < 2:
+            return None
+        row = self.data.get("upgrade_techs", {}).get(str(unit_id), {})
+        return row.get("id")
+
+    def substitutes(self, civ, building_id):
+        """IDs de los edificios que pueden ocupar el lugar del edificio indicado."""
+        name = self._civ_names.get(civ, civ)
+        if self.schema < 2:
+            return None
+        row = self.data.get("substitutions", {}).get(name, {}).get(str(building_id), {})
+        return row.get("buildings")
 
 
 def diff(old, new):

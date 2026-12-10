@@ -91,11 +91,11 @@ test("Wheelbarrow sin ordenar es un hecho contextual con práctica y el catálog
   await expect(page.getByRole("heading", { name: "Escaramuzadores frente a órdenes de Arqueros" })).toHaveCount(0);
 });
 
-test("sin catálogo la omisión queda como hecho y las alternativas se presentan como hipótesis", async ({ page }) => {
+test("sin catálogo el informe indica qué reglas quedaron sin verificar", async ({ page }) => {
   await page.goto(match("noCatalog"));
-  await expect(page.locator('[data-type="fact"]').getByRole("heading", { name: "Sin orden de Wheelbarrow" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sin orden de Wheelbarrow" })).toHaveCount(0);
   await expect(page.locator('[data-type="verified_error"], [data-type="recommendation"]')).toHaveCount(0);
-  await expect(page.getByText(/\(árbol no verificado\)/).first()).toBeVisible();
+  await expect(page.getByText(/reglas de desbloqueo o requisitos sin verificar/)).toBeVisible();
 });
 
 test("el Informe presenta las órdenes de forma real y coloca los centros urbanos en la lectura", async ({ page }) => {
@@ -112,6 +112,7 @@ test("el Informe presenta las órdenes de forma real y coloca los centros urbano
   await expect(reading).toContainText("Ordenaste Wheelbarrow en el 13:00; Demo Rojo no la ordenó.");
   await expect(report.locator('[data-type="verified_error"]')).toHaveCount(0);
   await expect(report).toContainText("13 min en Castillos sin ordenar Bow Saw");
+  await expect(report).toContainText("Nuestro motor actual no puede reconstruir la recolección ni los recursos disponibles de forma fiable");
   await expect(report.locator('[data-type="recommendation"]')).toContainText("Revisa Bow Saw en tu plan de Castillos");
   await expect(report).not.toContainText("Hombres de armas");
   await expect(report).not.toContainText(/Villager|Hand Cart/);
