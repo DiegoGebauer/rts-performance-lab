@@ -16,8 +16,11 @@ No leas ni imprimas `config.local.toml`, `data/`, `research/_local/`, `.env`, cr
 ## Flujo con agentes
 Claude planifica y audita; Codex implementa en un worktree; el usuario aprueba el plan y la integración. Ver `docs/agent_workflow.md`.
 
+## Skills de dominio AoE2
+`.claude/skills/aoe2-*/SKILL.md` es la fuente única de procedimientos de dominio para Claude y Codex. Claude las carga bajo demanda. Codex lee el `SKILL.md` que cite su encargo, y de sus referencias solo las que necesite. Son guías de desarrollo: no forman parte del producto, del Knowledge Engine ni del recomendador, y no guardan datos del juego.
+
 ## Comandos
-`setup.bat` · `run_tests.bat` · `iniciar_alpha.bat`. Pruebas con `unittest` (`PYTHONPATH=src`); deben pasar sin grabaciones privadas.
+`setup.bat` · `run_tests.bat` · `iniciar_alpha.bat`. Pruebas con `unittest` (`PYTHONPATH=src`); deben pasar sin grabaciones privadas. Las que usan partidas reales obtienen sus rutas de `tests/private_data.py` y se omiten salvo `RTSLAB_ALLOW_PRIVATE_RECORDINGS=1`, que solo define el usuario para una ejecución concreta.
 
 ## Convenciones
-Código simple y modular, comentarios solo del porqué. Español en UI y docs; terminología competitiva en inglés. Commits `feat:|fix:|docs:|refactor:|test:|chore:`. Ver `CONTRIBUTING.md`.
+Código simple y modular, comentarios solo del porqué. Producto English-first (decisión 64): las reglas analíticas emiten identificadores y el texto visible saldrá de catálogos de mensajes; la UI actual sigue en español y no se traduce sin un encargo. Documentación interna en español; terminología competitiva en inglés (`research/competitive_glossary.md`). Commits `feat:|fix:|docs:|refactor:|test:|chore:`. Ver `CONTRIBUTING.md`.

@@ -41,4 +41,4 @@ Criterios: MAE ≤ 90 s ✔ (76,6). Ningún jugador empeora ✔ (4 sin cambio, 2
 - Observaciones manuales propias (2 + 1 partidas): recalcular sobre esas grabaciones requiere autorización expresa. Hasta entonces se conservan como referencia de la v1 (MAE 4,5 s en desarrollo; 34,2 s/edad en la independiente).
 - Caso límite: una orden repartida con `amount = 0` no mueve la cola en v2 (la v1 sí). Es inválido y no aparece en la muestra.
 
-Reproducción: `e6a_validate.py <src> <salida.json> 01328 02280 01864`, adaptado de S2c; vive fuera del repositorio, en la carpeta temporal de la sesión. Datos: `data/external/sage/` (revisión `4a5f4331`).
+Reproducción: `scripts/validate_idle_tc_sage.py --out <salida.json> 01328 02280 01864` (v2) y, con `--src` apuntando al `src/` de `edd74e2`, la v1. El 2026-12-10 reprodujo exactamente las dos filas de MAE (150,3 y 76,6). Datos: `data/external/sage/` (revisión `4a5f4331`), fuera de Git; el script no descarga nada.

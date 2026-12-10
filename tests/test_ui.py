@@ -2,8 +2,16 @@
 import json
 import os, shutil, tempfile, unittest
 from pathlib import Path
+import private_data as P
 from rtslab.storage import results as S
 from rtslab.ui import data as D
+
+
+def setUpModule():
+    """Ninguna prueba del módulo (gráficos con iconos, app) lee config.local.toml ni la carpeta de grabaciones."""
+    root = Path(tempfile.mkdtemp()); unittest.addModuleCleanup(shutil.rmtree, root, True)
+    P.isolate_local_config(root, unittest.addModuleCleanup)
+
 
 MID = "0123456789abcdef"
 

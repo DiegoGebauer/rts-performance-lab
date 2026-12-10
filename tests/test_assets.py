@@ -1,6 +1,7 @@
 """Pruebas de la capa de iconos opcionales. Sin red y sin assets reales: se crean PNG mínimos en un directorio temporal."""
 import base64, os, shutil, tempfile, unittest
 from pathlib import Path
+import private_data as P
 from rtslab.ui import assets as A, data as D
 from test_ui import MID, synth
 from rtslab.storage import results as S
@@ -48,6 +49,7 @@ class UI(unittest.TestCase):
         self.saved = {k: os.environ.get(k) for k in ("RTSLAB_DATA_DIR", "RTSLAB_ASSETS_DIR")}
         os.environ["RTSLAB_DATA_DIR"] = str(self.tmp / "data"); S.save(self.tmp / "data", synth())
         self.addCleanup(self._restore)
+        P.isolate_local_config(self.tmp, self.addCleanup)  # la app no lee config.local.toml ni la carpeta de grabaciones
 
     def _restore(self):
         for k, v in self.saved.items():

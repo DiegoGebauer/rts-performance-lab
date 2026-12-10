@@ -5,8 +5,8 @@ from types import SimpleNamespace
 from unittest import mock
 from mgz import fast
 from mgz.fast.enums import Operation
+import private_data as P
 from rtslab import cli
-from rtslab.config import load
 from rtslab.events.parse import age_arrivals, infer_winner, parse_replay
 from rtslab.ingest import header as H
 from rtslab.ingest import ingest as I
@@ -121,10 +121,10 @@ class ResultTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "a.aoe2record"; p.write_bytes(b"\0" * 100)
             m = parse_replay(p)["meta"]; self.assertFalse(m["usable"]); self.assertTrue(m["errors"][0].startswith("header"))
-        cfg = load(); man = I.load_manifest(cfg["data_dir"] / "raw" / "manifest.jsonl")
+        man = P.manifest()  # partida real: solo con autorización expresa
         if not man:
-            self.skipTest("sin data/raw")
-        src = cfg["data_dir"] / "raw" / man[0]["name"]; data = src.read_bytes()
+            self.skipTest(P.reason("sin data/raw"))
+        data = (P.raw_dir() / man[0]["name"]).read_bytes()
         with tempfile.TemporaryDirectory() as d:
             for cut in (400, len(data) // 2):  # cortada dentro de la cabecera / en medio del cuerpo
                 p = Path(d) / "t.aoe2record"; p.write_bytes(data[:cut])
@@ -245,7 +245,7 @@ class IngestTests(unittest.TestCase):
     def test_cli_guards(self):
         with self.assertRaises(SystemExit):
             cli.classify(0)
-        cfg = dict(load(), data_dir=self.d)
+        cfg = dict(replay_dir=None, data_dir=self.d, my_profile_ids=[], assets_dir=self.d)  # sin leer config.local.toml
         with mock.patch.object(cli, "load", return_value=cfg), self.assertRaises(SystemExit):
             cli.process()  # manifiesto ausente
 
@@ -411,14 +411,15 @@ class PostgameTests(unittest.TestCase):
 
 class Integration(unittest.TestCase):
     def test_raw_replays_parse_and_hash(self):
-        cfg = load(); man = I.load_manifest(cfg["data_dir"] / "raw" / "manifest.jsonl")
+        man = P.manifest()  # partidas reales: solo con autorización expresa
         if not man:
-            self.skipTest("sin data/raw")
-        self.assertEqual(I.verify(cfg["data_dir"] / "raw", man), [])
+            self.skipTest(P.reason("sin data/raw"))
+        raw = P.raw_dir()
+        self.assertEqual(I.verify(raw, man), [])
         for r in man:
             # data/raw recibe cualquier partida utilizable que analice la app: 1v1, equipos o sin ranking
             with self.subTest(match_id=r["match_id"]):
-                p = parse_replay(cfg["data_dir"] / "raw" / r["name"], cfg["my_profile_ids"]); m = p["meta"]
+                p = parse_replay(raw / r["name"], P.profile_ids()); m = p["meta"]
                 self.assertTrue(m["usable"], m["errors"]); self.assertEqual(m["errors"], [])
                 self.assertEqual(m["map_status"], "ok")
                 self.assertEqual({x["civ_status"] for x in p["players"]}, {"ok"})

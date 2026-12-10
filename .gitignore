@@ -43,8 +43,16 @@ config.local.toml
 # Material privado local (inventarios, entorno de agentes, scripts con observaciones personales)
 research/_local/
 
-# Agentes: configuración y logs locales
-.claude/
+# Agentes: configuración y logs locales. Se versiona solo el SKILL.md de las skills de dominio autorizadas,
+# fuente única para Claude y Codex. Una skill nueva o un archivo de referencia se añaden aquí con aprobación.
+.claude/*
+!.claude/skills/
+.claude/skills/*
+!.claude/skills/aoe2-data-validation/
+!.claude/skills/aoe2-replay-analytics/
+!.claude/skills/aoe2-domain-expert/
+.claude/skills/aoe2-*/*
+!.claude/skills/aoe2-*/SKILL.md
 .codex/
 *.log
 

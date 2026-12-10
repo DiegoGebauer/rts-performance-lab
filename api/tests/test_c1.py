@@ -107,7 +107,7 @@ class CoachApiTests(unittest.TestCase):
         self.assertNotIn("Rendición", [entry["title"] for entry in report["moments"]])
 
     def test_catalog_directory_from_environment_is_read_only_and_independent(self):
-        self.assertEqual(Settings().catalog_dir, ROOT / "data")
+        self.assertEqual(Settings().catalog_dir, ROOT / "data")  # private-guard: ok (solo compara la ruta)
         directory = install_catalog(self.catalog_dir)
         original = {path.name: path.read_bytes() for path in directory.iterdir()}
         with patch.dict(os.environ, {"RTSLAB_WEB_CATALOG_DIR": str(self.catalog_dir),

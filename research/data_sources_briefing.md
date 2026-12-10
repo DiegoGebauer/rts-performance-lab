@@ -157,7 +157,7 @@ Además `tests/test_ui.py` (AppTest) aísla los datos con `RTSLAB_DATA_DIR` apun
 | `ozansahal/aoe2-record-viewer` | MIT | 21 nov 2026 | "DE save 67.2 and save 68 are verified" sobre 132 archivos | Parser propio en TypeScript; muestra postgame con `leaderboards` y `world_time` sin pantalla de puntuaciones |
 | `sk8erlucas/aoe2-replays` | MIT | 9 dic 2026 | `mgz` "patched for recent game versions" (sin detallar) | Visor web: reproducción isométrica, build orders, APM |
 | `ulysses-ck/aoe2-replay-video` | MIT | 31 oct 2026 | En especificación | **Aviso**: su README desactiva detecciones basadas en BUILD (Castle, Monastery, SiegeWorkshop, Wonder, AgeUp) "porque `mgz` las lee mal para versiones de juego ≥ 57257" [D]. Es **nuestro build**. Debe contrastarse antes de apoyar el coach en las casas y edificios ordenados |
-| `AoEInsights/mgz-fast` | MIT | archivado (feb 2026) | — | Ya descartado (`technical_feasibility.md`) |
+| `AoEInsights/mgz-fast` | MIT | archivado (feb 2026) | — | Ya descartado (`technical_feasibility.md`); recomprobado el 2026-12-10, sin cambios: `aoe2_referencias_externas.md` |
 | `Mauro0o/AOE2-Analyst` | ? | HTTP 404 | — | No evaluable |
 
 Confirmado **no considerado antes**: `aoe2ct/aoe2rec` como alternativa real con parches por versión, `liouh/aoe2rec`, el visor de `ozansahal` (verificación explícita en saves 67.2 y 68) y el dato del build 57257. Ninguno se ha ejecutado contra tus grabaciones.

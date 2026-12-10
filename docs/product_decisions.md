@@ -91,3 +91,9 @@
     - el reparto entre edificios es una hipótesis.
     
     Nunca se presenta como cota inferior.
+
+71. **Skills de dominio AoE2 y protección de datos privados en pruebas** (2026-12-10).
+    - Skills de desarrollo en `.claude/skills/aoe2-*`, fuente única para Claude y Codex (Codex las lee cuando su encargo las cita; el preflight no cambia). Iniciales: `aoe2-data-validation`, `aoe2-replay-analytics` y `aoe2-domain-expert`. Próximas: `aoe2-strategy-analyst` y `aoe2-competitive-coach`, que incluirá la nomenclatura competitiva. No son el Knowledge Engine ni el recomendador y no guardan datos del juego.
+    - Las pruebas con partidas reales se bloquean por defecto (`tests/private_data.py`): solo se ejecutan con `RTSLAB_ALLOW_PRIVATE_RECORDINGS=1`, definida por el usuario para una ejecución concreta. El audit hook protege contra accesos **accidentales** desde Python; no es un sandbox completo (no cubre extensiones nativas, subprocesos ni código que lo desactive deliberadamente). Las reglas de privacidad siguen siendo la protección principal.
+    - Solo se versiona el `SKILL.md` de las skills autorizadas (lista explícita en `.gitignore`); el resto de `.claude/` sigue ignorado.
+    - AoE2 Openings es la referencia prioritaria para clasificar aperturas, con sus reglas tratadas como hipótesis por civ, mapa, ELO, parche y estilo. AoE2 Coach es referencia de estructura, sin importar sus datos. Build Order Workbench es solo conceptual (GPL-3). `mgz-fast` sigue descartado (`research/aoe2_referencias_externas.md`).
