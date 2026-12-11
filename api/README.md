@@ -15,7 +15,7 @@ El contrato v4 incluye economía, actividad, órdenes e `investment`. Calcula `r
 al leer, a partir del análisis guardado y del catálogo de la build. `review` trae versiones, umbrales,
 hallazgos con identificadores y parámetros JSON, prioridades de resumen y práctica, y límites.
 `strategy` incluye el informe experimental por participante y la evidencia a favor y en contra de
-cada etiqueta. `coach` y `findings` están obsoletos y se conservan hasta C2b.4.
+cada etiqueta. Los hallazgos y las recomendaciones están en `review`, con identificadores de mensajes y evidencia.
 `GET /api/matches/{match_id}/build-order` devuelve el build order paginado con `offset` y `limit`
 (200 por defecto, hasta 500) y un filtro opcional `player`.
 

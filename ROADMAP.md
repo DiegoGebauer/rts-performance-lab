@@ -29,9 +29,10 @@ La limitación principal ya no es la interfaz, sino la calidad y profundidad de 
 | 4 | **C2** | Match Review en 30 s, terminología competitiva en inglés, navegación Match Review · Economy · Military · Strategy · Performance; Técnica → Data & Methodology sin perder información | decisiones 64–66 y 74; criterios en `docs/product_acceptance_criteria.md` | tras K1 e I1; sin rediseño completo |
 | 4a | **C2a** | Estudio visual: tres direcciones con maquetas sintéticas | `docs/design/c2a/` | **aprobado (2026-12-11): Obsidian** con escudos de civ e iconos locales (decisión 76) |
 | 4b | **S1** | Strategy Intelligence: motor de aperturas, transiciones y estrategia general | `docs/tasks/s1_strategy_intelligence.md` | **S1.0 y S1.1 integrados como experimentales (2026-12-11, decisión 77)**; validación con partidas reales etiquetadas pendiente |
-| 4c | **C2b** | Interfaz unificada con S1 e inversión (absorbe I1.4) | decisión 75 | tras S1 |
+| 4c | **C2b** | Interfaz unificada con S1 e inversión (absorbe I1.4): motor de revisión, contrato 4, armazón Obsidian y cinco pestañas | decisión 75; `docs/tasks/c2b_*.md` | **C2b.1–C2b.4 integrados (2026-12-11)**; probado por el usuario con una partida real (aprueba Obsidian, distribución, ancho y navegación) |
+| 4d | **C2b.5** | Estabilización tras la prueba real: presentación y mensajes (5a), motores S1 y de revisión (5b, con aprobación), estudios (5c) | `docs/tasks/c2b_5_estabilizacion_backlog.md` | registrado; sin implementar |
 | — | **K2** | Bonificaciones de civ | `docs/knowledge_engine_v2.md` | pendiente de K-P2/K-P3; incluye la reproducibilidad de `catalog_id` (#18) |
-| 5 | **R2** | Historial | arriba | tras C2 |
+| 5 | **R2** | Historial; propuesta de división R2a–R2d y V-R2 | «Dirección futura: automatización de partidas» | tras C2b.5; división pendiente de aprobación |
 
 Auditoría de métricas: `docs/metrics_history_audit.md` (sin regresiones de cálculo; tres capacidades no expuestas en la web).
 
@@ -56,13 +57,37 @@ Auditoría de métricas: `docs/metrics_history_audit.md` (sin regresiones de cá
 | **W1** | **Subir una grabación, procesarla y ver el análisis**: W1-API (`docs/tasks/w1a_api.md`) y W1-Web (`docs/tasks/w1b_web.md`), Codex `gpt-6.2-sol` medium; arranque: `docs/web_quickstart.md` | **integrado en local** (commit `36f5468`): API 20/20, web 13/13, `run_web.bat` verificado desde el repositorio principal; validado con una grabación real de build 188329 (edades, producción, Idle TC y evidencia coinciden con el resultado ya validado). Abierto: el rating de ambos jugadores se muestra con su valor exacto (ver decisión 46). **Insuficiente como producto** (5 tablas, sin gráficos): auditoría en `docs/product_gap_audit.md`; se corrige con R1 |
 | **R1** | **Partida completa** (recuperar Streamlit, mejor): R1a contrato v2 de la API (`docs/tasks/r1a_api.md`) y R1b análisis web con gráficos (`docs/tasks/r1b_web.md`), Codex `gpt-6.2-sol` medium, secuenciales. Incluye identificación del jugador (Profile ID local o selección manual), hallazgos descriptivos y comparaciones, Recharts (3.11.3, MIT) + SVG propio para el timeline | **integrado (2026-12-10)**: `docs/tasks/r1_auditoria.md`; probado por el usuario con partidas reales |
 | **C1** | **Identidad, resultado e Informe del Coach v0** (`docs/tasks/c1_identidad_resultado_coach.md`, corrección `docs/tasks/c1_correccion.md`), Codex `gpt-6.2-sol` medium sobre R1 | **integrado (2026-12-10)**: `docs/tasks/c1_auditoria.md`; reglas corregidas directamente por Claude; evaluado por el usuario con una partida real (identidad, resultado e iconos correctos; Informe aún extenso y terminología poco natural) |
-| **R2** | **Mi historial**: repositorio con versiones, subida múltiple y de carpeta iniciada por el usuario (no es la experiencia comercial definitiva), dashboard con ELO propio, V/D, civilización y mapa; arquitectura de proveedores online desacoplada y sin integraciones | aprobado como dirección; sin ejecutar |
+| **R2** | **Mi historial**: repositorio con versiones, subida múltiple y de carpeta iniciada por el usuario (no es la experiencia comercial definitiva), dashboard con ELO propio, V/D, civilización y mapa; arquitectura de proveedores online desacoplada y sin integraciones. Propuesta de división en R2a–R2d (ver «Dirección futura: automatización de partidas») | aprobado como dirección; división propuesta; sin ejecutar |
 | **R3** | **Hallazgos y Coach v0**: reglas verificadas, perfil de competencias, objetivos, alternativas; cinco dimensiones del Coach | aprobado como dirección; objetivo central |
 | **R4** | **Beta privada gratuita**: privacidad y retención (incluida la política del rating rival), borrado, versionado y compatibilidad mínimos, explorador interno de civilizaciones | aprobado como dirección |
 | ~~W2~~ | Sustituida por R1–R2 (vista completa, `mi jugador`, carga múltiple) | **absorbida** |
 | W3 | Cuentas, PostgreSQL | **tras R4**, solo si la beta lo exige |
 | ~~W4~~ | Coach v0 | **absorbido en R3** |
 | W5 | Sincronización autorizada | solo con autorización escrita de Microsoft/World's Edge |
+
+## Dirección futura: automatización de partidas (registrada el 2026-12-11)
+La carga manual de grabaciones es una solución temporal de la Alpha, no la experiencia definitiva. El objetivo es que el usuario pueda:
+- buscar y asociar su perfil de Age of Empires II;
+- consultar su historial de partidas;
+- obtener automáticamente las grabaciones disponibles mediante **fuentes autorizadas**;
+- analizar automáticamente las partidas terminadas;
+- consultar resultados sin volver a cargar ni procesar una partida ya analizada.
+
+La **carga manual se mantiene** como alternativa para partidas privadas o no disponibles online.
+
+**Límites.** Sin endpoints privados, sin scraping no autorizado, sin monitorización del juego ni del equipo, y sin credenciales de Steam o Microsoft. Valen los principios de la dirección de producto (arriba) y la decisión 53. Nada de esto se implementa sin aprobación.
+
+**Propuesta de división de R2 (pendiente de aprobación):**
+
+| Id | Incremento | Depende de | Notas |
+|---|---|---|---|
+| **R2a** | **Perfil e historial local**: asociar el perfil propio a partir de las partidas ya cargadas (Profile ID local o selección manual), un repositorio versionado por partida, deduplicación para no reprocesar lo ya analizado, subida múltiple o de carpeta iniciada por el usuario, y un historial con ELO, V/D, civilización y mapa | C2b.5a; E2 (versionado) | Sin red. Es el R2 actual sin la parte online |
+| **R2b** | **Descubrimiento online**: buscar un perfil y consultar su historial de partidas mediante una fuente autorizada | V-R2 favorable | Solo metadatos de partidas y perfil, con la privacidad y la visibilidad de cada jugador |
+| **R2c** | **Adquisición de grabaciones**: obtener las grabaciones disponibles de partidas terminadas mediante una fuente autorizada | V-R2 favorable; R2b | Solo lectura; la carga manual sigue disponible |
+| **R2d** | **Procesamiento automático**: cola de análisis de las partidas nuevas, con reanálisis versionado y sin duplicados | R2a; R2c (o carga manual) | Reutiliza el worker de la API; sin procesos en el equipo del jugador |
+| **V-R2** | **Investigación de viabilidad técnica y permisos de acceso** (separada de la implementación): fuentes, términos de uso, permisos escritos necesarios, límites de uso, privacidad y retención | — | Usa `research/official_sources_matrix.md` y `research/proposal_world_edge.md`. Su resultado decide si R2b y R2c existen y cómo; se registra como decisión |
+
+R2a no depende de V-R2 y puede avanzar sola. R2b y R2c no empiezan sin un resultado favorable de V-R2 y la autorización correspondiente (W5).
 
 ## P0: antes de ampliar
 1. Revisión colaborativa de arquitectura (`docs/architecture_review.md`) y del PR de Alpha 0.2.
