@@ -3,7 +3,7 @@ import snapshots from "./coach-fixtures.json";
 import { coachIds } from "./fixtures.mjs";
 
 type Fixture = "investReady" | "investTeam" | "investPartial" | "investNoCatalog" | "investUnavailable";
-type Route = "economia" | "militar";
+type Route = "economy" | "military";
 const resourceKeys = ["food", "wood", "gold", "stone"] as const;
 type Amounts = Record<typeof resourceKeys[number], number>;
 const ageNames = ["Dark Age", "Feudal Age", "Castle Age", "Imperial Age"] as const;
@@ -12,9 +12,9 @@ const amounts = (values: Amounts) => resourceKeys.map((key) => format.format(val
 const section = (block: Locator, heading: string) =>
   block.locator(".investment-table").filter({ has: block.page().getByRole("heading", { name: heading, exact: true }) });
 
-async function open(page: Page, fixture: Fixture, route: Route = "economia") {
+async function open(page: Page, fixture: Fixture, route: Route = "economy") {
   await page.goto(`/matches/${coachIds[fixture]}/${route}`);
-  const block = page.getByRole("region", { name: route === "economia" ? "Nominal Investment" : "Military investment", exact: true });
+  const block = page.getByRole("region", { name: route === "economy" ? "Nominal Investment" : "Military investment", exact: true });
   await expect(block).toBeVisible();
   return block;
 }
@@ -60,7 +60,7 @@ test("a team game shows every participant and a known zero for the one without o
   await selector.getByRole("button").last().click();
   await expect(block.locator(".investment-amount")).toHaveText(amounts(last.views!.principal.total));
 
-  const military = await open(page, "investTeam", "militar");
+  const military = await open(page, "investTeam", "military");
   await military.getByRole("group", { name: "Participant", exact: true }).getByRole("button").last().click();
   await expect(military.getByText("Sin órdenes militares valoradas", { exact: false })).toBeVisible();
 });
@@ -69,7 +69,7 @@ test("partial coverage stays visible in Economy and Military", async ({ page }) 
   const { investment, identity } = snapshots.investPartial;
   const ratio = investment.participants.find((p) => p.player === identity.me)!.coverage.ratio!;
   const percentage = new Intl.NumberFormat("es-CL", { maximumFractionDigits: 1 }).format(ratio * 100);
-  for (const route of ["economia", "militar"] as const) {
+  for (const route of ["economy", "military"] as const) {
     const block = await open(page, "investPartial", route);
     await expect(block.locator(".investment-coverage")).toHaveText(`Parcial: ${percentage} % de las órdenes tienen coste conocido`);
     await expect(section(block, "Investment by age").getByText("Dato no disponible").first()).toBeAttached();
@@ -80,7 +80,7 @@ test("unavailable and missing catalogs never show resource amounts", async ({ pa
   const { identity, players, investment } = snapshots.investNoCatalog;
   const orderedPlayers = [players.find((p) => p.number === identity.me)!, ...players.filter((p) => p.number !== identity.me)];
   const total = investment.participants.reduce((sum, p) => sum + p.orders.raw, 0);
-  for (const route of ["economia", "militar"] as const) {
+  for (const route of ["economy", "military"] as const) {
     const missing = await open(page, "investNoCatalog", route);
     await expect(missing.getByText(/Importa el catálogo de esta build/)).toBeVisible();
     const rows = missing.getByRole("list", { name: "Recorded orders" }).getByRole("listitem");
@@ -101,7 +101,7 @@ test("unavailable and missing catalogs never show resource amounts", async ({ pa
 });
 
 test("only the Military category feeds the military chart and age table", async ({ page }) => {
-  const block = await open(page, "investReady", "militar");
+  const block = await open(page, "investReady", "military");
   await expect(block.getByText("Coste base de las unidades militares ordenadas. No es el valor del ejército vivo, ni la producción efectiva, ni el daño causado.")).toBeVisible();
   const { investment, identity } = snapshots.investReady;
   const principal = investment.participants.find((p) => p.player === identity.me)!.views!.principal;
@@ -109,8 +109,8 @@ test("only the Military category feeds the military chart and age table", async 
   for (const age of ageNames) {
     await expectAmounts(byAge.getByRole("row").filter({ hasText: age }), principal.by_age_category[age].military_unit);
   }
-  await expect(block.locator(".line-chart")).toHaveAttribute("aria-hidden", "true");
-  await block.getByText("Chart values", { exact: true }).click();
+  await expect(block.locator(".metric-chart")).toHaveAttribute("aria-hidden", "true");
+  await block.getByText(/All resource values/).click();
   const rows = block.locator(".detail").getByRole("row");
   await expect(rows).toHaveCount(principal.timeline_by_category.military_unit.length + 1);
   await expectAmounts(rows.last(), principal.timeline_by_category.military_unit.at(-1)!);
@@ -118,7 +118,7 @@ test("only the Military category feeds the military chart and age table", async 
 
 test("the sensitivity scenario appears only inside the collapsed methodology", async ({ page }) => {
   const block = await open(page, "investReady");
-  const method = block.locator("details.method");
+  const method = block.locator("details.method").filter({ hasText: "Cómo se calculó" });
   const sensitivity = block.getByRole("heading", { name: "Sensitivity scenario: amount × buildings" });
   await expect(sensitivity).toBeHidden();
   await method.getByText("Cómo se calculó", { exact: true }).click();
@@ -129,7 +129,7 @@ test("the sensitivity scenario appears only inside the collapsed methodology", a
   const views = investment.participants.find((p) => p.player === identity.me)!.views!;
   await expectAmounts(method.getByRole("table").nth(0).getByRole("row").last(), views.raw_orders.total);
   await expectAmounts(method.getByRole("table").nth(1).getByRole("row").last(), views.amount_per_building.total);
-  await expect(block.locator(".line-chart .recharts-line")).toHaveCount(4);
+  await expect(block.locator(".metric-chart .recharts-line")).toHaveCount(2);
 });
 
 for (const fixture of ["investReady", "investTeam", "investNoCatalog"] as const) {
@@ -138,15 +138,15 @@ for (const fixture of ["investReady", "investTeam", "investNoCatalog"] as const)
       test.setTimeout(60_000);
       await page.setViewportSize({ width, height });
       await page.emulateMedia({ reducedMotion: "reduce" });
-      for (const route of ["economia", "militar"] as const) {
+      for (const route of ["economy", "military"] as const) {
         const block = await open(page, fixture, route);
         const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
         await expect.poll(overflow).toBe(0);
-        if (width === 1280 || width === 1920 || (width === 390 && route === "economia")) {
+        if (width === 1280 || width === 1920 || (width === 390 && route === "economy")) {
           await page.screenshot({ fullPage: true, path: `test-results/screens/i1/${fixture}-${route}-${width}.png` });
         }
-        if (fixture !== "investNoCatalog" && route === "economia") {
-          await block.locator("details.method summary").click();
+        if (fixture !== "investNoCatalog" && route === "economy") {
+          await block.getByText("Cómo se calculó", { exact: true }).click();
           await expect.poll(overflow).toBe(0);
         }
       }

@@ -1,5 +1,5 @@
-import { CoachReport } from "../../../components/coach";
+﻿import { Review } from "../../../components/review";
 
 export default function Page() {
-  return <CoachReport />;
+  return <Review />;
 }

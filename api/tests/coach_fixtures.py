@@ -1,5 +1,6 @@
 """Escenarios sintéticos compartidos con Playwright mediante capturas del contrato HTTP."""
 
+import ast
 import hashlib
 import json
 import sys
@@ -7,6 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from fastapi.testclient import TestClient
+from rtslab.analysis import review, review_rules, strategy, strategy_rules
 from rtslab.knowledge import aoe2techtree, catalog
 from rtslab.metrics.metrics import compute, orders
 
@@ -255,6 +257,29 @@ def save_investment_fixture(repo: SQLiteRepository, case: str) -> str:
     return "/api/matches/" + repo.save_match(Work("fixture", sha, signature(), 1), result)
 
 
+def message_ids():
+    limits = set()
+    # Los límites se emiten como literales y algunos no aparecen en los escenarios.
+    for module in (review, strategy):
+        source = ast.parse(Path(module.__file__).read_text(encoding="utf8"))
+        for node in ast.walk(source):
+            if isinstance(node, ast.Assign) and any(
+                isinstance(target, ast.Name) and target.id == "limits" for target in node.targets
+            ) and isinstance(node.value, ast.Set):
+                limits.update(ast.literal_eval(node.value))
+            if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                    and isinstance(node.func.value, ast.Name) and node.func.value.id == "limits"
+                    and node.func.attr == "add"):
+                limits.add(ast.literal_eval(node.args[0]))
+    return dict(
+        findings=sorted(review_rules.RULES),
+        types=sorted({rule.type for rule in review_rules.RULES.values()}),
+        habits=sorted({rule.practice_habit for rule in review_rules.RULES.values() if rule.practice_habit}),
+        labels=sorted(rule["label"] for rule in strategy_rules.RULES),
+        limits=sorted(limits),
+    )
+
+
 def write_web_fixtures(target: Path):
     exported = {}
     for case in (*CASES, *INVESTMENT_CASES, *STRATEGY_CASES):
@@ -282,6 +307,7 @@ def write_web_fixtures(target: Path):
                     exported[case] = {key: payload[key] for key in
                                       ("contract_version", "identity", "result", "players", "coach", "header",
                                        "investment", "review", "strategy")}
+    exported["messageIds"] = message_ids()
     target.write_text("{\n" + ",\n".join(f"  {json.dumps(case)}: {json.dumps(data, ensure_ascii=False)}"
                                        for case, data in exported.items()) + "\n}\n", encoding="utf8")
 

@@ -1,5 +1,3 @@
-import { TimelinePage } from "../../../../components/sections";
+import { legacyRoute } from "../legacy-route";
 
-export default function Page() {
-  return <TimelinePage />;
-}
+export default legacyRoute("data");

@@ -1,27 +1,23 @@
 "use client";
 
 import { useState } from "react";
-import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import {
   ageRows, categories, coveragePercent, defaultParticipant, investmentMessage, investmentNumber,
   methodTotals, resources, resourceValue, type Investment, type InvestmentParticipant,
   type InvestmentPoint, type InvestmentView, type Resource, type Resources,
 } from "../lib/investment";
-import { clock } from "../lib/match-events";
 import { Bar, ChartBlock } from "./charts";
 import { Detail } from "./events";
 import { LocalIcon } from "./local-icon";
-import { PlayerKey, useMatch } from "./match";
+import { playerCiv, PlayerKey, useMatch } from "./match";
+import { MetricChart } from "./obsidian/metric-chart";
 import { Empty, EvidenceMark, Method } from "./metric";
 import { Button, Table } from "./ui";
 
 const economyNote = "Coste base de lo que se ordenó. No es lo gastado ni lo producido.";
 const militaryNote = "Coste base de las unidades militares ordenadas. No es el valor del ejército vivo, ni la producción efectiva, ni el daño causado.";
 const resourceLabels = resources.map(([, label]) => label);
-const color = (resource: Resource) => resource === "wood"
-  ? "color-mix(in srgb, var(--color-wood) 80%, var(--color-ink))"
-  : `var(--color-${resource})`;
-const minutes = new Intl.NumberFormat("es-CL", { maximumFractionDigits: 1 });
+const color = (resource: Resource) => resource === "gold" ? "var(--gold-res)" : `var(--${resource})`;
 const seconds = new Intl.NumberFormat("es-CL", { maximumFractionDigits: 3 });
 
 function ResourceNumber({ value }: { value: number | null }) {
@@ -35,7 +31,7 @@ function ResourceCells({ values, partial, maximum }: { values?: Resources; parti
     const value = resourceValue(values?.[resource], partial);
     return <td key={resource}>
       <ResourceNumber value={value} />
-      {value !== null && maximum !== undefined && <Bar value={value} maximum={maximum} color={color(resource)} />}
+      {value !== null && maximum !== undefined && <Bar value={value} maximum={maximum} color="var(--muted)" />}
     </td>;
   });
 }
@@ -55,7 +51,7 @@ function ResourceStrip({ view, partial }: { view: InvestmentView; partial: boole
                 const amount = view.by_category[category]?.[resource];
                 return amount > 0 && <span key={category} data-category={category}
                   title={`${name} · ${investmentNumber(amount)} ${label}`}
-                  style={{ width: `${100 * amount / total}%`, backgroundColor: color(resource) }} />;
+                  style={{ width: `${100 * amount / total}%`, backgroundColor: "var(--muted)" }} />;
               })}
             </div>
           </dd>
@@ -68,56 +64,44 @@ function ResourceStrip({ view, partial }: { view: InvestmentView; partial: boole
   </>;
 }
 
-function CumulativeInvestment({ timeline, partial, duration }: {
-  timeline: InvestmentPoint[]; partial: boolean; duration: number | null;
+function CumulativeInvestment({ timeline, partial, duration, military, selected }: {
+  timeline: InvestmentPoint[]; partial: boolean; duration: number | null; military: boolean; selected: number;
 }) {
+  const { match, players, pair } = useMatch();
   const caption = "Los escalones marcan los momentos en que se valoraron órdenes.";
-  const last = timeline.at(-1);
-  if (!last) return <ChartBlock title="Cumulative investment" caption={caption}>
+  if (!timeline.length) return <ChartBlock title="Cumulative investment" caption={caption}>
     <Empty reason="Sin órdenes valoradas para el gráfico." />
   </ChartBlock>;
-  const end = Math.max(1, (duration ?? 0) / 60, last.t_s / 60);
-  const interval = Math.max(1, Math.ceil(end / 25) * 5);
-  const ticks = end < 5 ? undefined : Array.from({ length: Math.floor(end / interval) + 1 }, (_, i) => i * interval);
-  const samples = timeline.map((point) => ({ minute: point.t_s / 60,
-    food: resourceValue(point.food, partial), wood: resourceValue(point.wood, partial),
-    gold: resourceValue(point.gold, partial), stone: resourceValue(point.stone, partial),
+  const chartPlayers = players.map((player) => ({
+    id: player.number, name: player.label, color: player.color, civ: playerCiv(player),
+    muted: !match.header.duel_confirmed && !!pair && !pair.includes(player.number),
   }));
-  if (!partial && samples[0].minute > 0) samples.unshift({ minute: 0, food: 0, wood: 0, gold: 0, stone: 0 });
-  const lastSample = samples.at(-1)!;
-  if (lastSample.minute < end) samples.push({ ...lastSample, minute: end });
-
-  return <ChartBlock title="Cumulative investment" caption={caption}>
-    <ul className="investment-key">{resources.map(([resource, label]) => <li key={resource}>
-      <i className="investment-dot" style={{ backgroundColor: color(resource) }} aria-hidden="true" />{label}
-    </li>)}</ul>
-    <div className="line-chart" aria-hidden="true">
-      <ResponsiveContainer width="100%" height={206} minWidth={0} initialDimension={{ width: 420, height: 206 }}>
-        <LineChart data={samples} margin={{ top: 10, right: 22, bottom: 8, left: 0 }} accessibilityLayer={false}>
-          <CartesianGrid vertical={false} stroke="var(--color-rule)" />
-          <XAxis dataKey="minute" type="number" domain={[0, end]} ticks={ticks}
-            tickFormatter={(value) => `${minutes.format(value)} min`} stroke="var(--color-muted)"
-            tickLine={false} tickMargin={9} minTickGap={24} fontSize={12} />
-          <YAxis width={60} allowDecimals={false} tickFormatter={investmentNumber} stroke="var(--color-muted)"
-            tickLine={false} axisLine={false} tickMargin={6} fontSize={12} />
-          <Tooltip isAnimationActive={false} labelFormatter={(value) => clock(Number(value) * 60)}
-            formatter={(value, name) => [typeof value === "number" ? investmentNumber(value) : value, name]}
-            contentStyle={{ background: "var(--color-canvas)", borderColor: "var(--color-muted)", color: "var(--color-ink)" }}
-            itemStyle={{ color: "var(--color-ink)" }} labelStyle={{ color: "var(--color-ink)" }} />
-          {resources.map(([resource, label]) => <Line key={resource} name={label} dataKey={resource}
-            type="stepAfter" stroke={color(resource)} strokeWidth={2}
-            dot={samples.filter((sample) => sample[resource] !== null).length === 1} isAnimationActive={false} />)}
-        </LineChart>
-      </ResponsiveContainer>
-    </div>
-    <Detail label="Chart values">
+  const metrics = resources.map(([resource, label]) => ({
+    id: resource, label, evidence: "estimated" as const,
+    samples: Object.fromEntries(match.investment.participants.map((entry) => {
+      const view = entry.views?.principal;
+      const points = military ? view?.timeline_by_category.military_unit : view?.timeline;
+      const samples = (points ?? []).map((point) => ({
+        seconds: point.t_s, value: resourceValue(point[resource], entry.coverage.partial),
+      }));
+      if (!entry.coverage.partial && samples.length > 0 && samples[0].seconds > 0) samples.unshift({ seconds: 0, value: 0 });
+      const last = samples.at(-1);
+      if (last && duration !== null && last.seconds < duration) samples.push({ ...last, seconds: duration });
+      return [entry.player, samples];
+    })),
+  }));
+  return <>
+    <MetricChart key={military ? "military" : "economy"} title="Cumulative investment" players={chartPlayers}
+      metrics={metrics} duration={duration} />
+    <p className="caption">{caption}</p>
+    <Detail label={`All resource values · ${players.find((p) => p.number === selected)?.label ?? ""}`}>
       <Table columns={["Time (s)", ...resourceLabels]}>
         {timeline.map((point) => <tr key={point.t_s}>
           <th scope="row">{seconds.format(point.t_s)}</th><ResourceCells values={point} partial={partial} />
         </tr>)}
       </Table>
     </Detail>
-  </ChartBlock>;
+  </>;
 }
 
 function ByAge({ view, partial, military }: { view: InvestmentView; partial: boolean; military: boolean }) {
@@ -246,7 +230,7 @@ export function InvestmentBlock({ military = false }: { military?: boolean }) {
         {military && !principal.timeline_by_category.military_unit.length
           ? <Empty reason="Sin órdenes militares valoradas" /> : <>
             <CumulativeInvestment timeline={military ? principal.timeline_by_category.military_unit : principal.timeline}
-              partial={partial} duration={typeof duration === "number" ? duration : null} />
+              partial={partial} duration={typeof duration === "number" ? duration : null} military={military} selected={entry.player} />
             <div className="investment-breakdown" data-military={military}>
               <ByAge view={principal} partial={partial} military={military} />
               {!military && <ByCategory view={principal} partial={partial} />}

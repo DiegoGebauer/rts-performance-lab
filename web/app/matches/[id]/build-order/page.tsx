@@ -1,5 +1,3 @@
-import { BuildOrder } from "../../../../components/build-order";
+import { legacyRoute } from "../legacy-route";
 
-export default function Page() {
-  return <BuildOrder />;
-}
+export default legacyRoute("strategy");

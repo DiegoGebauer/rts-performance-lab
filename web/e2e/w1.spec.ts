@@ -29,12 +29,12 @@ test("sube directo, muestra progreso y abre un análisis que se puede volver a v
   await expect(page.getByTestId("processing-indicator")).toBeVisible();
   await expect(page.getByText("Listo", { exact: true })).toBeVisible();
   await expect(page).toHaveURL(complete);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Victoria");
-  await page.getByRole("link", { name: "Resumen", exact: true }).first().click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Victory");
+  await page.getByText("Report and summary details", { exact: true }).click();
   await expect(page.getByText("31 TC-segundos", { exact: true })).toBeVisible();
   await expect(page.getByText(/sin afiliación con Microsoft/)).toBeVisible();
   await page.reload();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Resumen");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Victory");
   await page.goto("/");
   await selectReplay(page, scenario);
   const duplicate = page.waitForResponse((response) => response.url().endsWith("/api/uploads") && response.status() === 200);

@@ -1,5 +1,3 @@
-import { Military } from "../../../../components/sections";
+import { legacyRoute } from "../legacy-route";
 
-export default function Page() {
-  return <Military />;
-}
+export default legacyRoute("military");

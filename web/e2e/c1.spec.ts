@@ -7,11 +7,11 @@ const headers = { Origin: "http://localhost:3000" };
 
 test("victoria por perfil, nombres y veredicto en la ruta por defecto", async ({ page }) => {
   await page.goto(match("victory"));
-  await expect(page.getByRole("heading", { name: "Victoria", level: 1 })).toBeVisible();
-  await expect(page.getByText("Inferida de una rendición", { exact: true })).toBeVisible();
-  await expect(page.getByText("Ganó Demo Azul (Franks). Demo Rojo se rindió en el 35:00.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Victory/, level: 1 })).toBeVisible();
+  await expect(page.locator(".match-center .evidence-tag")).toHaveText("◐ Reconstructed");
+  await expect(page.locator(".match-meta")).toContainText("Demo Rojo resigned");
   await expect(page.getByRole("button", { name: "Sí, soy yo" })).toHaveCount(0);
-  await expect(page.locator(".coach-crest svg")).toHaveCount(2);
+  await expect(page.locator(".identity-player svg")).toHaveCount(2);
 });
 
 test("derrota desde el recorder, elección manual y perfil recordado sin ID", async ({ page }) => {
@@ -20,12 +20,12 @@ test("derrota desde el recorder, elección manual y perfil recordado sin ID", as
   await page.request.put(identity, { data: { player: null }, headers });
   try {
     await page.goto(match("recorder"));
-    await expect(page.getByRole("heading", { name: "Derrota", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Defeat/, level: 1 })).toBeVisible();
     await expect(page.getByText("Te identificamos como Demo Rojo porque la grabación se guardó desde su partida")).toBeVisible();
     await page.getByRole("button", { name: "No soy yo" }).click();
     await expect(page.getByRole("button", { name: "Soy Demo Azul" })).toBeVisible();
     await page.getByRole("button", { name: "Soy Demo Azul" }).click();
-    await expect(page.getByRole("heading", { name: "Victoria", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Victory/, level: 1 })).toBeVisible();
     await page.request.put(identity, { data: { player: null }, headers });
     await page.reload();
     const request = page.waitForRequest((r) => r.method() === "PUT" && r.url() === profile);
@@ -42,7 +42,7 @@ test("derrota desde el recorder, elección manual y perfil recordado sin ID", as
 
 test("perfil ausente mantiene visible al ganador y no toma al recorder por el usuario", async ({ page }) => {
   await page.goto(match("absent"));
-  await expect(page.getByRole("heading", { name: "Ganó Demo Azul", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Demo Azul won/, level: 1 })).toBeVisible();
   await expect(page.getByRole("button", { name: "Soy Demo Rojo" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Sí, soy yo" })).toHaveCount(0);
   await expect(page.locator(".coach-report")).toHaveAttribute("data-state", "limited");
@@ -50,32 +50,37 @@ test("perfil ausente mantiene visible al ganador y no toma al recorder por el us
 
 test("sin rendición conserva el motivo del ganador desconocido", async ({ page }) => {
   await page.goto(match("noResign"));
-  await expect(page.getByRole("heading", { name: "Ganador no determinado", level: 1 })).toBeVisible();
-  await expect(page.getByText(/Se requiere una única rendición/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Result unknown/, level: 1 })).toBeVisible();
+  await page.getByRole("link", { name: "Data & Methodology" }).click();
+  await expect(page.getByText(/Se requiere una única rendición/).first()).toBeVisible();
   await expect(page.locator('[data-type="recommendation"]')).toHaveCount(0);
 });
 
 test("versión sin validar y datos faltantes no generan valores ni recomendaciones", async ({ page }) => {
   await page.goto(match("unvalidated"));
+  await page.getByText("Report and summary details", { exact: true }).click();
   await expect(page.locator(".coach-report")).toHaveAttribute("data-state", "insufficient");
   await expect(page.getByText(/Sin recomendaciones porque la versión de guardado no está validada/)).toBeVisible();
   await expect(page.locator('[data-type="verified_error"], [data-type="recommendation"]')).toHaveCount(0);
   await page.goto(match("limitedData"));
+  await page.getByText("Report and summary details", { exact: true }).click();
   await expect(page.locator(".coach-report")).toHaveAttribute("data-state", "limited");
   await expect(page.getByText("Demo Rojo: sin lectura clara.")).toBeVisible();
-  await expect(page.getByText("Llegada a Feudal", { exact: true })).toHaveCount(0);
+  await expect(page.locator(".coach-report").getByText("Llegada a Feudal", { exact: true })).toHaveCount(0);
   await expect(page.locator('[data-type="verified_error"], [data-type="recommendation"]')).toHaveCount(0);
 });
 
 test("Fast Castle frente a Feudal omite el delta de Feudal y conserva Castillos", async ({ page }) => {
   await page.goto(match("fastCastle"));
+  await page.getByText("Report and summary details", { exact: true }).click();
   await expect(page.getByText("Demo Azul: Fast Castle.")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Llegada a Feudal", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Llegada a Castillos", exact: true }).first()).toBeVisible();
+  await expect(page.locator(".coach-report").getByRole("heading", { name: "Llegada a Feudal", exact: true })).toHaveCount(0);
+  await expect(page.locator(".coach-report").getByRole("heading", { name: "Llegada a Castillos", exact: true }).first()).toBeVisible();
 });
 
 test("Wheelbarrow sin ordenar es un hecho contextual con práctica y el catálogo filtra las alternativas militares", async ({ page }) => {
   await page.goto(match("wheelbarrow"));
+  await page.getByText("Report and summary details", { exact: true }).click();
   const omission = page.locator('[data-type="fact"]').filter({ has: page.getByRole("heading", { name: "Sin orden de Wheelbarrow" }) });
   await expect(page.locator('[data-type="verified_error"]')).toHaveCount(0);
   await expect(omission.getByRole("heading", { name: "Sin orden de Wheelbarrow" })).toBeVisible();
@@ -87,12 +92,13 @@ test("Wheelbarrow sin ordenar es un hecho contextual con práctica y el catálog
   await firstMark.click();
   await expect(page).toHaveURL(/#momento-1$/);
   await page.goto(match("missingCounter"));
-  await expect(page.getByRole("heading", { name: "Victoria", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Victory/, level: 1 })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Escaramuzadores frente a órdenes de Arqueros" })).toHaveCount(0);
 });
 
 test("sin catálogo el informe indica qué reglas quedaron sin verificar", async ({ page }) => {
   await page.goto(match("noCatalog"));
+  await page.getByText("Report and summary details", { exact: true }).click();
   await expect(page.getByRole("heading", { name: "Sin orden de Wheelbarrow" })).toHaveCount(0);
   await expect(page.locator('[data-type="verified_error"], [data-type="recommendation"]')).toHaveCount(0);
   await expect(page.getByText(/reglas de desbloqueo o requisitos sin verificar/)).toBeVisible();
@@ -100,6 +106,7 @@ test("sin catálogo el informe indica qué reglas quedaron sin verificar", async
 
 test("el Informe presenta las órdenes de forma real y coloca los centros urbanos en la lectura", async ({ page }) => {
   await page.goto(match("realShape"));
+  await page.getByText("Report and summary details", { exact: true }).click();
   const report = page.locator(".coach-report");
   const reading = page.getByRole("region", { name: "Lectura de la partida" });
   const hypotheses = report.locator("section").filter({ has: page.getByRole("heading", { name: "Hipótesis por explorar" }) });

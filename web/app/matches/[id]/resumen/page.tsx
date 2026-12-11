@@ -1,5 +1,3 @@
-import { Summary } from "../../../../components/sections";
+import { legacyRoute } from "../legacy-route";
 
-export default function Page() {
-  return <Summary />;
-}
+export default legacyRoute("");

@@ -8,11 +8,11 @@ export const ageNames: Record<Age, string> = {
 };
 export const ageKeys = Object.keys(ageNames) as Age[];
 export const eventKinds = {
-  age: { label: "Avance de edad", color: "#c9a227" },
+  age: { label: "Avance de edad", color: "#cfd8e6" },
   build: { label: "Construcción", color: "#8fa3b8" },
   research: { label: "Tecnología", color: "#b58cd9" },
   train: { label: "Producción", color: "#59b88c" },
-  market: { label: "Mercado", color: "#d4af37" },
+  market: { label: "Mercado", color: "#9ba5b4" },
   other: { label: "Otros", color: "#777f8a" },
 } satisfies Record<EventKind, { label: string; color: string }>;
 export const kindKeys = Object.keys(eventKinds) as EventKind[];

@@ -2,15 +2,15 @@ import { expect, test, type Page } from "@playwright/test";
 import { fullBuild, ids } from "./fixtures.mjs";
 
 const path = (id: string, section = "") => `/matches/${id}${section ? "/" + section : ""}`;
-const base = path(ids.complete, "resumen");
+const base = path(ids.complete, "");
 const api = "http://localhost:8100";
 
 async function openSection(page: Page, id = ids.complete, section = "") {
   await page.goto(path(id, section));
-  await expect(page.getByRole("navigation", { name: "Secciones de la partida" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Match sections" })).toBeVisible();
 }
 
-test("la cabecera persiste al navegar las ocho secciones y la leyenda se abre con teclado", async ({ page }) => {
+test("la cabecera persiste al navegar las cinco pestañas y la leyenda se abre con teclado", async ({ page }) => {
   const matchReads = async () => (await (await page.request.get(`${api}/__test/match-reads?match=${ids.complete}`)).json()).count;
   const initialReads = await matchReads();
   const errors: string[] = [];
@@ -23,22 +23,21 @@ test("la cabecera persiste al navegar las ocho secciones y la leyenda se abre co
     if (!["http://localhost:3000", api].includes(new URL(request.url()).origin)) external.push(request.url());
   });
   await openSection(page);
-  const nav = page.getByRole("navigation", { name: "Secciones de la partida" });
+  const nav = page.getByRole("navigation", { name: "Match sections" });
+  for (const [label, heading] of [["Economy", "Economía"], ["Military", "Militar"], ["Strategy", "Build order"],
+    ["Performance", "Actividad"], ["Match Review", "What stood out"]]) {
+    await nav.getByRole("link", { name: label, exact: true }).click();
+    await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
+    await expect(nav.getByRole("link", { name: label, exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("heading", { name: /Victory/, level: 1 })).toBeVisible();
+  }
+  await page.getByRole("link", { name: "Data & Methodology" }).click();
+  await expect(page.getByRole("heading", { name: "Técnica", exact: true })).toBeVisible();
   const legend = page.getByText("Cómo leer la evidencia");
   await legend.focus();
   await page.keyboard.press("Enter");
   await expect(page.getByText("Registrado en la grabación.")).toBeVisible();
-  for (const label of ["Economía", "Militar", "Build order", "Timeline", "Actividad", "Técnica", "Resumen"]) {
-    await nav.getByRole("link", { name: label, exact: true }).click();
-    await expect(page.getByRole("heading", { name: label, exact: true, level: 1 })).toBeVisible();
-    await expect(nav.getByRole("link", { name: label, exact: true })).toHaveAttribute("aria-current", "page");
-    await expect(page.getByText("Victoria", { exact: true })).toBeVisible();
-    await expect(page.getByText("Registrado en la grabación.")).toBeVisible();
-    await expect(page.getByText("1474", { exact: true })).toBeVisible();
-  }
-  await nav.getByRole("link", { name: "Informe", exact: true }).click();
-  await expect(nav.getByRole("link", { name: "Informe", exact: true })).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("heading", { name: "Victoria", level: 1 })).toBeVisible();
+  await expect(page.getByText("1474", { exact: true })).toBeVisible();
   expect(external).toEqual([]);
   expect(errors).toEqual([]);
   expect(await matchReads()).toBe(initialReads + 1);
@@ -48,28 +47,30 @@ test("aplica la selección manual al resultado y al orden de carriles", async ({
   // Restaura el estado si se ejecuta la prueba más de una vez sobre el mismo servidor.
   await page.request.put(`${api}${path(ids.unknown).replace("/matches", "/api/matches")}/identity`,
     { headers: { Origin: "http://localhost:3000" }, data: { player: null } });
-  await openSection(page, ids.unknown, "resumen");
+  await openSection(page, ids.unknown);
+  await page.getByText("Report and summary details", { exact: true }).click();
   await expect(page.getByText("No sé cuál eres")).toBeVisible();
-  await expect(page.getByText("Ganó Jugador 1", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Jugador 1 won/ })).toBeVisible();
   await expect(page.getByText("Jugador 1 llegó a Feudal 28 s antes que Jugador 2.", { exact: true })).toBeVisible();
   await expect(page.getByText("Jugador 2 llegó a Castillos 79 s antes que Jugador 1.", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Soy Jugador 2" }).click();
-  await expect(page.getByText("Derrota", { exact: true })).toBeVisible();
-  await expect(page.locator(".participant-seal").first()).toContainText("Britons");
+  await expect(page.getByRole("heading", { name: /Defeat/ })).toBeVisible();
+  await expect(page.locator(".identity-player").first()).toContainText("Britons");
   await expect(page.locator(".lane-label").first()).toHaveText("Tú");
   await page.reload();
-  await expect(page.getByText("Derrota", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Defeat/ })).toBeVisible();
   await page.getByRole("button", { name: "Cambiar" }).click();
   await page.getByRole("button", { name: "Quitar selección" }).click();
   await expect(page.getByText("No sé cuál eres")).toBeVisible();
 });
 
 test("el Resumen personaliza los hallazgos del duelo y mantiene cerrado el detalle del timeline", async ({ page }) => {
-  await openSection(page, ids.complete, "resumen");
+  await openSection(page);
+  await page.getByText("Report and summary details", { exact: true }).click();
   await expect(page.getByText("Llegaste a Feudal 28 s antes que tu rival.", { exact: true })).toBeVisible();
   await expect(page.getByText("Tu rival llegó a Castillos 79 s antes que tú.", { exact: true })).toBeVisible();
   await expect(page.getByText(/El replay no registra bloqueos de población/)).toBeVisible();
-  const detail = page.locator("details").filter({ has: page.getByText("Eventos en texto", { exact: true }) });
+  const detail = page.locator("details.detail").filter({ has: page.getByText("Eventos en texto", { exact: true }) });
   await expect(detail).not.toHaveAttribute("open");
   await expect(detail.locator(".event-column")).toHaveCount(0);
   await detail.locator("summary").click();
@@ -77,7 +78,7 @@ test("el Resumen personaliza los hallazgos del duelo y mantiene cerrado el detal
 });
 
 test("pagina build order de 200 en 200, conserva filtros y agrupa sin ocultar filas en un scroll interno", async ({ page }) => {
-  await openSection(page, ids.complete, "build-order");
+  await openSection(page, ids.complete, "strategy");
   const columns = page.locator(".event-column");
   await expect(columns).toHaveCount(2);
   await expect(page.getByRole("status")).toHaveText(`200 de ${fullBuild.length} órdenes`);
@@ -113,7 +114,7 @@ test("pagina build order de 200 en 200, conserva filtros y agrupa sin ocultar fi
 });
 
 test("timeline filtra granjas, tipos y edades y ofrece foco, tooltip y alternativa textual", async ({ page }) => {
-  await openSection(page, ids.complete, "timeline");
+  await openSection(page, ids.complete, "data");
   const graphic = page.getByRole("group", { name: /Timeline en minutos/ });
   await expect(graphic).toBeVisible();
   await expect(graphic.getByText("Feudal 9:35", { exact: false })).toBeVisible();
@@ -124,7 +125,7 @@ test("timeline filtra granjas, tipos y edades y ofrece foco, tooltip y alternati
   await page.keyboard.press("ArrowRight");
   await expect(page.getByRole("tooltip")).toContainText("House");
   await page.getByLabel("Tipo", { exact: true }).selectOption("build");
-  const detail = page.locator("details").filter({ has: page.getByText("Eventos en texto", { exact: true }) });
+  const detail = page.locator("details.detail").filter({ has: page.getByText("Eventos en texto", { exact: true }) });
   await expect(detail).toHaveAttribute("open", "");
   const columns = detail.locator(".event-column");
   await expect(columns.getByRole("heading")).toHaveText(["Tú", "Rival"]);
@@ -171,7 +172,7 @@ test("muestra un esqueleto de análisis y conserva la navegación principal", as
   await page.goto(path(ids.loading), { waitUntil: "commit" });
   await expect(page.getByRole("heading", { name: "Cargando análisis" })).toBeVisible();
   await expect(page.getByRole("link", { name: "RTS Performance Lab" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Victoria", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Victory/ })).toBeVisible();
 });
 
 for (const [id, message] of [
@@ -189,11 +190,11 @@ for (const [id, message] of [
 }
 
 for (const [id, section, message] of [
-  [ids.noAges, "timeline", "No se detectaron llegadas a edades."],
-  [ids.noMilitary, "militar", "No se registraron órdenes militares disponibles para el análisis."],
+  [ids.noAges, "data", "No se detectaron llegadas a edades."],
+  [ids.noMilitary, "military", "No se registraron órdenes militares disponibles para el análisis."],
   [ids.unconfirmed, "", "Falta evidencia de cierre."],
   [ids.awaiting, "", "Aún no se encontró el postgame."],
-  [ids.unvalidated, "economia", "La versión de guardado no está validada para usar el catálogo."],
+  [ids.unvalidated, "economy", "La versión de guardado no está validada para usar el catálogo."],
 ]) {
   test(`muestra el estado alternativo: ${message}`, async ({ page }) => {
     await openSection(page, id, section);
@@ -201,26 +202,23 @@ for (const [id, section, message] of [
     if (id === ids.noAges) await expect(page.locator(".age-roman")).toHaveText(["I", "I"]);
     if (id === ids.noMilitary) await expect(page.locator(".recharts-wrapper")).toHaveCount(0);
     if (id === ids.unconfirmed || id === ids.awaiting) {
-      await expect(page.getByText("Ganador no determinado")).toBeVisible();
+      await expect(page.getByRole("heading", { name: /Result unknown/ })).toBeVisible();
       await expect(page.getByText("0:00", { exact: true })).toHaveCount(0);
     }
     if (id === ids.unvalidated) {
       const header = page.locator(".match-header");
       await expect(page.getByText("Versión sin validar", { exact: true })).toHaveCount(1);
       await expect(header.getByText(message, { exact: true })).toHaveCount(1);
-      await expect(header.getByText("Datos no disponibles en esta versión", { exact: true })).toHaveCount(1);
-      await expect(header.getByText("El análisis no incluye este dato.")).toHaveCount(0);
-      await expect(header.getByText("El postgame no incluye rating.")).toHaveCount(0);
-      await expect(header.locator(".metric[data-evidence='unknown']")).toHaveText(["—", "—", "—", "—", "—"]);
-      await expect(header.locator(".civilization .metric").first()).toHaveAttribute("title", new RegExp(message));
-      await expect(header.locator(".participant-meta .metric").first()).toHaveAttribute("title", /El postgame no incluye rating/);
-      await expect(header.locator(".match-meta .metric").first()).toHaveAttribute("title", /Mapa no disponible para esta versión/);
+      await expect(header.getByText("Civilization unknown", { exact: true })).toHaveCount(2);
+      await expect(header.getByText("Map unknown", { exact: true })).toHaveAttribute("data-evidence", "unknown");
+      await page.getByRole("link", { name: "Data & Methodology" }).click();
+      await expect(page.getByText(/El postgame no incluye rating/)).toHaveCount(2);
     }
   });
 }
 
 test("muestra Idle TC no comparable de un solo participante con sus incidencias", async ({ page }) => {
-  await openSection(page, ids.incompatibleIdle, "economia");
+  await openSection(page, ids.incompatibleIdle, "economy");
   const idle = page.locator(".analysis-block").filter({ has: page.getByRole("heading", { name: /Idle TC por edad/ }) });
   await expect(idle.getByText("31 TC-segundos", { exact: true })).toBeVisible();
   await expect(idle.getByText(/dirigidas a varios TC/)).toBeVisible();
@@ -235,7 +233,7 @@ for (const [id, version] of [[ids.complete, 2], [ids.staleIdle, 1]] as const) {
   test(`muestra la versión ${version} de Idle TC y su sensibilidad`, async ({ page }) => {
     const label = `Versión ${version} del algoritmo de Idle TC.`;
     const stale = "Calculado con la versión 1 del algoritmo. Vuelve a analizar la partida para usar la versión 2.";
-    for (const [section, title] of [["economia", "Idle TC por edad"], ["tecnica", "Sensibilidad de Idle TC"]]) {
+    for (const [section, title] of [["economy", "Idle TC por edad"], ["data", "Sensibilidad de Idle TC"]]) {
       await openSection(page, id, section);
       const block = page.locator(".analysis-block").filter({ has: page.getByRole("heading", { name: new RegExp(title) }) });
       await expect(block.getByText(label)).toBeVisible();
@@ -247,7 +245,7 @@ for (const [id, version] of [[ids.complete, 2], [ids.staleIdle, 1]] as const) {
         await expect(block.getByText(stale)).toHaveCount(0);
         await expect(block.getByText(/build 175278.*bonificaciones de producción de civilización/)).toBeVisible();
       }
-      if (section === "tecnica") {
+      if (section === "data") {
         await expect(block.getByText("Exp. 0,8", { exact: true })).toHaveCount(8);
         await expect(block.getByText("999", { exact: true })).toHaveCount(0);
       }
@@ -258,9 +256,12 @@ for (const [id, version] of [[ids.complete, 2], [ids.staleIdle, 1]] as const) {
 test("mantiene la cabecera del análisis al cambiar de ancho en la misma vista", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto(base);
+  await page.getByText("Report and summary details", { exact: true }).click();
   const graphic = page.locator(".timeline-svg");
   await expect(graphic).toBeVisible();
   const before = await graphic.getAttribute("width");
   await page.setViewportSize({ width: 1920, height: 1080 });
+  await expect(graphic).toHaveAttribute("width", before!);
+  await page.setViewportSize({ width: 390, height: 844 });
   await expect(graphic).not.toHaveAttribute("width", before!);
 });

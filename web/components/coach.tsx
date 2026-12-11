@@ -2,12 +2,11 @@
 
 import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
-import { matchPath } from "../lib/api";
 import type { components } from "../lib/api-types";
 import { clock } from "../lib/match-events";
 import { EventIcon } from "./events";
-import { CivEmblem, LocalIcon } from "./local-icon";
-import { playerCiv, sections, useMatch, verdict, type Participant } from "./match";
+import { LocalIcon } from "./local-icon";
+import { detailPath, useMatch } from "./match";
 import { EvidenceMark, Method } from "./metric";
 
 type Item = components["schemas"]["CoachItem"];
@@ -18,7 +17,7 @@ const labels: Record<Item["type"], string> = {
 
 function Entry({ item, children }: { item: Item; children?: ReactNode }) {
   const { id } = useMatch();
-  const label = sections.find(([path]) => path === item.section)?.[1];
+  const label = item.section === "build-order" ? "Build order" : "Ver detalle";
   const icon = item.icon;
   return <article className="coach-entry" data-type={item.type}>
     <div className="coach-kind">{labels[item.type]} <EvidenceMark evidence={item.evidence} /></div>
@@ -27,18 +26,9 @@ function Entry({ item, children }: { item: Item; children?: ReactNode }) {
     <p>{item.detail}</p>
     {children}
     <Method><p>{item.calculation}</p>
-      <Link href={`${matchPath(id)}/${item.section}`}>{label}</Link>
+      <Link href={detailPath(id, item.section)}>{label}</Link>
     </Method>
   </article>;
-}
-
-function Crest({ player, own }: { player: Participant; own: boolean }) {
-  const civ = playerCiv(player);
-  return <div className="coach-crest" style={{ "--player-color": player.color } as CSSProperties}>
-    <CivEmblem civ={civ} color={player.color} size={76} />
-    <strong>{player.displayName}{own && <small className="coach-role">Tú</small>}</strong>
-    {civ && <span>{civ}</span>}
-  </div>;
 }
 
 function Moments({ moments, duration }: { moments: Item[]; duration: number | null }) {
@@ -81,29 +71,16 @@ function Findings({ title, items, empty }: { title: string; items: Item[]; empty
 export function CoachReport() {
   const { id, match, players } = useMatch();
   const { coach, header } = match;
-  const { title, detail, note } = verdict(match);
   const duration = header.duration_s.evidence !== "unknown" && typeof header.duration_s.value === "number" ? header.duration_s.value : null;
   const openings = coach.summary.filter((item) => item.type === "hypothesis");
   const context = coach.summary.slice(1).find((item) => item.type === "fact");
   const summaryDetails = coach.summary.slice(1).filter((item) => item !== context && item.type !== "hypothesis");
-  const duel = header.duel_confirmed && players.length === 2;
-  const left = duel ? players[0] : undefined;
-  const right = duel ? players[1] : undefined;
   const me = match.identity.state === "recorder" ? null : match.identity.me;
-  const selected = duel ? undefined : players.find((player) => player.number === me);
+  const selected = !header.duel_confirmed ? players.find((player) => player.number === me) : undefined;
   return <div className="coach-report" data-state={coach.state}>
-    <section className="coach-verdict" data-duel={duel}>
-      {left && <Crest player={left} own={left.number === me} />}
-      <div className="coach-verdict-text" data-evidence={match.result.evidence}>
-        <h1>{title}</h1>
-        {detail && <p>{detail}</p>}
-        {note && <small>{note}</small>}
-        {coach.summary[0] && <Method><p>{coach.summary[0].calculation}</p>
-          <Link href={`${matchPath(id)}/${coach.summary[0].section}`}>Ver detalle</Link>
-        </Method>}
-      </div>
-      {right && <Crest player={right} own={right.number === me} />}
-    </section>
+    {coach.summary[0] && <Method><p>{coach.summary[0].calculation}</p>
+      <Link href={detailPath(id, coach.summary[0].section)}>Ver detalle del resultado</Link>
+    </Method>}
     <section className="coach-reading" aria-label="Lectura de la partida">
       {context && <p data-evidence={context.evidence}>{context.detail} <EvidenceMark evidence={context.evidence} /></p>}
       {selected && <p>Juegas como {selected.displayName}.</p>}
@@ -114,8 +91,8 @@ export function CoachReport() {
         </span>)}
       </p>}
       {(context || openings.length > 0) && <Method>
-        {context && <p>{context.calculation} <Link href={`${matchPath(id)}/${context.section}`}>Resumen</Link></p>}
-        {openings[0] && <p>{openings[0].calculation} <Link href={`${matchPath(id)}/${openings[0].section}`}>Build order</Link></p>}
+        {context && <p>{context.calculation} <Link href={detailPath(id, context.section)}>Resumen</Link></p>}
+        {openings[0] && <p>{openings[0].calculation} <Link href={detailPath(id, openings[0].section)}>Build order</Link></p>}
       </Method>}
       {summaryDetails.map((item, i) => <Entry item={item} key={i} />)}
       {coach.notes.map((note) => <p className="muted" key={note}>{note}</p>)}
@@ -129,8 +106,5 @@ export function CoachReport() {
       {coach.practice.length > 0 && <Findings title="Para la próxima partida" items={coach.practice} />}
       {coach.hypotheses.length > 0 && <Findings title="Hipótesis por explorar" items={coach.hypotheses} />}
     </>}
-    <nav className="coach-detail" aria-label="Ir al detalle de la partida">
-      {sections.slice(1).map(([section, label]) => <Link key={section} href={`${matchPath(id)}/${section}`}>{label}</Link>)}
-    </nav>
   </div>;
 }

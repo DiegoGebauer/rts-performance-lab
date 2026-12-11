@@ -59,8 +59,8 @@ powershell.exe -NoProfile -NonInteractive -Command ^
     "  } catch {}" ^
     "  if ('%~4' -eq 'check') {" ^
     "    $listeners = [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners();" ^
-    "    if ($listeners.Port -contains %~2) { exit 2 }" ^
-    "    exit 1" ^
+    "    if ($listeners.Port -notcontains %~2) { exit 1 }" ^
+    "    if ('%~1' -ne 'Web' -or $timer.Elapsed.TotalSeconds -ge 20) { exit 2 }" ^
     "  }" ^
     "  Start-Sleep -Milliseconds 500" ^
     "} while ($timer.Elapsed.TotalSeconds -lt 60);" ^

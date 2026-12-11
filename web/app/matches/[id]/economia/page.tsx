@@ -1,5 +1,3 @@
-import { Economy } from "../../../../components/sections";
+import { legacyRoute } from "../legacy-route";
 
-export default function Page() {
-  return <Economy />;
-}
+export default legacyRoute("economy");

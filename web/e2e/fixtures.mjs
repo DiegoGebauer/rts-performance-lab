@@ -6,6 +6,7 @@ const ids = Object.fromEntries(Object.entries({
 }).map(([name, pattern]) => [name, pattern.repeat(32)]));
 export { ids };
 const coachCases = JSON.parse(readFileSync("e2e/coach-fixtures.json", "utf8"));
+delete coachCases.messageIds;
 export const coachIds = Object.fromEntries(Object.keys(coachCases).map((name, i) => [name, `c1${i.toString(16).padStart(30, "0")}`]));
 export const fixtureBuildOrders = new Map();
 
@@ -147,7 +148,9 @@ const unavailableInvestment = (reason) => ({
 });
 
 const complete = {
-  contract_version: "3",
+  contract_version: "4",
+  review: { state: "limited", findings: [], headline: [], practice: [], limits: ["orders_not_execution"],
+    strategy: [], thresholds: {}, review_algorithm_version: 2, review_rules_version: 2 },
   investment: unavailableInvestment("no_orders"),
   completeness: { state: "complete", label: "Grabación completa", reasons: [] },
   compatibility: { catalog: "validated", notes: [], suppressed: [] },

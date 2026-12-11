@@ -1,5 +1,3 @@
-import { Activity } from "../../../../components/sections";
+import { legacyRoute } from "../legacy-route";
 
-export default function Page() {
-  return <Activity />;
-}
+export default legacyRoute("performance");

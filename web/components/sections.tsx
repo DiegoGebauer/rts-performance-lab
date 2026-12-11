@@ -10,13 +10,14 @@ import { IdleTC, IdleTCVersion } from "./idle-tc";
 import { InvestmentBlock } from "./investment";
 import { PlayerKey, useMatch } from "./match";
 import { LocalIcon } from "./local-icon";
+import { UnitIcon } from "./obsidian";
 import { Empty, EvidenceMark, Method, Metric } from "./metric";
 import { Timeline } from "./timeline";
 import { Table } from "./ui";
 
 export function Section({ title, children }: { title: string; children: ReactNode }) {
   return <div className="match-section">
-    <h1>{title}</h1>
+    <h2>{title}</h2>
     {children}
   </div>;
 }
@@ -169,7 +170,7 @@ function UnitComposition() {
           <h3><PlayerKey player={player} /></h3>
           {rows.length ? <ul>{rows.map((row) => <li key={row.unit ?? ""} className="unit-row"
             title={`Reconstruido · Primera orden ${clock(row.first_order_s)} · total: ${row.ordered_total} · por edificio: ${row.ordered_per_building}`}>
-            <div><span className="unit-label"><OrderIcon kind="train" name={row.unit} />{row.unit ?? "— unidad sin identificar"}</span>
+            <div><span className="unit-label"><UnitIcon name={row.unit} />{row.unit ?? "— unidad sin identificar"}</span>
               <strong>{amountText(row.ordered_total, row.ordered_per_building)}</strong></div>
             <Bar value={row.ordered_total} maximum={maximum} alternate={row.ordered_per_building} color={player.color} />
           </li>)}</ul> : <Empty reason="Sin órdenes militares registradas para este participante." />}
@@ -207,10 +208,10 @@ export function Military() {
   const { match } = useMatch();
   const unavailable = match.limitations.filter((item) => item.code !== "idle_tc");
   return <Section title="Militar">
-    <InvestmentBlock military />
     <p className="section-note">Unidades pedidas. El botón base incluye sus mejoras (por ejemplo, Militia incluye Man-at-Arms).</p>
     <div className="blocks">
       <UnitComposition /><OrderChart title="Acumulado militar" series={match.military.series} /><TechMilestones />
+      <InvestmentBlock military />
       <section className="analysis-block limitations"><h2>No se puede saber desde el replay</h2>
         <p>Kills, bajas, valor del ejército, daño, tiempo housed y recursos.</p>
         {unavailable.map((item) => <p key={item.code}>{item.text}</p>)}
@@ -317,6 +318,13 @@ export function Technical() {
         </> : <Empty reason="El análisis no incluye filas de sensibilidad para esta grabación." />}
         <Method><p>El exponente alternativo explora cuánto cambia el modelo al variar la duración supuesta de una cola por lote.</p></Method>
       </ChartBlock>
+      <section className="analysis-block"><h2>Contexto de la partida</h2>
+        {match.result.note && <p data-evidence={match.result.evidence}>{match.result.note}</p>}
+        {match.coach.summary[0]?.detail && <p data-evidence={match.coach.summary[0].evidence}>{match.coach.summary[0].detail}</p>}
+        <dl className="technical-facts">{players.map((player) => <div key={player.number}>
+          <dt><PlayerKey player={player} /> · Rating</dt><dd><Metric data={player.rating} /></dd>
+        </div>)}</dl>
+      </section>
       <section className="analysis-block"><h2>Procedencia</h2>
         <dl className="technical-facts">
           {source.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}

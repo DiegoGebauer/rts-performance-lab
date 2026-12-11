@@ -68,13 +68,13 @@ export function SeriesChart({ title, caption, empty, points, evidence, note, ste
       <div className="line-chart" aria-hidden="true">
         <ResponsiveContainer width="100%" height={206} minWidth={0} initialDimension={{ width: 420, height: 206 }}>
           <LineChart margin={{ top: 10, right: 22, bottom: 8, left: 0 }} accessibilityLayer={false}>
-            <CartesianGrid vertical={false} stroke="var(--color-rule)" />
+            <CartesianGrid vertical={false} stroke="var(--rule)" />
             <XAxis dataKey="minute" type="number" domain={[0, end]} ticks={ticks} tickFormatter={(value) => `${decimals(value)} min`}
-              stroke="var(--color-muted)" tickLine={false} tickMargin={9} minTickGap={24} fontSize={12} />
-            <YAxis width={38} allowDecimals={false} stroke="var(--color-muted)" tickLine={false} axisLine={false} tickMargin={6} fontSize={12} />
+              stroke="var(--muted)" tickLine={false} tickMargin={9} minTickGap={24} fontSize={12} />
+            <YAxis width={38} allowDecimals={false} stroke="var(--muted)" tickLine={false} axisLine={false} tickMargin={6} fontSize={12} />
             <Tooltip isAnimationActive={false} labelFormatter={(value) => clock(Number(value) * 60)}
-              contentStyle={{ background: "var(--color-canvas)", borderColor: "var(--color-muted)", color: "var(--color-ink)" }}
-              itemStyle={{ color: "var(--color-ink)" }} labelStyle={{ color: "var(--color-ink)" }} />
+              contentStyle={{ background: "var(--bg)", borderColor: "var(--muted)", color: "var(--ink)" }}
+              itemStyle={{ color: "var(--ink)" }} labelStyle={{ color: "var(--ink)" }} />
             {series.map(({ player, samples }) => <Line key={player.number} name={alternate ? `${player.label}, total` : player.label}
               data={samples} type={stepped ? "stepAfter" : "linear"} dataKey="total" stroke={player.color}
               strokeWidth={2} dot={samples.length === 1} isAnimationActive={false} />)}

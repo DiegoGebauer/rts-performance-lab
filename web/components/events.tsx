@@ -12,7 +12,7 @@ export function EventGlyph({ kind, house, x = 0, y = 0 }: { kind: EventKind; hou
     market: <path d="M-5 -2h9l-2-2 M5 2h-9l2 2" fill="none" />,
     other: <path d="M-3 -3 3 3 M-3 3 3-3" />,
   }[kind];
-  return <g transform={`translate(${x} ${y})`} className="event-glyph" fill="var(--color-canvas)" stroke={stroke} strokeWidth="1.6">{glyph}</g>;
+  return <g transform={`translate(${x} ${y})`} className="event-glyph" fill="var(--bg)" stroke={stroke} strokeWidth="1.6">{glyph}</g>;
 }
 
 export function EventIcon({ kind }: { kind: EventKind }) {

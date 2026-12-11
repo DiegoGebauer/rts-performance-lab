@@ -1,5 +1,3 @@
-import { Technical } from "../../../../components/sections";
+import { legacyRoute } from "../legacy-route";
 
-export default function Page() {
-  return <Technical />;
-}
+export default legacyRoute("data");
