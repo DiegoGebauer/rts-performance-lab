@@ -26,6 +26,7 @@ Nunca decir que «la grabación no permite conocer» un dato. Decir que **nuestr
 | Housed time | No | Proxy por casas ordenadas: **falla** (1B) | Capacidad por edificio | Exacto | SAGE (edificios terminados) · pantalla manual | 6 | P8 |
 | Actual military production | No | Órdenes | Tiempos | Exacto | SAGE (entidades creadas) | 1 (órdenes) | P5 |
 | Army composition | No | Composición **ordenada** | Líneas y mejoras | Viva: exacto | SAGE | 2 (ordenada) | P5 |
+| Technology state (mejoras de las líneas militares) | Órdenes `RESEARCH`: la orden, no la finalización | Progresión de órdenes por línea; una orden del paso n+1 implica el paso n (hipótesis por validar) | Líneas, pasos, edad, requisitos (K1); tiempos base (solo 3 verificados) | Cola, cancelaciones y bonificaciones | SAGE (estado de RESEARCH) | 2 (órdenes; sin estado) | **Technology State Engine** futuro: `docs/technology_progression.md` |
 | Army value | No | Valor **nominal ordenado** | Costes | Valor vivo | SAGE | 3 (nominal) | Propuesta económica |
 | Kills and losses | No | No | — | Exacto | Pantalla final (totales, manual) · SAGE (muertes) | 6 | P3 |
 | Damage dealt / received | No | No | — | Exacto (ni el gRPC trae evento de daño) | SAGE (tabla de daño, 60 s) | 6 | Fuera de prioridad |
