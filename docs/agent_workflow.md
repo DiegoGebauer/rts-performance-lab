@@ -1,25 +1,75 @@
 # Flujo de desarrollo con agentes
 
-## Ciclo
+Claude planifica, implementa lo menor y audita; Codex implementa lo acotado en un worktree; el usuario aprueba el plan y la integración. Las reglas de privacidad y seguridad del proyecto (`AGENTS.md`, sección «Aislamiento» y siguientes) prevalecen sobre este flujo, y ningún nivel amplía los permisos de los agentes.
 
-1. **Claude diseña y planifica:** objetivo, archivos permitidos, criterios de aceptación y pruebas.
-2. **El usuario aprueba** el plan.
-3. **Codex implementa** en un worktree, con las restricciones de abajo.
-4. **Claude audita y valida:** diff contra el plan, pruebas, Pyright y, si hay UI, Playwright en localhost.
-5. **El usuario aprueba la integración.** Sin esa aprobación no hay commit en la rama de la fase, merge ni push.
+## Niveles de trabajo
 
-Claude investiga, dirige lo visual (Frontend Design) y valida (Playwright). Esas herramientas no pasan a Codex: lo que necesite saber va escrito en la especificación.
+El nivel se elige por **complejidad y riesgo**, no por el número de archivos o líneas. En caso de duda, el nivel superior. Un cambio pequeño que toque algoritmos de `metrics/` o `events/`, el parser, un contrato de API, dependencias, privacidad o permisos nunca es Fast Fix.
 
-## Modelos
+| Nivel | Cuándo | Quién implementa | Plan | Auditoría y pruebas |
+|---|---|---|---|---|
+| **Fast Fix** | Corrección o ajuste dentro de un alcance ya aprobado y de bajo riesgo: presentación, texto, pruebas, documentación, defecto con causa identificada | Claude, directamente y con el contexto ya cargado. Si se delega: `gpt-6-luna` `low` | Ninguno adicional: el alcance aprobado es el plan | Tipos, lint y pruebas del área; e2e filtrado (ver «Pruebas») |
+| **Feature** | Funcionalidad acotada, con especificación en `docs/tasks/` | `gpt-6-luna` `medium` para presentación e integración sencilla; `gpt-6.2-sol` `medium` para motores, API y lógica con estado | Especificación aprobada | Auditoría enfocada: diff contra los criterios, pruebas específicas, una suite de regresión pertinente y capturas solo de las vistas tocadas |
+| **Research & Critical Engineering** | Parser, algoritmos de `metrics/` y `events/`, motores de estado, cualquier dato que exija validación contra una verdad de campo | `gpt-6.2-sol` `medium` como punto de partida; `high` solo si el plan justifica por qué y el usuario lo autoriza | Plan con criterios de validación, aprobado | Validación independiente (una revisión de solo lectura, distinta de quien implementó), verdad de campo, suite completa en el worktree, Pyright frente a la base y comparación de métricas |
 
-| Uso | Modelo | Esfuerzo |
-|---|---|---|
-| Tarea sencilla | `gpt-6-luna` | `low` |
-| Implementación habitual | `gpt-6-luna` | `medium` |
-| Lógica compleja | `gpt-6.2-sol` | `medium` |
-| Parser, algoritmos y cálculos críticos | `gpt-6.2-sol` | `high` |
+Reglas comunes:
+- Una tarea pequeña con el alcance ya aprobado no necesita planificación adicional. Un encargo delegado ya es un plan aprobado: la especificación lo declara y Codex implementa sin volver a pedirlo.
+- Claude resuelve directamente las correcciones menores que el usuario haya autorizado (típicamente, defectos con causa conocida detectados en la auditoría). Delegar una ronda más cuesta más cuota que corregirlas.
+- Una sola ronda automática de corrección entre agentes; otra requiere autorización.
+- Sin aprobación del usuario no hay commit en la rama de la fase, merge ni push. Una autorización de integración cubre solo lo que nombra.
+- Modelos y esfuerzos admitidos por el lanzador: `gpt-6-luna` (`low`, `medium`) y `gpt-6.2-sol` (`medium`, `high`). Cualquier otro (por ejemplo `gpt-6.2-astra`) requiere autorización y un cambio del lanzador. Registrar modelo y esfuerzo de cada delegación.
 
-`high` en Sol está autorizado de forma permanente para la última fila, solo dentro de un plan aprobado (decisión del usuario, 2026-12-08). Cualquier modelo o esfuerzo superior requiere autorización. Registrar modelo y esfuerzo de cada delegación.
+Claude investiga, dirige lo visual y valida con sus herramientas; esas herramientas no pasan a Codex: lo que necesite saber va escrito en la especificación.
+
+## Comprobación previa
+
+Antes de empezar, según lo que la tarea necesite:
+
+1. **Delegación a Codex:** el preflight es obligatorio y se repite al lanzar (sección «Aislamiento»). Sin él no se delega.
+2. **Estado Git:** `git status` del repositorio y del worktree; el worktree debe estar limpio y en la rama esperada.
+3. **Puertos, si la tarea levanta servidores** (e2e, capturas, API): 3000 (web), 8000 (API) y 8100 (API simulada) deben estar libres.
+   ```powershell
+   Get-NetTCPConnection -State Listen -LocalPort 3000,8000,8100 -ErrorAction SilentlyContinue
+   ```
+   Si hay un proceso, se identifica y se informa. Nunca se detiene uno que el usuario haya iniciado (por ejemplo `run_web.bat`): se le pide que lo cierre. Solo se detienen, por PID, los procesos que inició el propio agente.
+4. **Entorno:** `.venv` y `.venv-web` del repositorio principal; `node_modules` del worktree para el trabajo web.
+5. **Autorizaciones:** la especificación (o el mensaje del usuario) lista lo autorizado: alcance, nivel, modelo y esfuerzo, commits e integración. Si falta una, no se empieza esa acción.
+
+## Pruebas
+
+Se conserva toda la cobertura existente; lo que cambia es **qué se ejecuta y cuándo**.
+
+| Alcance | Se ejecuta |
+|---|---|
+| Fast Fix web | `npm run typecheck`, `npm run lint`, `npm run test:unit` y el e2e del área (`npx playwright test e2e/<archivo>` o `-g "<título>"`) |
+| Capturas | `RTSLAB_SHOTS=economy,military,performance,4v4` selecciona las vistas; sin la variable se ejecutan todas |
+| Feature web | Lo anterior más la suite e2e relacionada (i1, c1, r1b, inventory, w1 según el área) |
+| Python acotado | `unittest` del módulo afectado, en el worktree |
+| Research & Critical, o antes de integrar un cambio de motor o parser | Suite completa en el worktree (`PYTHONPATH=src`, nunca en el repositorio principal) y Pyright frente a la rama base |
+
+Los servidores de Playwright usan puertos fijos; no se ejecutan dos suites a la vez. `RTSLAB_ALLOW_PRIVATE_RECORDINGS` no se define nunca desde un agente.
+
+## Skills y herramientas: activación selectiva
+
+La especificación indica en una línea `Skills:` cuáles aplican; Codex lee solo esas. Claude las carga bajo demanda según la tarea.
+
+| Tarea | Skills de dominio |
+|---|---|
+| Parser, métricas o eventos | `aoe2-replay-analytics`, `aoe2-data-validation` |
+| Catálogo, disponibilidad, contras, costes | `aoe2-domain-expert` |
+| Clasificación de estrategia | `aoe2-strategy-analyst` |
+| Redacción del Match Review y hallazgos | `aoe2-competitive-coach` |
+
+Herramientas, siempre bajo demanda y sin ampliar permisos:
+- `frontend-design`: solo para una pantalla nueva. El frontend Obsidian actual es suficiente para esta etapa.
+- `dataviz`: solo para un gráfico nuevo; los tokens de Obsidian prevalecen sobre su paleta.
+- Playwright: la suite `@playwright/test` es la regresión; `playwright-cli` solo para explorar una vista nueva.
+- Context7: solo para APIs de librerías que el código aún no usa (Next, React, Recharts, Playwright, FastAPI).
+- Pyright: en trabajo Python y en la auditoría de Feature y Critical.
+- `systematic-debugging`: Feature y Critical con un fallo no trivial o tras dos intentos fallidos. `verification-before-completion`: antes de afirmar «terminado» en Feature y Critical; en Fast Fix basta ejecutar y leer el comando de verificación.
+- `ml-system-design-review` y `ai-stage-gate` (globales): para las fases de Machine Learning y para hitos de producto, no para los incrementos habituales.
+
+Skills de dominio futuras, **registradas y sin crear** (se crean con la tarea de investigación de su motor): `aoe2-game-state`, `aoe2-spatial-analysis`, `aoe2-combat-analysis`, `aoe2-player-modeling`. Ver `docs/dev_tooling_proposal.md`.
 
 ## Aislamiento
 
@@ -44,7 +94,7 @@ Restricciones por ejecución, sin tocar la configuración global:
 - Lectura denegada a `data/`, `config.local.toml`, `research/_local/`, `.playwright-cli/` y `.env` del repositorio principal.
 - Sin MCP, plugins, conectores, búsqueda web, navegador, control del escritorio, subagentes, hooks, `notify` ni reglas de aprobación propias.
 - Se retiran del entorno las variables cuyo nombre contiene KEY, SECRET, TOKEN, PASSWORD o CREDENTIAL.
-- Solo se admiten los pares modelo/esfuerzo de la tabla y encargos de `docs/tasks/`. Las skills de `~/.agents/skills` siguen disponibles.
+- Solo se admiten los pares modelo/esfuerzo del lanzador y encargos de `docs/tasks/`. Las skills de `~/.agents/skills` siguen disponibles.
 
 El lanzador se detiene sin delegar si algo no se cumple, si el worktree contiene `.codex/` o `.agents/`, o si una ruta privada existente no tiene su denegación.
 
@@ -56,24 +106,36 @@ Las denegaciones de lectura son ACL para el grupo `CodexSandboxUsers` (no afecta
 - Del repositorio principal siguen legibles `.git/` (historial y autoría), `.claude/` y `.venv/`.
 - Si `config.local.toml` apunta los datos a otra carpeta, esa carpeta no está protegida.
 - Lo que Codex lee entra en el contexto del modelo, aunque sus comandos no tengan red. La única barrera ahí es la instrucción de `AGENTS.md`.
-- El preflight prueba permisos con `codex sandbox`, el perfil resuelto y la validación de `codex exec`. No prueba la herramienta de edición en una sesión real: la auditoría del paso 4 no se omite.
+- El preflight prueba permisos con `codex sandbox`, el perfil resuelto y la validación de `codex exec`. No prueba la herramienta de edición en una sesión real: la auditoría no se omite.
 
 ## Especificación que recibe Codex
 
 ```markdown
-Delegado por Claude. Plan aprobado por el usuario el <fecha>.
+Delegado por Claude. Plan aprobado por el usuario el <fecha>: este encargo es el plan, implementa directamente.
+Nivel: Feature | Research & Critical. Modelo y esfuerzo: <modelo> <esfuerzo>.
 Objetivo:
 Archivos que puedes modificar:
 Fuera de alcance:
 Requisitos y criterios de aceptación:
-Pruebas: con PYTHONPATH=src, <repo principal>\.venv\Scripts\python.exe -X utf8 -m unittest discover -s tests
+Skills: <las aoe2-* que apliquen; ninguna si no aplica>
+Pruebas (filtradas al alcance): con PYTHONPATH=src, <repo principal>\.venv\Scripts\python.exe -X utf8 -m unittest <módulo> (la suite completa solo si el encargo lo pide)
 Tipos: pyright --pythonpath <repo principal>\.venv\Scripts\python.exe
 Prohibido: commits, instalar dependencias, subagentes, leer datos privados.
 Informa: cambios por archivo, pruebas ejecutadas, lo no verificado y desviaciones.
 ```
 
-## Auditoría (paso 4)
+## Auditoría
 - `git -C <worktree> status` y `diff`: cualquier archivo fuera de la lista invalida la entrega.
-- Pruebas completas y comparación de Pyright con la rama base.
+- Pruebas según el nivel (tabla «Pruebas») y, en Feature y Critical, comparación de Pyright con la rama base.
 - Si cambian `metrics/` o `events/`, comparar métricas con la línea base de las grabaciones.
-- Una sola ronda de correcciones; otra requiere autorización.
+- Una sola ronda de correcciones; otra requiere autorización. Lo menor y con causa conocida lo corrige Claude directamente si el usuario lo autoriza.
+
+## Registro de cuota por incremento
+
+Una línea por incremento en `docs/quota_log.md` (se crea con la primera entrada). Sin telemetría externa: Claude la rellena al cerrar el incremento y el dato de cuota es aproximado, leído a mano de `/usage` o del panel de Codex. Si falta un dato, no bloquea el cierre.
+
+```markdown
+| Fecha | Incremento | Nivel | Implementó (modelo y esfuerzo) | Rondas | Cuota aprox. (Claude / Codex) | Nota |
+```
+
+La nota solo explica sobrecostes (una ronda extra, pruebas repetidas, compactación del contexto) para decidir qué ajustar.
