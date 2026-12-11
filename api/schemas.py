@@ -342,17 +342,6 @@ class Technical(ContractModel):
     idle_sensitivity: list[IdleSensitivity]
 
 
-class Finding(ContractModel):
-    id: str
-    kind: Literal["descriptive", "limitation"]
-    title: str
-    detail: str
-    players: list[int]
-    values: list[PlayerMetric]
-    evidence: Evidence
-    limitation: str | None
-
-
 class AnalysisFields(ContractModel):
     completeness: Completeness
     header: Header
@@ -377,36 +366,6 @@ class AnalysisFields(ContractModel):
 
 class StoredAnalysis(AnalysisFields):
     contract_version: Literal["3"] = STORED_FORMAT_VERSION
-
-
-class CoachIcon(ContractModel):
-    category: IconCategory
-    name: str
-
-
-class CoachItem(ContractModel):
-    type: Literal["fact", "difference", "verified_error", "hypothesis", "recommendation"]
-    title: str
-    detail: str
-    evidence: Evidence
-    calculation: str
-    players: list[int]
-    t_s: float | None = None
-    section: Literal["resumen", "economia", "militar", "build-order", "timeline", "actividad", "tecnica"]
-    icon: CoachIcon | None = None
-
-
-class Coach(ContractModel):
-    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
-
-    state: Literal["ready", "limited", "insufficient"]
-    summary: list[CoachItem]
-    strengths: list[CoachItem] = Field(default_factory=list, max_length=3)
-    improvements: list[CoachItem] = Field(default_factory=list, max_length=3)
-    moments: list[CoachItem] = Field(default_factory=list, max_length=5)
-    practice: list[CoachItem] = Field(default_factory=list, max_length=2)
-    hypotheses: list[CoachItem] = Field(default_factory=list)
-    notes: list[str] = Field(default_factory=list)
 
 
 InvestmentKind = Literal["unit", "building", "tech"]
@@ -594,8 +553,6 @@ class Review(ContractModel):
 class MatchAnalysis(AnalysisFields):
     contract_version: Literal["4"]
     identity: Identity
-    findings: list[Finding] = Field(json_schema_extra={"deprecated": True})
-    coach: Coach = Field(json_schema_extra={"deprecated": True})
     investment: Investment
     review: Review
     strategy: Strategy

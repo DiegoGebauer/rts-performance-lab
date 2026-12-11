@@ -1,5 +1,6 @@
 import { useId, useState, type ReactNode } from "react";
 import { ageKeys, ageNames, eventKinds, type Age, type EventKind } from "../lib/match-events";
+import { ageMessages, en, eventMessages } from "../lib/messages/en";
 import { LocalIcon } from "./local-icon";
 
 export function EventGlyph({ kind, house, x = 0, y = 0 }: { kind: EventKind; house?: boolean; x?: number; y?: number }) {
@@ -26,19 +27,19 @@ export function OrderIcon({ kind, name }: { kind: EventKind; name: string | null
   return <LocalIcon category={category} name={label} fallback={<EventIcon kind={kind} />} />;
 }
 
-export function EventFilters({ age, kind, kinds, onAge, onKind, children }: {
+export function EventFilters({ age, kind, kinds, onAge, onKind, children, english = false }: {
   age: Age | ""; kind: EventKind | ""; kinds: EventKind[];
-  onAge: (value: Age | "") => void; onKind: (value: EventKind | "") => void; children?: ReactNode;
+  onAge: (value: Age | "") => void; onKind: (value: EventKind | "") => void; children?: ReactNode; english?: boolean;
 }) {
   const filters = useId();
   return <div className="controls">
-    <div className="filter-field"><label htmlFor={filters + "-age"}>Edad</label>
+    <div className="filter-field"><label htmlFor={filters + "-age"}>{english ? en.age : "Edad"}</label>
     <select id={filters + "-age"} value={age} onChange={(e) => onAge(e.target.value as Age | "")}>
-      <option value="">Todas</option>{ageKeys.map((key) => <option key={key} value={key}>{ageNames[key]}</option>)}
+      <option value="">{english ? en.allAges : "Todas"}</option>{ageKeys.map((key) => <option key={key} value={key}>{english ? ageMessages[key] : ageNames[key]}</option>)}
     </select></div>
-    <div className="filter-field"><label htmlFor={filters + "-kind"}>Tipo</label>
+    <div className="filter-field"><label htmlFor={filters + "-kind"}>{english ? en.orderType : "Tipo"}</label>
     <select id={filters + "-kind"} value={kind} onChange={(e) => onKind(e.target.value as EventKind | "")}>
-      <option value="">Todos</option>{kinds.map((key) => <option key={key} value={key}>{eventKinds[key].label}</option>)}
+      <option value="">{english ? en.allTypes : "Todos"}</option>{kinds.map((key) => <option key={key} value={key}>{english ? eventMessages[key] : eventKinds[key].label}</option>)}
     </select></div>
     {children}
   </div>;

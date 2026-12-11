@@ -257,201 +257,6 @@
         "title": "BuildPage",
         "type": "object"
       },
-      "Coach": {
-        "additionalProperties": false,
-        "properties": {
-          "hypotheses": {
-            "items": {
-              "$ref": "#/components/schemas/CoachItem"
-            },
-            "title": "Hypotheses",
-            "type": "array"
-          },
-          "improvements": {
-            "items": {
-              "$ref": "#/components/schemas/CoachItem"
-            },
-            "maxItems": 3,
-            "title": "Improvements",
-            "type": "array"
-          },
-          "moments": {
-            "items": {
-              "$ref": "#/components/schemas/CoachItem"
-            },
-            "maxItems": 5,
-            "title": "Moments",
-            "type": "array"
-          },
-          "notes": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Notes",
-            "type": "array"
-          },
-          "practice": {
-            "items": {
-              "$ref": "#/components/schemas/CoachItem"
-            },
-            "maxItems": 2,
-            "title": "Practice",
-            "type": "array"
-          },
-          "state": {
-            "enum": [
-              "ready",
-              "limited",
-              "insufficient"
-            ],
-            "title": "State",
-            "type": "string"
-          },
-          "strengths": {
-            "items": {
-              "$ref": "#/components/schemas/CoachItem"
-            },
-            "maxItems": 3,
-            "title": "Strengths",
-            "type": "array"
-          },
-          "summary": {
-            "items": {
-              "$ref": "#/components/schemas/CoachItem"
-            },
-            "title": "Summary",
-            "type": "array"
-          }
-        },
-        "required": [
-          "state",
-          "summary",
-          "strengths",
-          "improvements",
-          "moments",
-          "practice",
-          "hypotheses",
-          "notes"
-        ],
-        "title": "Coach",
-        "type": "object"
-      },
-      "CoachIcon": {
-        "additionalProperties": false,
-        "properties": {
-          "category": {
-            "enum": [
-              "civs",
-              "units",
-              "buildings",
-              "techs",
-              "ui"
-            ],
-            "title": "Category",
-            "type": "string"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "category",
-          "name"
-        ],
-        "title": "CoachIcon",
-        "type": "object"
-      },
-      "CoachItem": {
-        "additionalProperties": false,
-        "properties": {
-          "calculation": {
-            "title": "Calculation",
-            "type": "string"
-          },
-          "detail": {
-            "title": "Detail",
-            "type": "string"
-          },
-          "evidence": {
-            "enum": [
-              "observed",
-              "reconstructed",
-              "estimated",
-              "unknown"
-            ],
-            "title": "Evidence",
-            "type": "string"
-          },
-          "icon": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CoachIcon"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "players": {
-            "items": {
-              "type": "integer"
-            },
-            "title": "Players",
-            "type": "array"
-          },
-          "section": {
-            "enum": [
-              "resumen",
-              "economia",
-              "militar",
-              "build-order",
-              "timeline",
-              "actividad",
-              "tecnica"
-            ],
-            "title": "Section",
-            "type": "string"
-          },
-          "t_s": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "T S"
-          },
-          "title": {
-            "title": "Title",
-            "type": "string"
-          },
-          "type": {
-            "enum": [
-              "fact",
-              "difference",
-              "verified_error",
-              "hypothesis",
-              "recommendation"
-            ],
-            "title": "Type",
-            "type": "string"
-          }
-        },
-        "required": [
-          "type",
-          "title",
-          "detail",
-          "evidence",
-          "calculation",
-          "players",
-          "section"
-        ],
-        "title": "CoachItem",
-        "type": "object"
-      },
       "Comparison": {
         "additionalProperties": false,
         "properties": {
@@ -632,78 +437,6 @@
           "error"
         ],
         "title": "ErrorResponse",
-        "type": "object"
-      },
-      "Finding": {
-        "additionalProperties": false,
-        "properties": {
-          "detail": {
-            "title": "Detail",
-            "type": "string"
-          },
-          "evidence": {
-            "enum": [
-              "observed",
-              "reconstructed",
-              "estimated",
-              "unknown"
-            ],
-            "title": "Evidence",
-            "type": "string"
-          },
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "kind": {
-            "enum": [
-              "descriptive",
-              "limitation"
-            ],
-            "title": "Kind",
-            "type": "string"
-          },
-          "limitation": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Limitation"
-          },
-          "players": {
-            "items": {
-              "type": "integer"
-            },
-            "title": "Players",
-            "type": "array"
-          },
-          "title": {
-            "title": "Title",
-            "type": "string"
-          },
-          "values": {
-            "items": {
-              "$ref": "#/components/schemas/PlayerMetric"
-            },
-            "title": "Values",
-            "type": "array"
-          }
-        },
-        "required": [
-          "id",
-          "kind",
-          "title",
-          "detail",
-          "players",
-          "values",
-          "evidence",
-          "limitation"
-        ],
-        "title": "Finding",
         "type": "object"
       },
       "Header": {
@@ -1699,10 +1432,6 @@
             "title": "Build Order Totals",
             "type": "object"
           },
-          "coach": {
-            "$ref": "#/components/schemas/Coach",
-            "deprecated": true
-          },
           "comparison": {
             "items": {
               "$ref": "#/components/schemas/Comparison"
@@ -1723,14 +1452,6 @@
           },
           "economy": {
             "$ref": "#/components/schemas/Economy"
-          },
-          "findings": {
-            "deprecated": true,
-            "items": {
-              "$ref": "#/components/schemas/Finding"
-            },
-            "title": "Findings",
-            "type": "array"
           },
           "header": {
             "$ref": "#/components/schemas/Header"
@@ -1821,8 +1542,6 @@
           "technical",
           "contract_version",
           "identity",
-          "findings",
-          "coach",
           "investment",
           "review",
           "strategy"

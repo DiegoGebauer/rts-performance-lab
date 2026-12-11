@@ -1,5 +1,5 @@
-import { BuildOrder } from "../../../../components/build-order";
+﻿import { Strategy } from "../../../../components/obsidian/strategy";
 
 export default function Page() {
-  return <BuildOrder />;
+  return <Strategy />;
 }

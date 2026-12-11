@@ -1,20 +1,23 @@
 import type { components } from "./api-types.ts";
-import { amountText, clock } from "./match-events.ts";
+import { clock } from "./match-events.ts";
+import { alternateAmount, en, eventNameMessage, groupedHousesMessage, groupedVillagersMessage } from "./messages/en.ts";
 
 export type BuildEvent = components["schemas"]["BuildEvent"];
 export type BuildRow = BuildEvent & { label: string; grouped?: number; lastTime?: number };
 
 const villager = /^Villager x(\d+) \(acum\. (\d+)\)$/;
 const quantity = / x\d+(?= \(acum\. \d+\)$|$)/;
+const amountText = (total: number, perBuilding: number | null) =>
+  perBuilding !== null && perBuilding !== total ? alternateAmount(total, perBuilding) : String(total);
 
 function individual(event: BuildEvent): BuildRow {
   const { what, qty_total, qty_per_building } = event;
-  let label = what ?? "— orden sin identificar";
+  let label = what ?? en.unknownOrder;
   if (qty_total !== null) {
     const count = " x" + amountText(qty_total, qty_per_building);
     label = quantity.test(label) ? label.replace(quantity, count) : label + count;
   }
-  return { ...event, label, evidence: qty_total === null || event.evidence === "unknown" ? event.evidence : "reconstructed" };
+  return { ...event, label: eventNameMessage(label), evidence: qty_total === null || event.evidence === "unknown" ? event.evidence : "reconstructed" };
 }
 
 export function buildRows(events: BuildEvent[], groupVillagers: boolean, groupHouses: boolean): BuildRow[] {
@@ -27,13 +30,13 @@ export function buildRows(events: BuildEvent[], groupVillagers: boolean, groupHo
     const first = run[0];
     const last = run[run.length - 1];
     const until = clock(last.t_s);
-    let label = `Casas ×${run.length} (hasta ${until})`;
+    let label = groupedHousesMessage(run.length, until);
     if (isVillager) {
       const totals = run.map((r) => r.qty_total ?? Number(villager.exec(r.what ?? "")![1]));
       const total = totals.reduce((sum, count) => sum + count, 0);
       const perBuilding = run.reduce((sum, r, i) => sum + (r.qty_per_building ?? totals[i]), 0);
       const accumulated = villager.exec(last.what ?? "")![2];
-      label = `Aldeanos pedidos ×${amountText(total, perBuilding)} (acumulado ${accumulated} · ${run.length} ${run.length === 1 ? "orden" : "órdenes"}, hasta ${until})`;
+      label = groupedVillagersMessage(amountText(total, perBuilding), accumulated, run.length, until);
     }
     rows.push({ ...first, label, evidence: isVillager ? "reconstructed" : first.evidence, grouped: run.length, lastTime: last.t_s });
   }

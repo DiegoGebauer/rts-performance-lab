@@ -1,5 +1,5 @@
-import { Activity } from "../../../../components/sections";
+﻿import { Performance } from "../../../../components/obsidian/performance";
 
 export default function Page() {
-  return <Activity />;
+  return <Performance />;
 }

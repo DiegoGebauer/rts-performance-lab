@@ -1,13 +1,6 @@
-import { EvidenceLegend } from "../../../../components/match";
-import { Technical, TimelinePage } from "../../../../components/sections";
-import Link from "next/link";
+﻿import { MethodologyPage } from "../../../../components/obsidian/data";
+import { getVersion } from "../../../../lib/api";
 
-export default function Page() {
-  return <div className="obsidian-content">
-    <h2>Data &amp; Methodology</h2>
-    <EvidenceLegend />
-    <Link href="/ajustes">Ajustes</Link>
-    <Technical />
-    <TimelinePage />
-  </div>;
+export default async function Page() {
+  return <MethodologyPage version={await getVersion().catch(() => null)} />;
 }

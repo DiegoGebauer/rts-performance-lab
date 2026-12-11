@@ -3,14 +3,14 @@
 import { useState } from "react";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
   useActiveTooltipCoordinate, usePlotArea, useXAxisScale, useYAxisScale } from "recharts";
-import { formatNumber, formatTime } from "../../lib/messages/en";
+import { en, formatNumber, formatTime } from "../../lib/messages/en";
 import type { Evidence } from "../metric";
 import { Panel, PlayerKey, playerColor } from "./index";
 import type { ChartPlayer } from "./comparisons";
 
 type Point = { seconds: number; value: number | null };
 export type ChartMetric = {
-  id: string; label: string; evidence: Evidence;
+  id: string; label: string; evidence: Evidence; allowDecimals?: boolean;
   samples: Readonly<Partial<Record<number, readonly Point[]>>>;
 };
 
@@ -52,7 +52,7 @@ function EndLabels({ points }: { points: { name: string; seconds: number; value:
   </g>;
 }
 
-export function MetricChart({ title = "Over time", players, metrics, duration }: {
+export function MetricChart({ title = en.overTime, players, metrics, duration }: {
   title?: string; players: readonly ChartPlayer[]; metrics: readonly ChartMetric[]; duration?: number | null;
 }) {
   const [selected, setSelected] = useState(metrics[0]?.id);
@@ -71,7 +71,7 @@ export function MetricChart({ title = "Over time", players, metrics, duration }:
     name: player.name, seconds: samples[last].seconds, value: samples[last].value!,
   }));
 
-  return <Panel title={title} evidence={metric.evidence} actions={<div className="metric-picker" role="group" aria-label="Metric">
+  return <Panel title={title} evidence={metric.evidence} actions={<div className="metric-picker" role="group" aria-label={en.metric}>
     {metrics.map(({ id, label }) => <button key={id} type="button" aria-pressed={id === metric.id}
       onClick={() => setSelected(id)}>{label}</button>)}
   </div>}>
@@ -82,7 +82,8 @@ export function MetricChart({ title = "Over time", players, metrics, duration }:
           <CartesianGrid stroke="var(--rule)" vertical={false} />
           <XAxis type="number" dataKey="seconds" domain={[0, end]} tickFormatter={formatTime}
             tickLine={false} minTickGap={26} stroke="var(--muted)" fontSize={12} />
-          <YAxis width={54} tickLine={false} axisLine={false} tickFormatter={formatNumber} stroke="var(--muted)" fontSize={12} />
+          <YAxis width={54} tickLine={false} axisLine={false} tickFormatter={formatNumber}
+            allowDecimals={metric.allowDecimals ?? true} stroke="var(--muted)" fontSize={12} />
           <Crosshair />
           <Tooltip isAnimationActive={false} labelFormatter={(value) => formatTime(Number(value))}
             cursor={{ stroke: "var(--muted)", strokeDasharray: "3 3" }}
@@ -95,11 +96,11 @@ export function MetricChart({ title = "Over time", players, metrics, duration }:
           <EndLabels points={endpoints} />
         </LineChart>
       </ResponsiveContainer>
-    </div> : <p className="empty">No values available.</p>}
+    </div> : <p className="empty">{en.empty}</p>}
     {series.some(({ samples }) => samples.length > 0) && <details className="method">
-      <summary>Chart values</summary>
+      <summary>{en.resourceSamples}</summary>
       <table aria-label={metric.label}>
-        <thead><tr><th scope="col">Participant</th><th scope="col">Time</th><th scope="col">{metric.label}</th></tr></thead>
+        <thead><tr><th scope="col">{en.participant}</th><th scope="col">{en.time}</th><th scope="col">{metric.label}</th></tr></thead>
         <tbody>{series.flatMap(({ player, samples }) => samples.map(({ seconds, value }, index) =>
           <tr key={`${player.id}-${index}`}><td>{player.name}</td><td>{formatTime(seconds)}</td>
             <td>{value == null ? "—" : formatNumber(value)}</td></tr>))}</tbody>

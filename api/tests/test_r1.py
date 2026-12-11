@@ -13,7 +13,6 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from api.adapter import IDLE_NOTE, adapt
-from api.findings import findings
 from api.main import create_app
 from api.repo import SQLiteRepository, Work
 from api.schemas import MatchAnalysis, PackedAnalysis, StoredAnalysis
@@ -21,7 +20,6 @@ from api.settings import OUTPUT_LIMIT, Settings
 from api.tests.fixtures import SEEDS, engine_replay, engine_tables, recording, synthetic_result
 from api.transport import decode_result, encode_result
 from api.version import signature
-from api.views import ORDERS_NOTE
 
 
 def replay_with_events(res):
@@ -29,43 +27,10 @@ def replay_with_events(res):
                 events=res["timeline_extra"] + [dict(player=1, t_ms=40_000, action="MOVE", p={"chat": SEEDS[4]})])
 
 
-class FindingsTests(unittest.TestCase):
-    def test_findings_each_applies_and_each_optional_can_be_absent(self):
+class AnalysisProjectionTests(unittest.TestCase):
+    def test_analysis_evidence_and_optional_data(self):
         res = synthetic_result()
         analysis = adapt(replay_with_events(res), "complete", res["tables"]).analysis
-        by_id = {r.id: r for r in findings(analysis)}
-        self.assertEqual(set(by_id), {
-            "age_arrival_feudal", "age_arrival_castle", "age_arrival_imperial", "first_military_order",
-            "villagers_by_10", "houses_ordered", "commands_per_min", "idle_tc_peak", "military_composition",
-            "military_techs", "market_use", "unavailable_scope",
-        })
-        self.assertIn("13 s antes", by_id["age_arrival_feudal"].detail)
-        self.assertIn("a la vez", by_id["age_arrival_castle"].detail)
-        self.assertEqual(by_id["age_arrival_imperial"].players, [2])
-        self.assertIn("12 s antes", by_id["first_military_order"].detail)
-        self.assertEqual(by_id["villagers_by_10"].values[1].metric.value, "2 o 4")
-        self.assertEqual(by_id["houses_ordered"].values[0].metric.value, 1)
-        commands = by_id["commands_per_min"]
-        self.assertEqual(commands.title, "Comandos por minuto")
-        self.assertRegex(commands.detail, r"^Jugador 1 \(\d+,\d+\) y Jugador 2 \(\d+,\d+\)\.$")
-        self.assertIn("No es eAPM", commands.limitation or "")
-        self.assertNotIn("eAPM", commands.detail)
-        self.assertEqual(by_id["first_military_order"].limitation, ORDERS_NOTE)
-        self.assertEqual(by_id["idle_tc_peak"].limitation,
-                         IDLE_NOTE + " Las estimaciones no son comparables entre participantes.")
-        self.assertEqual(by_id["idle_tc_peak"].evidence, "estimated")
-        self.assertEqual(by_id["idle_tc_peak"].values[0].metric.value, 50.0)
-        self.assertIn("Archer (4 o 7)", by_id["military_composition"].detail)
-        self.assertIn("Compras (1) y ventas (1)", by_id["market_use"].detail)
-        self.assertEqual(by_id["military_techs"].values[-1].metric.value, 1)
-        self.assertEqual(by_id["unavailable_scope"].detail, "")
-        self.assertTrue(by_id["unavailable_scope"].limitation)
-        for finding in by_id.values():
-            self.assertNotIn(finding.title.lower(), finding.detail.lower())
-            if finding.limitation:
-                self.assertNotIn(finding.limitation, finding.detail)
-            raw = finding.model_dump_json().lower()
-            self.assertNotRegex(raw, r"\b(mejor|peor|error|deberías|debes|tú|cota|mínimo)\b|subestim")
         age = analysis.age_ups[0]
         self.assertEqual((age.queue_wait_s.value, age.implied_speed.value), (2.5, .98))
         self.assertTrue(all(row.idle_s.evidence == "estimated" for row in analysis.idle_tc
@@ -75,8 +40,6 @@ class FindingsTests(unittest.TestCase):
         self.assertEqual({row.batch_exponent for row in analysis.technical.idle_sensitivity}, {.8})
 
         absent = adapt(engine_replay("complete"), "complete", {}).analysis
-        self.assertEqual([r.id for r in findings(absent)], ["unavailable_scope"])
-        self.assertEqual(findings(absent)[0].kind, "limitation")
         self.assertEqual(absent.age_ups, [])
         self.assertIsNone(absent.economy.market)
         self.assertFalse(absent.military.units)
@@ -103,32 +66,7 @@ class FindingsTests(unittest.TestCase):
                 self.assertEqual(analysis.result.evidence, "reconstructed" if expected else "unknown")
                 self.assertEqual(analysis.header.duel_confirmed, mode == "ranked_1v1")
                 self.assertNotIn("my_result", analysis.model_dump_json())
-                if mode != "ranked_1v1":
-                    self.assertFalse(any("antes que" in row.detail or "a la vez" in row.detail
-                                         for row in findings(analysis)))
                 self.assertEqual(analysis.economy.market, {})
-
-    def test_optional_findings_require_their_own_data(self):
-        for missing, suppressed in (
-            ("age_ups", {"age_arrival_feudal", "age_arrival_castle", "age_arrival_imperial"}),
-            ("production_orders", {"first_military_order", "villagers_by_10", "military_composition"}),
-            ("build_order", {"houses_ordered"}),
-            ("idle_tc", {"idle_tc_peak"}),
-            ("research_orders", {"military_techs"}),
-            ("timeline_extra", {"market_use"}),
-            ("events", {"commands_per_min"}),
-        ):
-            with self.subTest(missing=missing):
-                res = synthetic_result()
-                res["tables"].pop(missing, None)
-                if missing == "timeline_extra":
-                    res["timeline_extra"] = []
-                replay = replay_with_events(res)
-                if missing == "events":
-                    replay.pop("events")
-                ids = {r.id for r in findings(adapt(replay, "complete", res["tables"]).analysis)}
-                self.assertFalse(ids & suppressed)
-                self.assertIn("unavailable_scope", ids)
 
     def test_extra_fields_fail_in_child_and_public_schema(self):
         analysis = adapt(engine_replay("complete"), "complete", {})

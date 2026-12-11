@@ -66,6 +66,166 @@ export const strategyLabelMessage = (id: string, unit?: string) =>
   id === "transition.unique_unit" && unit ? unit : lookup(labels, id, "Unknown strategy label");
 export const strategyStatusMessage = (id: string) => lookup(statuses, id, "Unknown strategy status");
 
+export const en = {
+  review: "Match Review", economy: "Economy", military: "Military", strategy: "Strategy",
+  performance: "Performance", data: "Data & Methodology", upload: "Upload replay", settings: "Settings",
+  tabs: "Match sections", siteLinks: "Site links", you: "You", opponent: "Opponent",
+  change: "Change", close: "Close", victory: "Victory", defeat: "Defeat", unknownResult: "Result unknown",
+  unknownCiv: "Civilization unknown", unknownMap: "Map unknown", unknownMode: "Mode unknown",
+  unknownDuration: "Duration unknown", unknownEnding: "Ending unknown", rankedDuel: "1v1 ranked",
+  rankedTeam: "Ranked team game", gameEnd: "Game end", participants: "Participants",
+  compare: "Compare participants", first: "First participant", second: "Second participant",
+  unknownIdentity: "Choose your participant", confirmIdentity: "Yes, that’s me", editIdentity: "That’s someone else",
+  clearIdentity: "Clear selection", updateError: "The local API could not update your selection. Try again.",
+  footer: "Independent project. No affiliation with Microsoft, World’s Edge or CaptureAge.",
+  description: "Local review of completed Age of Empires II matches.",
+  complete: "Complete match", awaiting_end: "Recording incomplete", end_unverified: "Ending unverified",
+  unvalidated: "Unvalidated game version", quality: "Recording quality",
+  stoodOut: "What stood out", practise: "Practise next", strategyRead: "Strategy read",
+  experimental: "Experimental", opening: "Opening", transition: "Transition", plan: "Plan",
+  keyMoments: "Key moments", glance: "At a glance", metric: "Metric",
+  noReview: "There are too few signals for a match review.", noFindings: "No headline findings for this match.",
+  villagers: "Villagers ordered", idle: "Idle TC estimated", nominal: "Nominal investment",
+  ageArrival: "Age reached", ageClick: "Age clicked", firstLine: "First order of a unit line",
+  momentsByPlayer: "Key moments by participant", resigned: "Resigned",
+  invested: "Resources invested", baseCosts: "Estimated base cost of recorded orders.",
+  resource: "Resource", allResources: "All resources", food: "Food", wood: "Wood", gold: "Gold", stone: "Stone",
+  overTime: "Over time", categories: "Where it went", market: "Market orders",
+  coverage: "Coverage and sensitivity", investmentMethod: "How this is calculated",
+  econOrders: "Economic and construction orders", houses: "Houses ordered", townCenters: "Town Centers ordered",
+  allParticipants: "All participants", perAge: "Investment by age", resourceBreakdown: "Resources by category",
+  amountSensitivity: "Alternative quantities and exclusions", resourceSamples: "Chart values",
+  orderSamples: "Recorded order totals", orders: "Orders", byBuilding: "Per building scenario",
+  bought: "Buy orders", sold: "Sell orders", total: "Total", participant: "Participant", age: "Age",
+  time: "Time", empty: "No values available.", catalogMissing: "No catalog is available for this game build.",
+  investUnavailable: "Nominal investment is unavailable for this replay.",
+  investPartial: "Partial coverage", valuedSubtotal: "Values cover the orders with known costs.",
+  raw: "Raw orders", deduplicated: "Orders after duplicate removal", repeatedTech: "Repeated technologies",
+  repeatedBuilding: "Repeated buildings", multiBuilding: "Orders sent to multiple buildings",
+  valued: "Valued orders", excluded: "Exclusions", unknownIds: "Unknown identifiers",
+  amountTotal: "Total quantity scenario", rawScenario: "Raw order scenario",
+  modifiers: "Modifiers applied", no: "No", yes: "Yes", status: "Status", window: "Window",
+  units: "Units ordered", unit: "Unit", firstUnit: "First order of each unit type", armyLimit: "Orders, not units alive.",
+  timings: "Timings", milestone: "Milestone", upgrades: "Military upgrades", militaryInvestment: "Military investment",
+  militarySeries: "Cumulative military orders", counters: "Counters and availability", notOrdered: "not ordered",
+  firstMilitary: "First military order", firstCastle: "First military order in Castle Age",
+  castleReached: "Castle Age arrival", feudalReached: "Feudal Age arrival", imperialClick: "Imperial Age click",
+  requirements: "Requirements", firstOrder: "First order", otherTech: "Other technologies",
+  whyRead: "Why this read", supporting: "Supporting signals", opposing: "Signals against",
+  signal: "Signal", value: "Value", threshold: "Threshold", rule: "Rule", option: "Option",
+  strategyMethod: "See Data & Methodology for the strategy model and its limits.",
+  buildOrder: "Build order", buildIntro: "Recorded construction, research and production orders.",
+  groupedVillagers: "Group villager orders", groupedHouses: "Group house orders", showFarms: "Show farms and walls",
+  orderType: "Order type", allAges: "All ages", allTypes: "All types", loadingOrders: "Loading orders",
+  noBuild: "No orders available for this selection.", loadMore: "Load more", retry: "Try again",
+  buildError: "Could not load this page of orders.", firstLineOrder: "First line order", ageUpOrder: "Age-up order",
+  buildMethod: "Filters apply to loaded rows. Grouping combines successive orders of the same kind within 60 seconds. Quantities may include a per-building alternative.",
+  villagerProduction: "Villager production", activity: "Activity", commandsMinute: "Commands per minute",
+  whereImprove: "Where to improve", tcDetail: "Town Center detail", tcSeconds: "TC-seconds",
+  idleSensitivity: "Idle TC sensitivity", notComparable: "Idle TC estimates in this selection have different coverage or assumptions.",
+  actionCounts: "Command totals by action", average: "Average commands per minute", villagersTen: "Villagers ordered by 10:00",
+  villagerSeries: "Cumulative villager orders", houseSeries: "Cumulative house orders",
+  provenance: "Versions and provenance", matchContext: "Match context", compatibility: "Completeness and compatibility",
+  limits: "Replay and analysis limits", methodology: "Metric methodology", timeline: "Full event timeline",
+  evidenceLegend: "Reading the evidence", fullAges: "Age-up reconstruction", api: "API", contract: "Contract",
+  engine: "Engine", parser: "Parser", headerParser: "Header parser", refdata: "Reference data",
+  schema: "Result schema", build: "Game build", save: "Save version", header: "Header version",
+  s1Algorithm: "Strategy algorithm", s1Rules: "Strategy rules", coachAlgorithm: "Coach algorithm",
+  coachRules: "Coach rules", catalog: "Game catalog", messages: "Message catalog", investmentAlgorithm: "Investment algorithm",
+  classification: "Investment classification", rating: "Rating", resultSource: "Result source", resultConfidence: "Result reliability",
+  suppressed: "Restricted fields", observedEnd: "Postgame duration agrees with the recorded body.",
+  noPostgame: "The replay has no confirmed postgame.", unverifiedPostgame: "The postgame does not confirm the recorded duration.",
+  inferResign: "Inferred from a resignation in a confirmed duel.", inferDuel: "A confirmed duel is required to infer the result.",
+  inferComplete: "The ending must be confirmed to infer the result.",
+  inferWinner: "A single resignation and an inferred winner are required.",
+  medium: "Medium", queueWait: "Queue wait (s)", effectiveStart: "Effective start",
+  arrival: "Arrival", click: "Click", speed: "Implied speed", baseline: "Baseline",
+  comparable: "Comparable", alternative: "Alternative", idleInner: "Idle between orders", idleTail: "Idle after last order",
+  multiTarget: "Multi-target commands", unknownTc: "Orders with unknown duration", queueCorrection: "Queue correction",
+  staleIdle: "This estimate uses an earlier Idle TC algorithm.", unknownOrder: "Unidentified order",
+  idleAlgorithm: "Idle TC algorithm", idleIssues: "Idle TC comparability", negativeWait: "Negative waits",
+  negativeWaitNote: "One or more arrivals are earlier than the nominal age-up duration.",
+  missingRating: "The postgame has no rating for this participant.",
+  partialDuration: "The duration may be partial.", unreadablePostgame: "The postgame could not be read.",
+  unvaluedBuild: "The save version is unvalidated for catalog-based analysis.",
+  timelineText: "Events as text", timelineKeys: "Match timeline in minutes. Use the arrow keys to move between events.",
+  minutes: "min", noAgeArrivals: "No age arrivals were detected.",
+  noTimelineEvents: "No events available for this selection.",
+  eventTypes: "Event types", startDark: "Start in Dark Age", house: "House",
+  timelineMethod: "Age arrivals are observed. The Dark Age starting marker is reconstructed.",
+  orderMethod: "The replay records commands. A command can be rejected, canceled or blocked.",
+  investMethod: "Nominal investment sums base costs at order time. The model excludes civilization bonuses and measures neither gathered resources nor effective spending.",
+  idleMethod: "Idle TC estimates nominal queue time without cancellations, rejected commands or civilization bonuses. One TC-second is one second of idle time for one Town Center.",
+  ageMethod: "Effective start, queue wait and implied speed use nominal age-up durations. A negative wait flags a mismatch with those durations.",
+  activityMethod: "Activity counts recorded commands in complete minutes. Effective APM requires additional information.",
+  sensitivityMethod: "The alternative varies the nominal duration of batch orders using exponent 0.8.",
+  observedDetail: "Recorded in the replay.", reconstructedDetail: "Derived from recorded commands.",
+  estimatedDetail: "Depends on model assumptions.", unknownDetail: "Unavailable in this analysis.",
+} as const;
+
+export const messageCatalogVersion = "1";
+export const ageMessages = { "Dark Age": "Dark Age", "Feudal Age": "Feudal Age",
+  "Castle Age": "Castle Age", "Imperial Age": "Imperial Age", undetermined: "Undetermined" } as const;
+export const eventMessages = { age: "Age-up", build: "Construction", research: "Research",
+  train: "Production orders", market: "Market", other: "Other" } as const;
+export const categoryMessages = { economic_unit: "Economic units", military_unit: "Military units",
+  support_unit: "Support units", unclassified_unit: "Unclassified units", building: "Buildings",
+  technology: "Technologies", age_up: "Age-ups" } as const;
+export const keyUpgradeNames = ["Fletching", "Bloodlines", "Crossbowman", "Bodkin Arrow", "Ballistics",
+  "Men-at-Arms", "Light Cavalry", "Elite Skirmisher", "Pikeman", "Bracer", "Cavalier"] as const;
+
+export const playerMessage = (id: number) => `Player ${id}`;
+export const winnerMessage = (name: string) => `${name} won`;
+export const resignedMessage = (names: string) => `${names} resigned`;
+export const recorderMessage = (name: string) => `This replay was recorded from ${name}’s perspective.`;
+export const identifyMessage = (name: string) => `I’m ${name}`;
+export const versusMessage = (a: string, b: string) => `${a} vs ${b}`;
+export const orderCountMessage = (loaded: number, total: number) => `${loaded} of ${total} orders`;
+export const availabilityMessage = (unit: number, tech: number | null) => tech === null
+  ? `Unit #${unit} · No upgrade required` : `Unit #${unit} · Requires technology #${tech}`;
+export const signalMessage = (signal: string) => signal.replaceAll("_", " ");
+export const unitLineMessage = (name: string, grouped: boolean) => grouped ? `${name} line` : name;
+export const ageEventMessage = (age: string, kind: "click" | "arrival") => `${age} ${kind === "click" ? "click" : "arrival"}`;
+export const clickGapMessage = (age: string, seconds: number) => `${age} click gap · ${formatTime(seconds)}`;
+export const groupedVillagersMessage = (amount: string, cumulative: string, count: number, until: string) =>
+  `Villagers ordered ×${amount} (${cumulative} cumulative · ${count} ${count === 1 ? "command" : "commands"} through ${until})`;
+export const groupedHousesMessage = (count: number, until: string) => `Houses ×${count} through ${until}`;
+export const alternateAmount = (total: number, alternate: number) => `${total} or ${alternate}`;
+const eventNames: Record<string, string> = {
+  "Rendición": en.resigned, "Compra en el mercado": "Market buy", "Venta en el mercado": "Market sell",
+  "Borrado": "Deletion", "Campana": "Town Bell",
+};
+export const eventNameMessage = (name: string) => lookup(eventNames, name, name
+  .replace(/^Llegada a (?:Oscura|Feudal|Castillos|Imperial)$/, en.ageArrival)
+  .replace(/ \(acum\. (\d+)\)$/, " ($1 cumulative)").replace(/\b o (?=\d)/g, " or "));
+export const limitCodes: Record<string, string> = {
+  housed: "Population blocks are outside this analysis.",
+  resources: "Resource stocks are outside this analysis.",
+  population: "Actual population is outside this analysis.",
+  army_alive: "Army state is outside this analysis.",
+  damage: "Damage is outside this analysis.",
+  combat: "Damage, casualties and army state are outside this analysis.",
+  casualties: "Casualties are outside this analysis.",
+  orders: limits.orders_not_execution,
+  idle_tc: en.idleMethod,
+};
+export const idleIssueMessage = (issue: string) => lookup({
+  "faltan datos para comprobar las órdenes de TC de todos los participantes": "Some participants lack Town Center order details.",
+  "hay órdenes dirigidas a varios TC": "Some orders target several Town Centers.",
+  "hay órdenes de TC de duración desconocida": "Some Town Center orders have unknown duration.",
+  "falta el número de TC de algún participante": "A participant’s Town Center count is unavailable.",
+  "los participantes tienen distinto número de TC": "Participants have different numbers of Town Centers.",
+}, issue, en.notComparable);
+export const earlierLaterMessage = (seconds: number, earlier: boolean) =>
+  seconds === 0 ? "At the same time" : `${formatNumber(seconds)} s ${earlier ? "earlier" : "later"}`;
+
+export function levelMessage(read: Read | undefined) {
+  if (!read) return evidence.unknown;
+  const names = read.labels.map((item) => strategyLabelMessage(item.id)).join(" + ");
+  const state = strategyStatusMessage(read.status);
+  return read.status === "classified" && names ? names : [state, names].filter(Boolean).join(" · ");
+}
+
 export function strategyMessage(read: Read | undefined, unitName?: MessageContext["unitName"]) {
   const names = read?.labels.map((label) =>
     strategyLabelMessage(label.id, label.unit_id === undefined ? undefined : unitName?.(label.unit_id))).join(" + ");

@@ -137,7 +137,6 @@ const limitations = [
   { code: "combat", text: "Daño, bajas y ejército vivo no están disponibles." },
   { code: "idle_tc", text: idleNote },
 ];
-const detail = limitations.filter((r) => r.code !== "idle_tc").map((r) => r.text).join(" ");
 const unknownIdentity = { state: "unknown", me: null, note: "Configura tu Profile ID o elige tu participante." };
 const unknownResult = { state: "unknown", winner: null, resigned: [], source: "no determinado",
   reliability: "unknown", evidence: "unknown", note: "El final de la partida no está confirmado." };
@@ -151,6 +150,8 @@ const complete = {
   contract_version: "4",
   review: { state: "limited", findings: [], headline: [], practice: [], limits: ["orders_not_execution"],
     strategy: [], thresholds: {}, review_algorithm_version: 2, review_rules_version: 2 },
+  strategy: { experimental: true, algorithm_version: 1, rules_version: 1, catalog_id: null,
+    thresholds: {}, context: { map_name: null, map_class: "unknown", game_type: "1v1" }, participants: [], limits: [] },
   investment: unavailableInvestment("no_orders"),
   completeness: { state: "complete", label: "Grabación completa", reasons: [] },
   compatibility: { catalog: "validated", notes: [], suppressed: [] },
@@ -184,35 +185,21 @@ const complete = {
     idle_sensitivity: idle.map((row) => ({ player: row.player, age: row.age, batch_exponent: .8, evidence: "estimated", algorithm_version: 2,
       idle_s: row.idle_s.value + 3, idle_inner_s: row.idle_s.value, idle_tail_s: 3, speed: 1,
       n_tcs: row.n_tcs.value, multi_target_orders: 0, unknown_tc_orders: 0, queue_resync_phantom_s: 0 })) },
-  findings: [
-    ...comparison.map((row) => ({
-      id: row.key, kind: "descriptive", title: row.key === "commands_per_min" ? "Comandos por minuto" : row.label,
-      evidence: row.evidence, players: participants, values: row.values,
-      detail: row.key === "age_arrival_feudal" ? "Jugador 1 llegó a Feudal 28 s antes que Jugador 2." :
-        row.key === "age_arrival_castle" ? "Jugador 2 llegó a Castillos 79 s antes que Jugador 1." :
-        row.values.map(({ player, metric }) => `Jugador ${player} (${String(metric.value).replace(".", ",")}${metric.unit === "s" ? " s" : ""})`).join(" y ") + ".",
-      limitation: row.key === "commands_per_min" ? "Cuenta todos los comandos registrados. No es eAPM." :
-        row.evidence === "reconstructed" ? amountsNote : null,
-    })),
-    { id: "idle_tc_peak", kind: "descriptive", title: "Idle TC por edad", detail: "La estimación más alta de ambos participantes corresponde a Castillos.",
-      evidence: "estimated", players: participants, values: [], limitation: idleNote },
-    { id: "unavailable_scope", kind: "limitation", title: "Alcance de la grabación", detail: "", players: [], values: [], evidence: "unknown", limitation: detail },
-  ],
+
   warnings: [],
 };
 const emptySeries = { points: [], evidence: "observed", note: ordersNote };
 const noAges = { ...complete, age_ups: [], age_ups_status: "none_detected", age_ups_note: noAgeNote,
   comparison: comparison.filter((r) => !r.key.startsWith("age_arrival_")),
-  findings: complete.findings.filter((r) => !r.id.startsWith("age_arrival_")),
   timeline: timeline.filter((r) => r.kind !== "age") };
 const noMilitary = { ...complete, military: { units: [], series: emptySeries, techs: [] },
-  comparison: comparison.filter((r) => !r.key.includes("military")), findings: complete.findings.filter((r) => !r.id.includes("military")),
+  comparison: comparison.filter((r) => !r.key.includes("military")),
   timeline: timeline.filter((r) => r.kind !== "train") };
 const partial = {
-  ...noAges, header: { ...complete.header, duration_s: missing("No se dispone de duración final.") }, result: unknownResult,
+  ...noAges, review: { ...complete.review, state: "insufficient" }, header: { ...complete.header, duration_s: missing("No se dispone de duración final.") }, result: unknownResult,
   investment: unavailableInvestment("incomplete"),
   economy: { villager_series: emptySeries, house_series: emptySeries, market: null },
-  military: { units: [], series: emptySeries, techs: [] }, idle_tc: [], production: [], findings: [], comparison: [], timeline: [],
+  military: { units: [], series: emptySeries, techs: [] }, idle_tc: [], production: [], comparison: [], timeline: [],
   build_order_totals: {}, activity: { per_minute: [], commands_per_min: {}, by_type: [] },
   technical: { ...complete.technical, idle_sensitivity: [] },
 };
@@ -244,18 +231,6 @@ export const fixtures = new Map([
   }],
 ]);
 
-function legacyCoach(match) {
-  const item = { type: "fact", players: [1, 2], section: "resumen", t_s: null, icon: null };
-  const winner = match.players.find((p) => p.number === match.result.winner);
-  const summary = [{ ...item, title: winner ? `Ganó ${winner.alias}` : "Ganador no determinado",
-    detail: winner ? `Ganó ${winner.alias}. Jugador 2 se rindió.` : match.result.note,
-    evidence: match.result.evidence, calculation: "Resultado del motor." }];
-  const state = match.completeness.state !== "complete" || !match.header.header_validated ? "insufficient"
-    : match.identity.me === null ? "limited" : "ready";
-  return { state, summary, strengths: [], improvements: [], moments: [], practice: [], hypotheses: [], notes: [] };
-}
-
-for (const match of fixtures.values()) match.coach = legacyCoach(match);
 for (const [name, { build_order_rows, ...snapshot }] of Object.entries(coachCases)) {
   const source = name === "unvalidated" ? fixtures.get(ids.unvalidated) : complete;
   fixtures.set(coachIds[name], { ...source, ...snapshot });

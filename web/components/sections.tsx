@@ -1,7 +1,6 @@
 "use client";
 
 import type { ReactNode } from "react";
-import type { MatchAnalysis } from "../lib/api";
 import { presentMetric, type MetricData } from "../lib/evidence";
 import { ageNames, amountText, clock, secondDifference, secondsText } from "../lib/match-events";
 import { Bar, ChartBlock, OrderChart, SeriesChart } from "./charts";
@@ -20,39 +19,6 @@ export function Section({ title, children }: { title: string; children: ReactNod
     <h2>{title}</h2>
     {children}
   </div>;
-}
-
-function Findings() {
-  const { match, players } = useMatch();
-  const findings = match.findings.filter((item) => item.kind === "descriptive");
-  const limits = match.findings.filter((item) => item.kind === "limitation");
-  const labels = (text: string) => text.replace(/\b(antes que )?Jugador (\d+)\b(?: (llegó|emitió))?/g, (original, compared, n, verb) => {
-    const player = players.find((p) => p.number === Number(n));
-    if (!player) return original;
-    if (compared) return compared + (player.label === "Rival" ? "tu rival" : player.label === "Tú" ? "tú" : player.label);
-    if (!verb) return player.label;
-    if (player.label === "Tú") return verb === "llegó" ? "Llegaste" : "Emitiste";
-    return `${player.label === "Rival" ? "Tu rival" : player.label} ${verb}`;
-  });
-  const finding = (item: MatchAnalysis["findings"][number]) => <li key={item.id} className="finding" data-evidence={item.evidence}>
-    <h3>{item.title} <EvidenceMark evidence={item.evidence} /></h3>
-    <p>{labels(item.detail)}</p>
-    {item.limitation && <p className="caption">{item.limitation}</p>}
-    {item.values.length > 0 && <Method><ul>{item.values.map(({ player, metric }) => <li key={player}>
-      {players.find((p) => p.number === player)?.label} · <Metric data={metric} />
-    </li>)}</ul></Method>}
-  </li>;
-
-  return <section className="analysis-block">
-    <h2>Hallazgos</h2>
-    {findings.length ? <ul className="findings-list">{findings.slice(0, 6).map(finding)}</ul>
-      : <Empty reason="El análisis no contiene hallazgos descriptivos." />}
-    {findings.length > 6 && <Detail label={`Ver ${findings.length - 6} hallazgos más`}><ul className="findings-list">{findings.slice(6).map(finding)}</ul></Detail>}
-    {limits.length > 0 && <aside className="limitations">
-      <h3>Qué no se puede saber con una grabación</h3>
-      {limits.map((item) => <p key={item.id}>{item.limitation}</p>)}
-    </aside>}
-  </section>;
 }
 
 function comparisonNumber(metric: MetricData | undefined) {
@@ -104,7 +70,7 @@ export function Summary() {
   return <Section title="Resumen">
     <Timeline />
     <div className="blocks">
-      <Findings /><Comparison />
+      <Comparison />
       <OrderChart title="Aldeanos pedidos" series={match.economy.villager_series} />
       <OrderChart title="Unidades militares pedidas" series={match.military.series} />
       <OrderChart title="Casas ordenadas" series={match.economy.house_series} />
@@ -320,7 +286,6 @@ export function Technical() {
       </ChartBlock>
       <section className="analysis-block"><h2>Contexto de la partida</h2>
         {match.result.note && <p data-evidence={match.result.evidence}>{match.result.note}</p>}
-        {match.coach.summary[0]?.detail && <p data-evidence={match.coach.summary[0].evidence}>{match.coach.summary[0].detail}</p>}
         <dl className="technical-facts">{players.map((player) => <div key={player.number}>
           <dt><PlayerKey player={player} /> · Rating</dt><dd><Metric data={player.rating} /></dd>
         </div>)}</dl>

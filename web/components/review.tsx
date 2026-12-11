@@ -1,97 +1,112 @@
-"use client";
+﻿"use client";
 
-import { findingMessage, limitMessage, typeMessage } from "../lib/messages/en";
-import type { components } from "../lib/api-types";
-import { CoachReport } from "./coach";
-import { playerCiv, useMatch } from "./match";
-import { Summary } from "./sections";
-import { EvidenceTag, Methodology, Panel } from "./obsidian";
-import { ComparisonTable } from "./obsidian/comparisons";
+import Link from "next/link";
+import { ageEventMessage, clickGapMessage, en, findingMessage, levelMessage, typeMessage } from "../lib/messages/en";
+import { detailPath } from "./match";
+import { EvidenceTag, Panel, PlayerKey } from "./obsidian";
+import { ComparisonTable, type ComparisonRow } from "./obsidian/comparisons";
 import { Lanes, type LaneEvent } from "./obsidian/lanes";
+import { currentIdle, metricValue, numeric, totalResources, useReviewData } from "./obsidian/match-data";
 
-type Metric = components["schemas"]["Metric"];
-const value = (metric?: Metric) => metric?.evidence !== "unknown" && typeof metric?.value === "number"
-  ? metric.value : null;
+const levels = ["opening", "transition", "plan"] as const;
 
 export function Review() {
-  const { match, players, pair } = useMatch();
+  const { id, match, all, visible, pair, duel, context } = useReviewData();
   const { review, header } = match;
-  const duel = header.duel_confirmed && players.length === 2;
-  const allPlayers = players.map((player, index) => ({
-    id: player.number, civ: playerCiv(player), color: player.color,
-    name: player.number === match.identity.me ? "You" : duel && match.identity.me !== null && index === 1
-      ? "Opponent" : player.displayName,
-  }));
-  const byPriority = new Map(review.findings.map((finding) => [finding.priority, finding]));
-  const selected = (priorities: number[]) => priorities.flatMap((priority) => {
+  const findings = review.state === "insufficient" ? [] : review.findings;
+  const byPriority = new Map(findings.map((finding) => [finding.priority, finding]));
+  const selected = (priorities: number[], limit: number) => priorities.flatMap((priority) => {
     const item = byPriority.get(priority);
     return item ? [item] : [];
+  }).slice(0, limit);
+  const headline = selected(review.headline, 3);
+  const practice = selected(review.practice, 2);
+  const gap = findings.find((item) => item.id === "finding.age_click_gap" &&
+    item.players.every((player) => visible.some(({ id }) => id === player)));
+  const clicks = gap?.params.click_s;
+  const gapLabel = Array.isArray(clicks) && typeof clicks[0] === "number" && typeof clicks[1] === "number"
+    && typeof gap?.params.age === "string" ? clickGapMessage(gap.params.age, Math.abs(clicks[0] - clicks[1])) : null;
+  const strategies = visible.flatMap((player) => {
+    const read = match.strategy.participants.find((row) => row.player === player.id)
+      ?? review.strategy.find((row) => row.player === player.id);
+    return read ? [{ player, read }] : [];
   });
-  const headline = selected(review.headline);
-  const practice = selected(review.practice);
-  const context = { playerName: (id: number) => allPlayers.find((p) => p.id === id)?.name ?? `Player ${id}` };
-  const duration = value(header.duration_s);
-  const lanes = (pair ?? players.map(({ number }) => number)).flatMap((id) => {
-    const player = allPlayers.find((p) => p.id === id);
-    if (!player) return [];
-    const events: LaneEvent[] = match.age_ups.filter((row) => row.player === id).flatMap((age) =>
+  const duration = numeric(header.duration_s);
+  const lanes = visible.map((player) => {
+    const events: LaneEvent[] = match.age_ups.filter((row) => row.player === player.id).flatMap((age) =>
       ([["arrival", age.arrival_s], ["click", age.order_s]] as const).flatMap(([kind, data]) => {
-        const seconds = value(data);
-        return seconds === null ? [] : [{ seconds, label: age.age, kind, evidence: data.evidence }];
+        const seconds = numeric(data);
+        return seconds === null ? [] : [{ seconds, label: ageEventMessage(age.age, kind), kind, evidence: data.evidence }];
       }));
-    for (const unit of match.military.units.filter((item) => item.player === id && item.unit)) {
-      events.push({ seconds: unit.first_order_s, label: unit.unit!, kind: "order", evidence: unit.evidence });
+    for (const first of match.military.units.filter((item) => item.player === player.id)) {
+      if (first.unit) events.push({ seconds: first.first_order_s, label: first.unit, kind: "order", evidence: first.evidence });
     }
-    if (duration !== null && match.completeness.state === "complete" && match.result.resigned.includes(id)) {
-      events.push({ seconds: duration, label: "Resigned", kind: "end", evidence: header.duration_s.evidence });
+    if (duration !== null && match.completeness.state === "complete") {
+      const resignation = match.timeline.find((event) => event.player === player.id && event.what === "Rendición");
+      events.push({ seconds: resignation?.t_s ?? duration, label: resignation ? en.resigned : en.gameEnd,
+        kind: "end", evidence: resignation?.evidence ?? header.duration_s.evidence });
     }
-    return [{ player, events }];
+    return { player, events };
   });
-  const productionRows = ([
-    ["villager_orders", "Villagers ordered"], ["house_orders", "Houses ordered"],
-  ] as const).map(([id, label]) => ({
-    id, label,
-    evidence: match.production.find((row) => value(row[id]) !== null)?.[id].evidence ?? "unknown" as const,
-    values: Object.fromEntries(match.production.map((row) => [row.player, value(row[id])])),
-  }));
-  const investment = {
-    id: "investment", label: "Nominal investment", evidence: match.investment.evidence,
-    values: Object.fromEntries(match.investment.participants.map((entry) => {
-      const total = entry.coverage.partial ? undefined : entry.views?.principal.total;
-      return [entry.player, total ? total.food + total.wood + total.gold + total.stone : null];
+  const idle = currentIdle(match.idle_tc);
+  const rows: ComparisonRow[] = [{
+    id: "villager_orders", label: en.villagers,
+    evidence: match.production.find((row) => metricValue(row.villager_orders) !== null)?.villager_orders.evidence ?? "unknown",
+    values: Object.fromEntries(match.production.map((row) => [row.player, metricValue(row.villager_orders)])),
+  }, {
+    id: "idle", label: en.idle, evidence: idle.length ? "estimated" : "unknown", format: "time",
+    comparable: idle.filter((row) => visible.some((p) => p.id === row.player)).every((row) => row.comparable),
+    values: Object.fromEntries(all.map((player) => {
+      const ages = idle.filter((row) => row.player === player.id && (row.age === "Dark Age" || match.age_ups.some(
+        (event) => event.player === player.id && event.age === row.age && numeric(event.arrival_s) !== null)));
+      const values = ages.map((row) => numeric(row.idle_s));
+      return [player.id, values.length && values.every((value) => value !== null)
+        ? values.reduce<number>((sum, value) => sum + value!, 0) : null];
     })),
-  };
+  }, {
+    id: "investment", label: en.nominal,
+    evidence: match.investment.status === "ready" ? match.investment.evidence : "unknown",
+    values: Object.fromEntries(match.investment.participants.map((entry) => [
+      entry.player, entry.views && !entry.coverage.partial ? totalResources(entry.views.principal.total) : null,
+    ])),
+  }];
 
-  return <div className="obsidian-content">
-    <div className="obsidian-content" lang="en">
-      <Panel title="What stood out">
-        {headline.length ? <ul className="review-findings">
-          {headline.map((item) => <li key={item.priority}>
-            <span className="caption">{typeMessage(item.type)}</span>
-            <strong>{findingMessage(item, context)}</strong>
-            <EvidenceTag evidence={item.evidence} />
-          </li>)}
-        </ul> : <p className="empty">No headline findings available for this replay.</p>}
-        {practice.length > 0 && <section className="practice-next">
-          <h3>Practise next</h3>
-          <ul>{practice.map((item) => <li key={item.priority}>
-            {findingMessage(item, context)} <EvidenceTag evidence={item.evidence} />
-          </li>)}</ul>
-        </section>}
-        {review.limits.length > 0 && <Methodology><ul>
-          {review.limits.map((limit) => <li key={limit}>{limitMessage(limit)}</li>)}
-        </ul></Methodology>}
-      </Panel>
-      {lanes.some((lane) => lane.events.length > 0) && <Panel title="Key moments">
-        <Lanes lanes={lanes} duration={duration ?? 0} />
-      </Panel>}
-      <Panel title="At a glance">
-        <ComparisonTable players={allPlayers} rows={[...productionRows, investment]} pair={duel ? null : pair} duelConfirmed={duel} label="Metric" />
-      </Panel>
-    </div>
-    <details className="obsidian-panel"><summary lang="en">Report and summary details</summary>
-      <CoachReport />
-      <Summary />
-    </details>
+  return <div className="obsidian-content" lang="en">
+    {/* Which findings merit a second look? */}
+    <Panel title={en.stoodOut}>
+      {headline.length ? <ul className="review-findings">
+        {headline.map((item) => <li key={item.priority}>
+          <span className="caption">{typeMessage(item.type)}</span>
+          <strong>{findingMessage(item, context)}</strong>
+          <EvidenceTag evidence={item.evidence} />
+        </li>)}
+      </ul> : <p className="empty">{review.state === "insufficient" ? en.noReview : en.noFindings}</p>}
+      {/* What can I practise next? */}
+      {practice.length > 0 && <section className="practice-next">
+        <h3>{en.practise}</h3>
+        <ul>{practice.map((item) => <li key={item.priority}>
+          {findingMessage(item, context)} <EvidenceTag evidence={item.evidence} />
+        </li>)}</ul>
+      </section>}
+    </Panel>
+    {/* What opening, transition and plan do each participant’s orders suggest? */}
+    {strategies.length > 0 && <Panel title={en.strategyRead}
+      actions={<Link href={detailPath(id, "strategy")}>{en.strategy}</Link>}>
+      <p className="caption strategy-marker"><strong>{en.experimental}</strong> <EvidenceTag evidence="estimated" /></p>
+      <ul className="strategy-summary">{strategies.map(({ player, read }) => <li key={player.id}>
+        <PlayerKey player={player} />{levels.map((level) => <span key={level}>
+          <small>{en[level]}</small>{levelMessage(read[level])}
+        </span>)}
+      </li>)}</ul>
+    </Panel>}
+    {/* Where can I find the major orders and milestones in the recording? */}
+    {lanes.some((lane) => lane.events.length > 0) && <Panel title={en.keyMoments}>
+      <Lanes lanes={lanes} duration={duration ?? 0} />
+      {gap && gapLabel && <p className="key-gap">{gapLabel} <EvidenceTag evidence={gap.evidence} /></p>}
+    </Panel>}
+    {/* How do the three headline macro quantities compare? */}
+    <Panel title={en.glance}>
+      <ComparisonTable players={all} rows={rows} pair={duel ? null : pair} duelConfirmed={duel} label={en.metric} />
+    </Panel>
   </div>;
 }

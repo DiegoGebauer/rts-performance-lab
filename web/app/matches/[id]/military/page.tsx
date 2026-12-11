@@ -1,4 +1,4 @@
-import { Military } from "../../../../components/sections";
+﻿import { Military } from "../../../../components/obsidian/military";
 
 export default function Page() {
   return <Military />;

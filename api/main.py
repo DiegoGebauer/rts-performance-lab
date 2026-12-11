@@ -14,9 +14,7 @@ from rtslab.analysis.review import review
 from rtslab.knowledge.catalog import load as load_catalog
 
 from . import icons
-from .coach import make_coach
 from .errors import ApiError
-from .findings import findings
 from .investment import project_investment, summarize_investment
 from .repo import Repository, SQLiteRepository
 from .review import build_facts, build_strategy
@@ -131,15 +129,13 @@ def create_app(settings: Settings | None = None, *, runner: AnalysisRunner = run
         catalog, catalog_state = None, "no_build"
         if type(build) is int and analysis.header.header_validated and analysis.completeness.state == "complete":
             catalog, catalog_state = load_catalog(build, config.catalog_dir)
-        coach_catalog = catalog if analysis.header.duel_confirmed else None
         orders = [order.model_dump() for order in investment_orders]
         investment = summarize_investment(analysis, orders, catalog, catalog_state)
         strategy = build_strategy(analysis, orders, investment, catalog, catalog_state)
         facts = build_facts(analysis, identity, orders, investment, strategy, catalog, catalog_state,
                             build_rows=build_rows)
         payload = {field: getattr(analysis, field) for field in AnalysisFields.model_fields}
-        return MatchAnalysis(**payload, contract_version=CONTRACT_VERSION, identity=identity, findings=findings(analysis),
-                             coach=make_coach(analysis, build_rows, identity, coach_catalog),
+        return MatchAnalysis(**payload, contract_version=CONTRACT_VERSION, identity=identity,
                              investment=Investment.model_validate(project_investment(investment)),
                              review=Review.model_validate(review(facts)),
                              strategy=Strategy.model_validate(dict(strategy, experimental=True)))

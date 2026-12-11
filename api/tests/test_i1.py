@@ -162,7 +162,8 @@ class InvestmentAPITests(unittest.TestCase):
             path = self.save(analyse_synthetic(player_count=4))
             payload = client.get(path).raise_for_status().json()
         self.assertFalse(payload["header"]["duel_confirmed"])
-        self.assertEqual(payload["coach"]["state"], "insufficient")
+        self.assertNotIn("coach", payload)
+        self.assertNotIn("findings", payload)
         result = payload["investment"]
         self.assertEqual(result["status"], "ready")
         self.assertEqual(set(result), {"status", "reason", "measure", "evidence", "label", "provenance", "participants"})

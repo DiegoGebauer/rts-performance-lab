@@ -2,7 +2,7 @@ import ast
 import re
 import unittest
 
-from api.coach_rules import COUNTER_UNITS
+from rtslab.analysis.counters import COUNTERS
 from api.settings import ROOT
 
 
@@ -14,7 +14,8 @@ class CatalogBoundaryTests(unittest.TestCase):
             bindings = {node.id for node in ast.walk(tree)
                         if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store)}
             self.assertFalse(banned & bindings, path.name)
-        self.assertTrue(all(type(ident) is int for options in COUNTER_UNITS.values() for ident in options))
+        self.assertTrue(all(type(ident) is int for matchup in COUNTERS.values()
+                            for option in matchup.options for ident in option.unit_ids))
 
     def test_text_attributes_extraction_limits_to_the_current_engine(self):
         paths = list((ROOT / "api").glob("*.py"))
@@ -36,5 +37,6 @@ class CatalogBoundaryTests(unittest.TestCase):
                 message = limits[code]
                 self.assertIn("Nuestro motor actual no puede", message)
                 self.assertIn("de forma fiable a partir de la grabación", message)
-        sections = (ROOT / "web/components/sections.tsx").read_text(encoding="utf8")
-        self.assertIn(limits["orders"], sections)
+        messages = (ROOT / "web/lib/messages/en.ts").read_text(encoding="utf8")
+        for code in limits:
+            self.assertRegex(messages, rf"\b{code}:")

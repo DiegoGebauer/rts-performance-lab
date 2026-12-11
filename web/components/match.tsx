@@ -3,19 +3,19 @@
 import Link from "next/link";
 import { useSelectedLayoutSegment } from "next/navigation";
 import { createContext, useContext, useState, type ReactNode } from "react";
-import { getMatch, matchPath, rememberProfile, requestMessage, setIdentity, type MatchAnalysis } from "../lib/api";
+import { getMatch, matchPath, rememberProfile, setIdentity, type MatchAnalysis } from "../lib/api";
 import { EvidenceMark } from "./metric";
 import { EvidenceTag, PlayerKey as ObsidianPlayerKey } from "./obsidian";
 import type { PlayerPair } from "../lib/comparison-pair";
-import { formatTime } from "../lib/messages/en";
+import { en, formatTime, identifyMessage, playerMessage, recorderMessage, resignedMessage, winnerMessage } from "../lib/messages/en";
 
 const teamColors = [
   "var(--player-blue)", "var(--player-red)", "var(--player-green)", "var(--player-yellow)",
   "var(--player-cyan)", "var(--player-purple)", "var(--player-gray)", "var(--player-orange)",
 ];
 export const sections = [
-  ["", "Match Review"], ["economy", "Economy"], ["military", "Military"],
-  ["strategy", "Strategy"], ["performance", "Performance"],
+  ["", en.review], ["economy", en.economy], ["military", en.military],
+  ["strategy", en.strategy], ["performance", en.performance],
 ];
 const previousSections: Record<string, string> = {
   resumen: "", economia: "economy", militar: "military", actividad: "performance",
@@ -25,24 +25,14 @@ export function detailPath(id: string, section: string) {
   const path = previousSections[section] ?? section;
   return matchPath(id) + (path ? "/" + path : "");
 }
-const suppressedLabels: Record<string, string> = {
-  civ: "civilizaciones", map: "mapa", game_build: "build del juego",
-  "age_ups.order_s": "órdenes de avance", "age_ups.effective_start_s": "inicio efectivo",
-  "age_ups.queue_wait_s": "espera en cola", "age_ups.implied_speed": "velocidad implícita",
-  production: "producción", idle_tc: "Idle TC", build_order: "build order",
-  economy: "economía", "economy.villager_series": "acumulado de aldeanos",
-  "economy.house_series": "acumulado de casas", "technical.idle_sensitivity": "sensibilidad de Idle TC",
-  military: "militar", timeline: "timeline", comparison: "frente a frente",
-};
-
 function participants(match: MatchAnalysis) {
   const duel = match.header.duel_confirmed && match.players.length === 2;
   const me = match.players.find((p) => p.number === match.identity.me)?.number;
   const ordered = [...match.players].sort((a, b) => Number(b.number === me) - Number(a.number === me) || a.number - b.number);
   return ordered.map((p, index) => ({
     ...p,
-    displayName: p.name || p.alias,
-    label: p.name || (p.number === me ? "Tú" : duel && me !== undefined ? "Rival" : p.alias),
+    displayName: p.name || playerMessage(p.number),
+    label: p.name || (p.number === me ? en.you : duel && me !== undefined ? en.opponent : playerMessage(p.number)),
     color: teamColors[duel ? index : p.number - 1] ?? "var(--player-gray)",
   }));
 }
@@ -75,29 +65,22 @@ export function EvidenceLegend() {
   </details>;
 }
 
-function MatchNotices({ match }: { match: MatchAnalysis }) {
+function MatchNotices({ match, id }: { match: MatchAnalysis; id: string }) {
   const { compatibility, completeness } = match;
-  const reasons = completeness.state === "complete" ? [] : completeness.reasons;
-  const notes = [...new Set([...reasons, ...compatibility.notes,
-    ...compatibility.suppressed.map((item) => item.reason), ...match.warnings])]
-    .filter((note) => note !== completeness.label);
   const unvalidated = compatibility.catalog === "unvalidated";
-  const suppressed = [...new Set(compatibility.suppressed.map(({ field }) => suppressedLabels[field]).filter(Boolean))];
-  if (completeness.state === "complete" && !unvalidated && !notes.length) return null;
-  return <aside className="notice match-notice" aria-label="Calidad de la grabación">
-    {completeness.state !== "complete" && <strong>{completeness.label}</strong>}
-    {unvalidated && <strong>Versión sin validar</strong>}
-    {notes.map((note) => <p key={note}>{note}</p>)}
-    {suppressed.length > 0 && <p>Datos restringidos · {suppressed.join(", ")}</p>}
+  if (completeness.state === "complete" && !unvalidated && !match.warnings.length) return null;
+  return <aside className="notice match-notice" aria-label={en.quality}>
+    {completeness.state !== "complete" && <strong>{en[completeness.state]}</strong>}
+    {unvalidated && <strong>{en.unvalidated}</strong>}
+    <Link href={detailPath(id, "data")}>{en.data}</Link>
   </aside>;
 }
-
 export function playerCiv(player: Participant) {
   return typeof player.civ.value === "string" && player.civ.evidence !== "unknown" ? player.civ.value : null;
 }
 
 function identityName(player: Participant, me: number | null) {
-  return player.number === me ? "You" : player.displayName;
+  return player.number === me ? en.you : player.displayName;
 }
 
 function MatchIdentity() {
@@ -106,18 +89,18 @@ function MatchIdentity() {
   const duel = header.duel_confirmed && players.length === 2;
   const winner = result.state === "determined" && result.evidence !== "unknown"
     ? players.find((p) => p.number === result.winner) : undefined;
-  const title = !winner ? "Result unknown" : identity.me === null ? `${winner.displayName} won`
-    : winner.number === identity.me ? "Victory" : "Defeat";
+  const title = !winner ? en.unknownResult : identity.me === null ? winnerMessage(winner.displayName)
+    : winner.number === identity.me ? en.victory : en.defeat;
   const duration = header.duration_s.evidence !== "unknown" && typeof header.duration_s.value === "number"
-    ? formatTime(header.duration_s.value) : "Duration unknown";
-  const map = header.map.evidence === "unknown" ? "Map unknown" : header.map.value;
-  const mode = header.mode.value === "ranked_1v1" ? "1v1 ranked"
-    : header.mode.value === "ranked_team" ? "Ranked team game" : "Mode unknown";
+    ? formatTime(header.duration_s.value) : en.unknownDuration;
+  const map = header.map.evidence === "unknown" ? en.unknownMap : header.map.value;
+  const mode = header.mode.value === "ranked_1v1" ? en.rankedDuel
+    : header.mode.value === "ranked_team" ? en.rankedTeam : en.unknownMode;
   const resigned = players.filter((p) => result.resigned.includes(p.number));
-  const ending = resigned.length ? `${resigned.map((p) => identityName(p, identity.me)).join(", ")} resigned`
-    : match.completeness.state === "complete" ? "Game ended" : "Ending unknown";
+  const ending = resigned.length ? resignedMessage(resigned.map((p) => identityName(p, identity.me)).join(", "))
+    : match.completeness.state === "complete" ? en.gameEnd : en.unknownEnding;
   const seal = (player: Participant, muted = false) => <ObsidianPlayerKey player={{
-    name: !duel && player.number === identity.me ? `${player.displayName} (You)` : identityName(player, identity.me),
+    name: !duel && player.number === identity.me ? `${player.displayName} (${en.you})` : identityName(player, identity.me),
     color: player.color, civ: playerCiv(player), muted,
   }} showCiv identity />;
 
@@ -125,7 +108,7 @@ function MatchIdentity() {
     <div className="match-strip" data-duel={duel}>
       {duel && seal(players[0])}
       <div className="match-center">
-        <h1 title={result.note ?? undefined}>{title} <EvidenceTag evidence={result.evidence} /></h1>
+        <h1>{title}{winner && <> <EvidenceTag evidence={result.evidence} /></>}</h1>
         <p className="match-meta">{ending} · <span data-evidence={header.duration_s.evidence}>{duration}</span>
           {" · "}<span data-evidence={header.map.evidence}>{map}</span>
           {" · "}<span data-evidence={header.mode.evidence}>{mode}</span></p>
@@ -133,12 +116,12 @@ function MatchIdentity() {
       {duel && seal(players[1])}
     </div>
     {!duel && players.length > 0 && <>
-      <ul className="participant-list" aria-label="Participants">
+      <ul className="participant-list" aria-label={en.participants}>
         {players.map((player) => <li key={player.number}>{seal(player, !!pair && !pair.includes(player.number))}</li>)}
       </ul>
       {pair && <fieldset className="pair-picker controls">
-        <legend>Compare participants</legend>
-        {([0, 1] as const).map((side) => <label key={side}>{side === 0 ? "First participant" : "Second participant"}
+        <legend>{en.compare}</legend>
+        {([0, 1] as const).map((side) => <label key={side}>{side === 0 ? en.first : en.second}
           <select value={pair[side]} onChange={(event) => {
             const value = Number(event.target.value);
             setPair(side === 0 ? [value, pair[1]] : [pair[0], value]);
@@ -170,8 +153,8 @@ function MatchHeader({ update }: { update: (match: MatchAnalysis) => void }) {
       else await setIdentity(id, player);
       update(await getMatch(id));
       setEditing(false);
-    } catch (cause) {
-      setError(requestMessage(cause));
+    } catch {
+      setError(en.updateError);
     } finally {
       setBusy(false);
     }
@@ -179,25 +162,24 @@ function MatchHeader({ update }: { update: (match: MatchAnalysis) => void }) {
 
   return <header className="match-header">
     <MatchIdentity />
-    <MatchNotices match={match} />
+    <MatchNotices match={match} id={id} />
     {(identity.state === "unknown" || editing || identity.state === "manual" || recorder) && <div className="identity-bar">
-      {identity.state === "unknown" && <strong>No sé cuál eres</strong>}
+      {identity.state === "unknown" && <strong>{en.unknownIdentity}</strong>}
       {recorder && !editing && <>
-        <span>Te identificamos como {recorder.displayName} porque la grabación se guardó desde su partida</span>
-        <button className="button button-primary compact" disabled={busy} onClick={() => select(recorder.number, true)}>Sí, soy yo</button>
-        <button className="button compact" disabled={busy} onClick={() => setEditing(true)}>No soy yo</button>
+        <span>{recorderMessage(recorder.displayName)}</span>
+        <button className="button button-primary compact" disabled={busy} onClick={() => select(recorder.number, true)}>{en.confirmIdentity}</button>
+        <button className="button compact" disabled={busy} onClick={() => setEditing(true)}>{en.editIdentity}</button>
       </>}
       {(identity.state === "unknown" || editing) && <>
-        {identity.note && identity.state === "unknown" && <span className="muted">{identity.note}</span>}
         {players.map((p) => <button className="button compact" key={p.number} disabled={busy}
-          onClick={() => select(p.number)}>Soy {p.displayName}</button>)}
-        {identity.state === "manual" && <button className="button compact" disabled={busy} onClick={() => select(null)}>Quitar selección</button>}
-        <Link href="/ajustes">Ajustes</Link>
+          onClick={() => select(p.number)}>{identifyMessage(p.displayName)}</button>)}
+        {identity.state === "manual" && <button className="button compact" disabled={busy} onClick={() => select(null)}>{en.clearIdentity}</button>}
+        <Link href="/ajustes">{en.settings}</Link>
       </>}
-      {identity.state === "manual" && <button className="text-button" type="button" aria-expanded={editing} onClick={() => setEditing(!editing)}>{editing ? "Cerrar" : "Cambiar"}</button>}
+      {identity.state === "manual" && <button className="text-button" type="button" aria-expanded={editing} onClick={() => setEditing(!editing)}>{editing ? en.close : en.change}</button>}
       {error && <span role="alert">{error}</span>}
     </div>}
-    <nav className="match-nav" aria-label="Match sections" lang="en">
+    <nav className="match-nav" aria-label={en.tabs} lang="en">
       {sections.map(([path, label]) => <Link key={path} href={matchPath(id) + (path ? "/" + path : "")}
         aria-current={(segment ?? "") === path ? "page" : undefined}>{label}</Link>)}
     </nav>

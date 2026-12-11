@@ -1,11 +1,11 @@
-import { formatTime } from "../../lib/messages/en";
+import { en, formatTime } from "../../lib/messages/en";
 import { EvidenceTag, PlayerKey, playerColor } from "./index";
 import type { ChartPlayer } from "./comparisons";
 import type { Evidence } from "../metric";
 
 const kinds = {
-  arrival: { glyph: "◆", label: "Age reached" }, click: { glyph: "◇", label: "Age clicked" },
-  order: { glyph: "○", label: "First order of a unit line" }, end: { glyph: "□", label: "Game end" },
+  arrival: { glyph: "◆", label: en.ageArrival }, click: { glyph: "◇", label: en.ageClick },
+  order: { glyph: "○", label: en.firstUnit }, end: { glyph: "□", label: en.gameEnd },
 };
 export type LaneEvent = { seconds: number; label: string; kind: keyof typeof kinds; evidence: Evidence };
 type Lane = { player: ChartPlayer; events: readonly LaneEvent[] };
@@ -47,7 +47,7 @@ export function Lanes({ lanes, duration }: { lanes: readonly Lane[]; duration: n
     </svg>
     <ul className="lanes-key">{Object.values(kinds).map(({ glyph, label }) =>
       <li key={label}><span aria-hidden="true">{glyph}</span> {label}</li>)}</ul>
-    <details className="method lanes-description"><summary>Key moments by participant</summary>
+    <details className="method lanes-description"><summary>{en.momentsByPlayer}</summary>
       <LaneList lanes={lanes} />
     </details>
     <div className="lanes-mobile"><LaneList lanes={lanes} /></div>

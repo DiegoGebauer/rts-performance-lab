@@ -16,7 +16,7 @@ test("agrupa por huecos consecutivos de hasta 60 s y conserva las lecturas de ca
     event(121, "train", "Villager x1 (acum. 4)"),
   ], true, true);
   assert.equal(rows.length, 4);
-  assert.match(rows[0].label, /3 o 5.*acumulado 3.*2 órdenes/);
+  assert.match(rows[0].label, /3 or 5.*3 cumulative.*2 commands/);
   assert.equal(rows[0].evidence, "reconstructed");
   assert.equal(rows[1].grouped, 2);
   assert.equal(rows[2].label, "Mill");
@@ -25,6 +25,6 @@ test("agrupa por huecos consecutivos de hasta 60 s y conserva las lecturas de ca
 
 test("la orden individual conserva cantidades alternativas y marca su reconstrucción", () => {
   const [row] = buildRows([event(700, "train", "Militia x2", 2, 4)], false, false);
-  assert.equal(row.label, "Militia x2 o 4");
+  assert.equal(row.label, "Militia x2 or 4");
   assert.equal(row.evidence, "reconstructed");
 });

@@ -305,7 +305,7 @@ def write_web_fixtures(target: Path):
                     fixture_profile(client, case)
                     payload = client.get(path).raise_for_status().json()
                     exported[case] = {key: payload[key] for key in
-                                      ("contract_version", "identity", "result", "players", "coach", "header",
+                                      ("contract_version", "identity", "result", "players", "header",
                                        "investment", "review", "strategy")}
     exported["messageIds"] = message_ids()
     target.write_text("{\n" + ",\n".join(f"  {json.dumps(case)}: {json.dumps(data, ensure_ascii=False)}"

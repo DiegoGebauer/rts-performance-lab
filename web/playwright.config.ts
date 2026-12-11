@@ -16,8 +16,9 @@ export default defineConfig({
       env: { NEXT_TELEMETRY_DISABLED: "1" },
     },
     {
-      command: "npm run dev -- --hostname localhost",
+      command: "npm run dev -- --hostname localhost --webpack",
       url: uiUrl,
+      timeout: 120_000,
       reuseExistingServer,
       env: { NEXT_TELEMETRY_DISABLED: "1", NEXT_PUBLIC_API_URL: apiUrl },
     },

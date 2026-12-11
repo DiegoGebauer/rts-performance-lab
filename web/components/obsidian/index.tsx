@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { Evidence } from "../metric";
 import { CivEmblem, LocalIcon } from "../local-icon";
-import { evidenceMessage } from "../../lib/messages/en";
+import { en, evidenceMessage } from "../../lib/messages/en";
 
 export type VisualPlayer = { name: string; color: string; civ?: string | null; muted?: boolean };
 
@@ -31,7 +31,7 @@ export function Panel({ title, subtitle, evidence, actions, children }: {
 }
 
 export function Methodology({ children }: { children: ReactNode }) {
-  return <details className="method"><summary>How this is calculated</summary>{children}</details>;
+  return <details className="method"><summary>{en.investmentMethod}</summary>{children}</details>;
 }
 
 export function PlayerKey({ player, showCiv = false, identity = false }: {
@@ -42,7 +42,7 @@ export function PlayerKey({ player, showCiv = false, identity = false }: {
     <CivEmblem civ={player.civ ?? null} color={color} size={identity ? 40 : 20} />
     <span>
       <span className="player-name"><i aria-hidden="true" style={{ backgroundColor: color }} />{player.name}</span>
-      {showCiv && <small>{player.civ ?? "Civilization unknown"}</small>}
+      {showCiv && <small>{player.civ ?? en.unknownCiv}</small>}
     </span>
   </span>;
 }

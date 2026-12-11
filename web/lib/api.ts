@@ -80,7 +80,7 @@ export function rememberProfile(id: string, player: number) {
 }
 
 export type IconStatus = components["schemas"]["IconStatus"];
-export type IconCategory = components["schemas"]["CoachIcon"]["category"];
+export type IconCategory = "civs" | "units" | "buildings" | "techs" | "ui";
 
 export async function getIconStatus(): Promise<IconStatus> {
   return request<IconStatus>("/api/icons/status", { signal: AbortSignal.timeout(1500) })
@@ -103,7 +103,13 @@ export function deleteProfile() {
   return request<void>("/api/profile", { method: "DELETE", signal: AbortSignal.timeout(10_000) });
 }
 
-export function getBuildPage(id: string, offset: number, signal: AbortSignal) {
-  return request<BuildPage>(`/api${matchPath(id)}/build-order?offset=${offset}&limit=200`,
+export function getBuildPage(id: string, offset: number, signal: AbortSignal, player?: number) {
+  const params = new URLSearchParams({ offset: String(offset), limit: "200" });
+  if (player !== undefined) params.set("player", String(player));
+  return request<BuildPage>(`/api${matchPath(id)}/build-order?${params}`,
     { signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]) });
+}
+
+export function getVersion() {
+  return request<components["schemas"]["Version"]>("/api/version", { signal: AbortSignal.timeout(1500) });
 }

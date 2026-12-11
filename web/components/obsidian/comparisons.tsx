@@ -1,19 +1,20 @@
 import type { ReactNode } from "react";
 import { resolvePair, type PlayerPair } from "../../lib/comparison-pair";
-import { formatDifference, formatNumber, formatTime } from "../../lib/messages/en";
+import { eventNameMessage, formatDifference, formatNumber, formatTime, versusMessage } from "../../lib/messages/en";
 import type { Evidence } from "../metric";
 import { EvidenceTag, PlayerKey, playerColor, type VisualPlayer } from "./index";
 
 export type ChartPlayer = VisualPlayer & { id: number };
 
-type Row = {
+export type ComparisonRow = {
   id: string; label: ReactNode; evidence: Evidence;
-  values: Readonly<Partial<Record<number, number | null>>>;
-  format?: "count" | "time"; comparable?: boolean;
+  values: Readonly<Partial<Record<number, number | string | null>>>;
+  annotations?: Readonly<Partial<Record<number, string>>>;
+  format?: "count" | "time"; comparable?: boolean; differenceLabel?: string;
 };
 
 export function ComparisonTable({ players, rows, pair, duelConfirmed = false, label }: {
-  players: readonly ChartPlayer[]; rows: readonly Row[]; pair?: PlayerPair | null;
+  players: readonly ChartPlayer[]; rows: readonly ComparisonRow[]; pair?: PlayerPair | null;
   duelConfirmed?: boolean; label: string;
 }) {
   const comparison = resolvePair(players, pair, duelConfirmed);
@@ -22,7 +23,7 @@ export function ComparisonTable({ players, rows, pair, duelConfirmed = false, la
     <table className="obsidian-comparison" aria-label={label}>
       <thead><tr><th scope="col">{label}</th>
         {columns.map((player) => <th scope="col" key={player.id}><PlayerKey player={player} /></th>)}
-        {comparison && <th scope="col">{comparison.map((player) => player.name).join(" vs ")}</th>}
+        {comparison && <th scope="col">{versusMessage(comparison[0].name, comparison[1].name)}</th>}
       </tr></thead>
       <tbody>{rows.map((row) => {
         const format = row.format === "time" ? formatTime : formatNumber;
@@ -31,9 +32,16 @@ export function ComparisonTable({ players, rows, pair, duelConfirmed = false, la
         const b = comparison && value(comparison[1].id);
         return <tr key={row.id}>
           <th scope="row">{row.label} <EvidenceTag evidence={row.evidence} /></th>
-          {columns.map(({ id }) => <td key={id}>{value(id) == null ? "—" : format(value(id)!)}</td>)}
+          {columns.map(({ id }) => {
+            const current = value(id);
+            return <td key={id}>{typeof current === "number" ? format(current)
+              : typeof current === "string" ? eventNameMessage(current) : "—"}
+              {row.annotations?.[id] && <small className="comparison-note">{row.annotations[id]}</small>}
+            </td>;
+          })}
           {comparison && <td>{typeof a === "number" && typeof b === "number" && row.comparable !== false
-            ? formatDifference(a - b, row.format) : "—"}</td>}
+            ? row.differenceLabel ? `${formatDifference(a - b, row.format)} ${row.differenceLabel}`
+              : formatDifference(a - b, row.format) : "—"}</td>}
         </tr>;
       })}</tbody>
     </table>
@@ -42,7 +50,8 @@ export function ComparisonTable({ players, rows, pair, duelConfirmed = false, la
 
 export function PairedBars({ players, rows, evidence }: {
   players: readonly [ChartPlayer, ChartPlayer];
-  rows: readonly Omit<Row, "evidence" | "format" | "comparable">[]; evidence: Evidence;
+  rows: readonly { id: string; label: ReactNode; values: Readonly<Partial<Record<number, number | null>>> }[];
+  evidence: Evidence;
 }) {
   const max = Math.max(1, ...rows.flatMap(({ values }) => players.map(({ id }) => values[id] ?? 0)));
   return <div className="paired-bars">

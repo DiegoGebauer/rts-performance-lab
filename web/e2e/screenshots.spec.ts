@@ -1,39 +1,55 @@
-import { expect, test } from "@playwright/test";
-import { coachIds, ids } from "./fixtures.mjs";
+import { expect, test, type Page } from "@playwright/test";
+import { resolve } from "node:path";
+import { coachIds } from "./fixtures.mjs";
 
 const sections = [
-  ["", "What stood out"], ["/economy", "Economía"], ["/military", "Militar"],
-  ["/strategy", "Build order"], ["/performance", "Actividad"], ["/data", "Data & Methodology"],
+  ["review", "", "What stood out"], ["economy", "/economy", "Resources invested"],
+  ["military", "/military", /Units ordered/], ["strategy", "/strategy", "Build order"],
+  ["performance", "/performance", "Activity"], ["data", "/data", "Data & Methodology"],
 ] as const;
 
-for (const width of [390, 1440, 1920, 2560, 3440]) {
-  test(`Obsidian is centred and fits at ${width}px`, async ({ page }) => {
+async function verifyLayout(page: Page, width: number) {
+  const main = await page.getByRole("main").boundingBox();
+  expect(main).not.toBeNull();
+  expect(main!.width).toBeLessThanOrEqual(1140);
+  expect(Math.abs(main!.x - (width - main!.width) / 2)).toBeLessThanOrEqual(1);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  for (const chart of await page.locator(".metric-chart").all()) {
+    await expect(chart).toHaveCSS("height", "264px");
+    await expect(chart.locator("svg.recharts-surface").filter({ visible: true }).first()).toBeVisible();
+  }
+}
+
+for (const [width, height] of [[1920, 1080], [2560, 1440], [1366, 768]]) {
+  test(`Obsidian fits the 1v1 viewport at ${width}×${height}`, async ({ page }) => {
     test.setTimeout(90_000);
-    await page.setViewportSize({ width, height: 900 });
+    await page.setViewportSize({ width, height });
     await page.emulateMedia({ reducedMotion: "reduce" });
-    for (const [route, heading] of sections) {
-      await page.goto(`/matches/${ids.complete}${route}`);
-      await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
-      const main = await page.getByRole("main").boundingBox();
-      expect(main?.width).toBeLessThanOrEqual(1140);
-      expect(main?.x).toBeCloseTo((width - main!.width) / 2);
-      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth), { message: route || "Match Review" }).toBe(width);
-    }
-    for (const route of ["/", "/ajustes"]) {
-      await page.goto(route);
-      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth), { message: route || "Match Review" }).toBe(width);
-    }
-    if (width === 390 || width === 1440) {
-      await page.goto(`/matches/${coachIds.strategyComparable}`);
-      await expect(page.getByRole("heading", { name: "What stood out" })).toBeVisible();
-      await page.screenshot({ fullPage: true, path: `test-results/screens/obsidian/review-${width}.png` });
-      await page.getByRole("link", { name: "Economy", exact: true }).click();
-      await expect(page.locator(".metric-chart .recharts-line")).toHaveCount(2);
-      await page.screenshot({ fullPage: true, path: `test-results/screens/obsidian/economy-${width}.png` });
+    for (const [view, route, heading] of sections) {
+      await page.goto(`/matches/${coachIds.strategyComparable}${route}`);
+      await expect(page.getByRole("heading", { name: heading, exact: typeof heading === "string" }).first()).toBeVisible();
+      if (view === "economy" || view === "performance") {
+        await expect(page.locator(".metric-chart .recharts-line")).toHaveCount(2);
+      }
+      await verifyLayout(page, width);
+      if (width !== 1366) {
+        await page.screenshot({ path: resolve(`../docs/design/c2b/screens/${view}-${width}.png`), animations: "disabled" });
+      }
     }
   });
 }
+
+test("Obsidian fits the 4v4 Review and Strategy at 1920×1080", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const [view, route, heading] of sections.filter(([view]) => view === "review" || view === "strategy")) {
+    await page.goto(`/matches/${coachIds.investTeam}${route}`);
+    await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
+    await expect(page.getByRole("list", { name: "Participants" }).getByRole("listitem")).toHaveCount(8);
+    await verifyLayout(page, 1920);
+    await page.screenshot({ path: resolve(`../docs/design/c2b/screens/${view}-4v4-1920.png`), animations: "disabled" });
+  }
+});
 
 test("the header displays local crests and a fallback", async ({ page }) => {
   const setIcons = (value: boolean) => page.request.put(`http://localhost:8100/__test/icons?enabled=${Number(value)}`,

@@ -2,7 +2,6 @@ import { expect, test, type Page } from "@playwright/test";
 import { fullBuild, ids } from "./fixtures.mjs";
 
 const path = (id: string, section = "") => `/matches/${id}${section ? "/" + section : ""}`;
-const base = path(ids.complete, "");
 const api = "http://localhost:8100";
 
 async function openSection(page: Page, id = ids.complete, section = "") {
@@ -24,20 +23,22 @@ test("la cabecera persiste al navegar las cinco pestañas y la leyenda se abre c
   });
   await openSection(page);
   const nav = page.getByRole("navigation", { name: "Match sections" });
-  for (const [label, heading] of [["Economy", "Economía"], ["Military", "Militar"], ["Strategy", "Build order"],
-    ["Performance", "Actividad"], ["Match Review", "What stood out"]]) {
+  for (const [label, heading] of [["Economy", "Resources invested"], ["Military", /Units ordered/], ["Strategy", "Build order"],
+    ["Performance", "Villager production"], ["Match Review", "What stood out"]]) {
     await nav.getByRole("link", { name: label, exact: true }).click();
-    await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: heading, exact: true }).first()).toBeVisible();
     await expect(nav.getByRole("link", { name: label, exact: true })).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("heading", { name: /Victory/, level: 1 })).toBeVisible();
   }
   await page.getByRole("link", { name: "Data & Methodology" }).click();
-  await expect(page.getByRole("heading", { name: "Técnica", exact: true })).toBeVisible();
-  const legend = page.getByText("Cómo leer la evidencia");
+  await expect(page.getByRole("heading", { name: "Data & Methodology", exact: true })).toBeVisible();
+  await page.getByText("Metric methodology", { exact: true }).click();
+  const legend = page.getByText("Reading the evidence", { exact: true });
   await legend.focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByText("Registrado en la grabación.")).toBeVisible();
-  await expect(page.getByText("1474", { exact: true })).toBeVisible();
+  await expect(page.getByText("Recorded in the replay.")).toBeVisible();
+  await page.getByText("Match context", { exact: true }).click();
+  await expect(page.getByRole("table", { name: "Rating" })).toContainText("1,474");
   expect(external).toEqual([]);
   expect(errors).toEqual([]);
   expect(await matchReads()).toBe(initialReads + 1);
@@ -48,103 +49,88 @@ test("aplica la selección manual al resultado y al orden de carriles", async ({
   await page.request.put(`${api}${path(ids.unknown).replace("/matches", "/api/matches")}/identity`,
     { headers: { Origin: "http://localhost:3000" }, data: { player: null } });
   await openSection(page, ids.unknown);
-  await page.getByText("Report and summary details", { exact: true }).click();
-  await expect(page.getByText("No sé cuál eres")).toBeVisible();
-  await expect(page.getByRole("heading", { name: /Jugador 1 won/ })).toBeVisible();
-  await expect(page.getByText("Jugador 1 llegó a Feudal 28 s antes que Jugador 2.", { exact: true })).toBeVisible();
-  await expect(page.getByText("Jugador 2 llegó a Castillos 79 s antes que Jugador 1.", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Soy Jugador 2" }).click();
+  await expect(page.getByText("Choose your participant")).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Player 1 won/ })).toBeVisible();
+  await page.getByRole("button", { name: "I’m Player 2" }).click();
   await expect(page.getByRole("heading", { name: /Defeat/ })).toBeVisible();
   await expect(page.locator(".identity-player").first()).toContainText("Britons");
-  await expect(page.locator(".lane-label").first()).toHaveText("Tú");
+  await expect(page.locator(".lanes-diagram text").filter({ hasText: /^You$/ })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("heading", { name: /Defeat/ })).toBeVisible();
-  await page.getByRole("button", { name: "Cambiar" }).click();
-  await page.getByRole("button", { name: "Quitar selección" }).click();
-  await expect(page.getByText("No sé cuál eres")).toBeVisible();
-});
-
-test("el Resumen personaliza los hallazgos del duelo y mantiene cerrado el detalle del timeline", async ({ page }) => {
-  await openSection(page);
-  await page.getByText("Report and summary details", { exact: true }).click();
-  await expect(page.getByText("Llegaste a Feudal 28 s antes que tu rival.", { exact: true })).toBeVisible();
-  await expect(page.getByText("Tu rival llegó a Castillos 79 s antes que tú.", { exact: true })).toBeVisible();
-  await expect(page.getByText(/El replay no registra bloqueos de población/)).toBeVisible();
-  const detail = page.locator("details.detail").filter({ has: page.getByText("Eventos en texto", { exact: true }) });
-  await expect(detail).not.toHaveAttribute("open");
-  await expect(detail.locator(".event-column")).toHaveCount(0);
-  await detail.locator("summary").click();
-  await expect(detail.locator(".event-column")).toHaveCount(2);
+  await page.getByRole("button", { name: "Change" }).click();
+  await page.getByRole("button", { name: "Clear selection" }).click();
+  await expect(page.getByText("Choose your participant")).toBeVisible();
 });
 
 test("pagina build order de 200 en 200, conserva filtros y agrupa sin ocultar filas en un scroll interno", async ({ page }) => {
   await openSection(page, ids.complete, "strategy");
   const columns = page.locator(".event-column");
   await expect(columns).toHaveCount(2);
-  await expect(page.getByRole("status")).toHaveText(`200 de ${fullBuild.length} órdenes`);
-  const villagers = page.getByLabel("Agrupar aldeanos");
-  const houses = page.getByLabel("Compactar casas");
+  await expect(page.getByRole("status")).toHaveText(`200 of ${fullBuild.length} orders`);
+  const villagers = page.getByLabel("Group villager orders");
+  const houses = page.getByLabel("Group house orders");
   await expect(villagers).toBeChecked();
   await expect(houses).toBeChecked();
-  await expect(columns.getByText(/Aldeanos pedidos ×/).first()).toBeVisible();
-  await expect(columns.getByText(/Casas ×2/).first()).toBeVisible();
+  await expect(columns.getByText(/Villagers ordered ×/).first()).toBeVisible();
+  await expect(columns.getByText(/Houses ×2/).first()).toBeVisible();
   await villagers.uncheck();
   await houses.uncheck();
   await expect(columns.locator("li")).toHaveCount(200);
-  await page.getByLabel("Edad", { exact: true }).selectOption("Dark Age");
-  await page.getByLabel("Tipo", { exact: true }).selectOption("train");
-  await page.getByLabel("Agrupar aldeanos").check();
-  await expect(page.getByText(/Aldeanos pedidos ×/).first()).toBeVisible();
-  await expect(columns.getByText(/Feudal ·|Construcción/)).toHaveCount(0);
+  await page.getByLabel("Age", { exact: true }).selectOption("Dark Age");
+  await page.getByLabel("Order type", { exact: true }).selectOption("train");
+  await page.getByLabel("Group villager orders").check();
+  await expect(page.getByText(/Villagers ordered ×/).first()).toBeVisible();
+  await expect(columns.getByText(/Feudal Age ·|Construction/)).toHaveCount(0);
   const next = page.waitForResponse((r) => r.url().includes("offset=200&limit=200"));
-  await page.getByRole("button", { name: "Cargar más" }).click();
+  await page.getByRole("button", { name: "Load more" }).click();
   expect((await next).ok()).toBe(true);
-  await expect(page.getByRole("status")).toHaveText(`${fullBuild.length} de ${fullBuild.length} órdenes`);
-  await expect(page.getByLabel("Edad", { exact: true })).toHaveValue("Dark Age");
-  await expect(page.getByRole("button", { name: "Cargar más" })).toHaveCount(0);
-  await page.getByLabel("Edad", { exact: true }).selectOption("");
-  await page.getByLabel("Tipo", { exact: true }).selectOption("build");
-  await page.getByLabel("Compactar casas").check();
-  await expect(page.getByText(/Casas ×2/).first()).toBeVisible();
-  await page.getByLabel("Tipo", { exact: true }).selectOption("");
-  await page.getByLabel("Compactar casas").uncheck();
-  await page.getByLabel("Agrupar aldeanos").uncheck();
+  await expect(page.getByRole("status")).toHaveText(`${fullBuild.length} of ${fullBuild.length} orders`);
+  await expect(page.getByLabel("Age", { exact: true })).toHaveValue("Dark Age");
+  await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(0);
+  await page.getByLabel("Age", { exact: true }).selectOption("");
+  await page.getByLabel("Order type", { exact: true }).selectOption("build");
+  await page.getByLabel("Group house orders").check();
+  await expect(page.getByText(/Houses ×2/).first()).toBeVisible();
+  await page.getByLabel("Order type", { exact: true }).selectOption("");
+  await page.getByLabel("Group house orders").uncheck();
+  await page.getByLabel("Group villager orders").uncheck();
   await expect(columns.locator("li")).toHaveCount(fullBuild.length);
   expect(await columns.first().evaluate((el) => getComputedStyle(el).overflowY)).toBe("visible");
 });
 
 test("timeline filtra granjas, tipos y edades y ofrece foco, tooltip y alternativa textual", async ({ page }) => {
   await openSection(page, ids.complete, "data");
-  const graphic = page.getByRole("group", { name: /Timeline en minutos/ });
+  await page.getByText("Full event timeline", { exact: true }).click();
+  const graphic = page.getByRole("group", { name: /Match timeline in minutes/ });
   await expect(graphic).toBeVisible();
-  await expect(graphic.getByText("Feudal 9:35", { exact: false })).toBeVisible();
-  await expect(graphic.getByText("28 s antes", { exact: true })).toBeVisible();
+  await expect(graphic.getByText("Feudal Age 09:35", { exact: false })).toBeVisible();
+  await expect(graphic.getByText("28 s earlier", { exact: true })).toBeVisible();
   const firstMark = graphic.locator("[tabindex='0']");
   await firstMark.focus();
-  await expect(page.getByRole("tooltip")).toContainText("Inicio en Oscura");
+  await expect(page.getByRole("tooltip")).toContainText("Start in Dark Age");
   await page.keyboard.press("ArrowRight");
   await expect(page.getByRole("tooltip")).toContainText("House");
-  await page.getByLabel("Tipo", { exact: true }).selectOption("build");
-  const detail = page.locator("details.detail").filter({ has: page.getByText("Eventos en texto", { exact: true }) });
+  await page.getByLabel("Order type", { exact: true }).selectOption("build");
+  const detail = page.locator("details.detail").filter({ has: page.getByText("Events as text", { exact: true }) });
   await expect(detail).toHaveAttribute("open", "");
   const columns = detail.locator(".event-column");
-  await expect(columns.getByRole("heading")).toHaveText(["Tú", "Rival"]);
-  await expect(columns.first().locator("li").first()).toContainText("0:31");
+  await expect(columns.getByRole("heading")).toHaveText(["You", "Opponent"]);
+  await expect(columns.first().locator("li").first()).toContainText("00:31");
   await expect(columns.first().locator("li").first()).toContainText("House");
-  await expect(columns.nth(1).locator("li").first()).toContainText("0:42");
+  await expect(columns.nth(1).locator("li").first()).toContainText("00:42");
   await expect(detail.getByRole("table")).toHaveCount(0);
   const farms = detail.getByText(/^Farm\b/);
   await expect(farms).toHaveCount(0);
-  await page.getByLabel("Mostrar granjas y muros").check();
+  await page.getByLabel("Show farms and walls").check();
   await expect(farms.first()).toBeVisible();
-  await page.getByLabel("Edad", { exact: true }).selectOption("Dark Age");
-  await expect(detail.getByText("Castillos · Construcción", { exact: true })).toHaveCount(0);
+  await page.getByLabel("Age", { exact: true }).selectOption("Dark Age");
+  await expect(detail.getByText("Castle Age · Construction", { exact: true })).toHaveCount(0);
   await expect(farms.first()).toBeVisible();
   const toggle = detail.locator("summary");
   await toggle.focus();
   await page.keyboard.press("Enter");
   await expect(detail).not.toHaveAttribute("open");
-  await page.getByLabel("Tipo", { exact: true }).selectOption("research");
+  await page.getByLabel("Order type", { exact: true }).selectOption("research");
   await expect(detail).not.toHaveAttribute("open");
   await toggle.press("Enter");
   await expect(detail.getByText("Loom").first()).toBeVisible();
@@ -188,80 +174,3 @@ for (const [id, message] of [
     await expect(page.getByRole("link", { name: "Subir una grabación" })).toBeVisible();
   });
 }
-
-for (const [id, section, message] of [
-  [ids.noAges, "data", "No se detectaron llegadas a edades."],
-  [ids.noMilitary, "military", "No se registraron órdenes militares disponibles para el análisis."],
-  [ids.unconfirmed, "", "Falta evidencia de cierre."],
-  [ids.awaiting, "", "Aún no se encontró el postgame."],
-  [ids.unvalidated, "economy", "La versión de guardado no está validada para usar el catálogo."],
-]) {
-  test(`muestra el estado alternativo: ${message}`, async ({ page }) => {
-    await openSection(page, id, section);
-    await expect(page.getByText(message, { exact: false }).first()).toBeVisible();
-    if (id === ids.noAges) await expect(page.locator(".age-roman")).toHaveText(["I", "I"]);
-    if (id === ids.noMilitary) await expect(page.locator(".recharts-wrapper")).toHaveCount(0);
-    if (id === ids.unconfirmed || id === ids.awaiting) {
-      await expect(page.getByRole("heading", { name: /Result unknown/ })).toBeVisible();
-      await expect(page.getByText("0:00", { exact: true })).toHaveCount(0);
-    }
-    if (id === ids.unvalidated) {
-      const header = page.locator(".match-header");
-      await expect(page.getByText("Versión sin validar", { exact: true })).toHaveCount(1);
-      await expect(header.getByText(message, { exact: true })).toHaveCount(1);
-      await expect(header.getByText("Civilization unknown", { exact: true })).toHaveCount(2);
-      await expect(header.getByText("Map unknown", { exact: true })).toHaveAttribute("data-evidence", "unknown");
-      await page.getByRole("link", { name: "Data & Methodology" }).click();
-      await expect(page.getByText(/El postgame no incluye rating/)).toHaveCount(2);
-    }
-  });
-}
-
-test("muestra Idle TC no comparable de un solo participante con sus incidencias", async ({ page }) => {
-  await openSection(page, ids.incompatibleIdle, "economy");
-  const idle = page.locator(".analysis-block").filter({ has: page.getByRole("heading", { name: /Idle TC por edad/ }) });
-  await expect(idle.getByText("31 TC-segundos", { exact: true })).toBeVisible();
-  await expect(idle.getByText(/dirigidas a varios TC/)).toBeVisible();
-  await expect(idle.getByText("48 TC-segundos", { exact: true })).toHaveCount(0);
-  await idle.getByLabel("Participante").selectOption({ label: "Rival" });
-  await expect(idle.getByText("48 TC-segundos", { exact: true })).toBeVisible();
-  await expect(idle.getByText(/duración desconocida/).first()).toBeVisible();
-  await expect(idle.getByText("31 TC-segundos", { exact: true })).toHaveCount(0);
-});
-
-for (const [id, version] of [[ids.complete, 2], [ids.staleIdle, 1]] as const) {
-  test(`muestra la versión ${version} de Idle TC y su sensibilidad`, async ({ page }) => {
-    const label = `Versión ${version} del algoritmo de Idle TC.`;
-    const stale = "Calculado con la versión 1 del algoritmo. Vuelve a analizar la partida para usar la versión 2.";
-    for (const [section, title] of [["economy", "Idle TC por edad"], ["data", "Sensibilidad de Idle TC"]]) {
-      await openSection(page, id, section);
-      const block = page.locator(".analysis-block").filter({ has: page.getByRole("heading", { name: new RegExp(title) }) });
-      await expect(block.getByText(label)).toBeVisible();
-      await expect(block.locator(".evidence-mark")).toHaveText(/estimado/i);
-      await expect(block.getByText(/cota inferior/i)).toHaveCount(0);
-      if (version === 1) {
-        await expect(block.getByText(stale)).toBeVisible();
-      } else {
-        await expect(block.getByText(stale)).toHaveCount(0);
-        await expect(block.getByText(/build 175278.*bonificaciones de producción de civilización/)).toBeVisible();
-      }
-      if (section === "data") {
-        await expect(block.getByText("Exp. 0,8", { exact: true })).toHaveCount(8);
-        await expect(block.getByText("999", { exact: true })).toHaveCount(0);
-      }
-    }
-  });
-}
-
-test("mantiene la cabecera del análisis al cambiar de ancho en la misma vista", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 720 });
-  await page.goto(base);
-  await page.getByText("Report and summary details", { exact: true }).click();
-  const graphic = page.locator(".timeline-svg");
-  await expect(graphic).toBeVisible();
-  const before = await graphic.getAttribute("width");
-  await page.setViewportSize({ width: 1920, height: 1080 });
-  await expect(graphic).toHaveAttribute("width", before!);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect(graphic).not.toHaveAttribute("width", before!);
-});

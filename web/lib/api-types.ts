@@ -286,67 +286,6 @@ export interface components {
             /** Total */
             total: number;
         };
-        /** Coach */
-        Coach: {
-            /** Hypotheses */
-            hypotheses: components["schemas"]["CoachItem"][];
-            /** Improvements */
-            improvements: components["schemas"]["CoachItem"][];
-            /** Moments */
-            moments: components["schemas"]["CoachItem"][];
-            /** Notes */
-            notes: string[];
-            /** Practice */
-            practice: components["schemas"]["CoachItem"][];
-            /**
-             * State
-             * @enum {string}
-             */
-            state: "ready" | "limited" | "insufficient";
-            /** Strengths */
-            strengths: components["schemas"]["CoachItem"][];
-            /** Summary */
-            summary: components["schemas"]["CoachItem"][];
-        };
-        /** CoachIcon */
-        CoachIcon: {
-            /**
-             * Category
-             * @enum {string}
-             */
-            category: "civs" | "units" | "buildings" | "techs" | "ui";
-            /** Name */
-            name: string;
-        };
-        /** CoachItem */
-        CoachItem: {
-            /** Calculation */
-            calculation: string;
-            /** Detail */
-            detail: string;
-            /**
-             * Evidence
-             * @enum {string}
-             */
-            evidence: "observed" | "reconstructed" | "estimated" | "unknown";
-            icon?: components["schemas"]["CoachIcon"] | null;
-            /** Players */
-            players: number[];
-            /**
-             * Section
-             * @enum {string}
-             */
-            section: "resumen" | "economia" | "militar" | "build-order" | "timeline" | "actividad" | "tecnica";
-            /** T S */
-            t_s?: number | null;
-            /** Title */
-            title: string;
-            /**
-             * Type
-             * @enum {string}
-             */
-            type: "fact" | "difference" | "verified_error" | "hypothesis" | "recommendation";
-        };
         /** Comparison */
         Comparison: {
             /**
@@ -407,31 +346,6 @@ export interface components {
         /** ErrorResponse */
         ErrorResponse: {
             error: components["schemas"]["Error"];
-        };
-        /** Finding */
-        Finding: {
-            /** Detail */
-            detail: string;
-            /**
-             * Evidence
-             * @enum {string}
-             */
-            evidence: "observed" | "reconstructed" | "estimated" | "unknown";
-            /** Id */
-            id: string;
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "descriptive" | "limitation";
-            /** Limitation */
-            limitation: string | null;
-            /** Players */
-            players: number[];
-            /** Title */
-            title: string;
-            /** Values */
-            values: components["schemas"]["PlayerMetric"][];
         };
         /** Header */
         Header: {
@@ -768,8 +682,6 @@ export interface components {
             build_order_totals: {
                 [key: string]: number;
             };
-            /** @deprecated */
-            coach: components["schemas"]["Coach"];
             /** Comparison */
             comparison: components["schemas"]["Comparison"][];
             compatibility: components["schemas"]["Compatibility"];
@@ -780,11 +692,6 @@ export interface components {
              */
             contract_version: "4";
             economy: components["schemas"]["Economy"];
-            /**
-             * Findings
-             * @deprecated
-             */
-            findings: components["schemas"]["Finding"][];
             header: components["schemas"]["Header"];
             identity: components["schemas"]["Identity"];
             /** Idle Tc */
