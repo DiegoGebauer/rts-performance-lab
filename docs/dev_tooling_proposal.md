@@ -1,8 +1,10 @@
 # Propuestas del sistema de desarrollo (pendientes de aprobación)
 
-**Estado: propuesta. Nada de lo que sigue está aplicado.** Surge de la auditoría de solo lectura del 2026-12-11 y del flujo de tres niveles de `docs/agent_workflow.md`. No cambia las reglas de privacidad, seguridad ni el preflight, y no amplía permisos de ningún agente. Cada punto marcado «requiere autorización» necesita la aprobación expresa del usuario antes de ejecutarse.
+**Estado (2026-12-11): puntos 1 y 5.4 aplicados; el resto sigue siendo propuesta.** Surge de la auditoría de solo lectura del 2026-12-11 y del flujo de tres niveles de `docs/agent_workflow.md`. No cambia las reglas de privacidad, seguridad ni el preflight, y no amplía permisos de ningún agente. Cada punto marcado «requiere autorización» necesita la aprobación expresa del usuario antes de ejecutarse.
 
 ## 1. `systematic-debugging` y `verification-before-completion` como skills independientes
+
+**Aplicado.** Las copias están en `.claude/skills/` con su `LICENSE-superpowers.txt` y una línea de procedencia en cada archivo; Superpowers está en `false` solo en `.claude/settings.local.json` y sigue instalado globalmente. Lo siguiente describe lo propuesto y ejecutado.
 
 Objetivo: conservar ambas y poder desactivar el plugin Superpowers completo **solo en este proyecto**, eliminando su hook de inicio y otras 13 skills que duplican nuestro flujo.
 
@@ -22,7 +24,7 @@ Objetivo: conservar ambas y poder desactivar el plugin Superpowers completo **so
 4. Desactivar Superpowers en este proyecto: poner `superpowers@claude-plugins-official` en `false` en `.claude/settings.local.json` (archivo local, no versionado). El plugin está instalado con ámbito local, así que no afecta a otros proyectos. No se desinstala nada.
 5. Las skills de otros proyectos no cambian. En proyectos donde Superpowers siga activo habrá dos versiones con nombre distinto (`systematic-debugging` y `superpowers:systematic-debugging`); no es conflicto.
 
-**Requiere autorización:** crear las copias en `.claude/skills/` y editar `.claude/settings.local.json`. Si prefieres no copiar, la alternativa sin cambios de archivos es desactivar el plugin por defecto y reactivarlo solo para depurar.
+Las dos skills siguen disponibles como skills del proyecto. Para volver atrás basta poner el plugin en `true` y borrar las dos carpetas.
 
 ## 2. Revisión de `ai-stage-gate`
 
@@ -68,10 +70,10 @@ Se crean con la tarea de investigación de su motor (nivel Research & Critical),
 
 **Conflicto que decide el usuario:** la regla global dice que `high` requiere autorización previa y el proyecto tenía una autorización permanente (2026-12-08) para parser y algoritmos críticos. `docs/agent_workflow.md` ahora exige justificación en el plan y autorización al aprobarlo, que es la lectura más estricta.
 
-## 5. Decisiones de configuración que requieren autorización
+## 5. Decisiones de configuración
 
-1. Crear las copias de las dos skills y desactivar Superpowers en este proyecto (punto 1).
-2. Aplicar el texto de armonización a los dos archivos globales (punto 4).
-3. Quitar la copia global de `frontend-design` (queda la del plugin; ambas difieren) y, si lo deseas, desconectar los conectores sin uso en este proyecto. Son acciones en tu configuración.
-4. Crear `scripts/dev_precheck.py` (comprobación previa de solo lectura: puertos, entornos, worktree y especificación). Hoy la comprobación previa es el procedimiento manual de `docs/agent_workflow.md`.
-5. Archivar en `docs/tasks/archive/` las especificaciones de incrementos cerrados. No es una prioridad: no cargan contexto salvo en una búsqueda.
+1. ~~Crear las copias de las dos skills y desactivar Superpowers en este proyecto~~ (aplicado, punto 1).
+2. Aplicar el texto de armonización a los dos archivos globales (punto 4). **Pendiente de autorización**, después de revisar el diff.
+3. Descartado por ahora: quitar la copia global de `frontend-design` y desconectar conectores; se conservan para otros proyectos.
+4. ~~Crear `scripts/dev_precheck.py`~~ (aplicado: solo lectura, complementa a `codex_preflight.py`; pruebas en `tests/test_dev_precheck.py`).
+5. Pendiente, sin autorización: archivar en `docs/tasks/archive/` las especificaciones de incrementos cerrados. No es una prioridad: no cargan contexto salvo en una búsqueda.

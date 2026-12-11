@@ -10,7 +10,7 @@ El nivel se elige por **complejidad y riesgo**, no por el número de archivos o 
 |---|---|---|---|---|
 | **Fast Fix** | Corrección o ajuste dentro de un alcance ya aprobado y de bajo riesgo: presentación, texto, pruebas, documentación, defecto con causa identificada | Claude, directamente y con el contexto ya cargado. Si se delega: `gpt-6-luna` `low` | Ninguno adicional: el alcance aprobado es el plan | Tipos, lint y pruebas del área; e2e filtrado (ver «Pruebas») |
 | **Feature** | Funcionalidad acotada, con especificación en `docs/tasks/` | `gpt-6-luna` `medium` para presentación e integración sencilla; `gpt-6.2-sol` `medium` para motores, API y lógica con estado | Especificación aprobada | Auditoría enfocada: diff contra los criterios, pruebas específicas, una suite de regresión pertinente y capturas solo de las vistas tocadas |
-| **Research & Critical Engineering** | Parser, algoritmos de `metrics/` y `events/`, motores de estado, cualquier dato que exija validación contra una verdad de campo | `gpt-6.2-sol` `medium` como punto de partida; `high` solo si el plan justifica por qué y el usuario lo autoriza | Plan con criterios de validación, aprobado | Validación independiente (una revisión de solo lectura, distinta de quien implementó), verdad de campo, suite completa en el worktree, Pyright frente a la base y comparación de métricas |
+| **Research & Critical Engineering** | Parser, algoritmos de `metrics/` y `events/`, motores de estado, cualquier dato que exija validación contra una verdad de campo | `gpt-6.2-sol` `medium` como punto de partida; `high` solo si el plan lo justifica y el usuario lo autoriza de forma explícita al aprobarlo | Plan con criterios de validación, aprobado | Validación independiente (una revisión de solo lectura, distinta de quien implementó), verdad de campo, suite completa en el worktree, Pyright frente a la base y comparación de métricas |
 
 Reglas comunes:
 - Una tarea pequeña con el alcance ya aprobado no necesita planificación adicional. Un encargo delegado ya es un plan aprobado: la especificación lo declara y Codex implementa sin volver a pedirlo.
@@ -25,6 +25,10 @@ Claude investiga, dirige lo visual y valida con sus herramientas; esas herramien
 
 Antes de empezar, según lo que la tarea necesite:
 
+0. **Atajo:** `scripts/dev_precheck.py` (solo lectura) hace las comprobaciones 2 a 5 según las banderas que se le pasen; no sustituye al preflight ni lo debilita:
+   ```powershell
+   .\.venv\Scripts\python.exe scripts\dev_precheck.py --worktree --web --servers --spec docs\tasks\<tarea>.md --model <modelo> --effort <esfuerzo>
+   ```
 1. **Delegación a Codex:** el preflight es obligatorio y se repite al lanzar (sección «Aislamiento»). Sin él no se delega.
 2. **Estado Git:** `git status` del repositorio y del worktree; el worktree debe estar limpio y en la rama esperada.
 3. **Puertos, si la tarea levanta servidores** (e2e, capturas, API): 3000 (web), 8000 (API) y 8100 (API simulada) deben estar libres.
@@ -45,7 +49,7 @@ Se conserva toda la cobertura existente; lo que cambia es **qué se ejecuta y cu
 | Capturas | `RTSLAB_SHOTS=economy,military,performance,4v4` selecciona las vistas; sin la variable se ejecutan todas |
 | Feature web | Lo anterior más la suite e2e relacionada (i1, c1, r1b, inventory, w1 según el área) |
 | Python acotado | `unittest` del módulo afectado, en el worktree |
-| Research & Critical, o antes de integrar un cambio de motor o parser | Suite completa en el worktree (`PYTHONPATH=src`, nunca en el repositorio principal) y Pyright frente a la rama base |
+| Research & Critical, o antes de integrar un cambio de motor o parser | **Suite completa obligatoria** en el worktree (`PYTHONPATH=src`, nunca en el repositorio principal) y Pyright frente a la rama base |
 
 Los servidores de Playwright usan puertos fijos; no se ejecutan dos suites a la vez. `RTSLAB_ALLOW_PRIVATE_RECORDINGS` no se define nunca desde un agente.
 
@@ -66,7 +70,7 @@ Herramientas, siempre bajo demanda y sin ampliar permisos:
 - Playwright: la suite `@playwright/test` es la regresión; `playwright-cli` solo para explorar una vista nueva.
 - Context7: solo para APIs de librerías que el código aún no usa (Next, React, Recharts, Playwright, FastAPI).
 - Pyright: en trabajo Python y en la auditoría de Feature y Critical.
-- `systematic-debugging`: Feature y Critical con un fallo no trivial o tras dos intentos fallidos. `verification-before-completion`: antes de afirmar «terminado» en Feature y Critical; en Fast Fix basta ejecutar y leer el comando de verificación.
+- `systematic-debugging`: Feature y Critical con un fallo no trivial o tras dos intentos fallidos. `verification-before-completion`: antes de afirmar «terminado» en Feature y Critical; en Fast Fix basta ejecutar y leer el comando de verificación. Ambas viven como skills independientes en `.claude/skills/` (copias locales, no versionadas; MIT, procedencia en cada carpeta) y el plugin Superpowers está desactivado solo en este proyecto.
 - `ml-system-design-review` y `ai-stage-gate` (globales): para las fases de Machine Learning y para hitos de producto, no para los incrementos habituales.
 
 Skills de dominio futuras, **registradas y sin crear** (se crean con la tarea de investigación de su motor): `aoe2-game-state`, `aoe2-spatial-analysis`, `aoe2-combat-analysis`, `aoe2-player-modeling`. Ver `docs/dev_tooling_proposal.md`.
@@ -118,7 +122,7 @@ Archivos que puedes modificar:
 Fuera de alcance:
 Requisitos y criterios de aceptación:
 Skills: <las aoe2-* que apliquen; ninguna si no aplica>
-Pruebas (filtradas al alcance): con PYTHONPATH=src, <repo principal>\.venv\Scripts\python.exe -X utf8 -m unittest <módulo> (la suite completa solo si el encargo lo pide)
+Pruebas (filtradas al alcance): con PYTHONPATH=src, <repo principal>\.venv\Scripts\python.exe -X utf8 -m unittest <módulo> (la suite completa es obligatoria en Research & Critical y antes de integrar cambios de motor o parser; el encargo la pide en esos casos)
 Tipos: pyright --pythonpath <repo principal>\.venv\Scripts\python.exe
 Prohibido: commits, instalar dependencias, subagentes, leer datos privados.
 Informa: cambios por archivo, pruebas ejecutadas, lo no verificado y desviaciones.
