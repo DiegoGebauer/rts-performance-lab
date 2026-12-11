@@ -1,6 +1,6 @@
 # S1: Strategy Intelligence, motor de clasificación de estrategia (especificación breve)
 
-Estado: **borrador para aprobación** (2026-12-11). No implementar ni delegar hasta que el usuario apruebe el estudio visual C2a y esta especificación. Orden acordado: C2a (estudio) → **S1** → C2b (decisión 75).
+Estado: **S1.0 y S1.1 autorizados** (2026-12-11). Encargo de implementación de S1.1: `docs/tasks/s1_1_motor.md`, que prevalece en los detalles. Orden acordado: C2a (estudio) → **S1** → C2b (decisión 75).
 
 ## Objetivo
 Clasificar, por participante, la **apertura**, la **transición** y la **estrategia general** de una partida mediante reglas interpretables, con evidencia para cada clasificación.
@@ -41,8 +41,8 @@ Clasificar, por participante, la **apertura**, la **transición** y la **estrate
 ```text
 StrategyReport { algorithm_version, rules_version, catalog_id, context,
   participants: [ { player, civ,
-    opening|transition|plan: { status, labels:[{id, rule_id, strength: strong|weak, unit_id?}],
-                                window:{from_s,to_s}, evidence:[{signal, value, t_s?, evidence}],
+    opening|transition|plan: { status, labels:[{id, rule_id, unit_id?}],
+                                window:{from_s,to_s}, evidence:[{rule_id, signal, value, threshold, t_s?, supports: for|against, evidence}],
                                 execution:"not_evaluated" } } ],
   limits:[ids] }
 ```

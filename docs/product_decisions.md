@@ -138,3 +138,15 @@
     - **Base:** fondo oscuro neutral gris azulado. Se mantienen los colores de jugador y de recurso, y el dorado queda reservado para elementos especiales.
     - **Identidad AoE2:** escudos reales de las civilizaciones e iconografía local del juego. Se sirven desde la instalación del usuario (`LocalIcon`) y nunca se incluyen en el repositorio. Su uso comercial sigue condicionado a K-P3.
     - Castle Steel y Dark Medieval quedan descartadas. El estudio se conserva en `docs/design/c2a/` como referencia.
+
+77. **S1 Strategy Intelligence integrado como experimental** (2026-12-11).
+    - S1.0: skill `aoe2-strategy-analyst` y revisión de AoE2 Openings (MIT; sus reglas se tratan como hipótesis).
+    - S1.1: motor puro `src/rtslab/analysis/strategy.py`, con reglas versionadas (`RULES_VERSION = 2`) y umbrales configurables. Clasifica apertura, transición y plan, con evidencia a favor y en contra, y estados `mixed`, `ambiguous` e `insufficient_signals`, sin probabilidades. Ver `docs/strategy_engine.md`.
+    - **Es experimental** hasta validarlo con partidas reales etiquetadas por el usuario.
+    - **Limitaciones registradas, sin ampliar todavía el motor:**
+      - el cese temprano de aldeanos es una señal de posible all-in, no una confirmación;
+      - la detección de unidades únicas es parcial;
+      - las clases de mapa requieren ampliación;
+      - debe usarse la duración real de la partida cuando esté disponible;
+      - la precisión no está medida;
+      - las reglas por civilización siguen pendientes.
