@@ -25,8 +25,8 @@ La limitación principal ya no es la interfaz, sino la calidad y profundidad de 
 | 1 | **K1** | Catálogo v2: edad por civ, edificio, requisitos, líneas y sustituciones; el Coach deja de usar tablas manuales; mensajes «el motor actual no puede…» | `docs/tasks/k1_catalogo_v2.md`, `docs/tasks/k1_auditoria.md` | **integrado (2026-12-10, `3c3cb5f`)**; catálogo esquema 3 |
 | 1 (paralelo) | **E6a** | Corrección acotada de Idle TC (`amount` total) | `docs/tasks/e6a_idle_tc.md`, `docs/tasks/e6a_auditoria.md` | **integrado como experimental (2026-12-10, `da3bb15`)**; MAE SAGE 150,3 → 76,6 s |
 | 2 | **GS-P** | Pruebas acotadas del Game State Engine: P3 y P4 (manuales), P2, P1, P5/P6 con SAGE ya descargado | `research/game_state_engine.md` | pendiente de aprobación |
-| 3 | **I1–I3** | Inversión nominal por recurso, edad, participante y tipo; validación SAGE; tabla en Economía y hallazgos del Coach | `docs/economy_engine_proposal.md` | tras K1 |
-| 4 | **C2** | Match Review en 30 s, terminología competitiva en inglés, navegación Match Review · Economy · Military · Strategy · Performance; Técnica → Data & Methodology sin perder información | decisiones 64–66 | tras K1 e I1; sin rediseño completo |
+| 3 | **I1–I3** | Inversión nominal por recurso, edad, participante y tipo; validación SAGE; tabla en Economía y hallazgos del Coach | `docs/economy_engine_proposal.md`; decisiones 72–73 | **I1.1–I1.3 integrados (2026-12-10)**; I1.4 (hallazgos del Coach) pendiente |
+| 4 | **C2** | Match Review en 30 s, terminología competitiva en inglés, navegación Match Review · Economy · Military · Strategy · Performance; Técnica → Data & Methodology sin perder información | decisiones 64–66 y 74; criterios en `docs/product_acceptance_criteria.md` | tras K1 e I1; sin rediseño completo |
 | 5 | **R2** | Historial | arriba | tras C2 |
 
 Auditoría de métricas: `docs/metrics_history_audit.md` (sin regresiones de cálculo; tres capacidades no expuestas en la web).

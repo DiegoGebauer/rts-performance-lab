@@ -106,3 +106,22 @@
     - Costes base del catálogo, `modifiers_applied=False`. Inversión nominal ordenada ≠ gasto efectivo. Un coste desconocido reduce la cobertura; nunca vale 0.
     - Futuras capacidades, sin implementar: tributos, mercado, murallas, bengalas y patrones de actividad militar (`docs/backlog_issues.md` #16).
     - Idle TC: en una partida real por equipos, la cola final tras dejar de pedir aldeanos dominó el resultado. Distinguir inactividad durante la expansión de un cese de producción posiblemente intencional queda para investigar (#17); el algoritmo no cambia.
+
+73. **I1.3: inversión nominal en la API y la web; coherencia del cálculo al leer** (2026-12-10).
+    - Se integra I1.3a (contrato 3) e I1.3b (bloques «Nominal Investment — Estimated» en Economía y Militar). Encargos: `docs/tasks/i1_3a_api.md`, `docs/tasks/i1_3b_web.md` y `docs/tasks/i1_3b_correccion.md`.
+    - **El análisis solo guarda órdenes** (`investment_orders`), que no dependen del catálogo ni del algoritmo de inversión. La inversión se calcula **en cada lectura** con el motor y el catálogo vigentes. No se guarda ningún valor derivado que pueda quedar desfasado, y cada respuesta declara con qué se calculó: `algorithm_version`, `catalog_id` y `modifiers_applied`.
+    - **Firma del análisis:** incluye `inv-{ALGORITHM_VERSION}`. Un cambio del algoritmo obliga a volver a subir la partida, aunque las órdenes guardadas no cambien. Es una decisión conservadora y simple, que puede relajarse cuando haga falta. La firma **no incluye** el catálogo. Reimportarlo cambia los resultados en la siguiente lectura, y `catalog_id` lo deja visible.
+    - **Límite conocido:** `catalog_id` (build, fuente, commit y esquema) no identifica los hechos verificados localmente, que pueden sustituir un coste. Si esos hechos cambian, dos lecturas con el mismo `catalog_id` pueden dar cifras distintas (`docs/backlog_issues.md` #18).
+    - **Resultados antiguos:** se conservan y responden `409 outdated_analysis`.
+
+74. **Feedback de producto tras probar I1.3** (2026-12-10).
+    - I1.3 funciona y se integra; **la experiencia visual no queda aprobada como definitiva**.
+    - El feedback pasa a ser criterio de aceptación de las próximas fases (`docs/product_acceptance_criteria.md`):
+      - Economy empieza por una tabla de comparación directa.
+      - Los gráficos temporales muestran una métrica a la vez.
+      - Military prioriza composición, mejoras y timings.
+      - Técnica pasa a Data & Methodology.
+      - Las etiquetas de evidencia van junto a las métricas.
+      - Las limitaciones no se repiten.
+      - Se estudia una paleta oscura neutral, con el dorado reservado.
+    - No se implementa ningún rediseño sin un encargo aprobado.
