@@ -125,3 +125,16 @@
       - Las limitaciones no se repiten.
       - Se estudia una paleta oscura neutral, con el dorado reservado.
     - No se implementa ningún rediseño sin un encargo aprobado.
+
+75. **Orden de C2, S1 y K2 para evitar trabajo duplicado** (2026-12-11).
+    - **Orden:**
+      1. **C2a**, solo estudio visual y maquetas: Obsidian, Castle Steel y Dark Medieval, con datos sintéticos (`docs/design/c2a/`).
+      2. **S1 Strategy Intelligence**, solo motor (`docs/tasks/s1_strategy_intelligence.md`): aperturas, transiciones y estrategia general con reglas interpretables, evidencia y estados `mixed`, `ambiguous` e `insufficient_signals`, sin presuponer la ejecución.
+      3. **C2b**: unifica Match Review, Economy, Military, Strategy y Performance, con Data & Methodology fuera de la navegación principal. Incorpora los resultados de S1 y los hallazgos del motor de inversión (absorbe I1.4).
+    - **Motivo:** no rehacer toda la interfaz antes de tener inteligencia estratégica suficiente.
+    - **K2 sigue pendiente** hasta comprobar las fuentes de las bonificaciones y sus licencias (K-P2, K-P3). Su especificación incluirá la reproducibilidad del catálogo: `catalog_id` debe identificar también los hechos verificados locales (`docs/backlog_issues.md` #18). Los cálculos no cambian hasta entonces.
+
+76. **Dirección visual: Obsidian** (2026-12-11, tras el estudio C2a).
+    - **Base:** fondo oscuro neutral gris azulado. Se mantienen los colores de jugador y de recurso, y el dorado queda reservado para elementos especiales.
+    - **Identidad AoE2:** escudos reales de las civilizaciones e iconografía local del juego. Se sirven desde la instalación del usuario (`LocalIcon`) y nunca se incluyen en el repositorio. Su uso comercial sigue condicionado a K-P3.
+    - Castle Steel y Dark Medieval quedan descartadas. El estudio se conserva en `docs/design/c2a/` como referencia.

@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>C2a visual study: Match Review, Economy, Military (synthetic data)</title>
+<!-- Estudio C2a: maqueta estática con datos sintéticos. No es código del producto.
+     Misma estructura en las tres direcciones; solo cambian los tokens (data-theme). -->
+<style>
+/* ---------- Tokens por dirección ---------- */
+:root, [data-theme="obsidian"] {
+  --bg:#13171d; --surface:#1a1f27; --raised:#222833; --rule:#2d3541; --ink:#e7eaef; --muted:#9ba5b4;
+  --select:#cfd8e6; --special:#d9b54a; --radius:6px;
+  --font-ui:"Bahnschrift","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
+  --font-head:"Bahnschrift","Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;
+  --head-stretch:100%; --head-weight:600; --panel-shadow:none; --panel-border:1px solid var(--rule);
+  --texture:none; --divider:1px solid var(--rule);
+}
+[data-theme="steel"] {
+  --bg:#1c1d1e; --surface:#252627; --raised:#2f3032; --rule:#3d3f42; --ink:#e6e4df; --muted:#a8a59e;
+  --select:#c9ccd1; --special:#d4b04a; --radius:2px;
+  --font-head:"Bahnschrift","Segoe UI",system-ui,sans-serif; --head-stretch:80%; --head-weight:650;
+  --panel-border:1px solid #141516;
+  --panel-shadow:inset 0 1px 0 rgba(255,255,255,.07), inset 0 -1px 0 rgba(0,0,0,.45);
+  --texture:radial-gradient(rgba(255,255,255,.018) 1px, transparent 1.2px) 0 0/5px 5px,
+            radial-gradient(rgba(0,0,0,.12) 1px, transparent 1.2px) 2px 3px/7px 7px;
+  --divider:1px solid #141516;
+}
+[data-theme="medieval"] {
+  --bg:#161419; --surface:#1e1b21; --raised:#28242b; --rule:#3a3440; --ink:#ece6da; --muted:#a7a09a;
+  --select:#ece6da; --special:#d6b04c; --radius:3px;
+  --font-head:"Palatino Linotype","Book Antiqua",Palatino,Georgia,serif; --head-stretch:100%; --head-weight:600;
+  --panel-border:1px solid var(--rule); --panel-shadow:none; --texture:none;
+  --divider:3px double var(--rule);
+}
+/* Colores con significado: comunes a las tres direcciones. */
+:root {
+  --p1:#4a7fe8; --p2:#e0483e;
+  --food:#d9604a; --wood:#b07d45; --gold-res:#e2b93b; --stone:#a9adb3;
+}
+
+/* ---------- Base ---------- */
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 var(--font-ui); font-variant-numeric:tabular-nums; }
+body { background-image:var(--texture); }
+h1,h2,h3 { font-family:var(--font-head); font-stretch:var(--head-stretch); font-weight:var(--head-weight); margin:0; line-height:1.2; }
+h2 { font-size:1.12rem; }
+h3 { font-size:.98rem; }
+a { color:inherit; }
+:focus-visible { outline:3px solid var(--select); outline-offset:2px; }
+.muted { color:var(--muted); }
+.wrap { max-width:1180px; margin:0 auto; padding:0 20px; }
+
+/* Barra del estudio: fuera de la maqueta */
+.study { background:#000; color:#ddd; font:13px/1.4 "Segoe UI",system-ui,sans-serif; }
+.study .wrap { display:flex; flex-wrap:wrap; gap:8px 18px; align-items:center; padding-block:8px; }
+.study button { font:inherit; background:#1b1b1b; color:#ddd; border:1px solid #444; padding:3px 10px; border-radius:4px; cursor:pointer; }
+.study button[aria-pressed="true"] { background:#ddd; color:#000; }
+
+/* ---------- Cabecera de producto ---------- */
+.top { border-bottom:var(--divider); }
+.top .wrap { display:flex; justify-content:space-between; align-items:center; padding-block:12px; }
+.brand { font-family:var(--font-head); font-stretch:var(--head-stretch); font-weight:var(--head-weight); font-size:1.02rem; }
+.util { display:flex; gap:18px; font-size:.9rem; color:var(--muted); }
+
+.match { padding-block:20px 0; display:grid; grid-template-columns:1fr auto 1fr; gap:16px; align-items:center; }
+.player { display:flex; gap:12px; align-items:center; }
+.player.right { justify-content:flex-end; text-align:right; }
+.crest { width:40px; height:46px; flex:none; }
+.pname { font-weight:600; font-size:1.05rem; }
+.pciv { color:var(--muted); font-size:.9rem; }
+.result { text-align:center; }
+.result .outcome { font-family:var(--font-head); font-stretch:var(--head-stretch); font-size:1.7rem; font-weight:var(--head-weight); }
+.result .meta { color:var(--muted); font-size:.88rem; }
+
+nav.tabs { display:flex; gap:4px; margin-top:18px; border-bottom:var(--divider); overflow-x:auto; }
+nav.tabs button { font:inherit; font-size:.97rem; background:none; border:0; color:var(--muted); padding:10px 14px; cursor:pointer; border-bottom:2px solid transparent; margin-bottom:-1px; white-space:nowrap; }
+nav.tabs button[aria-selected="true"] { color:var(--ink); border-bottom-color:var(--select); }
+[data-theme="steel"] nav.tabs button[aria-selected="true"] { background:var(--raised); box-shadow:var(--panel-shadow); }
+[data-theme="medieval"] nav.tabs button { font-family:var(--font-head); font-size:1.02rem; }
+
+main { padding-block:22px 48px; display:grid; gap:18px; }
+.panel { background:var(--surface); border:var(--panel-border); border-radius:var(--radius); box-shadow:var(--panel-shadow); padding:18px 20px; }
+.panel-head { display:flex; justify-content:space-between; align-items:baseline; gap:12px; margin-bottom:12px; flex-wrap:wrap; }
+[data-theme="medieval"] .panel-head h2::before { content:""; display:inline-block; width:6px; height:6px; border:1.5px solid var(--muted); transform:rotate(45deg); margin:0 .6em .18em 2px; }
+[data-theme="medieval"] .panel-head { border-bottom:3px double var(--rule); padding-bottom:10px; }
+[data-theme="steel"] .panel:not(.empty) { padding-top:0; }
+[data-theme="steel"] .panel-head { margin:0 -20px 14px; padding:10px 30px; border-bottom:1px solid #141516;
+  background:radial-gradient(circle at 12px 50%, #77797e 1.6px, transparent 2.3px), radial-gradient(circle at calc(100% - 12px) 50%, #77797e 1.6px, transparent 2.3px), linear-gradient(#36383c,#2b2c2f);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.09); border-radius:var(--radius) var(--radius) 0 0; }
+[data-theme="steel"] h2, [data-theme="steel"] h3 { letter-spacing:.02em; }
+.sub { color:var(--muted); font-size:.88rem; margin:2px 0 0; }
+.cols { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:18px; }
+
+/* Etiquetas de evidencia: texto + glifo, nunca solo color */
+.ev { display:inline-flex; align-items:center; gap:5px; font-size:.75rem; color:var(--muted); white-space:nowrap; font-family:var(--font-ui); font-weight:400; }
+.ev::before { content:""; width:8px; height:8px; border-radius:50%; }
+.ev.observed::before { background:var(--ink); }
+.ev.estimated::before { border:1.5px dashed var(--ink); width:6px; height:6px; }
+.ev.reconstructed::before { background:linear-gradient(90deg,var(--ink) 50%,transparent 50%); border:1px solid var(--ink); width:6px; height:6px; }
+
+details.method { margin-top:12px; border-top:1px solid var(--rule); padding-top:8px; font-size:.86rem; color:var(--muted); }
+details.method summary { cursor:pointer; }
+details.method p { margin:.4em 0 0; max-width:72ch; }
+
+/* Marca de jugador */
+.pk { display:inline-flex; align-items:center; gap:6px; }
+.pk i { width:10px; height:10px; display:inline-block; border-radius:2px; }
+[data-theme="medieval"] .pk i { border-radius:0 0 5px 5px; height:11px; }
+
+/* Tablas */
+table { width:100%; border-collapse:collapse; }
+th, td { padding:9px 10px; text-align:right; border-bottom:1px solid var(--rule); }
+th:first-child, td:first-child { text-align:left; }
+thead th { color:var(--muted); font-weight:500; font-size:.86rem; }
+td.big { font-size:1.25rem; }
+.res { display:inline-flex; align-items:center; gap:9px; font-weight:600; }
+.res svg { width:22px; height:22px; }
+.diff { color:var(--muted); font-size:.92rem; }
+.diff b { color:var(--ink); font-weight:600; }
+tr.total td { border-bottom:0; color:var(--muted); }
+
+/* Hallazgos del Coach */
+.findings { display:grid; gap:10px; }
+.finding { display:grid; grid-template-columns:150px 1fr auto; gap:14px; align-items:baseline; padding:10px 0; border-bottom:1px solid var(--rule); }
+.finding:last-child { border-bottom:0; }
+.kind { color:var(--muted); font-size:.84rem; }
+.finding p { margin:0; font-size:1.02rem; }
+.practice { border:1px solid var(--special); border-radius:var(--radius); padding:14px 18px; display:grid; gap:4px; background:linear-gradient(0deg, transparent, rgba(217,181,74,.06)); }
+.practice .kind { color:var(--special); }
+.practice p { margin:0; font-size:1.06rem; }
+
+/* Línea de tiempo de dos carriles */
+.timeline svg { width:100%; height:auto; display:block; }
+.timeline text { fill:var(--ink); font:12px var(--font-ui); }
+.timeline .axis text { fill:var(--muted); font-size:11px; }
+
+/* Selector de métrica */
+.chips { display:flex; gap:6px; flex-wrap:wrap; }
+.chips button { font:inherit; font-size:.86rem; display:inline-flex; gap:6px; align-items:center; background:var(--raised); color:var(--muted); border:1px solid var(--rule); border-radius:999px; padding:4px 11px; cursor:pointer; }
+[data-theme="steel"] .chips button { border-radius:2px; box-shadow:var(--panel-shadow); }
+.chips button[aria-pressed="true"] { color:var(--ink); border-color:var(--select); }
+.chips svg { width:15px; height:15px; }
+.chart { position:relative; margin-top:12px; }
+.chart svg { width:100%; height:auto; display:block; }
+.chart .grid line { stroke:var(--rule); }
+.chart text { fill:var(--muted); font:11px var(--font-ui); }
+.chart .endlabel { fill:var(--ink); font-size:12px; }
+.tip { position:absolute; pointer-events:none; background:var(--raised); border:1px solid var(--rule); border-radius:var(--radius); padding:6px 9px; font-size:.82rem; display:none; white-space:nowrap; }
+
+/* Barras pareadas y composición */
+.pair { display:grid; grid-template-columns:130px 1fr 64px; gap:4px 10px; align-items:center; font-size:.9rem; }
+.pair .bar { height:7px; background:var(--raised); border-radius:4px; overflow:hidden; }
+.pair .bar span { display:block; height:100%; border-radius:0 4px 4px 0; }
+.pair .v { text-align:right; }
+.pair .lbl { grid-row:span 2; }
+.pair + .pair { margin-top:10px; }
+.units { display:grid; gap:8px; }
+.unit { display:grid; grid-template-columns:38px 1fr 54px; gap:10px; align-items:center; }
+.tile { width:38px; height:38px; border:1px solid var(--rule); border-radius:var(--radius); background:var(--raised); display:grid; place-items:center; font-size:.72rem; color:var(--muted); box-shadow:var(--panel-shadow); }
+.unit .name { font-size:.94rem; }
+.unit .bar { height:6px; background:var(--raised); border-radius:3px; margin-top:4px; overflow:hidden; }
+.unit .bar span { display:block; height:100%; }
+.unit .n { text-align:right; font-size:1.1rem; }
+.techs { display:flex; flex-wrap:wrap; gap:6px; }
+.tech { font-size:.82rem; background:var(--raised); border:1px solid var(--rule); border-radius:var(--radius); padding:3px 8px; }
+.tech time { color:var(--muted); margin-left:6px; }
+.chips-legend { display:inline-flex; gap:14px; align-items:center; font-size:.88rem; }
+.empty { color:var(--muted); padding:28px 0; text-align:center; }
+
+@media (max-width:700px) {
+  .match { grid-template-columns:1fr 1fr; }
+  .result { grid-column:1 / -1; grid-row:1; }
+  .finding { grid-template-columns:1fr; gap:4px; }
+  .pair { grid-template-columns:96px 1fr 54px; }
+  td.big { font-size:1.05rem; }
+  .diff .word { display:none; }
+  th, td { padding:8px 6px; }
+}
+@media (prefers-reduced-motion:no-preference) { nav.tabs button, .chips button { transition:color .15s, border-color .15s; } }
+</style>
+</head>
+<body data-theme="obsidian">
+<div class="study" aria-label="Study controls (not part of the product)">
+  <div class="wrap">
+    <strong>C2a study · synthetic data</strong>
+    <span>Direction:</span>
+    <button data-set-theme="obsidian">Obsidian</button>
+    <button data-set-theme="steel">Castle Steel</button>
+    <button data-set-theme="medieval">Dark Medieval</button>
+  </div>
+</div>
+
+<header class="top"><div class="wrap">
+  <span class="brand">RTS Performance Lab</span>
+  <span class="util"><a href="#">Upload replay</a><a href="#">Data &amp; Methodology</a></span>
+</div></header>
+
+<div class="wrap">
+  <section class="match" aria-label="Match">
+    <div class="player"><svg class="crest" data-crest="p1" aria-hidden="true"></svg>
+      <div><div class="pname">You</div><div class="pciv">Franks</div></div></div>
+    <div class="result">
+      <div class="outcome">Defeat</div>
+      <div class="meta">You resigned at 34:10 · Arabia · 1v1 ranked <span class="ev observed">Observed</span></div>
+    </div>
+    <div class="player right"><div><div class="pname">Opponent</div><div class="pciv">Mongols</div></div>
+      <svg class="crest" data-crest="p2" aria-hidden="true"></svg></div>
+  </section>
+  <nav class="tabs" role="tablist" aria-label="Match sections">
+    <button role="tab" data-view="review">Match Review</button>
+    <button role="tab" data-view="economy">Economy</button>
+    <button role="tab" data-view="military">Military</button>
+    <button role="tab" data-view="strategy">Strategy</button>
+    <button role="tab" data-view="performance">Performance</button>
+  </nav>
+  <main id="view"></main>
+</div>
+
+<script>
+// ---------- Datos sintéticos (inventados para el estudio) ----------
+const P = [{ key:"p1", name:"You", civ:"Franks" }, { key:"p2", name:"Opponent", civ:"Mongols" }];
+const END = 34;
+const totals = { food:[9840,11260], wood:[7420,6180], gold:[3960,4870], stone:[650,200] };
+const villagers = [92,104];
+// Curvas acumuladas por minuto: forma distinta por jugador, escaladas a su total.
+function curve(total, shape) {
+  const raw = Array.from({ length:END + 1 }, (_, m) => shape(m));
+  const max = raw[raw.length - 1];
+  return raw.map((v) => Math.round(total * v / max / 5) * 5);
+}
+const shapes = [
+  (m) => m < 10 ? m * 0.9 : m < 22 ? 9 + (m - 10) * 1.25 : 24 + (m - 22) * 1.6,
+  (m) => m < 10 ? m * 1.1 : m < 19 ? 11 + (m - 10) * 1.5 : 24.5 + (m - 19) * 1.35,
+];
+const series = {};
+for (const r of ["food","wood","gold","stone"]) series[r] = [0,1].map((i) => curve(totals[r][i], shapes[i]));
+series.total = [0,1].map((i) => series.food[i].map((_, m) => ["food","wood","gold","stone"].reduce((s, r) => s + series[r][i][m], 0)));
+series.villagers = [0,1].map((i) => curve(villagers[i], (m) => Math.min(m, 30) + (i ? 2 : 0) * Math.min(m, 12) / 12));
+
+const categories = [
+  ["Economic units", [3440,3880]], ["Military units", [7120,8650]], ["Buildings", [5310,4290]],
+  ["Technologies", [3250,3790]], ["Age-ups", [2150,1900]],
+];
+const timings = [
+  ["Feudal Age arrival", "10:25", "10:05", "20 s later"],
+  ["First military order", "12:40 · Archer", "10:10 · Scout Cavalry", "2:30 later"],
+  ["Fletching", "13:05", "15:30", "2:25 earlier"],
+  ["Castle Age arrival", "21:40", "19:05", "2:35 later"],
+  ["First Castle Age unit", "22:10 · Crossbowman", "19:40 · Light Cavalry", "2:30 later"],
+  ["Bloodlines", "24:10", "11:40", "12:30 later"],
+  ["Ballistics", "—", "26:30", "not ordered"],
+  ["Imperial Age click", "—", "31:20", "not clicked"],
+];
+const composition = [
+  [["XB","Archer line",28],["KN","Knight line",14],["SK","Skirmisher line",10],["SC","Scout Cavalry",3],["MG","Mangonel",2]],
+  [["MU","Mangudai",31],["LC","Scout Cavalry line",22],["SP","Spearman line",6],["MG","Mangonel",4]],
+];
+const upgrades = [
+  [["Fletching","13:05"],["Crossbowman","22:05"],["Bodkin Arrow","25:30"],["Bloodlines","24:10"],["Scale Barding","27:40"]],
+  [["Bloodlines","11:40"],["Forging","14:20"],["Light Cavalry","20:10"],["Fletching","15:30"],["Thumb Ring","24:50"],["Ballistics","26:30"],["Parthian Tactics","29:05"]],
+];
+
+// ---------- Iconos (marcadores del estudio; en el producto, iconos locales de AoE2) ----------
+const icon = {
+  food:`<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="14" r="4.5" fill="var(--food)"/><circle cx="15.5" cy="13" r="4.5" fill="var(--food)"/><circle cx="12" cy="7.5" r="4" fill="var(--food)"/><path d="M12 3v3" stroke="var(--ink)" stroke-width="1.5"/></svg>`,
+  wood:`<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="16" height="9" rx="4.5" fill="var(--wood)"/><ellipse cx="19" cy="12.5" rx="3" ry="4.5" fill="#d8b183"/><ellipse cx="19" cy="12.5" rx="1.2" ry="2" fill="none" stroke="var(--wood)"/></svg>`,
+  gold:`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16l4-8 7-2 5 6-3 7-9 1z" fill="var(--gold-res)"/><path d="M8 8l3 5 9-1M11 13l-2 7" stroke="rgba(0,0,0,.3)" fill="none"/></svg>`,
+  stone:`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15l3-7 8-3 7 5-1 8-10 2z" fill="var(--stone)"/><path d="M6 8l5 5 10-3M11 13l-1 7" stroke="rgba(0,0,0,.3)" fill="none"/></svg>`,
+  total:`<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" fill="var(--food)"/><rect x="13" y="4" width="7" height="7" fill="var(--wood)"/><rect x="4" y="13" width="7" height="7" fill="var(--gold-res)"/><rect x="13" y="13" width="7" height="7" fill="var(--stone)"/></svg>`,
+  villagers:`<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="3.5" fill="var(--muted)"/><path d="M5 21c0-5 3-8 7-8s7 3 7 8z" fill="var(--muted)"/></svg>`,
+};
+const resName = { food:"Food", wood:"Wood", gold:"Gold", stone:"Stone", total:"All resources", villagers:"Villagers ordered" };
+const fmt = (v) => v.toLocaleString("en-US");
+const pk = (i) => `<span class="pk"><i style="background:var(--${P[i].key})"></i>${P[i].name}</span>`;
+const ev = (kind) => `<span class="ev ${kind}">${kind[0].toUpperCase() + kind.slice(1)}</span>`;
+const method = (text) => `<details class="method"><summary>How this is calculated</summary><p>${text}</p></details>`;
+
+function crest(key) {
+  const theme = document.body.dataset.theme;
+  const c = `var(--${key})`;
+  if (theme === "medieval") return `<path d="M4 4h32v18c0 11-8 18-16 22C12 40 4 33 4 22z" fill="none" stroke="${c}" stroke-width="2.5"/><path d="M12 13h16M12 21h16" stroke="${c}" stroke-width="2"/>`;
+  if (theme === "steel") return `<rect x="4" y="6" width="32" height="34" fill="none" stroke="${c}" stroke-width="2.5"/><path d="M4 23h32M20 6v34" stroke="${c}" stroke-width="1.5"/>`;
+  return `<path d="M20 4l15 9v20l-15 9-15-9V13z" fill="none" stroke="${c}" stroke-width="2.5"/><circle cx="20" cy="23" r="5" fill="${c}"/>`;
+}
+
+// ---------- Gráfico de una métrica, jugadores por color ----------
+function lineChart(metric) {
+  const narrow = innerWidth < 700, W = narrow ? 400 : 1100, H = narrow ? 260 : 300, L = narrow ? 44 : 56, R = narrow ? 104 : 140, T = 12, B = 26;
+  const data = series[metric];
+  const max = Math.max(...data.flat()) * 1.08;
+  const x = (m) => L + (W - L - R) * m / END;
+  const y = (v) => T + (H - T - B) * (1 - v / max);
+  const ticks = [0, .25, .5, .75, 1].map((f) => Math.round(max * f / (metric === "villagers" ? 10 : 1000)) * (metric === "villagers" ? 10 : 1000));
+  const grid = ticks.map((t) => `<line x1="${L}" x2="${W - R}" y1="${y(t)}" y2="${y(t)}"/><text x="${L - 8}" y="${y(t) + 4}" text-anchor="end">${fmt(t)}</text>`).join("");
+  const xt = [0,10,20,30].map((m) => `<text x="${x(m)}" y="${H - 6}" text-anchor="middle">${m}${narrow ? "" : " min"}</text>`).join("");
+  const lines = data.map((s, i) => {
+    let d = `M${x(0)},${y(s[0])}`;
+    s.forEach((v, m) => { if (m) d += `H${x(m)}V${y(v)}`; });
+    return `<path d="${d}" fill="none" stroke="var(--${P[i].key})" stroke-width="2" stroke-linejoin="round"/>`;
+  }).join("");
+  // Etiquetas directas al final, separadas si chocan.
+  let ends = data.map((s, i) => ({ i, v:s[END], y:y(s[END]) })).sort((a, b) => a.y - b.y);
+  if (ends[1].y - ends[0].y < 16) ends[1].y = ends[0].y + 16;
+  const labels = ends.map((e) => `<text class="endlabel" x="${W - R + 8}" y="${e.y + 4}">${P[e.i].name} ${fmt(e.v)}</text>`).join("");
+  return `<div class="chart" data-metric="${metric}" data-w="${W}" data-l="${L}" data-r="${R}"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${resName[metric]} over time, one line per player">
+    <g class="grid">${grid}</g>${xt}${lines}${labels}
+    <line class="cross" x1="0" x2="0" y1="${T}" y2="${H - B}" stroke="var(--muted)" stroke-dasharray="3 3" visibility="hidden"/>
+    <rect class="hit" x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="transparent"/>
+  </svg><div class="tip"></div></div>`;
+}
+function wireChart(root) {
+  const box = root.querySelector(".chart"); if (!box) return;
+  const svg = box.querySelector("svg"), tip = box.querySelector(".tip"), cross = svg.querySelector(".cross");
+  const metric = box.dataset.metric, W = +box.dataset.w, L = +box.dataset.l, R = +box.dataset.r;
+  svg.querySelector(".hit").addEventListener("mousemove", (e) => {
+    const r = svg.getBoundingClientRect();
+    const vx = (e.clientX - r.left) * W / r.width;
+    const m = Math.max(0, Math.min(END, Math.round((vx - L) / (W - L - R) * END)));
+    const px = L + (W - L - R) * m / END;
+    cross.setAttribute("x1", px); cross.setAttribute("x2", px); cross.setAttribute("visibility", "visible");
+    tip.innerHTML = `<b>${m}:00</b><br>${P.map((p, i) => `${pk(i)} ${fmt(series[metric][i][m])}`).join("<br>")}`;
+    tip.style.display = "block"; tip.style.left = `${px * r.width / W + 12}px`; tip.style.top = "8px";
+  });
+  svg.querySelector(".hit").addEventListener("mouseleave", () => { tip.style.display = "none"; cross.setAttribute("visibility", "hidden"); });
+}
+
+// ---------- Línea de tiempo de momentos clave ----------
+function timeline() {
+  const W = 1100, L = 92, R = 24, H = 210, lanes = [70, 140];
+  const x = (t) => L + (W - L - R) * t / END;
+  const events = [
+    [[10.42,"Feudal","age"],[12.67,"Archers","mil"],[21.67,"Castle","age"],[22.17,"Crossbows","mil"],[34.17,"Resigned","end"]],
+    [[10.08,"Feudal","age"],[10.17,"Scouts","mil"],[19.08,"Castle","age"],[23,"Mangudai","mil"],[31.33,"Imperial click","click"]],
+  ];
+  const clock = (t) => `${Math.floor(t)}:${String(Math.round((t % 1) * 60)).padStart(2, "0")}`;
+  const shape = (kind, cx, cy, c) => kind === "age" ? `<path d="M${cx},${cy - 8}l8,8-8,8-8-8z" fill="${c}"/>`
+    : kind === "end" ? `<rect x="${cx - 6}" y="${cy - 6}" width="12" height="12" fill="var(--surface)" stroke="var(--ink)" stroke-width="2"/>`
+    : kind === "click" ? `<path d="M${cx},${cy - 8}l8,8-8,8-8-8z" fill="var(--surface)" stroke="${c}" stroke-width="2"/>`
+    : `<circle cx="${cx}" cy="${cy}" r="5" fill="var(--surface)" stroke="${c}" stroke-width="2.5"/>`;
+  // Etiquetas por filas: una etiqueta baja de fila si chocaría con la anterior.
+  const lane = (list, i) => {
+    const cy = lanes[i], dir = i === 0 ? -1 : 1, rowEnd = [-Infinity, -Infinity];
+    return list.map(([t, label, kind]) => {
+      const text = `${label} ${clock(t)}`, w = text.length * 6.6, cx = x(t);
+      let start = cx - w / 2;
+      if (start + w > W - 2) start = W - 2 - w;
+      const row = start > rowEnd[0] + 10 ? 0 : 1;
+      rowEnd[row] = start + w;
+      const ty = cy + dir * (row ? 34 : 18) + (dir > 0 ? 4 : 0);
+      const lead = row ? `<line x1="${cx}" x2="${cx}" y1="${cy + dir * 9}" y2="${ty - (dir > 0 ? 10 : -3)}" stroke="var(--muted)"/>` : "";
+      return `${lead}${shape(kind, cx, cy, `var(--${P[i].key})`)}<text x="${start}" y="${ty}">${text}</text>`;
+    }).join("");
+  };
+  const axis = [0,5,10,15,20,25,30].map((m) => `<line x1="${x(m)}" x2="${x(m)}" y1="26" y2="${H - 26}" stroke="var(--rule)"/><text x="${x(m)}" y="${H - 8}" text-anchor="middle">${m}:00</text>`).join("");
+  const gy = (lanes[0] + lanes[1]) / 2;
+  const gap = `<path d="M${x(19.08)},${gy}H${x(21.67)}" stroke="var(--ink)" stroke-width="1.5" marker-start="url(#tick)" marker-end="url(#tick)"/>
+    <text x="${x(19.08) - 8}" y="${gy + 4}" text-anchor="end" style="font-weight:600">Castle 2:35 later</text>`;
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Key moments of both players on a shared time axis">
+    <defs><marker id="tick" viewBox="0 0 2 10" refX="1" refY="5" markerWidth="2" markerHeight="10"><rect width="2" height="10" fill="var(--ink)"/></marker></defs>
+    <g class="axis">${axis}</g>
+    ${lanes.map((ly, i) => `<line x1="${L}" x2="${W - R}" y1="${ly}" y2="${ly}" stroke="var(--${P[i].key})" stroke-opacity=".45" stroke-width="2"/><text x="0" y="${ly + 4}">${P[i].name}</text>`).join("")}
+    ${gap}${events.map(lane).join("")}
+  </svg>
+  <p class="sub">◆ Age reached · ◇ Age clicked · ○ First order of a unit line · □ Game end</p>`;
+}
+
+// ---------- Vistas ----------
+const diffText = (a, b) => { const d = a - b; return d === 0 ? "even" : `<b>${d > 0 ? "+" : "−"}${fmt(Math.abs(d))}</b> <span class="word">${d > 0 ? "more" : "less"}</span>`; };
+function resourceTable(compact) {
+  const rows = ["food","wood","gold","stone"].map((r) => `<tr><td><span class="res">${icon[r]}${resName[r]}</span></td>
+    <td class="big">${fmt(totals[r][0])}</td><td class="big">${fmt(totals[r][1])}</td><td class="diff">${diffText(totals[r][0], totals[r][1])}</td></tr>`).join("");
+  const sum = (i) => ["food","wood","gold","stone"].reduce((s, r) => s + totals[r][i], 0);
+  return `<table><thead><tr><th>Resource</th><th>${pk(0)}</th><th>${pk(1)}</th><th>You vs opponent</th></tr></thead><tbody>${rows}
+    ${compact ? "" : `<tr class="total"><td>All resources</td><td>${fmt(sum(0))}</td><td>${fmt(sum(1))}</td><td class="diff">${diffText(sum(0), sum(1))}</td></tr>`}</tbody></table>`;
+}
+const views = {
+  review: () => `
+    <section class="panel"><div class="panel-head"><h2>What stood out</h2><span class="sub">3 findings · 30-second read</span></div>
+      <div class="findings">
+        <div class="finding"><span class="kind">Key difference</span><p>You reached Castle Age <b>2:35 later</b> than your opponent (21:40 vs 19:05).</p>${ev("observed")}</div>
+        <div class="finding"><span class="kind">Observed fact</span><p>Your first military order came at 12:40; the opponent's Scouts were ordered at 10:10.</p>${ev("observed")}</div>
+        <div class="finding"><span class="kind">Strategic hypothesis</span><p>Opponent: Scouts into Mangudai. You: Archers into Crossbows and Knights.</p>${ev("estimated")}</div>
+      </div>
+      <div class="practice" style="margin-top:14px"><span class="kind">Practise next</span><p>Click Castle Age by 20:00 with the same Archer opening.</p></div>
+    </section>
+    <section class="panel timeline"><div class="panel-head"><h2>Key moments</h2>${ev("observed")}</div>${timeline()}</section>
+    <section class="panel"><div class="panel-head"><h2>At a glance</h2></div>
+      <table><thead><tr><th></th><th>${pk(0)}</th><th>${pk(1)}</th><th>You vs opponent</th></tr></thead><tbody>
+        <tr><td>Villagers ordered ${ev("observed")}</td><td class="big">92</td><td class="big">104</td><td class="diff"><b>−12</b> fewer</td></tr>
+        <tr><td>Idle TC ${ev("estimated")}</td><td class="big">4:35</td><td class="big">2:50</td><td class="diff"><b>1:45</b> more idle</td></tr>
+        <tr><td>Nominal investment ${ev("estimated")}</td><td class="big">21,870</td><td class="big">22,510</td><td class="diff"><b>−640</b> less</td></tr>
+      </tbody></table>
+    </section>`,
+  economy: () => `
+    <section class="panel"><div class="panel-head"><div><h2>Resources invested</h2><p class="sub">Base cost of what each player ordered. Not gathered, not spent.</p></div>${ev("estimated")}</div>
+      ${resourceTable(false)}
+      ${method("Each production, research and build order is valued at its base catalog cost, without civilization bonuses. Orders that could have been cancelled or refused still count. Unknown costs lower coverage instead of counting as zero.")}
+    </section>
+    <section class="panel"><div class="panel-head"><h2>Over time</h2>
+      <div class="chips" role="group" aria-label="Metric">${["total","food","wood","gold","stone","villagers"].map((m) => `<button data-metric="${m}" aria-pressed="${m === state.metric}">${icon[m]}${resName[m]}</button>`).join("")}</div></div>
+      ${lineChart(state.metric)}
+    </section>
+    <section class="panel"><div class="panel-head"><h2>Where it went</h2><span class="chips-legend">${pk(0)} ${pk(1)} ${ev("estimated")}</span></div>
+      ${categories.map(([label, v]) => { const m = Math.max(...categories.flatMap((c) => c[1])); return `<div class="pair"><span class="lbl">${label}</span>
+        ${v.map((n, i) => `<span class="bar"><span style="width:${100 * n / m}%;background:var(--${P[i].key})"></span></span><span class="v">${fmt(n)}</span>`).join("")}</div>`; }).join("")}
+    </section>`,
+  military: () => `
+    <section class="cols">
+      ${[0,1].map((i) => `<div class="panel"><div class="panel-head"><h2>${pk(i)} · units ordered</h2>${ev("observed")}</div>
+        <div class="units">${composition[i].map(([t, n, c]) => `<div class="unit"><span class="tile">${t}</span><div><div class="name">${n}</div>
+          <div class="bar"><span style="width:${100 * c / 31}%;background:var(--${P[i].key})"></span></div></div><span class="n">${c}</span></div>`).join("")}</div>
+        <p class="sub" style="margin-top:10px">Orders, not units alive. A line includes its upgrades.</p></div>`).join("")}
+    </section>
+    <section class="panel"><div class="panel-head"><h2>Timings</h2>${ev("observed")}</div>
+      <table><thead><tr><th>Milestone</th><th>${pk(0)}</th><th>${pk(1)}</th><th>You vs opponent</th></tr></thead><tbody>
+      ${timings.map(([k, a, b, d]) => `<tr><td>${k}</td><td>${a}</td><td>${b}</td><td class="diff">${d}</td></tr>`).join("")}</tbody></table>
+      ${method("Times are when the order or the age-up message appears in the replay. A research order is not proof that the research finished.")}
+    </section>
+    <section class="cols">
+      ${[0,1].map((i) => `<div class="panel"><div class="panel-head"><h3>${pk(i)} · military upgrades</h3></div>
+        <div class="techs">${[...upgrades[i]].sort((u, v) => u[1].padStart(5, "0").localeCompare(v[1].padStart(5, "0"))).map(([n, t]) => `<span class="tech">${n}<time>${t}</time></span>`).join("")}</div></div>`).join("")}
+    </section>
+    <section class="panel"><details><summary><b>Military investment</b> <span class="sub">· You 7,120 · Opponent 8,650</span> ${ev("estimated")}</summary>
+      <p class="sub">Base cost of military units ordered. Not army value, not effective production, not damage dealt.</p></details></section>`,
+  strategy: () => `<section class="panel empty">Strategy arrives with S1: openings, transitions and overall plan, each with its evidence.</section>`,
+  performance: () => `<section class="panel empty">Performance is outside this study (Idle TC, villager production, activity).</section>`,
+};
+
+// ---------- Estado y conexiones ----------
+const params = new URLSearchParams(location.search);
+const state = { theme:params.get("theme") || "obsidian", view:params.get("view") || "review", metric:params.get("metric") || "wood" };
+function render() {
+  document.body.dataset.theme = state.theme;
+  document.querySelectorAll("[data-crest]").forEach((s) => { s.setAttribute("viewBox", "0 0 40 46"); s.innerHTML = crest(s.dataset.crest); });
+  document.querySelectorAll("[data-set-theme]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.setTheme === state.theme));
+  document.querySelectorAll("[data-view]").forEach((b) => b.setAttribute("aria-selected", b.dataset.view === state.view));
+  const main = document.getElementById("view");
+  main.innerHTML = views[state.view]();
+  main.querySelectorAll("button[data-metric]").forEach((b) => b.addEventListener("click", () => { state.metric = b.dataset.metric; render(); }));
+  wireChart(main);
+}
+document.querySelectorAll("[data-set-theme]").forEach((b) => b.addEventListener("click", () => { state.theme = b.dataset.setTheme; render(); }));
+document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => { state.view = b.dataset.view; render(); }));
+render();
+</script>
+</body>
+</html>

@@ -37,7 +37,7 @@ Tras K1, `api/coach_rules.py` conserva solo conocimiento estratégico (`COUNTERS
 | # | Contenido |
 |---|---|
 | K1 | Esquema 2: `age` por civ, `building`, `requires`, `line`, `replaces` desde aoe2techtree; reimportación; el Coach los consume y se retiran las tablas duplicadas |
-| K2 | Efectos de bonificaciones, solo tras K-P2, con estado por dato |
+| K2 | Efectos de bonificaciones, solo tras K-P2, con estado por dato. Su especificación incluirá que `catalog_id` identifique también los hechos verificados locales, para que un cálculo hecho al leer sea reproducible (`docs/backlog_issues.md` #18, decisión 75) |
 | K3 | Conocimiento estratégico versionado (counters y sinergias con fuente y confianza), separado del catálogo |
 
 ## Criterios de aceptación de K1

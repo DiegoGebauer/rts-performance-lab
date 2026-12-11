@@ -27,6 +27,10 @@ La limitación principal ya no es la interfaz, sino la calidad y profundidad de 
 | 2 | **GS-P** | Pruebas acotadas del Game State Engine: P3 y P4 (manuales), P2, P1, P5/P6 con SAGE ya descargado | `research/game_state_engine.md` | pendiente de aprobación |
 | 3 | **I1–I3** | Inversión nominal por recurso, edad, participante y tipo; validación SAGE; tabla en Economía y hallazgos del Coach | `docs/economy_engine_proposal.md`; decisiones 72–73 | **I1.1–I1.3 integrados (2026-12-10)**; I1.4 (hallazgos del Coach) pendiente |
 | 4 | **C2** | Match Review en 30 s, terminología competitiva en inglés, navegación Match Review · Economy · Military · Strategy · Performance; Técnica → Data & Methodology sin perder información | decisiones 64–66 y 74; criterios en `docs/product_acceptance_criteria.md` | tras K1 e I1; sin rediseño completo |
+| 4a | **C2a** | Estudio visual: tres direcciones con maquetas sintéticas | `docs/design/c2a/` | **aprobado (2026-12-11): Obsidian** con escudos de civ e iconos locales (decisión 76) |
+| 4b | **S1** | Strategy Intelligence: motor de aperturas, transiciones y estrategia general | `docs/tasks/s1_strategy_intelligence.md` | **S1.0 y S1.1 autorizados (2026-12-11)** |
+| 4c | **C2b** | Interfaz unificada con S1 e inversión (absorbe I1.4) | decisión 75 | tras S1 |
+| — | **K2** | Bonificaciones de civ | `docs/knowledge_engine_v2.md` | pendiente de K-P2/K-P3; incluye la reproducibilidad de `catalog_id` (#18) |
 | 5 | **R2** | Historial | arriba | tras C2 |
 
 Auditoría de métricas: `docs/metrics_history_audit.md` (sin regresiones de cálculo; tres capacidades no expuestas en la web).

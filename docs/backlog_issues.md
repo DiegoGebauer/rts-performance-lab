@@ -55,4 +55,4 @@ Prioridad: P0 antes de ampliar · P1 Alpha 0.2 · P2 investigación · P3 futuro
 
 ### 18. `catalog_id` no identifica los hechos verificados locales: P2
 **Problema:** `catalog.id` combina build, fuente, commit y esquema. Los hechos verificados del catálogo (`fact()`) pueden sustituir un coste sin que el identificador cambie. Como la inversión nominal se calcula en cada lectura (decisión 73), dos respuestas con el mismo `catalog_id` podrían dar cifras distintas.
-**Propuesta:** incluir en el identificador una huella de los hechos verificados. Toca `knowledge/`: requiere encargo y aprobación.
+**Propuesta:** incluir en el identificador una huella de los hechos verificados. Toca `knowledge/`: requiere encargo y aprobación. Se resolverá dentro de la especificación de K2 (decisión 75).
