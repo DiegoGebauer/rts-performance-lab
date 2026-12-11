@@ -38,6 +38,19 @@ test("lists categories and ages in display order with English labels", () => {
   assert.equal(ageRows(nonstandard, "military_unit").length, 4);
 });
 
+test("complete category totals include military exactly once and reconcile with nominal total", () => {
+  const by_category = {
+    economic_unit: { ...zero, food: 20 }, military_unit: { ...zero, gold: 10 },
+    support_unit: { ...zero, wood: 3 }, unclassified_unit: zero, building: { ...zero, stone: 4 },
+    technology: { ...zero, food: 2 }, age_up: { ...zero, food: 5 },
+  };
+  assert.equal(categories.filter(([id]) => id === "military_unit").length, 1);
+  for (const resource of ["food", "wood", "gold", "stone"] as const) {
+    assert.equal(categories.reduce((sum, [id]) => sum + by_category[id][resource], 0),
+      Object.values(by_category).reduce((sum, value) => sum + value[resource], 0));
+  }
+});
+
 test("explains each status and reason", () => {
   const cases: [Investment["status"], Investment["reason"], RegExp][] = [
     ["no_catalog", "not_imported", /Importa el catálogo de esta build/],

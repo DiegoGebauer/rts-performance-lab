@@ -1,8 +1,9 @@
 ﻿"use client";
 
 import { resourceValue } from "../../lib/investment";
-import { alternateAmount, availabilityMessage, en, eventNameMessage, findingMessage, keyUpgradeNames, signalMessage } from "../../lib/messages/en";
+import { availabilityMessage, counterNameMessage, en, eventNameMessage, findingMessage, formatNumber, keyUpgradeNames, signalMessage, tech } from "../../lib/messages/en";
 import { EvidenceTag, Panel, PlayerKey, UnitIcon, playerColor } from "./index";
+import { LocalIcon } from "../local-icon";
 import { ComparisonTable, type ComparisonRow } from "./comparisons";
 import { Coverage, InvestmentDetails, OrdersTable } from "./economy";
 import { DataTable, Datum, DetailPanel, numeric, totalResources, useReviewData } from "./match-data";
@@ -33,7 +34,7 @@ export function Military() {
     return { id, first, reported, castle };
   });
   const upgrades: ComparisonRow[] = keyUpgradeNames.filter((tech) => techs.some((row) => row.tech === tech)).map((tech) => ({
-    id: tech, label: tech, evidence: "observed", format: "time",
+    id: tech, label: <><LocalIcon category="techs" name={tech} fallback={<span aria-hidden="true">◇</span>} /> {tech}</>, evidence: "observed", format: "time",
     values: Object.fromEntries(all.map(({ id }) => [id, techs.find((row) => row.player === id && row.tech === tech)?.t_s
       ?? (completeOrders ? en.notOrdered : null)])),
   }));
@@ -59,12 +60,12 @@ export function Military() {
       <div className="obsidian-columns">{composition.map(({ player, units }) => <section key={player.id}>
         <h3><PlayerKey player={player} /></h3>
         {units.length ? <ul className="composition-list">
-          {units.map(({ unit, ordered_total: total, ordered_per_building: alternative }, index) => <li key={index}>
+            {units.map(({ unit, ordered_total: total }, index) => <li key={index}>
             <UnitIcon name={unit} /><div>
               <span>{unit ?? en.unknownOrder}</span>
               <div className="bar-track" aria-hidden="true"><i style={{ width: `${total / scale * 100}%`, backgroundColor: playerColor(player) }} /></div>
             </div>
-            <strong>{total === alternative ? total : alternateAmount(total, alternative)}</strong>
+            <strong>{formatNumber(total)}</strong>
           </li>)}
         </ul> : <p className="empty">{en.empty}</p>}
         {units.length > 0 && <details className="method"><summary>{en.firstUnit}</summary>
@@ -87,7 +88,7 @@ export function Military() {
         return <section key={player.id}>
           <h3><PlayerKey player={player} /></h3>
           {upgrades.length ? <ul className="upgrade-chips">{upgrades.map((row, index) => <li key={index}>
-            <strong>{row.tech}</strong> <Datum value={row.t_s} evidence={row.evidence} time />
+            <LocalIcon category="techs" name={row.tech} fallback={<span aria-hidden="true">◇</span>} /> <strong>{row.tech}</strong> <Datum value={row.t_s} evidence={row.evidence} time />
           </li>)}</ul> : <p className="empty">{en.empty}</p>}
         </section>;
       })}</div>
@@ -96,9 +97,15 @@ export function Military() {
     <DetailPanel title={en.counters}>
       {counters.length ? <ul className="detail-stack">{counters.map((row) => <li key={row.priority}>
         <p>{findingMessage(row, context)} <EvidenceTag evidence={row.evidence} /></p>
-        {Array.isArray(row.params.options) && <ul>{row.params.options.flatMap((option, index) =>
-          option && typeof option === "object" && !Array.isArray(option) && typeof option.unit_id === "number"
-            ? [<li key={index}>{availabilityMessage(option.unit_id, typeof option.required_tech_id === "number" ? option.required_tech_id : null)}</li>] : [])}</ul>}
+        {Array.isArray(row.params.options) && <ul>{row.params.options.flatMap((option, index) => {
+          if (!option || typeof option !== "object" || Array.isArray(option) || typeof option.unit_id !== "number") return [];
+          const techId = typeof option.required_tech_id === "number" ? option.required_tech_id : null;
+          const label = counterNameMessage(row.params.counter);
+          const techName = techId === null ? undefined : tech(techId, context);
+          return [<li key={index}>{availabilityMessage(option.unit_id, techId, label, techName)}
+            {techName && techName !== "the upgrade" && <LocalIcon category="techs" name={techName} fallback={null} />}
+            <span className="caption"> (#{option.unit_id})</span></li>];
+        })}</ul>}
         <p className="caption">{[row.params.catalog_id, row.params.rule_source, row.params.rule_status]
           .filter((value): value is string => typeof value === "string").map(signalMessage).join(" · ")}</p>
       </li>)}</ul> : <p className="empty">{en.empty}</p>}

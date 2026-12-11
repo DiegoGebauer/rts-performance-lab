@@ -52,8 +52,8 @@ function EndLabels({ points }: { points: { name: string; seconds: number; value:
   </g>;
 }
 
-export function MetricChart({ title = en.overTime, players, metrics, duration }: {
-  title?: string; players: readonly ChartPlayer[]; metrics: readonly ChartMetric[]; duration?: number | null;
+export function MetricChart({ title = en.overTime, players, metrics, duration, note }: {
+  title?: string; players: readonly ChartPlayer[]; metrics: readonly ChartMetric[]; duration?: number | null; note?: string;
 }) {
   const [selected, setSelected] = useState(metrics[0]?.id);
   const metric = metrics.find(({ id }) => id === selected) ?? metrics[0];
@@ -75,6 +75,7 @@ export function MetricChart({ title = en.overTime, players, metrics, duration }:
     {metrics.map(({ id, label }) => <button key={id} type="button" aria-pressed={id === metric.id}
       onClick={() => setSelected(id)}>{label}</button>)}
   </div>}>
+    {note && <p className="caption">{note}</p>}
     {plotted.length > 1 && <div className="chart-key">{plotted.map(({ player }) => <PlayerKey key={player.id} player={player} />)}</div>}
     {plotted.length > 0 ? <div className="metric-chart" aria-hidden="true" data-metric={metric.id}>
       <ResponsiveContainer width="100%" height="100%" minWidth={0} initialDimension={{ width: 320, height: 264 }}>

@@ -1,12 +1,15 @@
 import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
-import { coachIds } from "./fixtures.mjs";
+import { coachIds, ids } from "./fixtures.mjs";
 
 const sections = [
   ["review", "", "What stood out"], ["economy", "/economy", "Resources invested"],
   ["military", "/military", /Units ordered/], ["strategy", "/strategy", "Build order"],
   ["performance", "/performance", "Activity"], ["data", "/data", "Data & Methodology"],
 ] as const;
+// RTSLAB_SHOTS=economy,military,performance (or 4v4) runs a subset; unset runs everything.
+const only = process.env.RTSLAB_SHOTS?.split(",").map((item) => item.trim()).filter(Boolean);
+const wanted = (name: string) => !only || only.includes(name);
 
 async function verifyLayout(page: Page, width: number) {
   const main = await page.getByRole("main").boundingBox();
@@ -25,11 +28,20 @@ for (const [width, height] of [[1920, 1080], [2560, 1440], [1366, 768]]) {
     test.setTimeout(90_000);
     await page.setViewportSize({ width, height });
     await page.emulateMedia({ reducedMotion: "reduce" });
-    for (const [view, route, heading] of sections) {
-      await page.goto(`/matches/${coachIds.strategyComparable}${route}`);
+    for (const [view, route, heading] of sections.filter(([view]) => wanted(view))) {
+      const match = view === "economy" ? coachIds.investReady
+        : view === "military" ? ids.complete : coachIds.strategyComparable;
+      await page.goto(`/matches/${match}${route}`);
       await expect(page.getByRole("heading", { name: heading, exact: typeof heading === "string" }).first()).toBeVisible();
       if (view === "economy" || view === "performance") {
         await expect(page.locator(".metric-chart .recharts-line")).toHaveCount(2);
+      }
+      if (view === "performance" && width === 1920) {
+        await expect(page.getByRole("heading", { name: "Activity", exact: true })).toHaveCount(1);
+        await expect(page.getByText(/commands\/min · Not eAPM/).first()).toBeVisible();
+      }
+      if (view === "military" && width === 1920) {
+        await expect(page.getByText("Per building", { exact: true })).toHaveCount(0);
       }
       await verifyLayout(page, width);
       if (width !== 1366) {
@@ -40,6 +52,7 @@ for (const [width, height] of [[1920, 1080], [2560, 1440], [1366, 768]]) {
 }
 
 test("Obsidian fits the 4v4 Review and Strategy at 1920×1080", async ({ page }) => {
+  test.skip(!wanted("4v4"), "RTSLAB_SHOTS excludes 4v4");
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   for (const [view, route, heading] of sections.filter(([view]) => view === "review" || view === "strategy")) {

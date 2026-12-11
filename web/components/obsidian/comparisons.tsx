@@ -10,7 +10,7 @@ export type ComparisonRow = {
   id: string; label: ReactNode; evidence: Evidence;
   values: Readonly<Partial<Record<number, number | string | null>>>;
   annotations?: Readonly<Partial<Record<number, string>>>;
-  format?: "count" | "time"; comparable?: boolean; differenceLabel?: string;
+  format?: "count" | "time" | "duration"; comparable?: boolean; differenceLabel?: string;
 };
 
 export function ComparisonTable({ players, rows, pair, duelConfirmed = false, label }: {
@@ -26,7 +26,7 @@ export function ComparisonTable({ players, rows, pair, duelConfirmed = false, la
         {comparison && <th scope="col">{versusMessage(comparison[0].name, comparison[1].name)}</th>}
       </tr></thead>
       <tbody>{rows.map((row) => {
-        const format = row.format === "time" ? formatTime : formatNumber;
+        const format = row.format === "time" || row.format === "duration" ? formatTime : formatNumber;
         const value = (id: number) => row.evidence === "unknown" ? null : row.values[id];
         const a = comparison && value(comparison[0].id);
         const b = comparison && value(comparison[1].id);

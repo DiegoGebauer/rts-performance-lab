@@ -8,7 +8,7 @@ import { ComparisonTable, PairedBars, type ComparisonRow } from "./comparisons";
 import { MetricChart, type ChartMetric } from "./metric-chart";
 import { DataTable, Datum, DetailPanel, MetricValue, ageKeys, numeric, totalResources, useReviewData, type Schema } from "./match-data";
 
-const categoryRows = categories.filter(([id]) => id !== "military_unit");
+const categoryRows = categories;
 const resourceKeys = resources.map(([id]) => id);
 const resourceHeadings = resourceKeys.map((id) => en[id]);
 

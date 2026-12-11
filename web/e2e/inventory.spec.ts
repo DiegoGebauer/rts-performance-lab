@@ -53,7 +53,7 @@ test("the Obsidian destinations preserve the capability inventory", async ({ pag
   await expect(page.getByRole("table", { name: "Cumulative military orders" })).toContainText("Per building scenario");
 
   await page.goto(`${path}/performance`);
-  await expect(page.getByRole("heading", { name: "Villager production" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Villager orders" })).toBeVisible();
   const idle = page.getByRole("table", { name: "Idle TC estimated" });
   await expect(idle.getByRole("rowheader").filter({ hasText: "Feudal Age" })).toContainText("Estimated");
   await expect(page.locator(".metric-chart .recharts-line")).toHaveCount(2);

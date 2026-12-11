@@ -15,10 +15,15 @@ export function formatTime(seconds: number) {
   const whole = Math.floor(Math.abs(seconds));
   return `${String(Math.floor(whole / 60)).padStart(2, "0")}:${String(whole % 60).padStart(2, "0")}`;
 }
+export function possessive(name: string, capital = false) {
+  if (name === "You") return capital ? "Your" : "your";
+  return `${name}’s`;
+}
 
-export function formatDifference(value: number, kind: "count" | "time" = "count") {
+export function formatDifference(value: number, kind: "count" | "time" | "duration" = "count") {
   if (value === 0) return "Equal";
   if (kind === "time") return `${formatTime(value)} ${value < 0 ? "earlier" : "later"}`;
+  if (kind === "duration") return `${formatTime(value)} ${value < 0 ? "less" : "more"}`;
   return `${value < 0 ? "−" : "+"}${formatNumber(Math.abs(value))} ${value < 0 ? "less" : "more"}`;
 }
 
@@ -120,7 +125,9 @@ export const en = {
   noBuild: "No orders available for this selection.", loadMore: "Load more", retry: "Try again",
   buildError: "Could not load this page of orders.", firstLineOrder: "First line order", ageUpOrder: "Age-up order",
   buildMethod: "Filters apply to loaded rows. Grouping combines successive orders of the same kind within 60 seconds. Quantities may include a per-building alternative.",
-  villagerProduction: "Villager production", activity: "Activity", commandsMinute: "Commands per minute",
+  villagerProduction: "Villager orders", activity: "Activity", commandsMinute: "Commands per minute",
+  idleTcTime: "TC-time (TC-seconds)",
+  notEapm: "Not eAPM", commandsPerMinUnit: "commands/min",
   whereImprove: "Where to improve", tcDetail: "Town Center detail", tcSeconds: "TC-seconds",
   idleSensitivity: "Idle TC sensitivity", notComparable: "Idle TC estimates in this selection have different coverage or assumptions.",
   actionCounts: "Command totals by action", average: "Average commands per minute", villagersTen: "Villagers ordered by 10:00",
@@ -177,12 +184,19 @@ export const keyUpgradeNames = ["Fletching", "Bloodlines", "Crossbowman", "Bodki
 export const playerMessage = (id: number) => `Player ${id}`;
 export const winnerMessage = (name: string) => `${name} won`;
 export const resignedMessage = (names: string) => `${names} resigned`;
-export const recorderMessage = (name: string) => `This replay was recorded from ${name}’s perspective.`;
+export const recorderMessage = (name: string) => `This replay was recorded from ${possessive(name)} perspective.`;
 export const identifyMessage = (name: string) => `I’m ${name}`;
 export const versusMessage = (a: string, b: string) => `${a} vs ${b}`;
 export const orderCountMessage = (loaded: number, total: number) => `${loaded} of ${total} orders`;
-export const availabilityMessage = (unit: number, tech: number | null) => tech === null
-  ? `Unit #${unit} · No upgrade required` : `Unit #${unit} · Requires technology #${tech}`;
+export const availabilityMessage = (unit: number, tech: number | null, unitLabel: string, techLabel?: string) =>
+  `${unitLabel} · ${tech === null ? "No upgrade required" : `Requires ${techLabel ?? "an upgrade"}`}`;
+const counterNames: Record<string, string> = {
+  skirmisher: "Skirmishers", mangonel: "Mangonels", cavalry: "Cavalry", spear: "Spearmen",
+  camel: "Camels", pikeman: "Pikemen", monk: "Monks", archer: "Archers",
+  upgraded_militia: "Upgraded militia", light_cavalry: "Light cavalry",
+};
+export const counterNameMessage = (id: unknown) => typeof id === "string"
+  ? lookup(counterNames, id, "Unknown counter option") : "Unknown counter option";
 export const signalMessage = (signal: string) => signal.replaceAll("_", " ");
 export const unitLineMessage = (name: string, grouped: boolean) => grouped ? `${name} line` : name;
 export const ageEventMessage = (age: string, kind: "click" | "arrival") => `${age} ${kind === "click" ? "click" : "arrival"}`;
@@ -244,7 +258,7 @@ const count = (value: unknown) => typeof value === "number" ? formatNumber(value
 const time = (value: unknown) => typeof value === "number" ? formatTime(value) : "—";
 const percent = (value: unknown) => typeof value === "number" ? formatNumber(100 * value) + "%" : "—";
 const line = (value: unknown) => lookup(lineNames, text(value, ""), "the recorded unit line");
-function tech(value: unknown, context: MessageContext) {
+export function tech(value: unknown, context: MessageContext = {}) {
   return typeof value === "number" ? context.techName?.(value) ?? upgradeNames[value] ?? "the upgrade" : "the upgrade";
 }
 
@@ -283,7 +297,8 @@ const messages: Record<string, Render> = {
     `For ${name}, no ${tech(p.tech_id, context)} order was recorded alongside ${count(p.line_units)} ${line(p.line)} ordered in ${text(p.age, "this age")} (worth reviewing).`,
   "finding.counter_check": (p, [first, second], context, finding) => {
     const ordered = typeof p.ordered_root_id === "number" ? context.unitName?.(p.ordered_root_id) : undefined;
-    return `${first} ordered ${ordered ?? line(p.ordered_line)}${finding.t_s == null ? "" : " at " + time(finding.t_s)} during ${second}’s ${line(p.opposing_line)} window in ${text(p.age, "this age")}.`;
+    const rival = second === "You" ? "your" : `${second}’s`;
+    return `${first} ordered ${ordered ?? line(p.ordered_line)}${finding.t_s == null ? "" : " at " + time(finding.t_s)} during ${rival} ${line(p.opposing_line)} window in ${text(p.age, "this age")}.`;
   },
   "finding.villager_production_gap": (p, [name, rival]) => {
     const gap = typeof p.gap_s === "number"

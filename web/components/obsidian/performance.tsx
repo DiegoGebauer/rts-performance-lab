@@ -33,18 +33,18 @@ export function Performance() {
         <section><h3>{en.villagers}</h3>
           <ComparisonTable label={en.age} players={all} pair={pair} duelConfirmed={duel} rows={villagerRows} />
         </section>
-        <section><h3>{en.idle} <span className="caption">({en.tcSeconds})</span></h3>
+        <section><h3>{en.idleTcTime}</h3>
           <ComparisonTable label={en.idle} players={all} pair={pair} duelConfirmed={duel}
             rows={ageKeys.map((age) => ({
               id: age, label: ageMessages[age], evidence: idle.some((row) => row.age === age && numeric(row.idle_s) !== null) ? "estimated" : "unknown",
-              comparable, values: Object.fromEntries(idle.filter((row) => row.age === age).map((row) => [row.player, numeric(row.idle_s)])),
+              comparable, format: "duration", differenceLabel: "TC-seconds", values: Object.fromEntries(idle.filter((row) => row.age === age).map((row) => [row.player, numeric(row.idle_s)])),
             }))} />
           {!comparable && <p className="caption">{en.notComparable}</p>}
         </section>
       </div>
     </Panel>
     {/* When did recorded command activity rise or fall? */}
-    <MetricChart title={en.activity} players={visible} duration={numeric(match.header.duration_s)} metrics={[{
+    <MetricChart title={en.activity} note={visible.map((player) => `${name(player.id)}: ${metricValue(commands_per_min[player.id]) ?? "—"} ${en.commandsPerMinUnit} · ${en.notEapm}`).join(" · ")} players={visible} duration={numeric(match.header.duration_s)} metrics={[{
       id: "commands", label: en.commandsMinute, evidence: per_minute.length ? "observed" : "unknown", allowDecimals: false,
       samples: Object.fromEntries(visible.map((player) => [
         player.id, per_minute.filter((point) => point.player === player.id)
