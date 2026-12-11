@@ -11,7 +11,11 @@ $env:PYTHONPATH = "src;."
 Envía un único archivo en el campo multipart `file` a `POST /api/uploads`.
 Consulta `GET /api/jobs/{job_id}` hasta que termine y luego `GET /api/matches/{match_id}`.
 
-El contrato v3 incluye economía, actividad, órdenes, hallazgos descriptivos, `coach` e `investment`.
+El contrato v4 incluye economía, actividad, órdenes e `investment`. Calcula `review` y `strategy`
+al leer, a partir del análisis guardado y del catálogo de la build. `review` trae versiones, umbrales,
+hallazgos con identificadores y parámetros JSON, prioridades de resumen y práctica, y límites.
+`strategy` incluye el informe experimental por participante y la evidencia a favor y en contra de
+cada etiqueta. `coach` y `findings` están obsoletos y se conservan hasta C2b.4.
 `GET /api/matches/{match_id}/build-order` devuelve el build order paginado con `offset` y `limit`
 (200 por defecto, hasta 500) y un filtro opcional `player`.
 
@@ -24,7 +28,9 @@ la perspectiva observada de una cabecera validada y se usa como identidad provis
 infiere de la rendición en un duelo confirmado, con independencia de la identidad.
 
 SQLite guarda trabajos y análisis en `data/web`. `RTSLAB_WEB_DATA_DIR` permite cambiar esa carpeta.
-La firma de análisis incluye el contrato y las versiones de Idle TC e inversión nominal (`inv-1`). Al actualizarla, la API devuelve
+La firma de análisis incluye la versión del formato guardado y las versiones de Idle TC e inversión
+nominal (`inv-1`). El formato guardado 3 y su firma siguen vigentes y responden con el contrato 4
+sin reanalizar. Los formatos guardados 1 y 2 devuelven `409 outdated_analysis`. Al actualizar la firma, la API devuelve
 `409 outdated_analysis` para una partida que solo tiene análisis de una firma anterior. Reenviar la misma
 grabación encola un análisis con la firma vigente. SQLite conserva los resultados bajo sus firmas originales.
 
@@ -64,5 +70,5 @@ Ajusta los demás límites con `RTSLAB_WEB_MAX_UPLOAD_BYTES`, `RTSLAB_WEB_ANALYS
 Usa `RTSLAB_WEB_CORS_ORIGIN` para cambiar el único origen permitido. El valor inicial es `http://localhost:3000`.
 Regenera el contrato con `& $pythonWeb -m api.export_openapi`.
 Regenera los tipos de la web con `npm run gen:api` desde `web/`.
-Regenera las respuestas sintéticas de C1 para Playwright con
+Regenera las respuestas sintéticas para Playwright con
 `& $pythonWeb -m api.tests.coach_fixtures web/e2e/coach-fixtures.json`.
