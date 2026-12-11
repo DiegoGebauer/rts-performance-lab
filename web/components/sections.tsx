@@ -7,6 +7,7 @@ import { ageNames, amountText, clock, secondDifference, secondsText } from "../l
 import { Bar, ChartBlock, OrderChart, SeriesChart } from "./charts";
 import { Detail, OrderIcon } from "./events";
 import { IdleTC, IdleTCVersion } from "./idle-tc";
+import { InvestmentBlock } from "./investment";
 import { PlayerKey, useMatch } from "./match";
 import { LocalIcon } from "./local-icon";
 import { Empty, EvidenceMark, Method, Metric } from "./metric";
@@ -144,6 +145,7 @@ function Market() {
 export function Economy() {
   const { match } = useMatch();
   return <Section title="Economía">
+    <InvestmentBlock />
     <p className="section-note">Las órdenes emitidas no indican cuántas unidades se produjeron.</p>
     <div className="blocks">
       <OrderChart title="Aldeanos pedidos" series={match.economy.villager_series} />
@@ -205,6 +207,7 @@ export function Military() {
   const { match } = useMatch();
   const unavailable = match.limitations.filter((item) => item.code !== "idle_tc");
   return <Section title="Militar">
+    <InvestmentBlock military />
     <p className="section-note">Unidades pedidas. El botón base incluye sus mejoras (por ejemplo, Militia incluye Man-at-Arms).</p>
     <div className="blocks">
       <UnitComposition /><OrderChart title="Acumulado militar" series={match.military.series} /><TechMilestones />

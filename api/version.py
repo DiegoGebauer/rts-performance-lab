@@ -2,6 +2,8 @@ import ast
 from functools import lru_cache
 from importlib.metadata import version
 
+from rtslab.analysis.investment import ALGORITHM_VERSION
+
 from .schemas import API_VERSION, CONTRACT_VERSION, Version
 from .settings import ROOT
 
@@ -19,7 +21,7 @@ def _constants(path: str, *names: str) -> dict:
 
 @lru_cache
 def versions() -> Version:
-    # El motor se importa en el subproceso de análisis.
+    # El parser y las métricas se importan en el subproceso de análisis.
     constants = _constants("service.py", "APP_VERSION", "RESULT_SCHEMA")
     idle_tc = _constants("metrics/metrics.py", "IDLE_TC_VERSION")
     return Version(api=API_VERSION, contract=CONTRACT_VERSION, engine=constants["APP_VERSION"],
@@ -29,4 +31,4 @@ def versions() -> Version:
 
 def signature() -> str:
     info = versions()
-    return f"{info.result_schema}/{info.parser}/c1/idle-tc-{info.idle_tc_version}/{info.contract}"
+    return f"{info.result_schema}/{info.parser}/c1/idle-tc-{info.idle_tc_version}/inv-{ALGORITHM_VERSION}/{info.contract}"

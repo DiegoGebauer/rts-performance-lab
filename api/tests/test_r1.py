@@ -160,7 +160,8 @@ class R1RoutesTests(unittest.TestCase):
 
     def client(self, *, runner=None, start_worker=False):
         options = {"runner": runner} if runner else {}
-        return TestClient(create_app(Settings(data_dir=self.root, start_worker=start_worker), **options))
+        return TestClient(create_app(Settings(data_dir=self.root, catalog_dir=self.root / "catalog",
+                                             start_worker=start_worker), **options))
 
     def save(self, replay, tables, *, suffix=""):
         result = adapt(replay, "complete", tables)
@@ -274,7 +275,7 @@ class R1RoutesTests(unittest.TestCase):
         mid = sha[:32]
         with self.repo.connect() as db:
             db.execute("INSERT INTO matches (match_id, sha, signature, result_json) VALUES (?, ?, ?, ?)",
-                       (mid, sha, signature().rsplit("/", 1)[0] + "/1", '{"contract_version":"1"}'))
+                       (mid, sha, signature().split("/inv-", 1)[0] + "/1", '{"contract_version":"1"}'))
         calls = []
         def runner(*_args):
             calls.append(1)
@@ -296,7 +297,7 @@ class R1RoutesTests(unittest.TestCase):
             self.assertEqual(job["status"], "done", job)
             self.assertEqual(job["match_id"], mid)
             self.assertEqual(len(calls), 1)
-            self.assertEqual(client.get(route).json()["contract_version"], "2")
+            self.assertEqual(client.get(route).json()["contract_version"], "3")
 
     def test_pagination_and_response_budget(self):
         res = synthetic_result()

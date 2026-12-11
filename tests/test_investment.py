@@ -219,6 +219,27 @@ class SummarizeTests(unittest.TestCase):
         self.assertEqual(views["principal"]["total"], resources(29, 0, 28))
         self.assertEqual(views["amount_per_building"]["total"], resources(53, 0, 56))
 
+    def test_category_timelines_only_include_charges_for_their_category(self):
+        orders = [order("unit", 3, 10, 0, building_ids=[100, 101]), order("unit", 3, 10, 1),
+                  order("building", 10, 15, 2), order("unit", 2, 16, 3),
+                  order("unit", 3, 20, 4), order("tech", 9, 20, 5)]
+        views = self.summarize(orders)["players"][1]["views"]
+        for name, view in views.items():
+            with self.subTest(view=name):
+                timelines = view["timeline_by_category"]
+                self.assertEqual(tuple(timelines), inv.CATEGORIES)
+                extra = int(name == "amount_per_building")
+                self.assertEqual(timelines["military_unit"], [
+                    dict(t_ms=10, **resources(6 * (2 + extra), gold=7 * (2 + extra))),
+                    dict(t_ms=20, **resources(6 * (3 + extra), gold=7 * (3 + extra))),
+                ])
+                self.assertEqual(timelines["building"], [dict(t_ms=15, **resources(wood=3))])
+                self.assertEqual(timelines["technology"], [dict(t_ms=20, **resources())])
+                self.assertEqual(timelines["economic_unit"], [])
+                for category, timeline in timelines.items():
+                    self.assertEqual({r: timeline[-1][r] for r in inv.RESOURCES} if timeline else resources(),
+                                     view["by_category"][category])
+
     def test_ages_and_nonstandard_start(self):
         orders = [order("unit", 1, time, seq) for seq, time in enumerate((9, 10, 19, 20, 29, 30, 31))]
         orders += [order("unit", 1, 19, 7, player=2), order("unit", 1, 20, 8, player=2),
@@ -351,7 +372,7 @@ class SummarizeTests(unittest.TestCase):
         self.assertEqual({key: value for key, value in provenance.items() if key != "notes"}, dict(
             catalog_id="7/synthetic@abc123abc123/s3", modifiers_applied=False, principal_scenario="amount_total",
             alternative_scenario="amount_per_building", amount_rule_evidence="sage_build_175278",
-            classification_version=1,
+            algorithm_version=1, classification_version=1,
         ))
         self.assertIs(provenance["modifiers_applied"], False)
         self.assertIsInstance(provenance["notes"], list)

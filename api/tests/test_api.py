@@ -1,5 +1,6 @@
 import ast
 import hashlib
+import json
 import os
 import sqlite3
 import struct
@@ -92,7 +93,8 @@ class ApiTests(unittest.TestCase):
         self.data = self.root / "web"
 
     def client(self, *, runner=run_analysis, **options):
-        return TestClient(create_app(Settings(data_dir=self.data, **options), runner=runner))
+        return TestClient(create_app(Settings(data_dir=self.data, catalog_dir=self.root / "catalog", **options),
+                                     runner=runner))
 
     def upload(self, client, replay=None, filename=SEEDS[2]):
         return client.post("/api/uploads", files={"file": (filename, recording() if replay is None else replay,
@@ -129,7 +131,7 @@ class ApiTests(unittest.TestCase):
             "from unittest.mock import patch\n"
             "from api.analysis_child import analyse\n"
             "from api.tests.fixtures import engine_replay, engine_tables\n"
-            f"with patch('rtslab.events.parse.parse_replay', return_value=engine_replay({case!r})), "
+            f"with patch('rtslab.events.parse.parse_replay', return_value=engine_replay({case!r}, with_events=True)), "
             "patch('rtslab.metrics.metrics.compute', return_value=(engine_tables(), {})):\n"
             "    result = analyse(Path(sys.argv[1]))\n"
             "Path(sys.argv[2]).write_text(result.model_dump_json(), encoding='utf8')\n"
@@ -149,7 +151,7 @@ class ApiTests(unittest.TestCase):
             result = client.get("/api/matches/" + mid)
             self.assertEqual(result.status_code, 200)
             analysis = result.json()
-            self.assertEqual(analysis["contract_version"], "2")
+            self.assertEqual(analysis["contract_version"], "3")
             self.assertEqual(analysis["completeness"]["state"], "complete")
             self.assertEqual(analysis["players"][0]["alias"], "Jugador 1")
             self.assertEqual(analysis["players"][0]["name"], DEMO_BLUE)
@@ -195,10 +197,10 @@ class ApiTests(unittest.TestCase):
         sha = hashlib.sha256(recording()).hexdigest()
         mid = sha[:32]
         versions_now = versions()
-        previous = f"{versions_now.result_schema}/{versions_now.parser}/c1/{versions_now.contract}"
+        previous = f"{versions_now.result_schema}/{versions_now.parser}/c1/2"
         replay = engine_replay("complete")
         tables = engine_tables()
-        legacy = adapt(replay, "complete", tables).analysis.model_dump_json()
+        legacy = json.dumps(dict(adapt(replay, "complete", tables).analysis.model_dump(), contract_version="2"))
         tables["idle_tc"] = [dict(row, algorithm_version=2, multi_tc_rule="earliest_finish")
                              for row in tables["idle_tc"]]
         with self.client(runner=lambda *_: adapt(replay, "complete", tables)) as client:

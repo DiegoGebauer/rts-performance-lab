@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
-import { fixtures, fullBuild, ids } from "./fixtures.mjs";
+import { fixtureBuildOrders, fixtures, fullBuild, ids } from "./fixtures.mjs";
 
 const completeId = ids.complete;
 const origin = "http://localhost:3000";
@@ -110,7 +110,7 @@ async function route(request, response) {
     return response.end(syntheticPngs[url.searchParams.get("name") === "Britons" ? 1 : 0]);
   }
   if (url.pathname === "/api/version") {
-    return send(response, 200, { api: "test", contract: "2", engine: "test", parser: "test", result_schema: 2 });
+    return send(response, 200, { api: "test", contract: "3", engine: "test", parser: "test", result_schema: 2 });
   }
   if (url.pathname === "/api/profile") {
     if (method === "DELETE") {
@@ -150,7 +150,7 @@ async function route(request, response) {
     if (!Number.isInteger(offset) || offset < 0 || !Number.isInteger(limit) || limit < 1 || limit > 500) {
       return error(response, 422, "bad_request");
     }
-    let all = Object.keys(result.build_order_totals).length ? fullBuild : [];
+    let all = fixtureBuildOrders.get(id) ?? (Object.keys(result.build_order_totals).length ? fullBuild : []);
     if (id === ids.noMilitary) all = all.filter((r) => r.kind !== "train" || r.what.startsWith("Villager"));
     if (player !== null) all = all.filter((r) => r.player === Number(player));
     return send(response, 200, { total: all.length, offset, limit, rows: all.slice(offset, offset + limit) });

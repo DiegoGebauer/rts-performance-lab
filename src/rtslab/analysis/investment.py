@@ -17,6 +17,7 @@ CATEGORIES = (
     "economic_unit", "military_unit", "support_unit", "unclassified_unit",
     "building", "technology", "age_up",
 )
+ALGORITHM_VERSION = 1
 CLASSIFICATION_VERSION = 1
 ECONOMIC_UNITS = frozenset({"Villager", "Fishing Ship", "Trade Cart", "Trade Cog"})
 SUPPORT_UNITS = frozenset({"Monk", "Missionary", "Transport Ship"})
@@ -148,6 +149,7 @@ def _new_view() -> dict:
             age: {category: _resources() for category in CATEGORIES} for age in _REPORT_AGES
         },
         "timeline": [],
+        "timeline_by_category": {category: [] for category in CATEGORIES},
     }
 
 
@@ -156,11 +158,15 @@ def _add_charge(view: dict, t_ms: int, age: str, category: str, total: Mapping[s
                    view["by_age_category"][age][category]):
         for resource in RESOURCES:
             bucket[resource] += total[resource]
-    timeline = view["timeline"]
+    _record_charge(view["timeline"], t_ms, view["total"])
+    _record_charge(view["timeline_by_category"][category], t_ms, view["by_category"][category])
+
+
+def _record_charge(timeline: list[dict], t_ms: int, cumulative: Mapping[str, int]) -> None:
     if not timeline or timeline[-1]["t_ms"] != t_ms:
-        timeline.append({"t_ms": t_ms, **view["total"]})
+        timeline.append({"t_ms": t_ms, **cumulative})
     else:
-        timeline[-1].update(view["total"])
+        timeline[-1].update(cumulative)
 
 
 def _repeated_orders(orders: Sequence[Mapping]) -> dict[int, str]:
@@ -255,6 +261,7 @@ def summarize(orders: Iterable[Mapping], catalog: "Catalog | None", catalog_stat
         measure="nominal_base_ordered",
         evidence="estimated",
         provenance=dict(
+            algorithm_version=ALGORITHM_VERSION,
             catalog_id=catalog.id if catalog is not None else None,
             modifiers_applied=False, principal_scenario=SCENARIOS[0], alternative_scenario=SCENARIOS[1],
             amount_rule_evidence=AMOUNT_RULE_EVIDENCE, classification_version=CLASSIFICATION_VERSION,

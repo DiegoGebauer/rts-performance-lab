@@ -10,7 +10,7 @@ from rtslab.validation.manual import primary_idle_rows
 
 from .schemas import (
     AgeProduction, AgeUp, BuildEvent, ChildAnalysis, Compatibility, Completeness, Header, IdleSensitivity,
-    IdleTC, Limitation, Metric, Participant, Player, Production, PROFILE_PATTERN, Reason, Result,
+    IdleTC, INVESTMENT_ORDER, Limitation, Metric, Participant, Player, Production, PROFILE_PATTERN, Reason, Result,
     State, StoredAnalysis, Suppressed, Technical, Unreadable, metric,
 )
 from .version import versions
@@ -203,7 +203,7 @@ def technical(tables: Tables, arrivals: dict[int, dict[Age, int]]) -> Technical:
                      result_schema=version.result_schema, engine=version.engine, idle_sensitivity=sensitivity)
 
 
-def adapt(replay: Row, state: State, tables: Tables) -> ChildAnalysis:
+def adapt(replay: Row, state: State, tables: Tables, *, investment_orders: list[Row] | None = None) -> ChildAnalysis:
     """Proyecta únicamente campos públicos y textos de procedencia conocida."""
     meta = replay["meta"]
     validated = meta.get("header_validated") is True
@@ -288,4 +288,6 @@ def adapt(replay: Row, state: State, tables: Tables) -> ChildAnalysis:
         participants.append(Participant(number=player["number"], profile_id=str(profile_id) if valid_id else None,
                                         name=player.get("name") or None))
     return ChildAnalysis(analysis=analysis, build_order=[BuildEvent.model_validate(row) for row in build],
-                         participants=participants)
+                         participants=participants, investment_orders=[
+                             INVESTMENT_ORDER.validate_python(row, strict=True) for row in investment_orders or []
+                         ])

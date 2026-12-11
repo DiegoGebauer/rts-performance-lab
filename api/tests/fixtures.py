@@ -40,8 +40,8 @@ def complete_recording() -> bytes:
     return recording(raw, body)
 
 
-def engine_replay(case: str) -> dict:
-    return {
+def engine_replay(case: str, *, with_events: bool = False) -> dict:
+    replay = {
         "meta": {
             "header_ok": case != "unreadable", "parse_complete": case != "unreadable",
             "end_confirmed": case in ("complete", "unvalidated"), "header_validated": case != "unvalidated",
@@ -56,6 +56,9 @@ def engine_replay(case: str) -> dict:
         "chat": [(22_000, {"message": SEEDS[4]})],
         "other": SEEDS[3],
     }
+    if with_events:
+        replay["events"] = []
+    return replay
 
 
 def engine_tables() -> dict:

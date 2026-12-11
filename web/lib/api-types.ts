@@ -554,6 +554,158 @@ export interface components {
              */
             stale: boolean;
         };
+        /** Investment */
+        Investment: {
+            /**
+             * Evidence
+             * @constant
+             */
+            evidence: "estimated";
+            /**
+             * Label
+             * @constant
+             */
+            label: "Nominal Investment — Estimated";
+            /**
+             * Measure
+             * @constant
+             */
+            measure: "nominal_base_ordered";
+            /** Participants */
+            participants: components["schemas"]["InvestmentParticipant"][];
+            provenance: components["schemas"]["InvestmentProvenance"] | null;
+            /** Reason */
+            reason: ("unsupported_build" | "not_imported" | "invalid" | "no_build" | "incomplete" | "header_unvalidated" | "no_orders") | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ready" | "no_catalog" | "unavailable";
+        };
+        /** InvestmentCoverage */
+        InvestmentCoverage: {
+            /** By Kind */
+            by_kind: {
+                [key: string]: components["schemas"]["InvestmentKindCoverage"];
+            };
+            /** Not Listed Valued */
+            not_listed_valued: number;
+            /** Partial */
+            partial: boolean;
+            /** Ratio */
+            ratio: number | null;
+            /** Unknown Ids */
+            unknown_ids: components["schemas"]["InvestmentUnknownId"][];
+        };
+        /** InvestmentKindCoverage */
+        InvestmentKindCoverage: {
+            /** Excluded */
+            excluded: {
+                [key: string]: number;
+            };
+            /** Orders */
+            orders: number;
+            /** Valued */
+            valued: number;
+        };
+        /** InvestmentOrderCounts */
+        InvestmentOrderCounts: {
+            /** Deduplicated */
+            deduplicated: number;
+            /** Multi Building Unit Orders */
+            multi_building_unit_orders: number;
+            /** Raw */
+            raw: number;
+            /** Repeated Building */
+            repeated_building: number;
+            /** Repeated Tech */
+            repeated_tech: number;
+        };
+        /** InvestmentParticipant */
+        InvestmentParticipant: {
+            /** Civ */
+            civ: string | null;
+            coverage: components["schemas"]["InvestmentCoverage"];
+            orders: components["schemas"]["InvestmentOrderCounts"];
+            /** Player */
+            player: number;
+            views: components["schemas"]["InvestmentViews"] | null;
+        };
+        /** InvestmentPoint */
+        InvestmentPoint: {
+            /** Food */
+            food: number;
+            /** Gold */
+            gold: number;
+            /** Stone */
+            stone: number;
+            /** T S */
+            t_s: number;
+            /** Wood */
+            wood: number;
+        };
+        /** InvestmentProvenance */
+        InvestmentProvenance: {
+            /** Algorithm Version */
+            algorithm_version: number;
+            /** Alternative Scenario */
+            alternative_scenario: string;
+            /** Amount Rule Evidence */
+            amount_rule_evidence: string;
+            /** Catalog Id */
+            catalog_id: string | null;
+            /** Classification Version */
+            classification_version: number;
+            /**
+             * Modifiers Applied
+             * @constant
+             */
+            modifiers_applied: false;
+            /** Notes */
+            notes: string[];
+            /** Principal Scenario */
+            principal_scenario: string;
+        };
+        /** InvestmentUnknownId */
+        InvestmentUnknownId: {
+            /** Id */
+            id: number | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "unit" | "building" | "tech";
+        };
+        /** InvestmentView */
+        InvestmentView: {
+            /** By Age */
+            by_age: {
+                [key: string]: components["schemas"]["Resources"];
+            };
+            /** By Age Category */
+            by_age_category: {
+                [key: string]: {
+                    [key: string]: components["schemas"]["Resources"];
+                };
+            };
+            /** By Category */
+            by_category: {
+                [key: string]: components["schemas"]["Resources"];
+            };
+            /** Timeline */
+            timeline: components["schemas"]["InvestmentPoint"][];
+            /** Timeline By Category */
+            timeline_by_category: {
+                [key: string]: components["schemas"]["InvestmentPoint"][];
+            };
+            total: components["schemas"]["Resources"];
+        };
+        /** InvestmentViews */
+        InvestmentViews: {
+            amount_per_building: components["schemas"]["InvestmentView"];
+            principal: components["schemas"]["InvestmentView"];
+            raw_orders: components["schemas"]["InvestmentView"];
+        };
         /** JobStatus */
         JobStatus: {
             /** Created At */
@@ -622,10 +774,10 @@ export interface components {
             completeness: components["schemas"]["Completeness"];
             /**
              * Contract Version
-             * @default 2
+             * @default 3
              * @constant
              */
-            contract_version: "2";
+            contract_version: "3";
             economy: components["schemas"]["Economy"];
             /** Findings */
             findings: components["schemas"]["Finding"][];
@@ -633,6 +785,7 @@ export interface components {
             identity: components["schemas"]["Identity"];
             /** Idle Tc */
             idle_tc: components["schemas"]["IdleTC"][];
+            investment: components["schemas"]["Investment"];
             /** Limitations */
             limitations: components["schemas"]["Limitation"][];
             military: components["schemas"]["Military"];
@@ -787,6 +940,17 @@ export interface components {
         RememberProfileInput: {
             /** Player */
             player: number;
+        };
+        /** Resources */
+        Resources: {
+            /** Food */
+            food: number;
+            /** Gold */
+            gold: number;
+            /** Stone */
+            stone: number;
+            /** Wood */
+            wood: number;
         };
         /** Result */
         Result: {

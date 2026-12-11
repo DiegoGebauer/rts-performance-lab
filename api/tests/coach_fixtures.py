@@ -8,8 +8,10 @@ from tempfile import TemporaryDirectory
 
 from fastapi.testclient import TestClient
 from rtslab.knowledge import aoe2techtree, catalog
+from rtslab.metrics.metrics import compute, orders
 
 from api.adapter import adapt
+from api.investment import order_rows
 from api.main import create_app
 from api.repo import SQLiteRepository, Work
 from api.settings import Settings
@@ -23,6 +25,7 @@ PROFILE = 1001
 ORIGIN = {"Origin": "http://localhost:3000"}
 CASES = ("victory", "recorder", "absent", "noResign", "unvalidated", "fastCastle", "wheelbarrow",
          "noCatalog", "missingCounter", "limitedData", "realShape")
+INVESTMENT_CASES = ("investReady", "investTeam", "investPartial", "investNoCatalog", "investUnavailable")
 UPGRADED_COUNTER_ORDERS = {
     "militiaFeudal": ("Militia", "Spearman", 730),
     "militiaCastle": ("Militia", "Spearman", 1380),
@@ -163,21 +166,97 @@ def fixture_profile(client: TestClient, case: str):
         client.put("/api/profile", json={"profile_id": str(participant)}).raise_for_status()
 
 
+def install_investment_catalog(root: Path):
+    def item(name, food=0, wood=0, gold=0, stone=0):
+        return dict(name=name, cost=dict(food=food, wood=wood, gold=gold, stone=stone))
+
+    units = {
+        "83": item("Villager", food=41),
+        "38": item("Knight", food=57, gold=31),
+        "125": item("Monk", gold=89),
+        "9004": dict(cost=dict(food=7, wood=13, gold=11, stone=19)),
+        "9005": dict(name="Synthetic Unit Without Cost"),
+    }
+    buildings = {"70": item("House", wood=117, stone=53)}
+    techs = {
+        "22": item("Loom", wood=71, gold=37),
+        "101": item("Feudal Age", food=419),
+        "102": item("Castle Age", food=713, gold=163),
+        "103": item("Imperial Age", food=947, gold=761),
+    }
+    entities = dict(unit=units, building=buildings, tech=techs)
+    civs = {"Demo Civ": {kind: list(map(int, rows)) for kind, rows in entities.items()}}
+    catalog.write(root, dict(build=BUILD, entities=entities, civs=civs), catalog.registry()[str(BUILD)])
+
+
+def save_investment_fixture(repo: SQLiteRepository, case: str) -> str:
+    team = case == "investTeam"
+    count = 8 if team else 2
+    players = [dict(number=n, name=f"Demo Inv {n}", civ="Demo Civ") for n in range(1, count + 1)]
+    meta = dict(header_validated=True, mode="ranked_team" if team else "ranked_1v1",
+                owner=None, winner=None, resigned=[], map_status="ok", map_name="Demo Map",
+                save_version=68.9, game_build=BUILD, duration_ms=2_400_000)
+    chat, events = [], []
+
+    def event(player, seconds, action, **payload):
+        events.append(dict(player=player, t_ms=seconds * 1000, action=action, p=payload))
+
+    if case != "investUnavailable":
+        for player in range(1, count if team else count + 1):
+            for i, age in enumerate(("Feudal Age", "Castle Age", "Imperial Age")):
+                arrival = 580 + 600 * i + 10 * player
+                click = arrival - (130, 160, 190)[i]
+                chat.append((arrival * 1000, dict(player=player, message=f"advanced to the {age}", messageAGP="demo")))
+                event(player, click, "RESEARCH", technology_id=101 + i)
+            for seconds in range(30, 1700, 120):
+                event(player, seconds, "DE_QUEUE", unit_id=83, amount=player + 1, object_ids=[10])
+            for seconds in range(670, 2300, 200):
+                event(player, seconds, "DE_QUEUE", unit_id=38, amount=player + seconds // 400, object_ids=[20, 21])
+            event(player, 170, "BUILD", building_id=70, x=1.0, y=2.0)
+            event(player, 178, "BUILD", building_id=70, x=1.0, y=2.0)
+            event(player, 670, "RESEARCH", technology_id=22)
+            event(player, 1250, "DE_QUEUE", unit_id=125, amount=2, object_ids=[30])
+            event(player, 1930, "DE_QUEUE", unit_id=9004, amount=1, object_ids=[40])
+        if case == "investPartial":
+            event(2, 900, "DE_QUEUE", unit_id=9005, amount=10, object_ids=[20])
+
+    events.sort(key=lambda row: row["t_ms"])
+    for seq, row in enumerate(events, 1):
+        row["seq"] = seq
+    replay = dict(meta=meta, players=players, events=events, chat=chat)
+    tables, _ = compute(replay)
+    result = adapt(replay, "complete", tables,
+                   investment_orders=order_rows(*orders(replay), set(range(1, count + 1))))
+    sha = hashlib.sha256(case.encode("ascii")).hexdigest()
+    return "/api/matches/" + repo.save_match(Work("fixture", sha, signature(), 1), result)
+
+
 def write_web_fixtures(target: Path):
     exported = {}
-    for case in CASES:
+    for case in (*CASES, *INVESTMENT_CASES):
         with TemporaryDirectory() as directory:
             root = Path(directory)
             catalog_dir = root / "catalog"
             if case in ("wheelbarrow", "missingCounter", "victory", "realShape", "fastCastle"):
                 install_catalog(catalog_dir, missing_counter=case == "missingCounter", real_shape=case == "realShape",
                                 fast_castle=case == "fastCastle")
+            elif case in ("investReady", "investTeam", "investPartial"):
+                install_investment_catalog(catalog_dir)
             app = create_app(Settings(data_dir=root / "web", catalog_dir=catalog_dir, start_worker=False))
             with TestClient(app) as client:
-                path = save_fixture(app.state.repo, case)
-                fixture_profile(client, case)
-                payload = client.get(path).raise_for_status().json()
-                exported[case] = {key: payload[key] for key in ("identity", "result", "players", "coach", "header")}
+                if case in INVESTMENT_CASES:
+                    path = save_investment_fixture(app.state.repo, case)
+                    if case != "investTeam":
+                        client.put(path + "/identity", json={"player": 2}, headers=ORIGIN).raise_for_status()
+                    payload = client.get(path).raise_for_status().json()
+                    build_order = client.get(path + "/build-order", params={"limit": 500}).raise_for_status().json()
+                    exported[case] = dict(payload, build_order_rows=build_order["rows"])
+                else:
+                    path = save_fixture(app.state.repo, case)
+                    fixture_profile(client, case)
+                    payload = client.get(path).raise_for_status().json()
+                    exported[case] = {key: payload[key] for key in
+                                      ("identity", "result", "players", "coach", "header", "investment")}
     target.write_text("{\n" + ",\n".join(f"  {json.dumps(case)}: {json.dumps(data, ensure_ascii=False)}"
                                        for case, data in exported.items()) + "\n}\n", encoding="utf8")
 

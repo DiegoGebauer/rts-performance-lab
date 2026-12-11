@@ -11,10 +11,9 @@ $env:PYTHONPATH = "src;."
 Envía un único archivo en el campo multipart `file` a `POST /api/uploads`.
 Consulta `GET /api/jobs/{job_id}` hasta que termine y luego `GET /api/matches/{match_id}`.
 
-El contrato v2 incluye economía, actividad, órdenes, hallazgos descriptivos y `coach`.
+El contrato v3 incluye economía, actividad, órdenes, hallazgos descriptivos, `coach` e `investment`.
 `GET /api/matches/{match_id}/build-order` devuelve el build order paginado con `offset` y `limit`
-(200 por defecto, hasta 500) y un filtro opcional `player`. Una partida guardada con v1 devuelve
-`409 outdated_analysis`. Vuelve a subir la grabación para analizarla con v2.
+(200 por defecto, hasta 500) y un filtro opcional `player`.
 
 `GET /api/profile` devuelve el estado del perfil local. `PUT /api/matches/{match_id}/profile` toma
 `{"player":n}`, fija la selección manual y recuerda el hash del perfil de ese participante.
@@ -25,7 +24,7 @@ la perspectiva observada de una cabecera validada y se usa como identidad provis
 infiere de la rendición en un duelo confirmado, con independencia de la identidad.
 
 SQLite guarda trabajos y análisis en `data/web`. `RTSLAB_WEB_DATA_DIR` permite cambiar esa carpeta.
-La firma de análisis incluye la versión del algoritmo de Idle TC. Al actualizarla, la API devuelve
+La firma de análisis incluye el contrato y las versiones de Idle TC e inversión nominal (`inv-1`). Al actualizarla, la API devuelve
 `409 outdated_analysis` para una partida que solo tiene análisis de una firma anterior. Reenviar la misma
 grabación encola un análisis con la firma vigente. SQLite conserva los resultados bajo sus firmas originales.
 
@@ -35,6 +34,7 @@ grabación encola un análisis con la firma vigente. SQLite conserva los resulta
 - `participants(match_id, number, id_hash, name)` guarda el nombre local y un HMAC-SHA256 cuando hay ID disponible. Se borra al eliminar la partida.
 - `identity_overrides(match_id, player)` guarda la selección manual.
 - `build_order(match_id, signature, position, player, row_json)` guarda las filas completas y ordenadas por instante.
+- `investment_orders(match_id, signature, position, player, row_json)` guarda las órdenes de unidad, tecnología y edificio. Se guardan en la transacción del análisis y se borran con la partida.
 
 El Informe se calcula en cada lectura. Para comprobar las reglas del árbol, usa el catálogo de esquema 3 o
 superior de la misma build en `data/knowledge/`.
@@ -42,6 +42,16 @@ superior de la misma build en `data/knowledge/`.
 Las comparaciones usan llegadas observadas y órdenes emitidas. El catálogo permite comprobar la disponibilidad.
 Las alternativas militares siguen siendo hipótesis. Puedes volver a subir una grabación para registrar
 el nombre y la perspectiva que contiene.
+
+### Inversión nominal
+
+`GET /api/matches/{match_id}` calcula `investment` en cada lectura con el catálogo de la misma build.
+La etiqueta `Nominal Investment — Estimated` indica una estimación de los costes base de las órdenes emitidas.
+Cada participante tiene sus propios recuentos, cobertura y, si hay catálogo (`ready`), vistas por recurso,
+edad y categoría, con una serie acumulada en segundos. La procedencia incluye las versiones del algoritmo
+y de la clasificación, el catálogo y los supuestos de valoración. Con `no_catalog` se conservan los recuentos
+y la cobertura, con `views: null`. Cuando faltan órdenes, la partida está incompleta o la cabecera está sin
+validar, `unavailable` devuelve el motivo, una lista de participantes vacía y procedencia nula.
 
 `GET /api/icons/status` comunica la disponibilidad y la atribución. `GET /api/icons/{category}?name=…`
 sirve PNG, WebP o JPEG del directorio local `RTSLAB_ASSETS_DIR` o `assets_dir`, hasta 300 KB. Ambos endpoints

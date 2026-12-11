@@ -1,13 +1,13 @@
 import re
 from collections import Counter
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
 from .views import Age
 
 API_VERSION = "1"
-CONTRACT_VERSION = "2"
+CONTRACT_VERSION = "3"
 ID_PATTERN = r"^[0-9a-f]{32}$"
 PROFILE_PATTERN = r"^[0-9]{1,12}$"
 Evidence = Literal["observed", "reconstructed", "estimated", "unknown"]
@@ -352,7 +352,7 @@ class Finding(ContractModel):
 
 
 class StoredAnalysis(ContractModel):
-    contract_version: Literal["2"] = CONTRACT_VERSION
+    contract_version: Literal["3"] = CONTRACT_VERSION
     completeness: Completeness
     header: Header
     compatibility: Compatibility
@@ -404,10 +404,128 @@ class Coach(ContractModel):
     notes: list[str] = Field(default_factory=list)
 
 
+InvestmentKind = Literal["unit", "building", "tech"]
+InvestmentAge = Age | Literal["undetermined"]
+InvestmentReason = Literal["unsupported_build", "not_imported", "invalid", "no_build", "incomplete",
+                           "header_unvalidated", "no_orders"]
+
+
+class Resources(ContractModel):
+    food: int
+    wood: int
+    gold: int
+    stone: int
+
+
+class InvestmentPoint(Resources):
+    t_s: float
+
+
+class InvestmentView(ContractModel):
+    total: Resources
+    by_age: dict[InvestmentAge, Resources]
+    by_category: dict[str, Resources]
+    by_age_category: dict[InvestmentAge, dict[str, Resources]]
+    timeline: list[InvestmentPoint]
+    timeline_by_category: dict[str, list[InvestmentPoint]]
+
+
+class InvestmentViews(ContractModel):
+    principal: InvestmentView
+    amount_per_building: InvestmentView
+    raw_orders: InvestmentView
+
+
+class InvestmentOrderCounts(ContractModel):
+    raw: int
+    deduplicated: int
+    repeated_tech: int
+    repeated_building: int
+    multi_building_unit_orders: int
+
+
+class InvestmentKindCoverage(ContractModel):
+    orders: int
+    valued: int
+    excluded: dict[str, int]
+
+
+class InvestmentUnknownId(ContractModel):
+    kind: InvestmentKind
+    id: int | None
+
+
+class InvestmentCoverage(ContractModel):
+    by_kind: dict[InvestmentKind, InvestmentKindCoverage]
+    ratio: float | None
+    partial: bool
+    unknown_ids: list[InvestmentUnknownId]
+    not_listed_valued: int
+
+
+class InvestmentParticipant(ContractModel):
+    player: int
+    civ: str | None
+    orders: InvestmentOrderCounts
+    coverage: InvestmentCoverage
+    views: InvestmentViews | None
+
+
+class InvestmentProvenance(ContractModel):
+    algorithm_version: int
+    catalog_id: str | None
+    modifiers_applied: Literal[False]
+    principal_scenario: str
+    alternative_scenario: str
+    amount_rule_evidence: str
+    classification_version: int
+    notes: list[str]
+
+
+class Investment(ContractModel):
+    status: Literal["ready", "no_catalog", "unavailable"]
+    reason: InvestmentReason | None
+    measure: Literal["nominal_base_ordered"]
+    evidence: Literal["estimated"]
+    label: Literal["Nominal Investment — Estimated"]
+    provenance: InvestmentProvenance | None
+    participants: list[InvestmentParticipant]
+
+
 class MatchAnalysis(StoredAnalysis):
     identity: Identity
     findings: list[Finding]
     coach: Coach
+    investment: Investment
+
+
+class _InvestmentOrder(ContractModel):
+    player: int
+    t_ms: int = Field(ge=0)
+    seq: int
+    id: int | None
+
+
+class UnitInvestmentOrder(_InvestmentOrder):
+    kind: Literal["unit"]
+    amount: int
+    building_ids: list[int]
+
+
+class TechInvestmentOrder(_InvestmentOrder):
+    kind: Literal["tech"]
+
+
+class BuildingInvestmentOrder(_InvestmentOrder):
+    kind: Literal["building"]
+    x: int | float | None
+    y: int | float | None
+
+
+InvestmentOrder = Annotated[
+    UnitInvestmentOrder | TechInvestmentOrder | BuildingInvestmentOrder, Field(discriminator="kind")
+]
+INVESTMENT_ORDER = TypeAdapter[InvestmentOrder](InvestmentOrder)
 
 
 class Participant(ContractModel):
@@ -420,16 +538,21 @@ class ChildAnalysis(ContractModel):
     analysis: StoredAnalysis
     build_order: list[BuildEvent]
     participants: list[Participant]
+    investment_orders: list[InvestmentOrder]
 
     @model_validator(mode="after")
     def check_rows(self) -> Self:
         numbers = {player.number for player in self.analysis.players}
-        participants = [entry.number for entry in self.participants]
+        participants = {entry.number for entry in self.participants}
         totals = Counter(row.player for row in self.build_order)
-        if (len(set(participants)) != len(participants) or not set(participants) <= numbers
+        if (len(participants) != len(self.participants) or not participants <= numbers
                 or any(player.name is not None for player in self.analysis.players)
                 or not totals.keys() <= numbers or totals != self.analysis.build_order_totals):
             raise ValueError("La salida contiene participantes o totales de build order incoherentes.")
+        if self.investment_orders and (self.analysis.completeness.state != "complete"
+                                       or not self.analysis.header.header_validated
+                                       or any(row.player not in participants for row in self.investment_orders)):
+            raise ValueError("La salida contiene órdenes de inversión incoherentes con la partida.")
         return self
 
 

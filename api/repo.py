@@ -12,7 +12,7 @@ from pydantic import ValidationError
 
 from .identity import participant_hash, profile_view, resolve_identity
 from .schemas import (
-    BuildEvent, BuildPage, ChildAnalysis, Error, Identity, JobStatus, Profile, StoredAnalysis,
+    BuildEvent, BuildPage, ChildAnalysis, Error, Identity, INVESTMENT_ORDER, InvestmentOrder, JobStatus, Profile, StoredAnalysis,
     UploadResult,
 )
 
@@ -65,14 +65,30 @@ CREATE TABLE IF NOT EXISTS build_order (
     FOREIGN KEY (match_id, signature) REFERENCES matches (match_id, signature)
 );
 CREATE INDEX IF NOT EXISTS build_order_player ON build_order (match_id, signature, player, position);
-CREATE TRIGGER IF NOT EXISTS delete_match_details BEFORE DELETE ON matches BEGIN
+CREATE TABLE IF NOT EXISTS investment_orders (
+    match_id TEXT NOT NULL,
+    signature TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    player INTEGER NOT NULL,
+    row_json TEXT NOT NULL,
+    PRIMARY KEY (match_id, signature, position),
+    FOREIGN KEY (match_id, signature) REFERENCES matches (match_id, signature)
+);
+CREATE INDEX IF NOT EXISTS investment_orders_player ON investment_orders (match_id, signature, player, position);
+"""
+
+DELETE_MATCH_DETAILS = """
+CREATE TRIGGER delete_match_details BEFORE DELETE ON matches BEGIN
     DELETE FROM build_order WHERE match_id = OLD.match_id AND signature = OLD.signature;
+    DELETE FROM investment_orders WHERE match_id = OLD.match_id AND signature = OLD.signature;
     DELETE FROM participants WHERE match_id = OLD.match_id
         AND NOT EXISTS (SELECT 1 FROM matches WHERE match_id = OLD.match_id AND signature <> OLD.signature);
     DELETE FROM identity_overrides WHERE match_id = OLD.match_id
         AND NOT EXISTS (SELECT 1 FROM matches WHERE match_id = OLD.match_id AND signature <> OLD.signature);
 END;
 """
+
+ReportData = tuple[StoredAnalysis, Identity, list[BuildEvent], list[InvestmentOrder]]
 
 
 @dataclass(frozen=True)
@@ -91,7 +107,7 @@ class Repository(Protocol):
     def retry_job(self, job_id: str): ...
     def save_match(self, work: Work, result: ChildAnalysis) -> str: ...
     def get_match(self, match_id: str, signature: str) -> tuple[StoredAnalysis, Identity] | None: ...
-    def get_report_data(self, match_id: str, signature: str) -> tuple[StoredAnalysis, Identity, list[BuildEvent]] | None: ...
+    def get_report_data(self, match_id: str, signature: str) -> ReportData | None: ...
     def get_build_order(self, match_id: str, signature: str, player: int | None, offset: int, limit: int) -> BuildPage: ...
     def get_profile(self) -> Profile: ...
     def set_profile(self, profile_id: str | None) -> Profile: ...
@@ -111,6 +127,9 @@ class SQLiteRepository:
         with self.connect() as db:
             db.executescript(SCHEMA)
             db.execute("BEGIN IMMEDIATE")
+            # Las bases existentes conservan el disparador anterior hasta reemplazarlo.
+            db.execute("DROP TRIGGER IF EXISTS delete_match_details")
+            db.execute(DELETE_MATCH_DETAILS)
             if "name" not in {row["name"] for row in db.execute("PRAGMA table_info(participants)")}:
                 db.execute("ALTER TABLE participants ADD COLUMN name TEXT")
             db.execute("INSERT INTO settings (key, value) VALUES ('participant_salt', ?) ON CONFLICT (key) DO NOTHING",
@@ -198,6 +217,11 @@ class SQLiteRepository:
                     VALUES (?, ?, ?, ?, ?)
                     """, ((match_id, work.signature, i, row.player, row.model_dump_json())
                           for i, row in enumerate(result.build_order)))
+                db.executemany("""
+                    INSERT INTO investment_orders (match_id, signature, position, player, row_json)
+                    VALUES (?, ?, ?, ?, ?)
+                    """, ((match_id, work.signature, i, row.player, row.model_dump_json())
+                          for i, row in enumerate(result.investment_orders)))
         return match_id
 
     @staticmethod
@@ -219,7 +243,8 @@ class SQLiteRepository:
                 old = json.loads(row["result_json"])
             except (TypeError, ValueError):
                 raise ApiError("analysis_failed") from None
-            code = "outdated_analysis" if isinstance(old, dict) and old.get("contract_version") == "1" else "analysis_failed"
+            code = ("outdated_analysis" if isinstance(old, dict) and old.get("contract_version") in ("1", "2")
+                    else "analysis_failed")
             raise ApiError(code) from None
 
     def get_match(self, match_id: str, signature: str) -> tuple[StoredAnalysis, Identity] | None:
@@ -237,16 +262,20 @@ class SQLiteRepository:
             player.name = names.get(player.number)
         return analysis, self._identity(db, match_id, analysis.header.owner)
 
-    def get_report_data(self, match_id: str, signature: str) -> tuple[StoredAnalysis, Identity, list[BuildEvent]] | None:
+    def get_report_data(self, match_id: str, signature: str) -> ReportData | None:
         with self.connect() as db:
             db.execute("BEGIN")
             row = self._match_row(db, match_id, signature)
             if row is None:
                 return None
             analysis, identity = self._match_with_identity(db, match_id, row)
-            rows = db.execute("""SELECT row_json FROM build_order WHERE match_id = ? AND signature = ?
-                               ORDER BY position""", (match_id, row["signature"]))
-            return analysis, identity, [BuildEvent.model_validate_json(r["row_json"]) for r in rows]
+            key = (match_id, row["signature"])
+            build = db.execute("""SELECT row_json FROM build_order WHERE match_id = ? AND signature = ?
+                                ORDER BY position""", key)
+            orders = db.execute("""SELECT row_json FROM investment_orders WHERE match_id = ? AND signature = ?
+                                 ORDER BY position""", key)
+            return (analysis, identity, [BuildEvent.model_validate_json(r["row_json"]) for r in build],
+                    [INVESTMENT_ORDER.validate_json(r["row_json"], strict=True) for r in orders])
 
     def get_build_order(self, match_id: str, signature: str, player: int | None, offset: int, limit: int) -> BuildPage:
         with self.connect() as db:

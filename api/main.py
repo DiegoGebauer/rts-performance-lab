@@ -16,11 +16,12 @@ from . import icons
 from .coach import make_coach
 from .errors import ApiError
 from .findings import findings
+from .investment import make_investment
 from .repo import Repository, SQLiteRepository
 from .sandbox import run_analysis
 from .schemas import (
     API_VERSION, ID_PATTERN, BuildPage, ErrorResponse, Health, Identity, IdentityInput, JobStatus, MatchAnalysis,
-    IconCategory, IconStatus, Profile, ProfileInput, RememberProfileInput, StoredAnalysis, UploadResult, Version,
+    IconCategory, IconStatus, Investment, Profile, ProfileInput, RememberProfileInput, StoredAnalysis, UploadResult, Version,
 )
 from .settings import Settings
 from .validation import receive_upload, validate_header
@@ -122,15 +123,17 @@ def create_app(settings: Settings | None = None, *, runner: AnalysisRunner = run
         match = repo.get_report_data(match_id, signature())
         if match is None:
             raise ApiError("not_found")
-        analysis, identity, build_rows = match
+        analysis, identity, build_rows, investment_orders = match
         build = analysis.header.game_build.value
-        catalog = None
-        if (type(build) is int and analysis.header.header_validated and analysis.header.duel_confirmed
-                and analysis.completeness.state == "complete"):
-            catalog, _status = load_catalog(build, config.catalog_dir)
+        catalog, catalog_state = None, "no_build"
+        if type(build) is int and analysis.header.header_validated and analysis.completeness.state == "complete":
+            catalog, catalog_state = load_catalog(build, config.catalog_dir)
+        coach_catalog = catalog if analysis.header.duel_confirmed else None
         payload = {field: getattr(analysis, field) for field in StoredAnalysis.model_fields}
         return MatchAnalysis(**payload, identity=identity, findings=findings(analysis),
-                             coach=make_coach(analysis, build_rows, identity, catalog))
+                             coach=make_coach(analysis, build_rows, identity, coach_catalog),
+                             investment=Investment.model_validate(
+                                 make_investment(analysis, investment_orders, catalog, catalog_state)))
 
     @app.get("/api/matches/{match_id}/build-order", responses={404: ERROR, 409: ERROR, 422: ERROR, 500: ERROR})
     def get_build_order(match_id: Identifier, request: Request, player: int | None = None,

@@ -28,10 +28,11 @@ def restrict_child(memory: int, output_limit: int):
 
 def analyse(path: Path):
     from api.adapter import AGES, adapt, unreadable
+    from api.investment import order_rows
     from api.schemas import State
     from rtslab.events.parse import age_arrivals, parse_replay
     from rtslab.ingest.completeness import assess
-    from rtslab.metrics.metrics import compute
+    from rtslab.metrics.metrics import compute, orders
 
     replay = parse_replay(path)
     meta = replay["meta"]
@@ -45,15 +46,17 @@ def analyse(path: Path):
         return unreadable(meta)
 
     tables = {}
+    investment_orders = []
     if completeness.state == "complete":
         if meta.get("header_validated") is True:
             tables, _ = compute(replay)
+            investment_orders = order_rows(*orders(replay), {player["number"] for player in replay["players"]})
         else:
             tables = {"age_ups": [
                 {"player": player, "age": age, "arrival_ms": arrival}
                 for (player, age), arrival in age_arrivals(replay["chat"]).items() if age in AGES[1:]
             ]}
-    return adapt(replay, cast(State, completeness.state), tables)
+    return adapt(replay, cast(State, completeness.state), tables, investment_orders=investment_orders)
 
 
 def main():

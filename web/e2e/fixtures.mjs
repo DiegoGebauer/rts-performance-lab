@@ -7,6 +7,7 @@ const ids = Object.fromEntries(Object.entries({
 export { ids };
 const coachCases = JSON.parse(readFileSync("e2e/coach-fixtures.json", "utf8"));
 export const coachIds = Object.fromEntries(Object.keys(coachCases).map((name, i) => [name, `c1${i.toString(16).padStart(30, "0")}`]));
+export const fixtureBuildOrders = new Map();
 
 const metric = (value, evidence = "observed", unit = null, note = null) => ({ value, evidence, unit, note });
 const missing = (note) => metric(null, "unknown", null, note);
@@ -140,8 +141,14 @@ const unknownIdentity = { state: "unknown", me: null, note: "Configura tu Profil
 const unknownResult = { state: "unknown", winner: null, resigned: [], source: "no determinado",
   reliability: "unknown", evidence: "unknown", note: "El final de la partida no está confirmado." };
 
+const unavailableInvestment = (reason) => ({
+  status: "unavailable", reason, measure: "nominal_base_ordered", evidence: "estimated",
+  label: "Nominal Investment — Estimated", provenance: null, participants: [],
+});
+
 const complete = {
-  contract_version: "2",
+  contract_version: "3",
+  investment: unavailableInvestment("no_orders"),
   completeness: { state: "complete", label: "Grabación completa", reasons: [] },
   compatibility: { catalog: "validated", notes: [], suppressed: [] },
   header: {
@@ -200,6 +207,7 @@ const noMilitary = { ...complete, military: { units: [], series: emptySeries, te
   timeline: timeline.filter((r) => r.kind !== "train") };
 const partial = {
   ...noAges, header: { ...complete.header, duration_s: missing("No se dispone de duración final.") }, result: unknownResult,
+  investment: unavailableInvestment("incomplete"),
   economy: { villager_series: emptySeries, house_series: emptySeries, market: null },
   military: { units: [], series: emptySeries, techs: [] }, idle_tc: [], production: [], findings: [], comparison: [], timeline: [],
   build_order_totals: {}, activity: { per_minute: [], commands_per_min: {}, by_type: [] },
@@ -217,6 +225,7 @@ export const fixtures = new Map([
     ...partial, result: complete.result, compatibility: { catalog: "unvalidated", notes: [noCatalog],
       suppressed: ["civ", "map", "game_build", "production", "idle_tc", "build_order", "economy", "military"].map((field) => ({ field, reason: noCatalog })) },
     header: { ...complete.header, header_validated: false, map: missing("Mapa no disponible para esta versión."), game_build: missing(null) },
+    investment: unavailableInvestment("header_unvalidated"),
     players: complete.players.map((p) => ({ ...p, civ: missing(null), rating: missing("El postgame no incluye rating.") })),
     warnings: [noCatalog],
   }],
@@ -244,7 +253,8 @@ function legacyCoach(match) {
 }
 
 for (const match of fixtures.values()) match.coach = legacyCoach(match);
-for (const [name, snapshot] of Object.entries(coachCases)) {
+for (const [name, { build_order_rows, ...snapshot }] of Object.entries(coachCases)) {
   const source = name === "unvalidated" ? fixtures.get(ids.unvalidated) : complete;
   fixtures.set(coachIds[name], { ...source, ...snapshot });
+  if (build_order_rows) fixtureBuildOrders.set(coachIds[name], build_order_rows);
 }

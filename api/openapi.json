@@ -1076,6 +1076,448 @@
         "title": "IdleTC",
         "type": "object"
       },
+      "Investment": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence": {
+            "const": "estimated",
+            "title": "Evidence",
+            "type": "string"
+          },
+          "label": {
+            "const": "Nominal Investment — Estimated",
+            "title": "Label",
+            "type": "string"
+          },
+          "measure": {
+            "const": "nominal_base_ordered",
+            "title": "Measure",
+            "type": "string"
+          },
+          "participants": {
+            "items": {
+              "$ref": "#/components/schemas/InvestmentParticipant"
+            },
+            "title": "Participants",
+            "type": "array"
+          },
+          "provenance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InvestmentProvenance"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "unsupported_build",
+                  "not_imported",
+                  "invalid",
+                  "no_build",
+                  "incomplete",
+                  "header_unvalidated",
+                  "no_orders"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "status": {
+            "enum": [
+              "ready",
+              "no_catalog",
+              "unavailable"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "reason",
+          "measure",
+          "evidence",
+          "label",
+          "provenance",
+          "participants"
+        ],
+        "title": "Investment",
+        "type": "object"
+      },
+      "InvestmentCoverage": {
+        "additionalProperties": false,
+        "properties": {
+          "by_kind": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/InvestmentKindCoverage"
+            },
+            "propertyNames": {
+              "enum": [
+                "unit",
+                "building",
+                "tech"
+              ]
+            },
+            "title": "By Kind",
+            "type": "object"
+          },
+          "not_listed_valued": {
+            "title": "Not Listed Valued",
+            "type": "integer"
+          },
+          "partial": {
+            "title": "Partial",
+            "type": "boolean"
+          },
+          "ratio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ratio"
+          },
+          "unknown_ids": {
+            "items": {
+              "$ref": "#/components/schemas/InvestmentUnknownId"
+            },
+            "title": "Unknown Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "by_kind",
+          "ratio",
+          "partial",
+          "unknown_ids",
+          "not_listed_valued"
+        ],
+        "title": "InvestmentCoverage",
+        "type": "object"
+      },
+      "InvestmentKindCoverage": {
+        "additionalProperties": false,
+        "properties": {
+          "excluded": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Excluded",
+            "type": "object"
+          },
+          "orders": {
+            "title": "Orders",
+            "type": "integer"
+          },
+          "valued": {
+            "title": "Valued",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "orders",
+          "valued",
+          "excluded"
+        ],
+        "title": "InvestmentKindCoverage",
+        "type": "object"
+      },
+      "InvestmentOrderCounts": {
+        "additionalProperties": false,
+        "properties": {
+          "deduplicated": {
+            "title": "Deduplicated",
+            "type": "integer"
+          },
+          "multi_building_unit_orders": {
+            "title": "Multi Building Unit Orders",
+            "type": "integer"
+          },
+          "raw": {
+            "title": "Raw",
+            "type": "integer"
+          },
+          "repeated_building": {
+            "title": "Repeated Building",
+            "type": "integer"
+          },
+          "repeated_tech": {
+            "title": "Repeated Tech",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "raw",
+          "deduplicated",
+          "repeated_tech",
+          "repeated_building",
+          "multi_building_unit_orders"
+        ],
+        "title": "InvestmentOrderCounts",
+        "type": "object"
+      },
+      "InvestmentParticipant": {
+        "additionalProperties": false,
+        "properties": {
+          "civ": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Civ"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/InvestmentCoverage"
+          },
+          "orders": {
+            "$ref": "#/components/schemas/InvestmentOrderCounts"
+          },
+          "player": {
+            "title": "Player",
+            "type": "integer"
+          },
+          "views": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InvestmentViews"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "player",
+          "civ",
+          "orders",
+          "coverage",
+          "views"
+        ],
+        "title": "InvestmentParticipant",
+        "type": "object"
+      },
+      "InvestmentPoint": {
+        "additionalProperties": false,
+        "properties": {
+          "food": {
+            "title": "Food",
+            "type": "integer"
+          },
+          "gold": {
+            "title": "Gold",
+            "type": "integer"
+          },
+          "stone": {
+            "title": "Stone",
+            "type": "integer"
+          },
+          "t_s": {
+            "title": "T S",
+            "type": "number"
+          },
+          "wood": {
+            "title": "Wood",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "food",
+          "wood",
+          "gold",
+          "stone",
+          "t_s"
+        ],
+        "title": "InvestmentPoint",
+        "type": "object"
+      },
+      "InvestmentProvenance": {
+        "additionalProperties": false,
+        "properties": {
+          "algorithm_version": {
+            "title": "Algorithm Version",
+            "type": "integer"
+          },
+          "alternative_scenario": {
+            "title": "Alternative Scenario",
+            "type": "string"
+          },
+          "amount_rule_evidence": {
+            "title": "Amount Rule Evidence",
+            "type": "string"
+          },
+          "catalog_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Catalog Id"
+          },
+          "classification_version": {
+            "title": "Classification Version",
+            "type": "integer"
+          },
+          "modifiers_applied": {
+            "const": false,
+            "title": "Modifiers Applied",
+            "type": "boolean"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "principal_scenario": {
+            "title": "Principal Scenario",
+            "type": "string"
+          }
+        },
+        "required": [
+          "algorithm_version",
+          "catalog_id",
+          "modifiers_applied",
+          "principal_scenario",
+          "alternative_scenario",
+          "amount_rule_evidence",
+          "classification_version",
+          "notes"
+        ],
+        "title": "InvestmentProvenance",
+        "type": "object"
+      },
+      "InvestmentUnknownId": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "kind": {
+            "enum": [
+              "unit",
+              "building",
+              "tech"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id"
+        ],
+        "title": "InvestmentUnknownId",
+        "type": "object"
+      },
+      "InvestmentView": {
+        "additionalProperties": false,
+        "properties": {
+          "by_age": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Resources"
+            },
+            "title": "By Age",
+            "type": "object"
+          },
+          "by_age_category": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/Resources"
+              },
+              "type": "object"
+            },
+            "title": "By Age Category",
+            "type": "object"
+          },
+          "by_category": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Resources"
+            },
+            "title": "By Category",
+            "type": "object"
+          },
+          "timeline": {
+            "items": {
+              "$ref": "#/components/schemas/InvestmentPoint"
+            },
+            "title": "Timeline",
+            "type": "array"
+          },
+          "timeline_by_category": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/InvestmentPoint"
+              },
+              "type": "array"
+            },
+            "title": "Timeline By Category",
+            "type": "object"
+          },
+          "total": {
+            "$ref": "#/components/schemas/Resources"
+          }
+        },
+        "required": [
+          "total",
+          "by_age",
+          "by_category",
+          "by_age_category",
+          "timeline",
+          "timeline_by_category"
+        ],
+        "title": "InvestmentView",
+        "type": "object"
+      },
+      "InvestmentViews": {
+        "additionalProperties": false,
+        "properties": {
+          "amount_per_building": {
+            "$ref": "#/components/schemas/InvestmentView"
+          },
+          "principal": {
+            "$ref": "#/components/schemas/InvestmentView"
+          },
+          "raw_orders": {
+            "$ref": "#/components/schemas/InvestmentView"
+          }
+        },
+        "required": [
+          "principal",
+          "amount_per_building",
+          "raw_orders"
+        ],
+        "title": "InvestmentViews",
+        "type": "object"
+      },
       "JobStatus": {
         "additionalProperties": false,
         "properties": {
@@ -1273,8 +1715,8 @@
             "$ref": "#/components/schemas/Completeness"
           },
           "contract_version": {
-            "const": "2",
-            "default": "2",
+            "const": "3",
+            "default": "3",
             "title": "Contract Version",
             "type": "string"
           },
@@ -1300,6 +1742,9 @@
             },
             "title": "Idle Tc",
             "type": "array"
+          },
+          "investment": {
+            "$ref": "#/components/schemas/Investment"
           },
           "limitations": {
             "items": {
@@ -1368,7 +1813,8 @@
           "technical",
           "identity",
           "findings",
-          "coach"
+          "coach",
+          "investment"
         ],
         "title": "MatchAnalysis",
         "type": "object"
@@ -1796,6 +2242,35 @@
           "player"
         ],
         "title": "RememberProfileInput",
+        "type": "object"
+      },
+      "Resources": {
+        "additionalProperties": false,
+        "properties": {
+          "food": {
+            "title": "Food",
+            "type": "integer"
+          },
+          "gold": {
+            "title": "Gold",
+            "type": "integer"
+          },
+          "stone": {
+            "title": "Stone",
+            "type": "integer"
+          },
+          "wood": {
+            "title": "Wood",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "food",
+          "wood",
+          "gold",
+          "stone"
+        ],
+        "title": "Resources",
         "type": "object"
       },
       "Result": {
