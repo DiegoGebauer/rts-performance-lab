@@ -723,6 +723,7 @@ export interface components {
              */
             status: "queued" | "running" | "done" | "failed";
         };
+        JsonValue: unknown;
         /** Limitation */
         Limitation: {
             /** Code */
@@ -767,6 +768,7 @@ export interface components {
             build_order_totals: {
                 [key: string]: number;
             };
+            /** @deprecated */
             coach: components["schemas"]["Coach"];
             /** Comparison */
             comparison: components["schemas"]["Comparison"][];
@@ -774,12 +776,14 @@ export interface components {
             completeness: components["schemas"]["Completeness"];
             /**
              * Contract Version
-             * @default 3
              * @constant
              */
-            contract_version: "3";
+            contract_version: "4";
             economy: components["schemas"]["Economy"];
-            /** Findings */
+            /**
+             * Findings
+             * @deprecated
+             */
             findings: components["schemas"]["Finding"][];
             header: components["schemas"]["Header"];
             identity: components["schemas"]["Identity"];
@@ -794,6 +798,8 @@ export interface components {
             /** Production */
             production: components["schemas"]["Production"][];
             result: components["schemas"]["Result"];
+            review: components["schemas"]["Review"];
+            strategy: components["schemas"]["Strategy"];
             technical: components["schemas"]["Technical"];
             /** Timeline */
             timeline: components["schemas"]["TimelineEvent"][];
@@ -974,6 +980,193 @@ export interface components {
             state: "determined" | "unknown";
             /** Winner */
             winner: number | null;
+        };
+        /** Review */
+        Review: {
+            /** Findings */
+            findings: components["schemas"]["ReviewFinding"][];
+            /** Headline */
+            headline: number[];
+            /** Limits */
+            limits: string[];
+            /** Practice */
+            practice: number[];
+            /** Review Algorithm Version */
+            review_algorithm_version: number;
+            /** Review Rules Version */
+            review_rules_version: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "ready" | "limited" | "insufficient";
+            /** Strategy */
+            strategy: components["schemas"]["ReviewStrategy"][];
+            /** Thresholds */
+            thresholds: {
+                [key: string]: number;
+            };
+        };
+        /** ReviewFinding */
+        ReviewFinding: {
+            /**
+             * Evidence
+             * @enum {string}
+             */
+            evidence: "observed" | "reconstructed" | "estimated" | "unknown";
+            /** Id */
+            id: string;
+            /** Params */
+            params: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /** Players */
+            players: number[];
+            /** Priority */
+            priority: number;
+            /** Section */
+            section: string | null;
+            /** Sources */
+            sources: ("i1" | "s1" | "metrics" | "catalog")[];
+            /** T S */
+            t_s: number | null;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "fact" | "estimate" | "difference" | "hypothesis" | "recommendation";
+        };
+        /** ReviewStrategy */
+        ReviewStrategy: {
+            /**
+             * Experimental
+             * @constant
+             */
+            experimental: true;
+            opening: components["schemas"]["StrategyRead"];
+            plan: components["schemas"]["StrategyRead"];
+            /** Player */
+            player: number;
+            transition: components["schemas"]["StrategyRead"];
+        };
+        /** Strategy */
+        Strategy: {
+            /** Algorithm Version */
+            algorithm_version: number;
+            /** Catalog Id */
+            catalog_id: string | null;
+            context: components["schemas"]["StrategyContext"];
+            /**
+             * Experimental
+             * @constant
+             */
+            experimental: true;
+            /** Limits */
+            limits: string[];
+            /** Participants */
+            participants: components["schemas"]["StrategyParticipant"][];
+            /** Rules Version */
+            rules_version: number;
+            /** Thresholds */
+            thresholds: {
+                [key: string]: number;
+            };
+        };
+        /** StrategyContext */
+        StrategyContext: {
+            /**
+             * Game Type
+             * @enum {string}
+             */
+            game_type: "1v1" | "team";
+            /**
+             * Map Class
+             * @enum {string}
+             */
+            map_class: "land_open" | "land_closed" | "hybrid" | "water" | "unknown";
+            /** Map Name */
+            map_name: string | null;
+        };
+        /** StrategyEvidence */
+        StrategyEvidence: {
+            /**
+             * Evidence
+             * @enum {string}
+             */
+            evidence: "observed" | "reconstructed" | "estimated" | "unknown";
+            /** Rule Id */
+            rule_id: string;
+            /** Signal */
+            signal: string;
+            /**
+             * Supports
+             * @enum {string}
+             */
+            supports: "for" | "against";
+            /** T S */
+            t_s: number | null;
+            /** Threshold */
+            threshold: string | number | boolean | null;
+            /** Value */
+            value: string | number | boolean | null;
+        };
+        /** StrategyLabel */
+        StrategyLabel: {
+            /** Id */
+            id: string;
+            /** Rule Id */
+            rule_id: string;
+            /** Unit Id */
+            unit_id?: number;
+        };
+        /** StrategyLevel */
+        StrategyLevel: {
+            /** Evidence */
+            evidence: components["schemas"]["StrategyEvidence"][];
+            /**
+             * Execution
+             * @constant
+             */
+            execution: "not_evaluated";
+            /** Labels */
+            labels: components["schemas"]["StrategyLabel"][];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "classified" | "mixed" | "ambiguous" | "insufficient_signals" | "unsupported";
+            window: components["schemas"]["StrategyWindow"] | null;
+        };
+        /** StrategyParticipant */
+        StrategyParticipant: {
+            /** Civ */
+            civ: string | null;
+            opening: components["schemas"]["StrategyLevel"];
+            plan: components["schemas"]["StrategyLevel"];
+            /** Player */
+            player: number;
+            /** Signals */
+            signals: {
+                [key: string]: string | number | boolean | null;
+            };
+            transition: components["schemas"]["StrategyLevel"];
+        };
+        /** StrategyRead */
+        StrategyRead: {
+            /** Labels */
+            labels: components["schemas"]["StrategyLabel"][];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "classified" | "mixed" | "ambiguous" | "insufficient_signals" | "unsupported";
+        };
+        /** StrategyWindow */
+        StrategyWindow: {
+            /** From S */
+            from_s: number;
+            /** To S */
+            to_s: number;
         };
         /** Suppressed */
         Suppressed: {

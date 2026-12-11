@@ -8,7 +8,7 @@ from rtslab.analysis.investment import summarize
 if TYPE_CHECKING:
     from rtslab.knowledge.catalog import Catalog
 
-    from .schemas import InvestmentOrder, StoredAnalysis
+    from .schemas import StoredAnalysis
 
 Row = dict[str, Any]
 LABEL = "Nominal Investment — Estimated"
@@ -30,7 +30,7 @@ def order_rows(production: list[Row], research: list[Row], construction: list[Ro
     return rows
 
 
-def _age_arrivals(analysis: "StoredAnalysis") -> dict[int, dict[str, int]]:
+def age_arrivals(analysis: "StoredAnalysis") -> dict[int, dict[str, int]]:
     arrivals: dict[int, dict[str, int]] = {}
     for entry in analysis.age_ups:
         seconds = entry.arrival_s.value
@@ -41,8 +41,8 @@ def _age_arrivals(analysis: "StoredAnalysis") -> dict[int, dict[str, int]]:
     return arrivals
 
 
-def make_investment(analysis: "StoredAnalysis", orders: list["InvestmentOrder"],
-                    catalog: "Catalog | None", catalog_state: str) -> Row:
+def summarize_investment(analysis: "StoredAnalysis", orders: list[Row],
+                         catalog: "Catalog | None", catalog_state: str) -> Row:
     if analysis.completeness.state != "complete":
         reason = "incomplete"
     elif not analysis.header.header_validated:
@@ -53,21 +53,33 @@ def make_investment(analysis: "StoredAnalysis", orders: list["InvestmentOrder"],
         reason = None
     if reason is not None:
         return dict(status="unavailable", reason=reason, measure="nominal_base_ordered", evidence="estimated",
-                    label=LABEL, provenance=None, participants=[])
+                    provenance=None, players={})
 
     civs = {player.number: value if isinstance(value := player.civ.value, str) else None
             for player in analysis.players}
-    result = summarize((order.model_dump() for order in orders), catalog, catalog_state,
-                       civs=civs, age_arrivals=_age_arrivals(analysis))
+    return summarize(orders, catalog, catalog_state, civs=civs, age_arrivals=age_arrivals(analysis))
+
+
+def project_investment(report: Row) -> Row:
     participants = []
-    for player, entry in result.pop("players").items():
-        coverage = entry["coverage"]
+    for player, entry in report["players"].items():
+        coverage = dict(entry["coverage"])
         coverage["unknown_ids"] = [dict(kind=kind, id=ident) for kind, ident in coverage["unknown_ids"]]
-        for view in (entry["views"] or {}).values():
-            for timeline in (view["timeline"], *view["timeline_by_category"].values()):
-                for point in timeline:
-                    point["t_s"] = point.pop("t_ms") / 1000
-        participants.append(dict(player=player, **entry))
+        views = entry["views"]
+        if views is not None:
+            views = {
+                name: dict(view, timeline=_timeline_seconds(view["timeline"]),
+                           timeline_by_category={category: _timeline_seconds(points)
+                                                 for category, points in view["timeline_by_category"].items()})
+                for name, view in views.items()
+            }
+        participants.append(dict(entry, player=player, coverage=coverage, views=views))
+    result = {key: value for key, value in report.items() if key != "players"}
     if result["status"] == "ok":
         result["status"] = "ready"
     return dict(result, label=LABEL, participants=participants)
+
+
+def _timeline_seconds(points: list[Row]) -> list[Row]:
+    return [dict({key: value for key, value in point.items() if key != "t_ms"}, t_s=point["t_ms"] / 1000)
+            for point in points]

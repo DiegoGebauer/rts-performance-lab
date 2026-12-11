@@ -209,7 +209,7 @@ class InvestmentAPITests(unittest.TestCase):
                     break
                 time.sleep(.025)
             self.assertEqual((job["status"], job["match_id"]), ("done", match_id))
-            self.assertEqual(client.get(path).raise_for_status().json()["contract_version"], "3")
+            self.assertEqual(client.get(path).raise_for_status().json()["contract_version"], "4")
             with repo.connect() as db:
                 stored = dict(db.execute("SELECT signature, result_json FROM matches WHERE match_id = ?", (match_id,)))
         self.assertEqual(set(stored), {old_signature, signature()})

@@ -4,7 +4,7 @@ from importlib.metadata import version
 
 from rtslab.analysis.investment import ALGORITHM_VERSION
 
-from .schemas import API_VERSION, CONTRACT_VERSION, Version
+from .schemas import API_VERSION, CONTRACT_VERSION, STORED_FORMAT_VERSION, Version
 from .settings import ROOT
 
 
@@ -31,4 +31,4 @@ def versions() -> Version:
 
 def signature() -> str:
     info = versions()
-    return f"{info.result_schema}/{info.parser}/c1/idle-tc-{info.idle_tc_version}/inv-{ALGORITHM_VERSION}/{info.contract}"
+    return f"{info.result_schema}/{info.parser}/c1/idle-tc-{info.idle_tc_version}/inv-{ALGORITHM_VERSION}/{STORED_FORMAT_VERSION}"

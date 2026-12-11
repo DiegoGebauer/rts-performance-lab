@@ -1,13 +1,15 @@
 import re
 from collections import Counter
-from typing import Annotated, Literal, Self
+from typing import Annotated, Literal, NotRequired, Self
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter, model_validator
+from typing_extensions import TypedDict
 
 from .views import Age
 
 API_VERSION = "1"
-CONTRACT_VERSION = "3"
+STORED_FORMAT_VERSION = "3"
+CONTRACT_VERSION = "4"
 ID_PATTERN = r"^[0-9a-f]{32}$"
 PROFILE_PATTERN = r"^[0-9]{1,12}$"
 Evidence = Literal["observed", "reconstructed", "estimated", "unknown"]
@@ -351,8 +353,7 @@ class Finding(ContractModel):
     limitation: str | None
 
 
-class StoredAnalysis(ContractModel):
-    contract_version: Literal["3"] = CONTRACT_VERSION
+class AnalysisFields(ContractModel):
     completeness: Completeness
     header: Header
     compatibility: Compatibility
@@ -372,6 +373,10 @@ class StoredAnalysis(ContractModel):
     activity: Activity
     limitations: list[Limitation]
     technical: Technical
+
+
+class StoredAnalysis(AnalysisFields):
+    contract_version: Literal["3"] = STORED_FORMAT_VERSION
 
 
 class CoachIcon(ContractModel):
@@ -492,11 +497,108 @@ class Investment(ContractModel):
     participants: list[InvestmentParticipant]
 
 
-class MatchAnalysis(StoredAnalysis):
+StrategyStatus = Literal["classified", "mixed", "ambiguous", "insufficient_signals", "unsupported"]
+StrategyScalar = str | int | float | bool | None
+
+
+class StrategyLabel(TypedDict):
+    id: str
+    rule_id: str
+    unit_id: NotRequired[int]
+
+
+class StrategyRead(ContractModel):
+    status: StrategyStatus
+    labels: list[StrategyLabel]
+
+
+class StrategyWindow(ContractModel):
+    from_s: float
+    to_s: float
+
+
+class StrategyEvidence(ContractModel):
+    rule_id: str
+    signal: str
+    value: StrategyScalar
+    threshold: StrategyScalar
+    t_s: float | None
+    supports: Literal["for", "against"]
+    evidence: Evidence
+
+
+class StrategyLevel(StrategyRead):
+    window: StrategyWindow | None
+    evidence: list[StrategyEvidence]
+    execution: Literal["not_evaluated"]
+
+
+class StrategyParticipant(ContractModel):
+    player: int
+    civ: str | None
+    opening: StrategyLevel
+    transition: StrategyLevel
+    plan: StrategyLevel
+    signals: dict[str, StrategyScalar]
+
+
+class StrategyContext(ContractModel):
+    map_name: str | None
+    map_class: Literal["land_open", "land_closed", "hybrid", "water", "unknown"]
+    game_type: Literal["1v1", "team"]
+
+
+class Strategy(ContractModel):
+    experimental: Literal[True]
+    algorithm_version: int
+    rules_version: int
+    catalog_id: str | None
+    thresholds: dict[str, int | float]
+    context: StrategyContext
+    participants: list[StrategyParticipant]
+    limits: list[str]
+
+
+class ReviewStrategy(ContractModel):
+    player: int
+    experimental: Literal[True]
+    opening: StrategyRead
+    transition: StrategyRead
+    plan: StrategyRead
+
+
+class ReviewFinding(ContractModel):
+    id: str
+    type: Literal["fact", "estimate", "difference", "hypothesis", "recommendation"]
+    priority: int
+    players: list[int]
+    params: dict[str, JsonValue]
+    evidence: Evidence
+    section: str | None
+    t_s: float | None
+    sources: list[Literal["i1", "s1", "metrics", "catalog"]]
+
+
+class Review(ContractModel):
+    review_algorithm_version: int
+    review_rules_version: int
+    thresholds: dict[str, int | float]
+    state: Literal["ready", "limited", "insufficient"]
+    strategy: list[ReviewStrategy]
+    findings: list[ReviewFinding]
+    headline: list[int]
+    practice: list[int]
+    limits: list[str]
+
+
+class MatchAnalysis(AnalysisFields):
+    contract_version: Literal["4"]
     identity: Identity
-    findings: list[Finding]
-    coach: Coach
+    findings: list[Finding] = Field(json_schema_extra={"deprecated": True})
+    coach: Coach = Field(json_schema_extra={"deprecated": True})
     investment: Investment
+    review: Review
+    strategy: Strategy
 
 
 class _InvestmentOrder(ContractModel):

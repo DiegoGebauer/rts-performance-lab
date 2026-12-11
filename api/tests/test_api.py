@@ -151,7 +151,7 @@ class ApiTests(unittest.TestCase):
             result = client.get("/api/matches/" + mid)
             self.assertEqual(result.status_code, 200)
             analysis = result.json()
-            self.assertEqual(analysis["contract_version"], "3")
+            self.assertEqual(analysis["contract_version"], "4")
             self.assertEqual(analysis["completeness"]["state"], "complete")
             self.assertEqual(analysis["players"][0]["alias"], "Jugador 1")
             self.assertEqual(analysis["players"][0]["name"], DEMO_BLUE)

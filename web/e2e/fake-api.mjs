@@ -110,7 +110,7 @@ async function route(request, response) {
     return response.end(syntheticPngs[url.searchParams.get("name") === "Britons" ? 1 : 0]);
   }
   if (url.pathname === "/api/version") {
-    return send(response, 200, { api: "test", contract: "3", engine: "test", parser: "test", result_schema: 2 });
+    return send(response, 200, { api: "test", contract: "4", engine: "test", parser: "test", result_schema: 2 });
   }
   if (url.pathname === "/api/profile") {
     if (method === "DELETE") {

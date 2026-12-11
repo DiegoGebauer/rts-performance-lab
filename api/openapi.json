@@ -1583,6 +1583,7 @@
         "title": "JobStatus",
         "type": "object"
       },
+      "JsonValue": {},
       "Limitation": {
         "additionalProperties": false,
         "properties": {
@@ -1699,7 +1700,8 @@
             "type": "object"
           },
           "coach": {
-            "$ref": "#/components/schemas/Coach"
+            "$ref": "#/components/schemas/Coach",
+            "deprecated": true
           },
           "comparison": {
             "items": {
@@ -1715,8 +1717,7 @@
             "$ref": "#/components/schemas/Completeness"
           },
           "contract_version": {
-            "const": "3",
-            "default": "3",
+            "const": "4",
             "title": "Contract Version",
             "type": "string"
           },
@@ -1724,6 +1725,7 @@
             "$ref": "#/components/schemas/Economy"
           },
           "findings": {
+            "deprecated": true,
             "items": {
               "$ref": "#/components/schemas/Finding"
             },
@@ -1773,6 +1775,12 @@
           "result": {
             "$ref": "#/components/schemas/Result"
           },
+          "review": {
+            "$ref": "#/components/schemas/Review"
+          },
+          "strategy": {
+            "$ref": "#/components/schemas/Strategy"
+          },
           "technical": {
             "$ref": "#/components/schemas/Technical"
           },
@@ -1811,10 +1819,13 @@
           "activity",
           "limitations",
           "technical",
+          "contract_version",
           "identity",
           "findings",
           "coach",
-          "investment"
+          "investment",
+          "review",
+          "strategy"
         ],
         "title": "MatchAnalysis",
         "type": "object"
@@ -2340,6 +2351,612 @@
           "note"
         ],
         "title": "Result",
+        "type": "object"
+      },
+      "Review": {
+        "additionalProperties": false,
+        "properties": {
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewFinding"
+            },
+            "title": "Findings",
+            "type": "array"
+          },
+          "headline": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Headline",
+            "type": "array"
+          },
+          "limits": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Limits",
+            "type": "array"
+          },
+          "practice": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Practice",
+            "type": "array"
+          },
+          "review_algorithm_version": {
+            "title": "Review Algorithm Version",
+            "type": "integer"
+          },
+          "review_rules_version": {
+            "title": "Review Rules Version",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "ready",
+              "limited",
+              "insufficient"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "strategy": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewStrategy"
+            },
+            "title": "Strategy",
+            "type": "array"
+          },
+          "thresholds": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                }
+              ]
+            },
+            "title": "Thresholds",
+            "type": "object"
+          }
+        },
+        "required": [
+          "review_algorithm_version",
+          "review_rules_version",
+          "thresholds",
+          "state",
+          "strategy",
+          "findings",
+          "headline",
+          "practice",
+          "limits"
+        ],
+        "title": "Review",
+        "type": "object"
+      },
+      "ReviewFinding": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence": {
+            "enum": [
+              "observed",
+              "reconstructed",
+              "estimated",
+              "unknown"
+            ],
+            "title": "Evidence",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "title": "Params",
+            "type": "object"
+          },
+          "players": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Players",
+            "type": "array"
+          },
+          "priority": {
+            "title": "Priority",
+            "type": "integer"
+          },
+          "section": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section"
+          },
+          "sources": {
+            "items": {
+              "enum": [
+                "i1",
+                "s1",
+                "metrics",
+                "catalog"
+              ],
+              "type": "string"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "t_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "T S"
+          },
+          "type": {
+            "enum": [
+              "fact",
+              "estimate",
+              "difference",
+              "hypothesis",
+              "recommendation"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "priority",
+          "players",
+          "params",
+          "evidence",
+          "section",
+          "t_s",
+          "sources"
+        ],
+        "title": "ReviewFinding",
+        "type": "object"
+      },
+      "ReviewStrategy": {
+        "additionalProperties": false,
+        "properties": {
+          "experimental": {
+            "const": true,
+            "title": "Experimental",
+            "type": "boolean"
+          },
+          "opening": {
+            "$ref": "#/components/schemas/StrategyRead"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/StrategyRead"
+          },
+          "player": {
+            "title": "Player",
+            "type": "integer"
+          },
+          "transition": {
+            "$ref": "#/components/schemas/StrategyRead"
+          }
+        },
+        "required": [
+          "player",
+          "experimental",
+          "opening",
+          "transition",
+          "plan"
+        ],
+        "title": "ReviewStrategy",
+        "type": "object"
+      },
+      "Strategy": {
+        "additionalProperties": false,
+        "properties": {
+          "algorithm_version": {
+            "title": "Algorithm Version",
+            "type": "integer"
+          },
+          "catalog_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Catalog Id"
+          },
+          "context": {
+            "$ref": "#/components/schemas/StrategyContext"
+          },
+          "experimental": {
+            "const": true,
+            "title": "Experimental",
+            "type": "boolean"
+          },
+          "limits": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Limits",
+            "type": "array"
+          },
+          "participants": {
+            "items": {
+              "$ref": "#/components/schemas/StrategyParticipant"
+            },
+            "title": "Participants",
+            "type": "array"
+          },
+          "rules_version": {
+            "title": "Rules Version",
+            "type": "integer"
+          },
+          "thresholds": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                }
+              ]
+            },
+            "title": "Thresholds",
+            "type": "object"
+          }
+        },
+        "required": [
+          "experimental",
+          "algorithm_version",
+          "rules_version",
+          "catalog_id",
+          "thresholds",
+          "context",
+          "participants",
+          "limits"
+        ],
+        "title": "Strategy",
+        "type": "object"
+      },
+      "StrategyContext": {
+        "additionalProperties": false,
+        "properties": {
+          "game_type": {
+            "enum": [
+              "1v1",
+              "team"
+            ],
+            "title": "Game Type",
+            "type": "string"
+          },
+          "map_class": {
+            "enum": [
+              "land_open",
+              "land_closed",
+              "hybrid",
+              "water",
+              "unknown"
+            ],
+            "title": "Map Class",
+            "type": "string"
+          },
+          "map_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Map Name"
+          }
+        },
+        "required": [
+          "map_name",
+          "map_class",
+          "game_type"
+        ],
+        "title": "StrategyContext",
+        "type": "object"
+      },
+      "StrategyEvidence": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence": {
+            "enum": [
+              "observed",
+              "reconstructed",
+              "estimated",
+              "unknown"
+            ],
+            "title": "Evidence",
+            "type": "string"
+          },
+          "rule_id": {
+            "title": "Rule Id",
+            "type": "string"
+          },
+          "signal": {
+            "title": "Signal",
+            "type": "string"
+          },
+          "supports": {
+            "enum": [
+              "for",
+              "against"
+            ],
+            "title": "Supports",
+            "type": "string"
+          },
+          "t_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "T S"
+          },
+          "threshold": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Threshold"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "rule_id",
+          "signal",
+          "value",
+          "threshold",
+          "t_s",
+          "supports",
+          "evidence"
+        ],
+        "title": "StrategyEvidence",
+        "type": "object"
+      },
+      "StrategyLabel": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "rule_id": {
+            "title": "Rule Id",
+            "type": "string"
+          },
+          "unit_id": {
+            "title": "Unit Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "rule_id"
+        ],
+        "title": "StrategyLabel",
+        "type": "object"
+      },
+      "StrategyLevel": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/StrategyEvidence"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "execution": {
+            "const": "not_evaluated",
+            "title": "Execution",
+            "type": "string"
+          },
+          "labels": {
+            "items": {
+              "$ref": "#/components/schemas/StrategyLabel"
+            },
+            "title": "Labels",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "classified",
+              "mixed",
+              "ambiguous",
+              "insufficient_signals",
+              "unsupported"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "window": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyWindow"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "status",
+          "labels",
+          "window",
+          "evidence",
+          "execution"
+        ],
+        "title": "StrategyLevel",
+        "type": "object"
+      },
+      "StrategyParticipant": {
+        "additionalProperties": false,
+        "properties": {
+          "civ": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Civ"
+          },
+          "opening": {
+            "$ref": "#/components/schemas/StrategyLevel"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/StrategyLevel"
+          },
+          "player": {
+            "title": "Player",
+            "type": "integer"
+          },
+          "signals": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Signals",
+            "type": "object"
+          },
+          "transition": {
+            "$ref": "#/components/schemas/StrategyLevel"
+          }
+        },
+        "required": [
+          "player",
+          "civ",
+          "opening",
+          "transition",
+          "plan",
+          "signals"
+        ],
+        "title": "StrategyParticipant",
+        "type": "object"
+      },
+      "StrategyRead": {
+        "additionalProperties": false,
+        "properties": {
+          "labels": {
+            "items": {
+              "$ref": "#/components/schemas/StrategyLabel"
+            },
+            "title": "Labels",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "classified",
+              "mixed",
+              "ambiguous",
+              "insufficient_signals",
+              "unsupported"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "labels"
+        ],
+        "title": "StrategyRead",
+        "type": "object"
+      },
+      "StrategyWindow": {
+        "additionalProperties": false,
+        "properties": {
+          "from_s": {
+            "title": "From S",
+            "type": "number"
+          },
+          "to_s": {
+            "title": "To S",
+            "type": "number"
+          }
+        },
+        "required": [
+          "from_s",
+          "to_s"
+        ],
+        "title": "StrategyWindow",
         "type": "object"
       },
       "Suppressed": {

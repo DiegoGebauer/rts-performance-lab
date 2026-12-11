@@ -1,4 +1,4 @@
-"""Escenarios de C1 compartidos con Playwright mediante una captura del contrato HTTP."""
+"""Escenarios sintéticos compartidos con Playwright mediante capturas del contrato HTTP."""
 
 import hashlib
 import json
@@ -26,6 +26,7 @@ ORIGIN = {"Origin": "http://localhost:3000"}
 CASES = ("victory", "recorder", "absent", "noResign", "unvalidated", "fastCastle", "wheelbarrow",
          "noCatalog", "missingCounter", "limitedData", "realShape")
 INVESTMENT_CASES = ("investReady", "investTeam", "investPartial", "investNoCatalog", "investUnavailable")
+STRATEGY_CASES = ("strategyComparable", "strategyFastCastle", "strategySignals")
 UPGRADED_COUNTER_ORDERS = {
     "militiaFeudal": ("Militia", "Spearman", 730),
     "militiaCastle": ("Militia", "Spearman", 1380),
@@ -174,10 +175,13 @@ def install_investment_catalog(root: Path):
         "83": item("Villager", food=41),
         "38": item("Knight", food=57, gold=31),
         "125": item("Monk", gold=89),
+        "4": item("Archer", wood=25, gold=45),
+        "448": item("Scout Cavalry", food=80),
         "9004": dict(cost=dict(food=7, wood=13, gold=11, stone=19)),
         "9005": dict(name="Synthetic Unit Without Cost"),
     }
-    buildings = {"70": item("House", wood=117, stone=53)}
+    buildings = {"70": item("House", wood=117, stone=53),
+                 "87": item("Archery Range", wood=175), "101": item("Stable", wood=175)}
     techs = {
         "22": item("Loom", wood=71, gold=37),
         "101": item("Feudal Age", food=419),
@@ -186,7 +190,10 @@ def install_investment_catalog(root: Path):
     }
     entities = dict(unit=units, building=buildings, tech=techs)
     civs = {"Demo Civ": {kind: list(map(int, rows)) for kind, rows in entities.items()}}
-    catalog.write(root, dict(build=BUILD, entities=entities, civs=civs), catalog.registry()[str(BUILD)])
+    rules = {"Demo Civ": {"unit": {unit: dict(status="available", requires={})
+                                 for unit in ("4", "448")}}}
+    catalog.write(root, dict(build=BUILD, entities=entities, civs=civs, rules=rules),
+                  catalog.registry()[str(BUILD)])
 
 
 def save_investment_fixture(repo: SQLiteRepository, case: str) -> str:
@@ -201,7 +208,24 @@ def save_investment_fixture(repo: SQLiteRepository, case: str) -> str:
     def event(player, seconds, action, **payload):
         events.append(dict(player=player, t_ms=seconds * 1000, action=action, p=payload))
 
-    if case != "investUnavailable":
+    if case in STRATEGY_CASES:
+        meta["map_name"] = "Arabia"
+        for player in (1, 2):
+            feudal = 600 + 45 * (player - 1)
+            castle = 900 if (case, player) in (("strategyFastCastle", 1), ("strategySignals", 2)) else 1400
+            for tech, age, arrival, duration in ((101, "Feudal Age", feudal, 130),
+                                                 (102, "Castle Age", castle, 160)):
+                event(player, arrival - duration, "RESEARCH", technology_id=tech)
+                if not (case == "strategySignals" and player == 2 and tech == 102):
+                    chat.append((arrival * 1000, dict(player=player, message=f"advanced to the {age}",
+                                                       messageAGP="demo")))
+            if (case, player) != ("strategyFastCastle", 1):
+                event(player, feudal + 20, "BUILD", building_id=101, x=1.0, y=2.0)
+                event(player, feudal + 60, "DE_QUEUE", unit_id=448, amount=3, object_ids=[20])
+            if case == "strategySignals" and player == 1:
+                event(player, feudal + 30, "BUILD", building_id=87, x=2.0, y=3.0)
+                event(player, feudal + 70, "DE_QUEUE", unit_id=4, amount=3, object_ids=[30])
+    elif case != "investUnavailable":
         for player in range(1, count if team else count + 1):
             for i, age in enumerate(("Feudal Age", "Castle Age", "Imperial Age")):
                 arrival = 580 + 600 * i + 10 * player
@@ -233,18 +257,18 @@ def save_investment_fixture(repo: SQLiteRepository, case: str) -> str:
 
 def write_web_fixtures(target: Path):
     exported = {}
-    for case in (*CASES, *INVESTMENT_CASES):
+    for case in (*CASES, *INVESTMENT_CASES, *STRATEGY_CASES):
         with TemporaryDirectory() as directory:
             root = Path(directory)
             catalog_dir = root / "catalog"
             if case in ("wheelbarrow", "missingCounter", "victory", "realShape", "fastCastle"):
                 install_catalog(catalog_dir, missing_counter=case == "missingCounter", real_shape=case == "realShape",
                                 fast_castle=case == "fastCastle")
-            elif case in ("investReady", "investTeam", "investPartial"):
+            elif case in ("investReady", "investTeam", "investPartial", *STRATEGY_CASES):
                 install_investment_catalog(catalog_dir)
             app = create_app(Settings(data_dir=root / "web", catalog_dir=catalog_dir, start_worker=False))
             with TestClient(app) as client:
-                if case in INVESTMENT_CASES:
+                if case in (*INVESTMENT_CASES, *STRATEGY_CASES):
                     path = save_investment_fixture(app.state.repo, case)
                     if case != "investTeam":
                         client.put(path + "/identity", json={"player": 2}, headers=ORIGIN).raise_for_status()
@@ -256,7 +280,8 @@ def write_web_fixtures(target: Path):
                     fixture_profile(client, case)
                     payload = client.get(path).raise_for_status().json()
                     exported[case] = {key: payload[key] for key in
-                                      ("identity", "result", "players", "coach", "header", "investment")}
+                                      ("contract_version", "identity", "result", "players", "coach", "header",
+                                       "investment", "review", "strategy")}
     target.write_text("{\n" + ",\n".join(f"  {json.dumps(case)}: {json.dumps(data, ensure_ascii=False)}"
                                        for case, data in exported.items()) + "\n}\n", encoding="utf8")
 
