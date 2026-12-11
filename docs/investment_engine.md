@@ -1,4 +1,6 @@
-# Motor de inversión nominal: diseño (Fase 3C.1, 2026-12-08, pendiente de aprobación)
+# Motor de inversión nominal: diseño (Fase 3C.1, 2026-12-08)
+
+> **Actualizado por la decisión 72 (2026-12-10).** I1.1 e I1.2 siguen `docs/tasks/i1_inversion_nominal.md`, que prevalece sobre este documento. Cambios: `V_min`/`V_max` pasan a ser dos **escenarios** (principal `amount` = total; sensibilidad `amount` × edificios), no un intervalo; los edificios repetidos ya no van a `V_max`, sino a una vista de órdenes **brutas** frente a **deduplicadas**; la clasificación por categoría (unidades económicas, militares y de apoyo, edificios, tecnologías, age-ups) entra en I1.2 con una lista provisional por nombre del catálogo. Los incrementos 3C.1–3C.4 pasan a llamarse I1.1–I1.4.
 
 ## Qué mide
 **Valor nominal base ordenado:** coste base de catálogo de lo que cada jugador *pidió*. No es gasto efectivo (no ve rechazos, cancelaciones, reembolsos ni descuentos), ni producción completada, ni ejército vivo. Su `evidence` es siempre `estimated`.

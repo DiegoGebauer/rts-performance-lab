@@ -1,6 +1,6 @@
 # Tarea 3C.1: valorar una orden con el catálogo
 
-Delegado por Claude. **Aprobación del usuario: PENDIENTE.** Si esta línea dice PENDIENTE, no modifiques nada y dilo.
+**Sustituida por `docs/tasks/i1_inversion_nominal.md` (decisión 72).** No la ejecutes.
 
 Modelo previsto: `gpt-6.2-sol`, esfuerzo `medium`.
 
