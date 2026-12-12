@@ -159,6 +159,33 @@ class Catalog:
             unit_id = requirement["id"]
         return None
 
+    def lines(self, civ):
+        """Devuelve pasos por raíz, o None si el esquema o la civ no permiten consultar líneas."""
+        name = self._civ_names.get(civ, civ)
+        if self.schema < 3 or name not in self.data["civs"]:
+            return None
+        tree = self.data.get("rules", {}).get(name)
+        if tree is None:
+            return None
+        lines = {}
+        for ident, rule in tree.get("unit", {}).items():
+            if not rule.get("upgrade_step"):
+                continue
+            unit_id = int(ident)
+            root = self.line_root(civ, unit_id)
+            if root is None:
+                continue
+            position, prior = 0, unit_id
+            while prior != root:
+                requirement = self.requires(civ, "unit", prior)
+                assert requirement is not None  # line_root ya validó la cadena.
+                prior = requirement["id"]
+                position += 1
+            lines.setdefault(root, []).append((position, unit_id))
+        for steps in lines.values():
+            steps.sort()
+        return lines
+
     def upgrade_tech(self, unit_id):
         if self.schema < 2:
             return None

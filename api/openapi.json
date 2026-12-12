@@ -1446,7 +1446,7 @@
             "$ref": "#/components/schemas/Completeness"
           },
           "contract_version": {
-            "const": "4",
+            "const": "5",
             "title": "Contract Version",
             "type": "string"
           },
@@ -1492,6 +1492,9 @@
             },
             "title": "Production",
             "type": "array"
+          },
+          "progression": {
+            "$ref": "#/components/schemas/Progression"
           },
           "result": {
             "$ref": "#/components/schemas/Result"
@@ -1543,6 +1546,7 @@
           "contract_version",
           "identity",
           "investment",
+          "progression",
           "review",
           "strategy"
         ],
@@ -1958,6 +1962,243 @@
           "profile_id"
         ],
         "title": "ProfileInput",
+        "type": "object"
+      },
+      "Progression": {
+        "additionalProperties": false,
+        "properties": {
+          "algorithm_version": {
+            "title": "Algorithm Version",
+            "type": "integer"
+          },
+          "catalog_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Catalog Id"
+          },
+          "participants": {
+            "items": {
+              "$ref": "#/components/schemas/ProgressionParticipant"
+            },
+            "title": "Participants",
+            "type": "array"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "unsupported_build",
+                  "not_imported",
+                  "invalid",
+                  "no_build",
+                  "incomplete",
+                  "header_unvalidated",
+                  "no_orders"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "status": {
+            "enum": [
+              "ready",
+              "no_catalog",
+              "unavailable"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "reason",
+          "algorithm_version",
+          "catalog_id",
+          "participants"
+        ],
+        "title": "Progression",
+        "type": "object"
+      },
+      "ProgressionLine": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence": {
+            "const": "reconstructed",
+            "title": "Evidence",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "ordered_units": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Ordered Units",
+            "type": "array"
+          },
+          "root_unit_id": {
+            "title": "Root Unit Id",
+            "type": "integer"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/ProgressionStep"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "units_ordered": {
+            "title": "Units Ordered",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "root_unit_id",
+          "name",
+          "evidence",
+          "units_ordered",
+          "ordered_units",
+          "steps"
+        ],
+        "title": "ProgressionLine",
+        "type": "object"
+      },
+      "ProgressionParticipant": {
+        "additionalProperties": false,
+        "properties": {
+          "civ": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Civ"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/ProgressionLine"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "player": {
+            "title": "Player",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "ready",
+              "unknown_civ"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "player",
+          "civ",
+          "status",
+          "lines"
+        ],
+        "title": "ProgressionParticipant",
+        "type": "object"
+      },
+      "ProgressionStep": {
+        "additionalProperties": false,
+        "properties": {
+          "age": {
+            "anyOf": [
+              {
+                "enum": [
+                  "Dark Age",
+                  "Feudal Age",
+                  "Castle Age",
+                  "Imperial Age"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age"
+          },
+          "evidence": {
+            "enum": [
+              "observed",
+              "unknown"
+            ],
+            "title": "Evidence",
+            "type": "string"
+          },
+          "ordered_s": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Ordered S",
+            "type": "array"
+          },
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          },
+          "tech": {
+            "title": "Tech",
+            "type": "string"
+          },
+          "tech_id": {
+            "title": "Tech Id",
+            "type": "integer"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "unit_id": {
+            "title": "Unit Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "position",
+          "unit_id",
+          "unit",
+          "tech_id",
+          "tech",
+          "age",
+          "ordered_s",
+          "evidence"
+        ],
+        "title": "ProgressionStep",
         "type": "object"
       },
       "RememberProfileInput": {

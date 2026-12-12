@@ -7,7 +7,9 @@ const ids = Object.fromEntries(Object.entries({
 export { ids };
 const coachCases = JSON.parse(readFileSync("e2e/coach-fixtures.json", "utf8"));
 delete coachCases.messageIds;
-export const coachIds = Object.fromEntries(Object.keys(coachCases).map((name, i) => [name, `c1${i.toString(16).padStart(30, "0")}`]));
+export const coachIds = Object.fromEntries(Object.keys(coachCases).map((name, i) => [
+  name, name === "progression" ? `c2${"0".repeat(30)}` : `c1${i.toString(16).padStart(30, "0")}`,
+]));
 export const fixtureBuildOrders = new Map();
 
 const metric = (value, evidence = "observed", unit = null, note = null) => ({ value, evidence, unit, note });
@@ -145,14 +147,18 @@ const unavailableInvestment = (reason) => ({
   status: "unavailable", reason, measure: "nominal_base_ordered", evidence: "estimated",
   label: "Nominal Investment — Estimated", provenance: null, participants: [],
 });
+const unavailableProgression = (reason) => ({
+  status: "unavailable", reason, algorithm_version: 1, catalog_id: null, participants: [],
+});
 
 const complete = {
-  contract_version: "4",
+  contract_version: "5",
   review: { state: "limited", findings: [], headline: [], practice: [], limits: ["orders_not_execution"],
     strategy: [], thresholds: {}, review_algorithm_version: 2, review_rules_version: 2 },
   strategy: { experimental: true, algorithm_version: 1, rules_version: 1, catalog_id: null,
     thresholds: {}, context: { map_name: null, map_class: "unknown", game_type: "1v1" }, participants: [], limits: [] },
   investment: unavailableInvestment("no_orders"),
+  progression: unavailableProgression("no_orders"),
   completeness: { state: "complete", label: "Grabación completa", reasons: [] },
   compatibility: { catalog: "validated", notes: [], suppressed: [] },
   header: {
@@ -198,6 +204,7 @@ const noMilitary = { ...complete, military: { units: [], series: emptySeries, te
 const partial = {
   ...noAges, review: { ...complete.review, state: "insufficient" }, header: { ...complete.header, duration_s: missing("No se dispone de duración final.") }, result: unknownResult,
   investment: unavailableInvestment("incomplete"),
+  progression: unavailableProgression("incomplete"),
   economy: { villager_series: emptySeries, house_series: emptySeries, market: null },
   military: { units: [], series: emptySeries, techs: [] }, idle_tc: [], production: [], comparison: [], timeline: [],
   build_order_totals: {}, activity: { per_minute: [], commands_per_min: {}, by_type: [] },
@@ -216,6 +223,7 @@ export const fixtures = new Map([
       suppressed: ["civ", "map", "game_build", "production", "idle_tc", "build_order", "economy", "military"].map((field) => ({ field, reason: noCatalog })) },
     header: { ...complete.header, header_validated: false, map: missing("Mapa no disponible para esta versión."), game_build: missing(null) },
     investment: unavailableInvestment("header_unvalidated"),
+    progression: unavailableProgression("header_unvalidated"),
     players: complete.players.map((p) => ({ ...p, civ: missing(null), rating: missing("El postgame no incluye rating.") })),
     warnings: [noCatalog],
   }],

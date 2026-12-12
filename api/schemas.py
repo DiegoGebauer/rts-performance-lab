@@ -9,7 +9,7 @@ from .views import Age
 
 API_VERSION = "1"
 STORED_FORMAT_VERSION = "3"
-CONTRACT_VERSION = "4"
+CONTRACT_VERSION = "5"
 ID_PATTERN = r"^[0-9a-f]{32}$"
 PROFILE_PATTERN = r"^[0-9]{1,12}$"
 Evidence = Literal["observed", "reconstructed", "estimated", "unknown"]
@@ -550,10 +550,46 @@ class Review(ContractModel):
     limits: list[str]
 
 
+class ProgressionStep(ContractModel):
+    position: int
+    unit_id: int
+    unit: str | None
+    tech_id: int
+    tech: str
+    age: Age | None
+    ordered_s: list[float]
+    evidence: Literal["observed", "unknown"]
+
+
+class ProgressionLine(ContractModel):
+    root_unit_id: int
+    name: str | None
+    evidence: Literal["reconstructed"]
+    units_ordered: int
+    ordered_units: list[str]
+    steps: list[ProgressionStep]
+
+
+class ProgressionParticipant(ContractModel):
+    player: int
+    civ: str | None
+    status: Literal["ready", "unknown_civ"]
+    lines: list[ProgressionLine]
+
+
+class Progression(ContractModel):
+    status: Literal["ready", "no_catalog", "unavailable"]
+    reason: InvestmentReason | None
+    algorithm_version: int
+    catalog_id: str | None
+    participants: list[ProgressionParticipant]
+
+
 class MatchAnalysis(AnalysisFields):
-    contract_version: Literal["4"]
+    contract_version: Literal["5"]
     identity: Identity
     investment: Investment
+    progression: Progression
     review: Review
     strategy: Strategy
 

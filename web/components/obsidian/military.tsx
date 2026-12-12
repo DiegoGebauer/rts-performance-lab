@@ -1,7 +1,12 @@
 ﻿"use client";
 
 import { resourceValue } from "../../lib/investment";
-import { availabilityMessage, counterNameMessage, en, eventNameMessage, findingMessage, formatNumber, keyUpgradeNames, signalMessage, tech } from "../../lib/messages/en";
+import {
+  availabilityMessage, counterNameMessage, en, eventNameMessage, findingMessage, formatNumber, formatTime,
+  keyUpgradeNames, militaryLineMessage, orderedUpgradeMessage, progressionUnavailableMessage, signalMessage,
+  tech, unorderedUpgradesMessage, upgradeOrderCountMessage,
+} from "../../lib/messages/en";
+import { groupComposition, otherUpgrades } from "../../lib/progression";
 import { EvidenceTag, Panel, PlayerKey, UnitIcon, playerColor } from "./index";
 import { LocalIcon } from "../local-icon";
 import { ComparisonTable, type ComparisonRow } from "./comparisons";
@@ -10,10 +15,18 @@ import { DataTable, Datum, DetailPanel, numeric, totalResources, useReviewData }
 
 export function Military() {
   const { match, all, visible, pair, duel, context } = useReviewData();
-  const composition = visible.map((player) => ({
-    player, units: match.military.units.filter((row) => row.player === player.id).sort((a, b) => b.ordered_total - a.ordered_total),
-  }));
-  const scale = Math.max(1, ...composition.flatMap(({ units }) => units.map((unit) => unit.ordered_total)));
+  const progression = match.progression;
+  const composition = visible.map((player) => {
+    const units = match.military.units.filter((row) => row.player === player.id).sort((a, b) => b.ordered_total - a.ordered_total);
+    const participant = progression.participants.find((entry) => entry.player === player.id);
+    const ready = progression.status === "ready" && participant?.status === "ready";
+    const lines = ready ? participant.lines : [];
+    return { player, units, ready, ...groupComposition(units, lines) };
+  });
+  const hasLines = composition.some(({ lines }) => lines.length > 0);
+  const scale = Math.max(1, ...composition.flatMap(({ standalone, lines }) => [
+    ...standalone.map((unit) => unit.ordered_total), ...lines.map((line) => line.units_ordered),
+  ]));
   const techs = match.military.techs.filter((row) => row.is_military).sort((a, b) => a.t_s - b.t_s);
   const completeOrders = match.completeness.state === "complete" && match.header.header_validated
     && !match.compatibility.suppressed.some(({ field }) => field === "military");
@@ -56,11 +69,37 @@ export function Military() {
 
   return <div className="obsidian-content" lang="en">
     {/* Which units did each participant order most? */}
-    <Panel title={en.units} evidence={composition.some(({ units }) => units.length > 0) ? "reconstructed" : "unknown"}>
-      <div className="obsidian-columns">{composition.map(({ player, units }) => <section key={player.id}>
+    <Panel title={en.units} evidence={composition.some(({ units, lines }) => units.length || lines.length) ? "reconstructed" : "unknown"}>
+      <div className="obsidian-columns">{composition.map(({ player, units, lines, ready, standalone }) => <section key={player.id}>
         <h3><PlayerKey player={player} /></h3>
-        {units.length ? <ul className="composition-list">
-            {units.map(({ unit, ordered_total: total }, index) => <li key={index}>
+        {standalone.length || lines.length ? <ul className="composition-list">
+          {lines.map((line) => {
+            const ordered = line.steps.filter((step) => step.ordered_s.length > 0);
+            const unordered = line.steps.filter((step) => step.ordered_s.length === 0);
+            return <li key={line.root_unit_id} className="composition-line">
+              <UnitIcon name={line.name} /><div>
+                <span>{militaryLineMessage(line.name, line.root_unit_id)}</span> <EvidenceTag evidence={line.evidence} />
+                {line.ordered_units.length ? <div className="bar-track" aria-hidden="true">
+                  <i style={{ width: `${line.units_ordered / scale * 100}%`, backgroundColor: playerColor(player) }} />
+                </div> : <p className="caption">{en.noLineUnitOrders}</p>}
+              </div>
+              {line.ordered_units.length ? <strong>{formatNumber(line.units_ordered)}</strong> : <span />}
+              <div className="line-progression">
+                <p>{ordered.length ? en.upgradeOrdered : en.noUpgradeOrdered}</p>
+                {ordered.map((step) => <div className="line-step" key={step.unit_id}>
+                  <LocalIcon category="techs" name={step.tech} fallback={null} />
+                  <span>{orderedUpgradeMessage(step.unit ?? step.tech)}</span>
+                  <time>{formatTime(step.ordered_s[0])}</time> <EvidenceTag evidence={step.evidence} />
+                  {step.ordered_s.length > 1 && <details className="line-order-times">
+                    <summary>{upgradeOrderCountMessage(step.ordered_s.length)}</summary>
+                    <p>{step.ordered_s.map(formatTime).join(", ")}</p>
+                  </details>}
+                </div>)}
+                {unordered.length > 0 && <p className="caption">{unorderedUpgradesMessage(unordered.map((step) => step.unit ?? step.tech))}</p>}
+              </div>
+            </li>;
+          })}
+          {standalone.map(({ unit, ordered_total: total }, index) => <li key={`unit-${index}`}>
             <UnitIcon name={unit} /><div>
               <span>{unit ?? en.unknownOrder}</span>
               <div className="bar-track" aria-hidden="true"><i style={{ width: `${total / scale * 100}%`, backgroundColor: playerColor(player) }} /></div>
@@ -68,6 +107,7 @@ export function Military() {
             <strong>{formatNumber(total)}</strong>
           </li>)}
         </ul> : <p className="empty">{en.empty}</p>}
+        {progression.status === "ready" && !ready && <p className="caption composition-note">{progressionUnavailableMessage("unknown_civ")}</p>}
         {units.length > 0 && <details className="method"><summary>{en.firstUnit}</summary>
           <DataTable label={en.firstUnit} headings={[en.unit, en.firstOrder, en.amountTotal, en.byBuilding]}
             rows={units.map(({ unit, first_order_s, ordered_total, ordered_per_building, evidence }) => [unit ?? en.unknownOrder,
@@ -76,15 +116,17 @@ export function Military() {
         </details>}
       </section>)}</div>
       <p className="caption composition-note">{en.armyLimit}</p>
+      {hasLines && <p className="caption composition-note">{en.progressionNote}</p>}
+      {progression.status !== "ready" && <p className="caption composition-note">{progressionUnavailableMessage(progression.reason)}</p>}
     </Panel>
     {/* When did the key military orders and age-ups happen? */}
     <Panel title={en.timings}>
       <ComparisonTable label={en.milestone} players={all} pair={pair} duelConfirmed={duel} rows={timings} />
     </Panel>
     {/* Which military upgrades did each participant order, and in what sequence? */}
-    <Panel title={en.upgrades}>
-      <div className="obsidian-columns">{visible.map((player) => {
-        const upgrades = techs.filter((row) => row.player === player.id);
+    <Panel title={hasLines ? en.otherUpgrades : en.upgrades}>
+      <div className="obsidian-columns">{composition.map(({ player, lines }) => {
+        const upgrades = otherUpgrades(techs, player.id, lines);
         return <section key={player.id}>
           <h3><PlayerKey player={player} /></h3>
           {upgrades.length ? <ul className="upgrade-chips">{upgrades.map((row, index) => <li key={index}>

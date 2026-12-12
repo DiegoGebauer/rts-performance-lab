@@ -115,6 +115,9 @@ export const en = {
   modifiers: "Modifiers applied", no: "No", yes: "Yes", status: "Status", window: "Window",
   units: "Units ordered", unit: "Unit", firstUnit: "First order of each unit type", armyLimit: "Orders, not units alive.",
   timings: "Timings", milestone: "Milestone", upgrades: "Military upgrades", militaryInvestment: "Military investment",
+  otherUpgrades: "Other upgrades", upgradeOrdered: "Upgrade ordered", noUpgradeOrdered: "No upgrade ordered",
+  noLineUnitOrders: "No unit orders recorded",
+  progressionNote: "Times mark research orders. Research outcomes are unknown, and orders may have been canceled or rejected. Only upgrades listed in the catalog for the civilization are shown.",
   militarySeries: "Cumulative military orders", counters: "Counters and availability", notOrdered: "not ordered",
   firstMilitary: "First military order", firstCastle: "First military order in Castle Age",
   castleReached: "Castle Age arrival", feudalReached: "Feudal Age arrival", imperialClick: "Imperial Age click",
@@ -191,6 +194,23 @@ export const recorderMessage = (name: string) => `This replay was recorded from 
 export const identifyMessage = (name: string) => `I’m ${name}`;
 export const versusMessage = (a: string, b: string) => `${a} vs ${b}`;
 export const orderCountMessage = (loaded: number, total: number) => `${loaded} of ${total} orders`;
+export const militaryLineMessage = (name: string | null, id: number) => name ? `${name} line` : `Unit line #${id}`;
+export const orderedUpgradeMessage = (name: string) => `${name} ordered`;
+export const unorderedUpgradesMessage = (names: string[]) => `Not ordered: ${names.join(", ")}`;
+export const upgradeOrderCountMessage = (count: number) => `${formatNumber(count)} orders`;
+const progressionReasons: Record<NonNullable<components["schemas"]["Progression"]["reason"]> | "unknown_civ", string> = {
+  incomplete: "The recording is incomplete.",
+  header_unvalidated: "The recording header is unvalidated.",
+  no_orders: "No order detail is available for this match.",
+  no_build: "The game build is unknown.",
+  unsupported_build: "The game build has no supported catalog.",
+  not_imported: "The catalog for this game build is missing.",
+  invalid: "The catalog lacks usable line data.",
+  unknown_civ: "The participant’s civilization is unknown to the catalog.",
+};
+export function progressionUnavailableMessage(reason: keyof typeof progressionReasons | null) {
+  return reason ? `Line progression unavailable. ${progressionReasons[reason]}` : "Line progression unavailable.";
+}
 export const availabilityMessage = (unit: number, tech: number | null, unitLabel: string, techLabel?: string) =>
   `${unitLabel} · ${tech === null ? "No upgrade required" : `Requires ${techLabel ?? "an upgrade"}`}`;
 const counterNames: Record<string, string> = {

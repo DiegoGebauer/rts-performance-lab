@@ -11,7 +11,7 @@ $env:PYTHONPATH = "src;."
 Envía un único archivo en el campo multipart `file` a `POST /api/uploads`.
 Consulta `GET /api/jobs/{job_id}` hasta que termine y luego `GET /api/matches/{match_id}`.
 
-El contrato v4 incluye economía, actividad, órdenes e `investment`. Calcula `review` y `strategy`
+El contrato v5 incluye economía, actividad, órdenes e `investment`. Calcula `review`, `strategy` y `progression`
 al leer, a partir del análisis guardado y del catálogo de la build. `review` trae versiones, umbrales,
 hallazgos con identificadores y parámetros JSON, prioridades de resumen y práctica, y límites.
 `strategy` incluye el informe experimental por participante y la evidencia a favor y en contra de
@@ -29,7 +29,7 @@ infiere de la rendición en un duelo confirmado, con independencia de la identid
 
 SQLite guarda trabajos y análisis en `data/web`. `RTSLAB_WEB_DATA_DIR` permite cambiar esa carpeta.
 La firma de análisis incluye la versión del formato guardado y las versiones de Idle TC e inversión
-nominal (`inv-1`). El formato guardado 3 y su firma siguen vigentes y responden con el contrato 4
+nominal (`inv-1`). El formato guardado 3 y su firma siguen vigentes y responden con el contrato 5
 sin reanalizar. Los formatos guardados 1 y 2 devuelven `409 outdated_analysis`. Al actualizar la firma, la API devuelve
 `409 outdated_analysis` para una partida que solo tiene análisis de una firma anterior. Reenviar la misma
 grabación encola un análisis con la firma vigente. SQLite conserva los resultados bajo sus firmas originales.
@@ -58,6 +58,18 @@ edad y categoría, con una serie acumulada en segundos. La procedencia incluye l
 y de la clasificación, el catálogo y los supuestos de valoración. Con `no_catalog` se conservan los recuentos
 y la cobertura, con `views: null`. Cuando faltan órdenes, la partida está incompleta o la cabecera está sin
 validar, `unavailable` devuelve el motivo, una lista de participantes vacía y procedencia nula.
+
+### Progresión por línea militar
+
+`progression` agrupa órdenes guardadas por participante, línea y paso con el catálogo de esquema 3
+o superior de la misma build. Incluye la versión del algoritmo y el identificador del catálogo.
+La línea tiene evidencia `reconstructed`. Cada paso con órdenes lista todos sus tiempos en segundos,
+incluidas las órdenes repetidas, con evidencia `observed`. Un paso sin órdenes tiene evidencia `unknown`.
+`units_ordered` suma el campo `amount` de las órdenes de unidad de la línea. El resultado describe órdenes emitidas.
+
+Las condiciones de `unavailable` y `no_catalog` siguen las de inversión. Un catálogo de esquema anterior
+devuelve `no_catalog` con motivo `invalid`. Si el catálogo omite la civilización, su participante recibe
+`unknown_civ` y una lista de líneas vacía.
 
 `GET /api/icons/status` comunica la disponibilidad y la atribución. `GET /api/icons/{category}?name=…`
 sirve PNG, WebP o JPEG del directorio local `RTSLAB_ASSETS_DIR` o `assets_dir`, hasta 300 KB. Ambos endpoints

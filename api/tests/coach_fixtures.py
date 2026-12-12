@@ -29,6 +29,7 @@ CASES = ("victory", "recorder", "absent", "noResign", "unvalidated", "fastCastle
          "noCatalog", "missingCounter", "limitedData", "realShape")
 INVESTMENT_CASES = ("investReady", "investTeam", "investPartial", "investNoCatalog", "investUnavailable")
 STRATEGY_CASES = ("strategyComparable", "strategyFastCastle", "strategySignals")
+PROGRESSION_CASE = "progression"
 UPGRADED_COUNTER_ORDERS = {
     "militiaFeudal": ("Militia", "Spearman", 730),
     "militiaCastle": ("Militia", "Spearman", 1380),
@@ -169,7 +170,7 @@ def fixture_profile(client: TestClient, case: str):
         client.put("/api/profile", json={"profile_id": str(participant)}).raise_for_status()
 
 
-def install_investment_catalog(root: Path):
+def install_investment_catalog(root: Path, *, progression: bool = False):
     def item(name, food=0, wood=0, gold=0, stone=0):
         return dict(name=name, cost=dict(food=food, wood=wood, gold=gold, stone=stone))
 
@@ -192,9 +193,31 @@ def install_investment_catalog(root: Path):
     }
     entities = dict(unit=units, building=buildings, tech=techs)
     civs = {"Demo Civ": {kind: list(map(int, rows)) for kind, rows in entities.items()}}
-    rules = {"Demo Civ": {"unit": {unit: dict(status="available", requires={})
-                                 for unit in ("4", "448")}}}
-    catalog.write(root, dict(build=BUILD, entities=entities, civs=civs, rules=rules),
+    civ_rules: dict[str, dict[str, object]] = {
+        unit: dict(status="available", requires={}) for unit in ("4", "448")
+    }
+    rules = {"Demo Civ": {"unit": civ_rules}}
+    upgrades = {}
+    if progression:
+        for root_id, name in ((74, "Militia"), (448, "Scout Cavalry")):
+            units[str(root_id)] = item(name, food=30)
+            civ_rules[str(root_id)] = dict(status="available", requires={})
+        for unit, name, prior, tech, age in (
+            (75, "Man-at-Arms", 74, 222, "Feudal Age"),
+            (77, "Long Swordsman", 75, 207, "Castle Age"),
+            (473, "Two-Handed Swordsman", 77, 217, "Imperial Age"),
+            (546, "Light Cavalry", 448, 254, "Castle Age"),
+        ):
+            units[str(unit)] = item(name, food=30)
+            techs[str(tech)] = item(name, food=40)
+            civ_rules[str(unit)] = dict(status="requires_research", age=age, upgrade_step=True,
+                                       requires=dict(kind="unit", id=prior))
+            upgrades[str(unit)] = dict(id=tech)
+        civs = {"Demo Civ": {kind: list(map(int, rows)) for kind, rows in entities.items()}}
+    body = dict(build=BUILD, entities=entities, civs=civs, rules=rules)
+    if progression:
+        body["upgrade_techs"] = upgrades
+    catalog.write(root, body,
                   catalog.registry()[str(BUILD)])
 
 
@@ -210,7 +233,17 @@ def save_investment_fixture(repo: SQLiteRepository, case: str) -> str:
     def event(player, seconds, action, **payload):
         events.append(dict(player=player, t_ms=seconds * 1000, action=action, p=payload))
 
-    if case in STRATEGY_CASES:
+    if case == PROGRESSION_CASE:
+        event(1, 350, "DE_QUEUE", unit_id=74, amount=3, object_ids=[10, 11])
+        event(1, 640, "RESEARCH", technology_id=222)
+        event(1, 680, "RESEARCH", technology_id=222)
+        event(1, 710, "DE_QUEUE", unit_id=75, amount=2, object_ids=[10])
+        event(1, 730, "DE_QUEUE", unit_id=4, amount=4, object_ids=[20])
+        event(1, 740, "RESEARCH", technology_id=199)
+        event(1, 2400, "RESEARCH", technology_id=207)
+        event(2, 810, "DE_QUEUE", unit_id=74, amount=2, object_ids=[30])
+        event(2, 1290, "RESEARCH", technology_id=254)
+    elif case in STRATEGY_CASES:
         meta["map_name"] = "Arabia"
         for player in (1, 2):
             feudal = 600 + 45 * (player - 1)
@@ -282,7 +315,7 @@ def message_ids():
 
 def write_web_fixtures(target: Path):
     exported = {}
-    for case in (*CASES, *INVESTMENT_CASES, *STRATEGY_CASES):
+    for case in (*CASES, *INVESTMENT_CASES, *STRATEGY_CASES, PROGRESSION_CASE):
         with TemporaryDirectory() as directory:
             root = Path(directory)
             catalog_dir = root / "catalog"
@@ -291,9 +324,11 @@ def write_web_fixtures(target: Path):
                                 fast_castle=case == "fastCastle")
             elif case in ("investReady", "investTeam", "investPartial", *STRATEGY_CASES):
                 install_investment_catalog(catalog_dir)
+            elif case == PROGRESSION_CASE:
+                install_investment_catalog(catalog_dir, progression=True)
             app = create_app(Settings(data_dir=root / "web", catalog_dir=catalog_dir, start_worker=False))
             with TestClient(app) as client:
-                if case in (*INVESTMENT_CASES, *STRATEGY_CASES):
+                if case in (*INVESTMENT_CASES, *STRATEGY_CASES, PROGRESSION_CASE):
                     path = save_investment_fixture(app.state.repo, case)
                     if case != "investTeam":
                         client.put(path + "/identity", json={"player": 2}, headers=ORIGIN).raise_for_status()
@@ -306,7 +341,7 @@ def write_web_fixtures(target: Path):
                     payload = client.get(path).raise_for_status().json()
                     exported[case] = {key: payload[key] for key in
                                       ("contract_version", "identity", "result", "players", "header",
-                                       "investment", "review", "strategy")}
+                                       "investment", "progression", "review", "strategy")}
     exported["messageIds"] = message_ids()
     target.write_text("{\n" + ",\n".join(f"  {json.dumps(case)}: {json.dumps(data, ensure_ascii=False)}"
                                        for case, data in exported.items()) + "\n}\n", encoding="utf8")

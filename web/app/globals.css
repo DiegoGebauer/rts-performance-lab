@@ -388,6 +388,12 @@ time { color:var(--ink); white-space:nowrap; }
 .strategy-marker, .composition-note, .key-gap { margin-top:8px; }
 .strategy-level { display:grid; gap:4px; padding-block:9px; border-top:1px solid var(--rule); }
 .composition-list li { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:10px; padding:5px 0; }
+.composition-list .composition-line { row-gap:4px; }
+.line-progression { grid-column:2 / -1; font-size:.85rem; }
+.line-step { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; }
+.line-step .local-icon:empty { display:none; }
+.line-step time { font-variant-numeric:tabular-nums; }
+.line-order-times summary { color:var(--muted); cursor:pointer; }
 .resource-key { display:inline-flex; align-items:center; gap:6px; }
 .resource-key i { display:inline-block; width:.7rem; height:.7rem; background:var(--resource); border-radius:50%; }
 .resource-key[data-resource=food] { --resource:var(--food); }

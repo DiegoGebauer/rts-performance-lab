@@ -16,6 +16,7 @@ from rtslab.knowledge.catalog import load as load_catalog
 from . import icons
 from .errors import ApiError
 from .investment import project_investment, summarize_investment
+from .progression import build_progression
 from .repo import Repository, SQLiteRepository
 from .review import build_facts, build_strategy
 from .sandbox import run_analysis
@@ -137,6 +138,7 @@ def create_app(settings: Settings | None = None, *, runner: AnalysisRunner = run
         payload = {field: getattr(analysis, field) for field in AnalysisFields.model_fields}
         return MatchAnalysis(**payload, contract_version=CONTRACT_VERSION, identity=identity,
                              investment=Investment.model_validate(project_investment(investment)),
+                             progression=build_progression(analysis, orders, catalog, investment),
                              review=Review.model_validate(review(facts)),
                              strategy=Strategy.model_validate(dict(strategy, experimental=True)))
 

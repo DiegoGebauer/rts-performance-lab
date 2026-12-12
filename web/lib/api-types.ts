@@ -690,7 +690,7 @@ export interface components {
              * Contract Version
              * @constant
              */
-            contract_version: "4";
+            contract_version: "5";
             economy: components["schemas"]["Economy"];
             header: components["schemas"]["Header"];
             identity: components["schemas"]["Identity"];
@@ -704,6 +704,7 @@ export interface components {
             players: components["schemas"]["Player"][];
             /** Production */
             production: components["schemas"]["Production"][];
+            progression: components["schemas"]["Progression"];
             result: components["schemas"]["Result"];
             review: components["schemas"]["Review"];
             strategy: components["schemas"]["Strategy"];
@@ -848,6 +849,76 @@ export interface components {
         ProfileInput: {
             /** Profile Id */
             profile_id: string;
+        };
+        /** Progression */
+        Progression: {
+            /** Algorithm Version */
+            algorithm_version: number;
+            /** Catalog Id */
+            catalog_id: string | null;
+            /** Participants */
+            participants: components["schemas"]["ProgressionParticipant"][];
+            /** Reason */
+            reason: ("unsupported_build" | "not_imported" | "invalid" | "no_build" | "incomplete" | "header_unvalidated" | "no_orders") | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ready" | "no_catalog" | "unavailable";
+        };
+        /** ProgressionLine */
+        ProgressionLine: {
+            /**
+             * Evidence
+             * @constant
+             */
+            evidence: "reconstructed";
+            /** Name */
+            name: string | null;
+            /** Ordered Units */
+            ordered_units: string[];
+            /** Root Unit Id */
+            root_unit_id: number;
+            /** Steps */
+            steps: components["schemas"]["ProgressionStep"][];
+            /** Units Ordered */
+            units_ordered: number;
+        };
+        /** ProgressionParticipant */
+        ProgressionParticipant: {
+            /** Civ */
+            civ: string | null;
+            /** Lines */
+            lines: components["schemas"]["ProgressionLine"][];
+            /** Player */
+            player: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ready" | "unknown_civ";
+        };
+        /** ProgressionStep */
+        ProgressionStep: {
+            /** Age */
+            age: ("Dark Age" | "Feudal Age" | "Castle Age" | "Imperial Age") | null;
+            /**
+             * Evidence
+             * @enum {string}
+             */
+            evidence: "observed" | "unknown";
+            /** Ordered S */
+            ordered_s: number[];
+            /** Position */
+            position: number;
+            /** Tech */
+            tech: string;
+            /** Tech Id */
+            tech_id: number;
+            /** Unit */
+            unit: string | null;
+            /** Unit Id */
+            unit_id: number;
         };
         /** RememberProfileInput */
         RememberProfileInput: {

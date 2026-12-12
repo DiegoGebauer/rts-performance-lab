@@ -18,7 +18,7 @@ from api.schemas import ChildAnalysis
 from api.settings import ROOT, Settings
 from api.version import signature
 
-from .coach_fixtures import BUILD, ORIGIN
+from .coach_fixtures import BUILD, ORIGIN, PROGRESSION_CASE, install_investment_catalog, save_investment_fixture
 from .fixtures import engine_replay, recording
 
 ARRIVAL_MS = 1001
@@ -142,7 +142,10 @@ class InvestmentAPITests(unittest.TestCase):
             for build, reason in ((BUILD, "not_imported"), (1, "unsupported_build"), (None, "no_build")):
                 with self.subTest(reason=reason):
                     path = self.save(analyse_synthetic(build=build), key=reason)
-                    result = client.get(path).raise_for_status().json()["investment"]
+                    payload = client.get(path).raise_for_status().json()
+                    result = payload["investment"]
+                    self.assertEqual(payload["progression"], dict(
+                        status="no_catalog", reason=reason, algorithm_version=1, catalog_id=None, participants=[]))
                     self.assertEqual((result["status"], result["reason"]), ("no_catalog", reason))
                     self.assertIsNone(result["provenance"]["catalog_id"])
                     for participant in result["participants"]:
@@ -174,6 +177,27 @@ class InvestmentAPITests(unittest.TestCase):
             self.assertTrue(all(count == 0 for count in participant["orders"].values()))
             self.assertIsNone(participant["coverage"]["ratio"])
             self.assertEqual(participant["views"]["principal"]["total"], ZERO)
+
+    def test_progression_projects_orders_from_storage_and_requires_schema_three(self):
+        install_investment_catalog(self.catalog_dir, progression=True)
+        with self.client() as client:
+            path = save_investment_fixture(self.app.state.repo, PROGRESSION_CASE)
+            payload = client.get(path).raise_for_status().json()
+            report = payload["progression"]
+            self.assertEqual(payload["contract_version"], "5")
+            self.assertEqual((report["status"], report["algorithm_version"]), ("ready", 1))
+            militia, = report["participants"][0]["lines"]
+            self.assertEqual(militia["units_ordered"], 5)
+            self.assertEqual(militia["steps"][0]["ordered_s"], [640.0, 680.0])
+            self.assertEqual(militia["steps"][1], dict(position=2, unit_id=77, unit="Long Swordsman",
+                                                      tech_id=207, tech="Long Swordsman", age="Castle Age",
+                                                      ordered_s=[2400.0], evidence="observed"))
+            knowledge, _ = catalog.load(BUILD, self.catalog_dir)
+            with patch("api.main.load_catalog", return_value=(knowledge, "ok")), patch.object(knowledge, "schema", 2):
+                old = client.get(path).raise_for_status().json()
+            self.assertEqual(old["investment"]["status"], "ready")
+            self.assertEqual(old["progression"], dict(
+                status="no_catalog", reason="invalid", algorithm_version=1, catalog_id=None, participants=[]))
 
     def test_investment_is_independent_of_identity(self):
         self.install_catalog()
@@ -210,7 +234,7 @@ class InvestmentAPITests(unittest.TestCase):
                     break
                 time.sleep(.025)
             self.assertEqual((job["status"], job["match_id"]), ("done", match_id))
-            self.assertEqual(client.get(path).raise_for_status().json()["contract_version"], "4")
+            self.assertEqual(client.get(path).raise_for_status().json()["contract_version"], "5")
             with repo.connect() as db:
                 stored = dict(db.execute("SELECT signature, result_json FROM matches WHERE match_id = ?", (match_id,)))
         self.assertEqual(set(stored), {old_signature, signature()})
@@ -226,10 +250,13 @@ class InvestmentAPITests(unittest.TestCase):
                     result = analyse_synthetic(case=case, empty=empty)
                     self.assertEqual(result.investment_orders, [])
                     path = self.save(result, key=case)
-                    block = client.get(path).raise_for_status().json()["investment"]
+                    payload = client.get(path).raise_for_status().json()
+                    block = payload["investment"]
                     self.assertEqual((block["status"], block["reason"]), ("unavailable", reason))
                     self.assertIsNone(block["provenance"])
                     self.assertEqual(block["participants"], [])
+                    self.assertEqual(payload["progression"], dict(
+                        status="unavailable", reason=reason, algorithm_version=1, catalog_id=None, participants=[]))
             load.assert_called_once_with(BUILD, self.catalog_dir)
             with self.app.state.repo.connect() as db:
                 self.assertEqual(db.execute("SELECT count(*) FROM investment_orders").fetchone()[0], 0)
@@ -271,3 +298,5 @@ class InvestmentAPITests(unittest.TestCase):
         definition = schema["components"]["schemas"]["MatchAnalysis"]
         self.assertIn("investment", definition["required"])
         self.assertEqual(definition["properties"]["investment"], {"$ref": "#/components/schemas/Investment"})
+        self.assertIn("progression", definition["required"])
+        self.assertEqual(definition["properties"]["progression"], {"$ref": "#/components/schemas/Progression"})
