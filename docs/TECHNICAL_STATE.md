@@ -6,8 +6,8 @@ Actualizado: 2026-12-12. Contrastado con el repositorio local; no se ejecutaron 
 | Elemento | Estado |
 |---|---|
 | Rama activa | `feature/alpha-03-p0`, solo local (sin upstream); con los commits de la fase 0.3 por delante de `main` |
-| Último commit de producto | `c4a3730` (C2b.5b, motores de estrategia y revisión) |
-| Integraciones de C2b.5 | 5a en `1b40afc`, 5b en `c4a3730` |
+| Último commit de producto | `8632dfc` (GS-T nivel 2, progresión de órdenes por línea) |
+| Integraciones recientes | C2b.5a en `1b40afc`, C2b.5b en `c4a3730`, GS-T nivel 2 en `8632dfc` |
 | `main` | `f8a6503`, baseline de Alpha 0.1, igual que `origin/main` |
 | Alpha 0.2 | `feature/alpha-02-ui` (`611b8e9`, publicada). PR #1 abierto según ROADMAP; no se consultó GitHub |
 | Dependencia | La fase 0.3 nace de 0.2: no puede integrarse antes que el PR #1 |
@@ -17,7 +17,7 @@ Actualizado: 2026-12-12. Contrastado con el repositorio local; no se ejecutaron 
 ```
 .aoe2record → ingest → events.parse → metrics ─┬→ api/ (FastAPI + SQLite) → web/ (Next.js)
                                                └→ service (JSON) → ui/ (Streamlit, laboratorio)
-catálogo por build (data/knowledge) → analysis/ (inversión, estrategia, revisión), al leer
+catálogo por build (data/knowledge) → analysis/ (inversión, estrategia, revisión, progresión), al leer
 ```
 - **Motor:** Python 3.11+ (probado 3.13), `mgz` 1.8.51, `construct` 2.8.16, `aocref` 2.0.42.
 - **API:** FastAPI 0.166.0, Uvicorn 0.56.0, Pydantic 2.14.4; SQLite; worker con subproceso de análisis.
@@ -29,7 +29,7 @@ catálogo por build (data/knowledge) → analysis/ (inversión, estrategia, revi
 |---|---|
 | `src/rtslab/ingest`, `events`, `metrics` | Ingesta, parser y métricas |
 | `src/rtslab/knowledge` | Catálogo por build y nombres de referencia |
-| `src/rtslab/analysis` | Motores puros: inversión, estrategia, revisión, counters |
+| `src/rtslab/analysis` | Motores puros: inversión, estrategia, revisión, progresión, counters |
 | `src/rtslab/ui`, `storage`, `service.py` | Laboratorio Streamlit y su persistencia |
 | `api/`, `web/` | Backend y frontend del producto |
 | `tests/`, `api/tests/`, `web/e2e/` | Pruebas |
@@ -48,7 +48,7 @@ catálogo por build (data/knowledge) → analysis/ (inversión, estrategia, revi
 | Clase | Qué incluye |
 |---|---|
 | **Observado** | Órdenes (unidad, investigación, construcción con posición), clic y llegada de edad, rendición, mercado, comandos por minuto |
-| **Reconstruido** | Inicio efectivo y espera de cola de una edad, ganador, modo, línea militar de una orden, composición ordenada |
+| **Reconstruido** | Inicio efectivo y espera de cola de una edad, ganador, modo, línea militar de una orden, paso de mejora de una investigación ordenada, composición ordenada |
 | **Estimado** | Idle TC, inversión nominal, lecturas de estrategia |
 | **Hipótesis estratégica** | Counters, alternativas, apertura y plan (experimentales) |
 | **No disponible hoy** | Recursos recolectados o flotantes, aldeanos vivos y ociosos, producción completada, mejoras completadas, bajas, daño, valor del ejército vivo, housed, posiciones de unidades, combates |
@@ -66,6 +66,7 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 | Composición militar | Reconstruido | Unidades **pedidas**, con escenario alternativo por edificio |
 | Idle TC v2 | Estimado | Ver limitaciones |
 | Inversión nominal | Estimado | Costes base, sin bonificaciones |
+| Progresión de órdenes por línea | Observado (orden) y reconstruido (línea y paso) | Sin estado completado |
 | Mercado | Observado | Comandos de compra y venta |
 | Comandos por minuto | Observado | No es eAPM |
 
@@ -93,6 +94,17 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 - Las ventanas terminan como muy tarde al final de la grabación. Las órdenes de Militia en Dark se leen como órdenes, no como Drush, y por sí solas no implican agresión; cuentan para una apertura Man-at-Arms.
 - Límites: sin reglas por civilización (incluidos Romans), unidades únicas parciales, pocos mapas clasificados, mapas de agua e híbridos sin soporte, precisión sin medir.
 
+## Progression Engine (GS-T nivel 2)
+- `analysis/progression.py`, `PROGRESSION_ALGORITHM_VERSION = 1`. Puro; agrupa por línea militar las órdenes de unidades y de investigación guardadas, con las líneas del catálogo K1 (`Catalog.lines`), por participante y civilización.
+- **Las órdenes de investigación son observadas. La asignación a línea y paso es reconstruida.**
+- **No se estiman ni se confirman tecnologías completadas.** El contrato y la interfaz no tienen ese estado.
+- Se calcula en cada lectura: **no requiere reprocesar partidas existentes** (formato almacenado `3`, sin cambios de firma).
+- **«Not ordered» solo dice que no hay una orden registrada.** No implica que la tecnología no esté disponible ni que el jugador haya cometido un error.
+- Tecnologías gratuitas y bonificaciones de civ o de equipo requieren K2.
+- Civilización o árbol fuera del catálogo: estado desconocido, nunca «sin mejoras».
+- **Pendiente:** validación con el catálogo real (build 188329) y con partidas reales. Solo se probó con datos sintéticos.
+- Límites: cancelaciones y órdenes rechazadas no se distinguen; la composición oculta filas sueltas por nombre de unidad, así que dos unidades con el mismo nombre podrían dar un total corto (caso no observado); la edad de desbloqueo viaja en el contrato pero no se muestra; la tabla «Timings» sigue repitiendo algunos tiempos de mejora.
+
 ## Competitive Coach y Match Review
 - `analysis/review.py`, algoritmo 3 y reglas 3. Detalle: [coach_engine.md](coach_engine.md).
 - Emite identificadores con parámetros, evidencia y procedencia: diferencias de clic de edad, inversión militar en Feudal, mejora de línea no ordenada, comprobación de counter, Idle TC alto, y recomendaciones de revisar un tramo o practicar un hábito.
@@ -101,9 +113,9 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 - Absorbe los hallazgos de inversión (I1.4, decisión 75).
 
 ## Backend, persistencia y contrato de API
-- Versiones: API `1`, **contrato `4`**, formato almacenado `3`, esquema de resultado `4`, motor `alpha-0.2` (etiqueta sin actualizar).
+- Versiones: API `1`, **contrato `5`** (añade la sección `progression`), formato almacenado `3`, esquema de resultado `4`, motor `alpha-0.2` (etiqueta sin actualizar).
 - Endpoints: `POST /api/uploads`, `GET /api/jobs/{id}`, `GET /api/matches/{id}` y `/build-order`, identidad y perfil, iconos locales (solo loopback), `health`, `version`.
-- `investment`, `review` y `strategy` se calculan en cada lectura. Análisis con firma antigua: `409 outdated_analysis` (hay que volver a subir).
+- `investment`, `review`, `strategy` y `progression` se calculan en cada lectura. Análisis con firma antigua: `409 outdated_analysis` (hay que volver a subir).
 - SQLite en `data/web/`: partidas, trabajos, ajustes, participantes, identidad, build order y órdenes de inversión.
 - Límites por defecto: 25 MiB por archivo, 60 s y 1 GiB por análisis, cabecera descomprimida de 64 MiB.
 - Identidad: perspectiva de la grabación o selección manual; el perfil se recuerda como HMAC.
@@ -114,6 +126,7 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 - Rutas de partida: Match Review, `economy`, `military`, `strategy`, `performance` y `data`; las rutas españolas antiguas redirigen.
 - Textos de partida en inglés (`web/lib/messages/en.ts`). La portada y Ajustes siguen en español (backlog #17), igual que varios avisos que genera la API.
 - Estudio visual y capturas sintéticas: `docs/design/`. Inventario de bloques: [web_capabilities.md](web_capabilities.md).
+- Military agrupa la composición por línea, con sus mejoras ordenadas; el resto queda en «Other upgrades».
 - Validado para escritorio; ultrawide, 4K, tablet y móvil sin auditar.
 
 ## Validaciones y datasets
@@ -127,14 +140,14 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 Sin demostrar: equivalencia entre los builds 175278 y 188329, validez para 800–1600 de ELO, precisión de S1 y del Coach. SAGE es referencia experimental y vive fuera de Git en `data/external/`.
 
 ## Estado de las pruebas
-Resultados de la auditoría de C2b.5b (2026-12-12), sobre el código de `c4a3730`:
+Resultados de la auditoría de GS-T nivel 2 (2026-12-12), sobre el código de `8632dfc`:
 
 | Suite | Resultado | Registro |
 |---|---|---|
-| Núcleo | 240 ejecutadas, 5 omitidas, sin fallos | C2b.5b |
-| API | 58 ejecutadas, 4 omitidas, sin fallos | C2b.5b |
-| Web | typecheck y lint sin errores, 25 unitarias; e2e 34 pasan y 1 omitida (4v4, fuera del filtro de capturas) | C2b.5b |
-| Pyright | 0 errores en los 11 archivos analizados | C2b.5b |
+| Núcleo | 246 ejecutadas, 5 omitidas, sin fallos | GS-T nivel 2 |
+| API | 59 ejecutadas, 4 omitidas, sin fallos | GS-T nivel 2 |
+| Web | typecheck y lint sin errores, 28 unitarias; e2e 36 pasan y 1 omitida (4v4, fuera del filtro de capturas). Tras el último cambio de texto se repitieron las de Military: 12 pasan y 1 omitida | GS-T nivel 2 |
+| Pyright | 0 errores nuevos en los archivos afectados; 2 preexistentes (ver deuda técnica) | GS-T nivel 2 |
 
 - El núcleo se ejecuta en el worktree o en una copia limpia, nunca en el repositorio principal. Las pruebas con partidas reales se omiten salvo `RTSLAB_ALLOW_PRIVATE_RECORDINGS=1`, que solo define el usuario.
 - Dos pruebas de Streamlit fallan en el entorno local con assets y datos reales (decisión 43).
@@ -145,8 +158,10 @@ Resultados de la auditoría de C2b.5b (2026-12-12), sobre el código de `c4a3730
 - Versionado y reanálisis parcial (E2): hay firmas en la web, pero el catálogo no entra en ellas.
 - Persistencia duplicada entre web y laboratorio. Sin CI ni `pyproject.toml`.
 - `aocref` sin licencia: sustituir antes de distribuir o comercializar.
-- Defectos abiertos de la prueba real ([backlog C2b.5](tasks/c2b_5_estabilizacion_backlog.md)): progresión por línea (#13–#14) y #15–#25.
+- Defectos abiertos de la prueba real ([backlog C2b.5](tasks/c2b_5_estabilizacion_backlog.md)): #15–#25.
 - Pendientes tras C2b.5b: precisión estratégica sin validar con partidas etiquetadas; refuerzos con Skirmishers sin Spearmen sin clasificar; sin aviso de final temprano si la partida acaba antes de Feudal; la ausencia de recomendaciones se explica solo en general; cobertura visual parcial de los mensajes nuevos.
+- Pendientes tras GS-T nivel 2: ver «Progression Engine».
+- Dos errores de Pyright preexistentes en `api/tests/coach_fixtures.py:297` (`str | None` pasado donde se espera una ruta; uno por `__new__` y otro por `__init__`). Solo afectan a fixtures.
 - El análisis no consume aún tributos, murallas, bengalas ni patrones de actividad militar.
 
 ## Game State Engine (no implementado)
@@ -154,7 +169,7 @@ Matriz y pruebas P1–P9, todas sin aprobar o sin ejecutar: [game_state_engine.m
 
 | Componente futuro | Qué necesita |
 |---|---|
-| Technology State Engine | Órdenes → estado estimado → confirmado; depende de K2 y de cancelaciones/rechazos ([estudio](technology_progression.md)) |
+| Technology State Engine | Nivel 2 (órdenes) integrado. Falta estado estimado → confirmado; depende de K2 y de cancelaciones/rechazos ([estudio](technology_progression.md)) |
 | Población y housed | Edificios terminados y capacidad (P8); hoy no reconstruible ([estudio](../research/housed_time.md)) |
 | Recursos | Solo una cota inferior débil, por medir (P6) |
 | Aldeanos y producción real | Modelo o fuente de estado (P5, P7); ML solo tras agotar lo determinista |
@@ -170,7 +185,7 @@ Matriz y pruebas P1–P9, todas sin aprobar o sin ejecutar: [game_state_engine.m
 ## Próximos incrementos y dependencias
 | Incremento | Depende de |
 |---|---|
-| Progresión tecnológica en Military (#13, #14) | Cambio de contrato (aprobación) |
+| Validación funcional de Military (GS-T nivel 2) con el catálogo real | Prueba del usuario con una partida ya analizada |
 | Validar S1 y Coach con partidas etiquetadas | Autorización de cada grabación |
 | E2 / E5: versionado y compatibilidad por build | Antes de R2a y de la beta |
 | R2a historial local | C2b.5 y E2 |
@@ -183,6 +198,8 @@ En cada caso manda el código o el commit:
 | Documento | Dice | Vigente |
 |---|---|---|
 | `README.md`, `ARCHITECTURE.md` | Producto Streamlit, sin análisis militar | Web + API con estrategia, inversión y revisión |
+| `docs/PROJECT_CONTEXT.md` | Sin progresión por línea | Progresión de órdenes por línea integrada (`8632dfc`); sigue sin estado completado |
+| `docs/technology_progression.md` | Estudio sin implementar | Nivel 2 integrado; niveles 3 y 4 sin implementar |
 | `docs/next_task.md` | Proponer K1 | K1 integrado (`3c3cb5f`) |
 | `docs/web_quickstart.md` | Informe y secciones en español | Cinco pestañas en inglés |
 | `AGENTS.md` | La UI actual sigue en español | Vistas de partida en inglés; portada y Ajustes en español |

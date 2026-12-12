@@ -1,6 +1,6 @@
 # C2b.5 · Backlog de estabilización (tras la prueba real de C2b.4)
 
-Estado (2026-12-12): **C2b.5a integrada** (`1b40afc`, Codex `gpt-6-luna` medium): #1, #4, #5 (solo la presentación del `amount` total), #8, #9 (con el límite de nombres), #10, #11 y #12. **C2b.5b integrada** (`c4a3730`): #2, #3, #6 y #7. El resto está registrado y sin autorizar. Se conserva el diseño Obsidian: no es un rediseño.
+Estado (2026-12-12): **C2b.5a integrada** (`1b40afc`, Codex `gpt-6-luna` medium): #1, #4, #5 (solo la presentación del `amount` total), #8, #9 (con el límite de nombres), #10, #11 y #12. **C2b.5b integrada** (`c4a3730`): #2, #3, #6 y #7. **GS-T nivel 2 integrado** (`8632dfc`, Codex `gpt-6.2-sol` medium): #13 y #14. El resto está registrado y sin autorizar. Se conserva el diseño Obsidian: no es un rediseño.
 
 Origen: prueba personal del usuario con una partida real 1v1, el 2026-12-11. El usuario aprobó la dirección visual Obsidian, la distribución, el ancho del contenido y la navegación en cinco pestañas. Este documento no incluye valores, nombres ni identificadores de esa partida. Para reproducir cada hallazgo, construye un fixture sintético equivalente.
 
@@ -49,6 +49,7 @@ Subida de P2 a P1 por decisión del usuario (2026-12-11). Estudio: `docs/technol
 - **#13.** Representar la progresión de órdenes tecnológicas de cada línea (Militia → Man-at-Arms → Long Swordsman → Two-Handed Swordsman), distinguiendo cuatro niveles: línea base de producción, progresión de órdenes, estado estimado y estado confirmado. La interfaz nunca afirma que una mejora se completó. Se representa primero el nivel 2 (órdenes), sin reconstrucción.
 - **#14.** Agrupar la composición militar por línea y mostrar la lectura de Strategy («Militia line · upgrades ordered») con la progresión. Necesita que la API entregue la línea, el paso y los nombres (K1: `line_root`, `upgrade_tech`): es un cambio de contrato (no incluido en C2b.5b; requiere aprobación).
 - **Technology State Engine:** componente futuro del Game State Engine (estados estimado y confirmado). Sin implementar.
+- **Resuelto (2026-12-12, `8632dfc`):** nivel 2 de #13 y #14. Interpretación de #14 aprobada por el usuario: Military muestra la progresión y las órdenes de cada línea, sin duplicar el panel de Strategy ni modificar S1.
 
 ## Feedback adicional (segunda revisión de la versión integrada, 2026-12-11)
 
@@ -70,10 +71,18 @@ El usuario valora especialmente **Investment by age** y quiere darle más protag
 - **#7:** el motivo de «Practise next» es general; no identifica la regla sin datos.
 - Precisión estratégica sin validar con partidas reales etiquetadas; cobertura visual parcial de los mensajes nuevos.
 
+## Limitaciones tras GS-T nivel 2
+
+- Órdenes observadas; línea y paso reconstruidos; ninguna tecnología se estima ni se confirma como completada.
+- Validación con el catálogo real y con partidas reales pendiente.
+- Tecnologías gratuitas y bonificaciones requieren K2. «Not ordered» no implica que la tecnología no esté disponible ni que haya un error del jugador.
+- Cancelaciones y rechazos no se distinguen. El resto, en `docs/TECHNICAL_STATE.md` («Progression Engine»).
+- No se requiere reprocesar partidas existentes.
+
 ## Orden propuesto de ejecución
 
 1. **C2b.5a (solo web, sin cambios de algoritmo; autorizada):** #1, #4, #5, #8, #9, #10, #11 y #12. Todos son defectos de presentación o de mensajes. Quedan fuera de 5a el #15 (identificadores de reserva y señales de S1) y los nombres que el payload no trae.
 2. **C2b.5b (integrada):** #2 y #3 en S1, y #6 y #7 en el motor de revisión, versionados y probados con fixtures. La validación con partidas reales etiquetadas sigue pendiente (decisión 77).
-3. **Progresión tecnológica (#13 y #14, prioridad elevada):** requiere un cambio de contrato aprobado aparte; después, la vista de progresión por línea y la lectura de Strategy. El Technology State Engine es posterior.
+3. **Progresión tecnológica (#13 y #14, integrada):** nivel 2 de órdenes, contrato 5. Pendiente la validación funcional con una partida analizada. El Technology State Engine es posterior.
 3b. **Investment by age (#20) y el resto del feedback adicional (#21 a #24).**
 4. **Menores:** #16 a #19, cuando convenga.
