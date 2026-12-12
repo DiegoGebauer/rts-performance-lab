@@ -1,0 +1,188 @@
+# RTS Performance Lab: estado técnico
+
+Actualizado: 2026-12-12. Contrastado con el repositorio local; no se ejecutaron pruebas ni se abrieron grabaciones para redactarlo. Producto: [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md). Plan: [ROADMAP.md](../ROADMAP.md). Agentes: [agent_workflow.md](agent_workflow.md).
+
+## Rama e integración
+| Elemento | Estado |
+|---|---|
+| Rama activa | `feature/alpha-03-p0`, solo local (sin upstream); 44 commits por delante de `main` antes de este documento |
+| Último commit de producto | `1b40afc` (C2b.5a, correcciones de presentación) |
+| Base documentada | `4e910d1` (flujo de trabajo); `a78e749` añade `scripts/dev_precheck.py` |
+| `main` | `f8a6503`, baseline de Alpha 0.1, igual que `origin/main` |
+| Alpha 0.2 | `feature/alpha-02-ui` (`611b8e9`, publicada). PR #1 abierto según ROADMAP; no se consultó GitHub |
+| Dependencia | La fase 0.3 nace de 0.2: no puede integrarse antes que el PR #1 |
+| Worktrees | Las implementaciones de Codex van en un worktree aparte (`codex/*`) |
+
+## Arquitectura y stack
+```
+.aoe2record → ingest → events.parse → metrics ─┬→ api/ (FastAPI + SQLite) → web/ (Next.js)
+                                               └→ service (JSON) → ui/ (Streamlit, laboratorio)
+catálogo por build (data/knowledge) → analysis/ (inversión, estrategia, revisión), al leer
+```
+- **Motor:** Python 3.11+ (probado 3.13), `mgz` 1.8.51, `construct` 2.8.16, `aocref` 2.0.42.
+- **API:** FastAPI 0.166.0, Uvicorn 0.56.0, Pydantic 2.14.4; SQLite; worker con subproceso de análisis.
+- **Web:** Next.js 16.5.1, React 19.3.1, TypeScript 5.9.3, Tailwind 4.3.5, Recharts 3.11.3, Playwright 1.65.2.
+- **Laboratorio:** Streamlit 1.68.0 + pandas.
+- Todo local, sin APIs externas ni telemetría. Lanzadores: `setup.bat`, `run_web.bat` (web, puertos 3000/8000), `iniciar_alpha.bat` (Streamlit), `run_tests.bat`.
+
+| Ruta | Contenido |
+|---|---|
+| `src/rtslab/ingest`, `events`, `metrics` | Ingesta, parser y métricas |
+| `src/rtslab/knowledge` | Catálogo por build y nombres de referencia |
+| `src/rtslab/analysis` | Motores puros: inversión, estrategia, revisión, counters |
+| `src/rtslab/ui`, `storage`, `service.py` | Laboratorio Streamlit y su persistencia |
+| `api/`, `web/` | Backend y frontend del producto |
+| `tests/`, `api/tests/`, `web/e2e/` | Pruebas |
+| `docs/`, `research/`, `.claude/skills/aoe2-*` | Diseño, estudios y procedimientos de dominio |
+
+## Parser y formatos
+- Único formato: `.aoe2record` de AoE2 DE. Cabecera con parser propio (`ingest/header.py`); cuerpo con `mgz.fast`.
+- Cabecera **validada solo en `save_version` 68.9** (versión de juego `101.103.57257.0`). `mgz` 1.8.51 llega a 66.6.
+- Con otra versión la API oculta civ, mapa, build, producción, Idle TC y build order, y lo avisa.
+- Catálogo disponible solo para el build **188329**; sin sustitutos entre builds.
+- `usable = header_ok y parse_complete`. Estados de cierre: `complete`, `awaiting_end`, `end_unverified`, `unreadable`.
+- Ganador inferido únicamente con duelo confirmado (1v1 ranked) y una rendición.
+- Equipos: se analizan participantes; la pertenencia verificable a equipos sigue pendiente (backlog #11).
+
+## Clases de evidencia
+| Clase | Qué incluye |
+|---|---|
+| **Observado** | Órdenes (unidad, investigación, construcción con posición), clic y llegada de edad, rendición, mercado, comandos por minuto |
+| **Reconstruido** | Inicio efectivo y espera de cola de una edad, ganador, modo, línea militar de una orden, composición ordenada |
+| **Estimado** | Idle TC, inversión nominal, lecturas de estrategia |
+| **Hipótesis estratégica** | Counters, alternativas, apertura y plan (experimentales) |
+| **No disponible hoy** | Recursos recolectados o flotantes, aldeanos vivos y ociosos, producción completada, mejoras completadas, bajas, daño, valor del ejército vivo, housed, posiciones de unidades, combates |
+
+Una orden de producción, construcción o investigación **no** demuestra que se completara.
+
+## Métricas disponibles
+| Métrica | Evidencia | Nota |
+|---|---|---|
+| Civs, mapa, duración | Observado | La duración es reconstruida si el final no está confirmado |
+| Resultado | Reconstruido | Solo duelo confirmado |
+| Rating del postgame | Observado | Exacto para todos en localhost; política pendiente |
+| Avances de edad | Observado / reconstruido | Clic y llegada observados; inicio efectivo derivado |
+| Órdenes y build order | Observado | `amount` se trata como total de la orden |
+| Composición militar | Reconstruido | Unidades **pedidas**, con escenario alternativo por edificio |
+| Idle TC v2 | Estimado | Ver limitaciones |
+| Inversión nominal | Estimado | Costes base, sin bonificaciones |
+| Mercado | Observado | Comandos de compra y venta |
+| Comandos por minuto | Observado | No es eAPM |
+
+## Knowledge Engine K1
+- Catálogo local, inmutable por build, **esquema 3**; fuente `aoe2techtree` fijada por commit en `knowledge/builds.json`; datos fuera de Git.
+- Aporta por civ: disponibilidad, edad de desbloqueo, edificio, requisitos, líneas de mejora y sustituciones; costes y tiempos base.
+- Sin bonificaciones de civ ni de equipo (**K2**, pendiente de fuente y licencia). Solo 3 tiempos verificados (backlog #3).
+- `catalog_id` no identifica los hechos verificados localmente (#18): afecta a la reproducibilidad.
+
+## Idle TC v2
+- `metrics/metrics.py`, versión 2: cola nominal por centro; `amount` como total repartido al TC cuya cola termina antes.
+- Frente a SAGE (3 partidas, 6 jugadores, build 175278): MAE 150,3 → 76,6 s. No es una evaluación independiente.
+- **Sigue subestimando en 6/6.** Sin cancelaciones, rechazos, housed ni bonificaciones. Nunca se publica como cota inferior (decisión 54).
+- Las observaciones manuales propias (~34 s de error por edad) son de la v1 y no se han recalculado.
+
+## Investment Engine
+- `analysis/investment.py`, `ALGORITHM_VERSION = 1`, clasificación 1. Puro; se calcula al leer a partir de órdenes guardadas.
+- Valora el coste base de lo ordenado por recurso, edad y categoría. **No es gasto efectivo.**
+- Órdenes a varios edificios: escenario principal `amount` total; sensibilidad `amount` × edificios. No forman un intervalo.
+- Tecnologías y edificios deduplicados frente a brutos. Un coste desconocido reduce la cobertura; nunca vale 0.
+
+## Strategy Engine (S1)
+- `analysis/strategy.py`, algoritmo 1, reglas 2. **Experimental** (decisión 77). Detalle: [strategy_engine.md](strategy_engine.md).
+- Clasifica apertura, transición y plan, con evidencia a favor y en contra y estados `classified`, `mixed`, `ambiguous`, `insufficient_signals`, `unsupported`.
+- Límites: no recibe la duración real (sus ventanas pueden excederla), sin reglas por civilización (incluidos Romans), unidades únicas parciales, pocos mapas clasificados, mapas de agua e híbridos sin soporte, precisión sin medir.
+
+## Competitive Coach y Match Review
+- `analysis/review.py`, algoritmo 2 y reglas 2. Detalle: [coach_engine.md](coach_engine.md).
+- Emite identificadores con parámetros, evidencia y procedencia: diferencias de clic de edad, inversión militar en Feudal, mejora de línea no ordenada, comprobación de counter, Idle TC alto, y recomendaciones de revisar un tramo o practicar un hábito.
+- Prioriza hasta 3 hallazgos principales y 2 de práctica. Puede no producir ninguna recomendación.
+- Absorbe los hallazgos de inversión (I1.4, decisión 75).
+
+## Backend, persistencia y contrato de API
+- Versiones: API `1`, **contrato `4`**, formato almacenado `3`, esquema de resultado `4`, motor `alpha-0.2` (etiqueta sin actualizar).
+- Endpoints: `POST /api/uploads`, `GET /api/jobs/{id}`, `GET /api/matches/{id}` y `/build-order`, identidad y perfil, iconos locales (solo loopback), `health`, `version`.
+- `investment`, `review` y `strategy` se calculan en cada lectura. Análisis con firma antigua: `409 outdated_analysis` (hay que volver a subir).
+- SQLite en `data/web/`: partidas, trabajos, ajustes, participantes, identidad, build order y órdenes de inversión.
+- Límites por defecto: 25 MiB por archivo, 60 s y 1 GiB por análisis, cabecera descomprimida de 64 MiB.
+- Identidad: perspectiva de la grabación o selección manual; el perfil se recuerda como HMAC.
+- Contrato en `api/openapi.json`; tipos web generados. Guía: [api/README.md](../api/README.md).
+- El laboratorio usa otra persistencia: JSON en `data/app/results/` y CSV en `data/processed/`.
+
+## Frontend
+- Rutas de partida: Match Review, `economy`, `military`, `strategy`, `performance` y `data`; las rutas españolas antiguas redirigen.
+- Textos de partida en inglés (`web/lib/messages/en.ts`). La portada y Ajustes siguen en español (backlog #17), igual que varios avisos que genera la API.
+- Estudio visual y capturas sintéticas: `docs/design/`. Inventario de bloques: [web_capabilities.md](web_capabilities.md).
+- Validado para escritorio; ultrawide, 4K, tablet y móvil sin auditar.
+
+## Validaciones y datasets
+| Fuente | Alcance | Qué demuestra |
+|---|---|---|
+| SAGE (CC0), 10 candidatas; 3 a 1 s | Build 175278, Arabia 1v1, ELO 2100–2300 | BUILD 900/900, colas 1 601/1 601, RESEARCH 251/251, edades 36/36, `amount` total; órdenes = 56–94 % de la producción real |
+| Observaciones manuales propias | 10 partidas de desarrollo y 1 independiente | Error de Idle TC v1 |
+| Pruebas del usuario con partidas reales | W1, R1, C1, I1.3, C2b.4 y la partida Romans contra Lithuanians | Utilidad percibida y defectos de presentación; no precisión |
+| Fixtures sintéticos | S1, revisión, API y web | Comportamiento de las reglas; no precisión en partidas reales |
+
+Sin demostrar: equivalencia entre los builds 175278 y 188329, validez para 800–1600 de ELO, precisión de S1 y del Coach. SAGE es referencia experimental y vive fuera de Git en `data/external/`.
+
+## Estado de las pruebas
+Últimos resultados **registrados**, no reejecutados:
+
+| Suite | Resultado | Registro |
+|---|---|---|
+| Núcleo | 222 ejecutadas, 5 omitidas, sin fallos | C2b.4 |
+| API | 58 ejecutadas, 4 omitidas, sin fallos | C2b.4 |
+| Web | typecheck y lint sin errores, 22 unitarias y 31 e2e | [c2b_5a_estado.md](tasks/c2b_5a_estado.md) |
+
+- Después se añadieron 11 pruebas de `dev_precheck` (233 funciones de prueba en `tests/`); no consta una ejecución completa del núcleo desde entonces.
+- El núcleo se ejecuta en el worktree o en una copia limpia, nunca en el repositorio principal. Las pruebas con partidas reales se omiten salvo `RTSLAB_ALLOW_PRIVATE_RECORDINGS=1`, que solo define el usuario.
+- Dos pruebas de Streamlit fallan en el entorno local con assets y datos reales (decisión 43).
+- Playwright: cierres bloqueados en el entorno de Codex y arranque con Webpack (backlog #18).
+
+## Limitaciones y deuda técnica
+- Cabecera propia atada a 68.9: un parche puede degradar el análisis (E5, compatibilidad por build, pendiente).
+- Versionado y reanálisis parcial (E2): hay firmas en la web, pero el catálogo no entra en ellas.
+- Persistencia duplicada entre web y laboratorio. Sin CI ni `pyproject.toml`.
+- `aocref` sin licencia: sustituir antes de distribuir o comercializar.
+- Defectos abiertos de la prueba real ([backlog C2b.5](tasks/c2b_5_estabilizacion_backlog.md)): ventanas de S1 mayores que la partida (#2), Militia leída como Drush (#3), hallazgos de counter redundantes (#6), ausencia de recomendaciones sin explicar (#7), progresión por línea (#13–#14) y #16–#25.
+- El análisis no consume aún tributos, murallas, bengalas ni patrones de actividad militar.
+
+## Game State Engine (no implementado)
+Matriz y pruebas P1–P9, todas sin aprobar o sin ejecutar: [game_state_engine.md](../research/game_state_engine.md).
+
+| Componente futuro | Qué necesita |
+|---|---|
+| Technology State Engine | Órdenes → estado estimado → confirmado; depende de K2 y de cancelaciones/rechazos ([estudio](technology_progression.md)) |
+| Población y housed | Edificios terminados y capacidad (P8); hoy no reconstruible ([estudio](../research/housed_time.md)) |
+| Recursos | Solo una cota inferior débil, por medir (P6) |
+| Aldeanos y producción real | Modelo o fuente de estado (P5, P7); ML solo tras agotar lo determinista |
+| Bajas, daño, combates | Fuente autorizada o simulación; sin vía actual |
+
+## Análisis espacial
+**No implementado y sin estudio de viabilidad propio.**
+- Observado: coordenadas de las órdenes de construcción (la API las conserva en las órdenes de edificios). El parser retiene en memoria el contenido de cada comando, pero no se ha inventariado qué coordenadas sirven.
+- Sin parsear o sin obtener: recursos del mapa, posiciones iniciales y posiciones de unidades a lo largo del tiempo.
+- Por eso no se puede juzgar hoy exposición de recursos, ubicación de torres o castillos, ni ataques.
+- Siguiente paso razonable (pendiente de aprobación): un estudio acotado de qué permiten las coordenadas de comandos y el mapa de la cabecera, antes de diseñar Spatial o Tactical Intelligence.
+
+## Próximos incrementos y dependencias
+| Incremento | Depende de |
+|---|---|
+| C2b.5b: motores S1 y revisión (#2, #3, #6, #7) | Aprobación; versionar algoritmos |
+| Progresión tecnológica en Military (#13, #14) | Cambio de contrato (aprobación) |
+| Validar S1 y Coach con partidas etiquetadas | Autorización de cada grabación |
+| E2 / E5: versionado y compatibilidad por build | Antes de R2a y de la beta |
+| R2a historial local | C2b.5 y E2 |
+| R3 Coach v0 ampliado → R4 beta privada | Datos validados, privacidad y retención |
+| K2 bonificaciones | Fuente y licencia (K-P2, K-P3) |
+| GS-P y estudio espacial | Aprobación |
+
+## Documentación desfasada
+En cada caso manda el código o el commit:
+| Documento | Dice | Vigente |
+|---|---|---|
+| `README.md`, `ARCHITECTURE.md` | Producto Streamlit, sin análisis militar | Web + API con estrategia, inversión y revisión |
+| `docs/next_task.md` | Proponer K1 | K1 integrado (`3c3cb5f`) |
+| `ROADMAP.md`, backlog C2b.5 | 5a autorizada o en auditoría | Integrada (`1b40afc`) |
+| `docs/web_quickstart.md` | Informe y secciones en español | Cinco pestañas en inglés |
+| `AGENTS.md` | La UI actual sigue en español | Vistas de partida en inglés; portada y Ajustes en español |
+| `docs/web_architecture.md`, borrador World's Edge | No persistir nombres de rivales | La base local los guarda (decisión 59) |
