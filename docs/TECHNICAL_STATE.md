@@ -5,9 +5,9 @@ Actualizado: 2026-12-12. Contrastado con el repositorio local; no se ejecutaron 
 ## Rama e integración
 | Elemento | Estado |
 |---|---|
-| Rama activa | `feature/alpha-03-p0`, solo local (sin upstream); 44 commits por delante de `main` antes de este documento |
-| Último commit de producto | `1b40afc` (C2b.5a, correcciones de presentación) |
-| Base documentada | `4e910d1` (flujo de trabajo); `a78e749` añade `scripts/dev_precheck.py` |
+| Rama activa | `feature/alpha-03-p0`, solo local (sin upstream); con los commits de la fase 0.3 por delante de `main` |
+| Último commit de producto | `c4a3730` (C2b.5b, motores de estrategia y revisión) |
+| Integraciones de C2b.5 | 5a en `1b40afc`, 5b en `c4a3730` |
 | `main` | `f8a6503`, baseline de Alpha 0.1, igual que `origin/main` |
 | Alpha 0.2 | `feature/alpha-02-ui` (`611b8e9`, publicada). PR #1 abierto según ROADMAP; no se consultó GitHub |
 | Dependencia | La fase 0.3 nace de 0.2: no puede integrarse antes que el PR #1 |
@@ -88,14 +88,16 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 - Tecnologías y edificios deduplicados frente a brutos. Un coste desconocido reduce la cobertura; nunca vale 0.
 
 ## Strategy Engine (S1)
-- `analysis/strategy.py`, algoritmo 1, reglas 2. **Experimental** (decisión 77). Detalle: [strategy_engine.md](strategy_engine.md).
+- `analysis/strategy.py`, algoritmo 2, reglas 3. **Experimental** (decisión 77). Detalle: [strategy_engine.md](strategy_engine.md).
 - Clasifica apertura, transición y plan, con evidencia a favor y en contra y estados `classified`, `mixed`, `ambiguous`, `insufficient_signals`, `unsupported`.
-- Límites: no recibe la duración real (sus ventanas pueden excederla), sin reglas por civilización (incluidos Romans), unidades únicas parciales, pocos mapas clasificados, mapas de agua e híbridos sin soporte, precisión sin medir.
+- Las ventanas terminan como muy tarde al final de la grabación. Las órdenes de Militia en Dark se leen como órdenes, no como Drush, y por sí solas no implican agresión; cuentan para una apertura Man-at-Arms.
+- Límites: sin reglas por civilización (incluidos Romans), unidades únicas parciales, pocos mapas clasificados, mapas de agua e híbridos sin soporte, precisión sin medir.
 
 ## Competitive Coach y Match Review
-- `analysis/review.py`, algoritmo 2 y reglas 2. Detalle: [coach_engine.md](coach_engine.md).
+- `analysis/review.py`, algoritmo 3 y reglas 3. Detalle: [coach_engine.md](coach_engine.md).
 - Emite identificadores con parámetros, evidencia y procedencia: diferencias de clic de edad, inversión militar en Feudal, mejora de línea no ordenada, comprobación de counter, Idle TC alto, y recomendaciones de revisar un tramo o practicar un hábito.
-- Prioriza hasta 3 hallazgos principales y 2 de práctica. Puede no producir ninguna recomendación.
+- Prioriza hasta 3 hallazgos principales y 2 de práctica. Puede no producir ninguna recomendación; la web explica el motivo en general.
+- La comprobación de un mismo counter se agrupa en un hallazgo que cita las edades.
 - Absorbe los hallazgos de inversión (I1.4, decisión 75).
 
 ## Backend, persistencia y contrato de API
@@ -125,15 +127,15 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 Sin demostrar: equivalencia entre los builds 175278 y 188329, validez para 800–1600 de ELO, precisión de S1 y del Coach. SAGE es referencia experimental y vive fuera de Git en `data/external/`.
 
 ## Estado de las pruebas
-Últimos resultados **registrados**, no reejecutados:
+Resultados de la auditoría de C2b.5b (2026-12-12), sobre el código de `c4a3730`:
 
 | Suite | Resultado | Registro |
 |---|---|---|
-| Núcleo | 222 ejecutadas, 5 omitidas, sin fallos | C2b.4 |
-| API | 58 ejecutadas, 4 omitidas, sin fallos | C2b.4 |
-| Web | typecheck y lint sin errores, 22 unitarias y 31 e2e | [c2b_5a_estado.md](tasks/c2b_5a_estado.md) |
+| Núcleo | 240 ejecutadas, 5 omitidas, sin fallos | C2b.5b |
+| API | 58 ejecutadas, 4 omitidas, sin fallos | C2b.5b |
+| Web | typecheck y lint sin errores, 25 unitarias; e2e 34 pasan y 1 omitida (4v4, fuera del filtro de capturas) | C2b.5b |
+| Pyright | 0 errores en los 11 archivos analizados | C2b.5b |
 
-- Después se añadieron 11 pruebas de `dev_precheck` (233 funciones de prueba en `tests/`); no consta una ejecución completa del núcleo desde entonces.
 - El núcleo se ejecuta en el worktree o en una copia limpia, nunca en el repositorio principal. Las pruebas con partidas reales se omiten salvo `RTSLAB_ALLOW_PRIVATE_RECORDINGS=1`, que solo define el usuario.
 - Dos pruebas de Streamlit fallan en el entorno local con assets y datos reales (decisión 43).
 - Playwright: cierres bloqueados en el entorno de Codex y arranque con Webpack (backlog #18).
@@ -143,7 +145,8 @@ Sin demostrar: equivalencia entre los builds 175278 y 188329, validez para 800�
 - Versionado y reanálisis parcial (E2): hay firmas en la web, pero el catálogo no entra en ellas.
 - Persistencia duplicada entre web y laboratorio. Sin CI ni `pyproject.toml`.
 - `aocref` sin licencia: sustituir antes de distribuir o comercializar.
-- Defectos abiertos de la prueba real ([backlog C2b.5](tasks/c2b_5_estabilizacion_backlog.md)): ventanas de S1 mayores que la partida (#2), Militia leída como Drush (#3), hallazgos de counter redundantes (#6), ausencia de recomendaciones sin explicar (#7), progresión por línea (#13–#14) y #16–#25.
+- Defectos abiertos de la prueba real ([backlog C2b.5](tasks/c2b_5_estabilizacion_backlog.md)): progresión por línea (#13–#14) y #15–#25.
+- Pendientes tras C2b.5b: precisión estratégica sin validar con partidas etiquetadas; refuerzos con Skirmishers sin Spearmen sin clasificar; sin aviso de final temprano si la partida acaba antes de Feudal; la ausencia de recomendaciones se explica solo en general; cobertura visual parcial de los mensajes nuevos.
 - El análisis no consume aún tributos, murallas, bengalas ni patrones de actividad militar.
 
 ## Game State Engine (no implementado)
@@ -167,7 +170,6 @@ Matriz y pruebas P1–P9, todas sin aprobar o sin ejecutar: [game_state_engine.m
 ## Próximos incrementos y dependencias
 | Incremento | Depende de |
 |---|---|
-| C2b.5b: motores S1 y revisión (#2, #3, #6, #7) | Aprobación; versionar algoritmos |
 | Progresión tecnológica en Military (#13, #14) | Cambio de contrato (aprobación) |
 | Validar S1 y Coach con partidas etiquetadas | Autorización de cada grabación |
 | E2 / E5: versionado y compatibilidad por build | Antes de R2a y de la beta |
@@ -182,7 +184,6 @@ En cada caso manda el código o el commit:
 |---|---|---|
 | `README.md`, `ARCHITECTURE.md` | Producto Streamlit, sin análisis militar | Web + API con estrategia, inversión y revisión |
 | `docs/next_task.md` | Proponer K1 | K1 integrado (`3c3cb5f`) |
-| `ROADMAP.md`, backlog C2b.5 | 5a autorizada o en auditoría | Integrada (`1b40afc`) |
 | `docs/web_quickstart.md` | Informe y secciones en español | Cinco pestañas en inglés |
 | `AGENTS.md` | La UI actual sigue en español | Vistas de partida en inglés; portada y Ajustes en español |
 | `docs/web_architecture.md`, borrador World's Edge | No persistir nombres de rivales | La base local los guarda (decisión 59) |

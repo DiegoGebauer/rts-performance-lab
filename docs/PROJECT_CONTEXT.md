@@ -85,14 +85,14 @@ Análisis completo en [licensing.md](../research/licensing.md) (no es asesoría 
 
 ## Validación de producto más reciente
 **Evaluación cualitativa aportada por el usuario; no verificada automáticamente.** No se accedió a la grabación.
-- Partida reciente Romans contra Lithuanians, ganada con Drush, progresión a Man-at-Arms y refuerzo con Skirmishers.
+- Partida reciente Romans contra Lithuanians, ganada con un **MAA Rush** (no un Drush ni un Drush into MAA). Secuencia descrita por el jugador: Militia producidas en Dark Age, avance a Feudal Age y Man-at-Arms, llegada a la base enemiga con Man-at-Arms en Feudal, presión continuada con refuerzos de Man-at-Arms y, después, Skirmishers.
+- Es feedback cualitativo del jugador: **no valida el Strategy Engine**. Coincide con la regla de C2b.5b de no leer las órdenes de Militia en Dark como un Drush.
 - Acierto identificado: aprovechar la madera expuesta del rival. Error: perder unidades bajo el Town Center enemigo.
 - Hubo algunos períodos housed, considerados poco determinantes.
 - El Coach reconoció **parcialmente** la estrategia y no pudo interpretar la vulnerabilidad espacial de los recursos, el daño económico ni las pérdidas militares.
 - Implicación: refuerza investigar **Spatial Intelligence, Game State Engine y Tactical Intelligence**. No aprueba su implementación.
 
 ## Decisiones pendientes
-- Aprobar o no C2b.5b (correcciones de los motores de estrategia y revisión).
 - Cómo validar S1 y el Coach con partidas reales etiquetadas.
 - Alcance y prioridad de la investigación espacial y táctica (todavía sin estudio propio).
 - Fuente de las bonificaciones de civ (K2) y licencia de los datos del juego.

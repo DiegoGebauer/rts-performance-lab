@@ -1,0 +1,7 @@
+# Registro de cuota por incremento
+
+Formato y reglas: [agent_workflow.md](agent_workflow.md). Cifras aproximadas.
+
+| Fecha | Incremento | Nivel | Implementó (modelo y esfuerzo) | Rondas | Cuota aprox. (Claude / Codex) | Nota |
+|---|---|---|---|---|---|---|
+| 2026-12-12 | C2b.5b | Feature | `gpt-6.2-sol` medium; corrección `gpt-6-luna` medium | 1 + 1 de corrección | no medida / ≈134 000 tokens (Sol ≈103 000, Luna ≈31 000) | Excepción puntual: Luna medium para una corrección acotada del motor; no cambia el flujo. Contexto de Claude compactado durante la auditoría |
