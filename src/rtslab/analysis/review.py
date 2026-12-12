@@ -13,7 +13,7 @@ from .review_rules import DEFAULT_THRESHOLDS, MAX_FINDING_SIZE, OPENING_FAMILIES
 from .strategy_rules import LEVELS
 
 
-REVIEW_ALGORITHM_VERSION = 2
+REVIEW_ALGORITHM_VERSION = 3
 _FEUDAL = "Feudal Age"
 _AVAILABLE = {"available", "requires_research"}
 Row = Mapping[str, Any]
@@ -298,7 +298,7 @@ def _counter(p: Participant, rival: Participant, age: str, span: Window, line: s
             ]
             if compatible:
                 return _finding("finding.counter_check", (p.player, rival.player),
-                                dict(age=age, opposing_line=line, ordered_line=row.line,
+                                dict(age=age, ages=[age], opposing_line=line, ordered_line=row.line,
                                      ordered_root_id=row.root, counter=option.id,
                                      options=[dict(unit_id=ident, required_tech_id=tech_id)
                                               for ident, tech_id in compatible],
@@ -314,6 +314,7 @@ def _within(rows: Sequence[Row], span: Window) -> list[Row]:
 def _military(p: Participant, responder: Participant | None, catalog: Catalog,
               thresholds: Row) -> Iterable[Candidate]:
     reported_upgrades = set()
+    counter_checks: dict[tuple[str, str, int, str], Candidate] = {}
     for age in AGES:
         span = p.window(age)
         if span is None:
@@ -329,7 +330,18 @@ def _military(p: Participant, responder: Participant | None, catalog: Catalog,
                 yield upgrade
         if responder is not None and (matchup := COUNTERS.get(line)) is not None:
             if check := _counter(responder, p, age, span, line, matchup, catalog):
-                yield check
+                params = check.finding["params"]
+                key = (params["opposing_line"], params["ordered_line"], params["ordered_root_id"], params["counter"])
+                # Cada llamada mantiene el mismo par de participantes y recorre las edades en orden.
+                if earlier := counter_checks.get(key):
+                    combined = earlier.finding["params"]
+                    combined["ages"].append(age)
+                    for option in params["options"]:
+                        if option not in combined["options"]:
+                            combined["options"].append(option)
+                else:
+                    counter_checks[key] = check
+    yield from counter_checks.values()
 
 
 def _idle(p: Participant, rival: Participant | None, idle_tc: Mapping, thresholds: Row) -> Iterable[Candidate]:

@@ -193,6 +193,103 @@ class StrategyTests(unittest.TestCase):
                                castle_knight_count=3, plan_knight_count=11, castle_click_s=880).items():
             self.assertEqual(values[key], value)
 
+    def test_recording_end_caps_windows_and_filters_orders_and_arrivals(self):
+        rows = [building("Archery Range", 610), unit("Archer", 640, 2),
+                unit("Archer", 641, 4), tech("Castle Age", 650),
+                unit("Knight", 1300, 4), unit("Knight", 1301, 6)]
+        cases = (
+            (500, None, None, False, False, None, None, 0),
+            (640, 640, None, True, False, 2, None, 0),
+            (1300, 650, 1300, False, True, 6, 4, 4),
+            (1620, 650, 1620, False, False, 6, 10, 10),
+            (2000, 650, 1620, False, False, 6, 10, 10),
+            (None, 650, 1620, False, False, 6, 10, 10),
+        )
+        for duration, opening, transition, opening_cut, transition_cut, archers, knights, plan_knights in cases:
+            with self.subTest(duration=duration):
+                result = self.report(rows, duration_s=duration)
+                player = result["participants"][0]
+                for level, start, end in (("opening", 0, opening), ("transition", CASTLE, transition)):
+                    window = player[level]["window"]
+                    self.assertEqual(window, None if end is None else dict(from_s=start, to_s=end))
+                    if end is None:
+                        self.assertEqual(player[level]["status"], "insufficient_signals")
+                signals = player["signals"]
+                self.assertIs(signals["opening_window_truncated"], opening_cut)
+                self.assertIs(signals["transition_window_truncated"], transition_cut)
+                self.assertEqual(signals["feudal_archer_count"], archers)
+                self.assertEqual(signals["castle_knight_count"], knights)
+                self.assertEqual(signals["plan_knight_count"], plan_knights)
+                self.assertEqual(signals["castle_click_s"], 650 if transition is not None else None)
+                self.assertEqual(signals["castle_arrival_s"], CASTLE if transition is not None else None)
+                self.assertEqual(player["plan"]["window"]["to_s"], duration if duration is not None else 1301)
+                if duration is not None:
+                    for participant in result["participants"]:
+                        for level in TAXONOMY:
+                            if window := participant[level]["window"]:
+                                self.assertLessEqual(window["to_s"], duration)
+        self.assertEqual(self.report(rows, duration_s=640), self.report(
+            rows, duration_s=640, age_arrivals={1: {"Feudal Age": FEUDAL * 1000}},
+        ))
+
+    def test_recording_end_at_nominal_limit_keeps_it_exclusive(self):
+        rows = [building("Archery Range", 610), unit("Archer", 650, 2), tech("Castle Age", 650),
+                unit("Knight", 1620, 4)]
+        for duration, level, count in ((650, "opening", "feudal_archer_count"),
+                                       (1620, "transition", "castle_knight_count")):
+            with self.subTest(level=level):
+                player = self.report(rows, duration_s=duration)["participants"][0]
+                self.assertEqual(player[level]["window"]["to_s"], duration)
+                self.assertIs(player["signals"][f"{level}_window_truncated"], False)
+                self.assertEqual(player["signals"][count], 0)
+
+    def test_clipped_orders_do_not_contribute_to_nominal_military_share(self):
+        rows = [building("Stable", 610), unit("Scout Cavalry", 620, 2), unit("Villager", 631, 100)]
+        investment = summarize(rows, self.catalog, "ok", civs={1: "Aland"}, age_arrivals=ARRIVALS)
+        result = self.report(rows, players=PLAYERS[:1], duration_s=630, investment=investment)
+        self.assertTrue(features(result, 1)["plan_early_aggression"])
+
+    def test_dark_militia_alone_does_not_support_early_aggression(self):
+        militia = unit("Militia", 590, 3)
+        for extra, label in (([], "opening.drush"), ([tech("Castle Age", 800)], "opening.drush_fc")):
+            for has_share in (False, True):
+                with self.subTest(label=label, has_share=has_share):
+                    rows = [militia, *extra]
+                    investment = None
+                    if has_share:
+                        rows.append(unit("Archer", 810))
+                        investment = summarize(rows, self.catalog, "ok", civs={1: "Aland"}, age_arrivals=ARRIVALS)
+                    report = self.report(rows, players=PLAYERS[:1], investment=investment)
+                    player = report["participants"][0]
+                    self.assertEqual([item["id"] for item in player["opening"]["labels"]], [label])
+                    self.assertEqual(player["opening"]["execution"], "not_evaluated")
+                    self.assertEqual("investment_unavailable" not in report["limits"], has_share)
+                    self.assertIsNone(features(report, 1)["plan_early_aggression"])
+        report = self.report([militia, building("Archery Range", 610), unit("Archer", 630, 2)])
+        player = report["participants"][0]
+        self.assertEqual({item["id"] for item in player["opening"]["labels"]}, {"opening.drush", "opening.archers"})
+        evidence, = player["plan"]["evidence"]
+        self.assertEqual((evidence["rule_id"], evidence["t_s"]), ("plan.early_aggression", 630))
+
+    def test_man_at_arms_uses_militia_orders_from_both_ages(self):
+        maa = tech("Man-at-Arms", 610)
+        cases = (
+            ([unit("Militia", 580, 2)], {"opening.maa"}, "classified"),
+            ([unit("Militia", 580), unit("Militia", 620)], {"opening.maa"}, "classified"),
+            ([unit("Militia", 580, 3)], {"opening.maa", "opening.drush"}, "mixed"),
+            ([unit("Militia", 580, 3), tech("Castle Age", 800)],
+             {"opening.maa", "opening.drush_fc"}, "mixed"),
+            ([], set(), "insufficient_signals"),
+            ([unit("Militia", 620, 2), tech("Castle Age", 620)], {"opening.fast_castle"}, "classified"),
+        )
+        for extra, labels, status in cases:
+            with self.subTest(labels=labels):
+                opening = self.report([maa, *extra])["participants"][0]["opening"]
+                self.assertEqual(opening["status"], status)
+                self.assertEqual({item["id"] for item in opening["labels"]}, labels)
+                if "opening.maa" in labels:
+                    self.assertIn("opening_militia", {item["signal"] for item in opening["evidence"]})
+
     def test_unsupported_contexts_and_unknown_map(self):
         for overrides in (
             {"catalog": None}, {"catalog_state": "no_build"}, {"usable": False},
@@ -304,7 +401,7 @@ class StrategyTests(unittest.TestCase):
         self.assertTrue(features(self.report(rows), 1)["opening_scouts"])
         self.assertEqual(result["thresholds"], DEFAULT_THRESHOLDS | overrides)
         self.assertEqual((result["algorithm_version"], result["rules_version"], result["catalog_id"]),
-                         (1, 2, self.catalog.id))
+                         (2, 3, self.catalog.id))
         self.assertEqual(result["limits"], sorted(result["limits"]))
         with self.assertRaises(ValueError):
             self.report(rows, thresholds={"unknown": 10})

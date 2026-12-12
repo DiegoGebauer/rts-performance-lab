@@ -34,6 +34,7 @@ def build_strategy(analysis: StoredAnalysis, orders: list[Row], investment: Row,
         map_name=_text(analysis.header.map),
         usable=analysis.completeness.state == "complete" and analysis.header.header_validated,
         investment=investment,
+        duration_s=_number(analysis.header.duration_s),
     )
 
 

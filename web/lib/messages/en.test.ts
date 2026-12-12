@@ -2,7 +2,8 @@
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import type { components } from "../api-types";
-import { counterNameMessage, evidenceMessage, findingMessage, formatDifference, formatTime, habitMessage, limitMessage, possessive, strategyLabelMessage,
+import { counterNameMessage, evidenceMessage, findingMessage, formatDifference, formatTime, habitMessage,
+  headlineEmptyMessage, levelMessage, limitMessage, possessive, practiceEmptyMessage, signalMessage, strategyLabelMessage,
   strategyMessage, strategyStatusMessage, typeMessage } from "./en.ts";
 
 type Finding = components["schemas"]["ReviewFinding"];
@@ -51,6 +52,39 @@ test("counter options use readable interface labels with a fallback", () => {
   assert.equal(counterNameMessage("skirmisher"), "Skirmishers");
   assert.equal(counterNameMessage("upgraded_militia"), "Upgraded militia");
   assert.equal(counterNameMessage("unrecognized"), "Unknown counter option");
+});
+
+test("counter messages list all affected ages and accept a single legacy age", () => {
+  const params = { ordered_line: "skirmisher", opposing_line: "archer", age: "Feudal Age" };
+  const finding = { ...example("finding.counter_check", params), t_s: 800 };
+  assert.match(findingMessage(finding), /at 13:20 .* in Feudal Age\.$/);
+  assert.match(findingMessage({ ...finding, params: { ...params, ages: ["Feudal Age", "Castle Age"] } }),
+    /in Feudal Age and Castle Age \(first at 13:20\)\.$/);
+});
+
+test("strategy messages describe Dark Age orders and explain truncated windows", () => {
+  assert.equal(strategyLabelMessage("opening.drush"), "Militia ordered in Dark Age");
+  assert.equal(strategyLabelMessage("opening.drush_fc"), "Militia ordered in Dark Age + Fast Castle");
+  assert.equal(signalMessage("opening.drush"), "Militia ordered in Dark Age");
+  const read: components["schemas"]["StrategyRead"] = { status: "insufficient_signals", labels: [] };
+  assert.equal(levelMessage(read), "Insufficient signals");
+  assert.equal(levelMessage(read, true),
+    "Insufficient signals · recording ended before the window closed");
+  assert.equal(levelMessage({ status: "classified", labels: [{ id: "opening.scouts", rule_id: "opening.scouts" }] }, true),
+    "Scouts");
+});
+
+test("empty practice and headline messages explain the review state and identity", () => {
+  assert.equal(practiceEmptyMessage("insufficient", "unknown"), "Not enough recorded data to evaluate practice items.");
+  for (const identity of ["unknown", "recorder"] as const) {
+    assert.equal(practiceEmptyMessage("limited", identity), "Confirm which participant you are to get practice items.");
+  }
+  assert.equal(practiceEmptyMessage("limited", "profile"),
+    "No practice item from the available data. Some sources were unavailable, so not every rule was evaluated.");
+  assert.equal(practiceEmptyMessage("ready", "manual"), "No finding met the conditions for a practice item.");
+  assert.equal(headlineEmptyMessage("limited"), "No headline findings from the available data. Not every rule was evaluated.");
+  assert.equal(headlineEmptyMessage("insufficient"), "There are too few signals for a match review.");
+  assert.equal(headlineEmptyMessage("ready"), "No headline findings for this match.");
 });
 
 test("possessive uses second person for the selected player", () => {

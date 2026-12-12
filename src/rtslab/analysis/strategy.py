@@ -3,10 +3,11 @@
 from collections import Counter, defaultdict
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from math import isfinite
 from operator import eq, ge, lt
 from typing import TYPE_CHECKING, NamedTuple
 
-from .investment import ECONOMIC_UNITS, SUPPORT_UNITS
+from .investment import ECONOMIC_UNITS, SUPPORT_UNITS, summarize
 from .strategy_rules import (
     DEFAULT_THRESHOLDS,
     LEVELS,
@@ -23,13 +24,15 @@ if TYPE_CHECKING:
     from rtslab.knowledge.catalog import Catalog
 
 
-ALGORITHM_VERSION = 1
+ALGORITHM_VERSION = 2
 _TOWERS = frozenset({"Watch Tower", "Guard Tower", "Keep"})
 _MAP_BY_NAME = {name.casefold(): kind for name, kind in MAP_CLASSES.items()}
 _OPERATORS = {"eq": eq, "ge": ge, "lt": lt, "ge_if_known": ge}
 _EVALUATED = frozenset({"classified", "mixed", "ambiguous"})
 _COUNT_WINDOWS = ("dark", "feudal", "castle", "plan")
 _TIMING_KEYS = ("feudal_arrival_s", "castle_click_s", "castle_arrival_s")
+_TRUNCATION_KEYS = ("opening_window_truncated", "transition_window_truncated")
+_NON_AGGRESSIVE_OPENINGS = {"opening.fast_castle", "opening.drush", "opening.drush_fc"}
 
 Scalar = str | int | float | bool | None
 Window = tuple[int, int]
@@ -54,12 +57,6 @@ class Order:
 
 def _seconds(t_ms: int | None) -> float | None:
     return None if t_ms is None else t_ms / 1000
-
-
-def _window(start: int | None, end: int | None) -> dict | None:
-    if start is None or end is None:
-        return None
-    return {"from_s": _seconds(start), "to_s": _seconds(end)}
 
 
 def _known_civ(catalog: "Catalog", civ: str | None) -> bool:
@@ -283,7 +280,7 @@ def _evaluate(level: str, window: dict | None, signals: dict[str, Signal],
                     evidence.append(dict(item, rule_id=rule_id, supports="against"))
 
     if "opening.drush_fc" in signals and level == "opening":
-        superseded = {"opening.drush", "opening.fast_castle"}
+        superseded = {"opening.fast_castle", "opening.drush"}
         labels[:] = [label for label in labels if label["id"] not in superseded]
         contradictions.difference_update(superseded)
 
@@ -298,15 +295,20 @@ def _evaluate(level: str, window: dict | None, signals: dict[str, Signal],
 
 
 def _opening(orders: Sequence[Order], feudal: int | None, castle: int | None, click: int | None,
-             signals: dict[str, Signal], thresholds: Mapping[str, int | float]) -> dict:
+             signals: dict[str, Signal], thresholds: Mapping[str, int | float],
+             duration_s: float | None) -> dict:
     if feudal is None:
         return _evaluate("opening", None, signals, thresholds)
     end = feudal + round(1000 * thresholds["opening_feudal_window_s"])
     end = min(time for time in (end, click, castle) if time is not None)
+    truncated = duration_s is not None and duration_s < end / 1000
     _line_counts(_select(orders, (0, feudal)), "dark", signals)
     feudal_orders = _select(orders, (feudal, end))
     _line_counts(feudal_orders, "feudal", signals)
     signals.update(
+        opening_window_truncated=Signal(truncated),
+        opening_militia=_count(order for order in _select(orders, (0, end))
+                               if order.military_class == "militia"),
         feudal_to_castle_click_s=Signal(_seconds(click - feudal), click) if click is not None else Signal(),
         feudal_fc_military=_count(order for order in feudal_orders
                                   if order.military_class in ("militia", "archer", "scout")),
@@ -316,17 +318,20 @@ def _opening(orders: Sequence[Order], feudal: int | None, castle: int | None, cl
         stable=_present(_named(feudal_orders, "building", ("Stable",))),
         feudal_towers=_count(_named(feudal_orders, "building", _TOWERS)),
     )
-    return _evaluate("opening", _window(0, end), signals, thresholds)
+    window = dict(from_s=0.0, to_s=duration_s if truncated else end / 1000)
+    return _evaluate("opening", window, signals, thresholds)
 
 
 def _transition(orders: Sequence[Order], castle: int | None, signals: dict[str, Signal],
-                thresholds: Mapping[str, int | float]) -> dict:
+                thresholds: Mapping[str, int | float], duration_s: float | None) -> dict:
     if castle is None:
         return _evaluate("transition", None, signals, thresholds)
     end = castle + round(1000 * thresholds["transition_window_s"])
+    truncated = duration_s is not None and duration_s < end / 1000
     castle_orders = _select(orders, (castle, end))
     _line_counts(castle_orders, "castle", signals)
     signals.update(
+        transition_window_truncated=Signal(truncated),
         crossbowman=_present(_named(castle_orders, "tech", ("Crossbowman",))),
         castle_town_centers=_count(_named(castle_orders, "building", ("Town Center",))),
         castle_villager_orders=_present(_named(castle_orders, "unit", ("Villager",))),
@@ -335,20 +340,21 @@ def _transition(orders: Sequence[Order], castle: int | None, signals: dict[str, 
     for order in castle_orders:
         if order.castle_unit:
             unique[order.id].append(order)
-    return _evaluate("transition", _window(castle, end), signals, thresholds,
+    window = dict(from_s=castle / 1000, to_s=duration_s if truncated else end / 1000)
+    return _evaluate("transition", window, signals, thresholds,
                      unique_units={unit_id: _count(group) for unit_id, group in unique.items()})
 
 
-def _participant(orders: Sequence[Order], arrivals: Mapping[str, int], end: int | None,
-                 share: float | None, thresholds: Mapping[str, int | float]) -> dict:
+def _participant(orders: Sequence[Order], arrivals: Mapping[str, int], end_s: float | None,
+                 share: float | None, thresholds: Mapping[str, int | float], duration_s: float | None) -> dict:
     signals: dict[str, Signal] = {}
     feudal, castle, imperial = (arrivals.get(age) for age in ("Feudal Age", "Castle Age", "Imperial Age"))
     click = _castle_click(orders, feudal, castle)
-    opening = _opening(orders, feudal, castle, click, signals, thresholds)
-    transition = _transition(orders, castle, signals, thresholds)
+    opening = _opening(orders, feudal, castle, click, signals, thresholds, duration_s)
+    transition = _transition(orders, castle, signals, thresholds, duration_s)
 
     military_openings = [signals[label["id"]] for label in opening["labels"]
-                         if label["id"] != "opening.fast_castle"]
+                         if label["id"] not in _NON_AGGRESSIVE_OPENINGS]
     times = [signal.t_ms for signal in military_openings if signal.t_ms is not None]
     signals.update(
         military_opening=Signal(bool(military_openings), min(times, default=None)),
@@ -358,11 +364,15 @@ def _participant(orders: Sequence[Order], arrivals: Mapping[str, int], end: int 
     signals.update(_all_in(orders, imperial, start_cutoff))
     if castle is not None:
         signals.update(_switch(orders, castle, round(1000 * thresholds["segment_s"])))
-    if end is not None:
+    plan_window = None
+    if end_s is not None:
         _line_counts(orders, "plan", signals)
-    plan = _evaluate("plan", _window(0, end), signals, thresholds)
+        plan_window = dict(from_s=0.0, to_s=end_s)
+    plan = _evaluate("plan", plan_window, signals, thresholds)
 
     feature_signals: dict[str, Scalar] = dict(zip(_TIMING_KEYS, map(_seconds, (feudal, click, castle))))
+    for name in _TRUNCATION_KEYS:
+        feature_signals[name] = signals.get(name, Signal(False)).value
     for prefix in _COUNT_WINDOWS:
         for line in MILITARY_CLASSES:
             name = f"{prefix}_{line}"
@@ -373,7 +383,7 @@ def _participant(orders: Sequence[Order], arrivals: Mapping[str, int], end: int 
 def classify(orders: Iterable[Mapping], catalog: "Catalog | None", catalog_state: str, *,
              players: Sequence[Mapping], age_arrivals: Mapping[int, Mapping[str, int]],
              map_name: str | None, usable: bool, investment: Mapping | None = None,
-             thresholds: Mapping[str, int | float] | None = None) -> dict:
+             thresholds: Mapping[str, int | float] | None = None, duration_s: float | None = None) -> dict:
     """Aplica las reglas versionadas sin modificar las entradas."""
     overrides = dict(thresholds or {})
     unknown = overrides.keys() - DEFAULT_THRESHOLDS.keys()
@@ -395,13 +405,23 @@ def classify(orders: Iterable[Mapping], catalog: "Catalog | None", catalog_state
 
     grouped: dict[int, list[Mapping]] = defaultdict(list)
     known_players = {item["player"] for item in players}
+    if duration_s is not None and (not isfinite(duration_s) or duration_s <= 0):
+        duration_s = None
+    clipped_players: set[int] = set()
     for order in orders:
         if order["player"] in known_players:
-            grouped[order["player"]].append(order)
-    last_order = max((order["t_ms"] for rows in grouped.values() for order in rows), default=None)
-    last_arrival = max((time for player in known_players for time in age_arrivals.get(player, {}).values()),
-                       default=None)
-    end = max((time for time in (last_order, last_arrival) if time is not None), default=None)
+            # Las ventanas conservan su límite nominal exclusivo sobre estas órdenes ya recortadas.
+            if duration_s is None or order["t_ms"] / 1000 <= duration_s:
+                grouped[order["player"]].append(order)
+            else:
+                clipped_players.add(order["player"])
+    end_s = duration_s
+    if duration_s is None:
+        last_order = max((order["t_ms"] for rows in grouped.values() for order in rows), default=None)
+        last_arrival = max((time for player in known_players for time in age_arrivals.get(player, {}).values()),
+                           default=None)
+        end = max((time for time in (last_order, last_arrival) if time is not None), default=None)
+        end_s = _seconds(end)
 
     participants = []
     for item in sorted(players, key=lambda row: row["player"]):
@@ -409,14 +429,21 @@ def classify(orders: Iterable[Mapping], catalog: "Catalog | None", catalog_state
         if (not usable or catalog_state != "ok" or catalog is None
                 or map_class in {"water", "hybrid"} or not _known_civ(catalog, civ)):
             result = {level: _evaluate(level, None, {}, effective, unsupported=True) for level in LEVELS}
-            result["signals"] = {}
+            result["signals"] = dict.fromkeys(_TRUNCATION_KEYS, False)
         else:
             limits.add("unique_unit_by_castle_building")
-            share = _military_share(investment, player, limits)
+            arrivals = age_arrivals.get(player, {})
+            if duration_s is not None:
+                arrivals = {age: time for age, time in arrivals.items() if time / 1000 <= duration_s}
+            participant_investment = investment
+            if player in clipped_players and investment is not None and investment.get("status") == "ok":
+                participant_investment = summarize(grouped[player], catalog, catalog_state,
+                                                   civs={player: civ}, age_arrivals={player: arrivals})
+            share = _military_share(participant_investment, player, limits)
             if share is None:
                 limits.add("investment_unavailable")
             resolved = _resolve_orders(grouped[player], catalog, civ, limits)
-            result = _participant(resolved, age_arrivals.get(player, {}), end, share, effective)
+            result = _participant(resolved, arrivals, end_s, share, effective, duration_s)
         participants.append(dict(player=player, civ=civ, **result))
 
     return dict(algorithm_version=ALGORITHM_VERSION, rules_version=RULES_VERSION,

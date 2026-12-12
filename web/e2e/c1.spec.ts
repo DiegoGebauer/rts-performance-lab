@@ -38,6 +38,7 @@ test("an insufficient review shows its state and exposes available context", asy
   await page.goto(`/matches/${coachIds.investUnavailable}`);
   await expect(page.getByRole("heading", { name: "Result unknown", exact: true })).toBeVisible();
   await expect(page.getByText("There are too few signals for a match review.")).toBeVisible();
-  await expect(page.locator(".practice-next")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Practise next" })).toBeVisible();
+  await expect(page.locator(".practice-next")).toContainText("Not enough recorded data to evaluate practice items.");
   await expect(page.getByRole("link", { name: "Data & Methodology" })).toBeVisible();
 });

@@ -3,7 +3,7 @@
 from typing import NamedTuple, TypedDict
 
 
-RULES_VERSION = 2
+RULES_VERSION = 3
 DEFAULT_THRESHOLDS: dict[str, int | float] = {
     "opening_feudal_window_s": 600,
     "transition_window_s": 420,
@@ -102,7 +102,7 @@ RULES = (
           Condition("opening.fast_castle", "eq", True),
           contradicts=(_FC_CONTRADICTION,)),
     _rule("opening", "maa", f"{OPENINGS}: maa_rush_light; {GLOSSARY}",
-          Condition("feudal_militia", "ge", "maa_min"),
+          Condition("opening_militia", "ge", "maa_min"),
           Condition("man_at_arms", "eq", True)),
     _rule("opening", "militia_line", GLOSSARY,
           Condition("feudal_militia", "ge", "maa_min"),

@@ -1,7 +1,8 @@
 ﻿"use client";
 
 import Link from "next/link";
-import { ageEventMessage, clickGapMessage, en, findingMessage, levelMessage, typeMessage } from "../lib/messages/en";
+import { ageEventMessage, clickGapMessage, en, findingMessage, headlineEmptyMessage, levelMessage,
+  practiceEmptyMessage, typeMessage } from "../lib/messages/en";
 import { detailPath } from "./match";
 import { EvidenceTag, Panel, PlayerKey } from "./obsidian";
 import { ComparisonTable, type ComparisonRow } from "./obsidian/comparisons";
@@ -27,9 +28,9 @@ export function Review() {
   const gapLabel = Array.isArray(clicks) && typeof clicks[0] === "number" && typeof clicks[1] === "number"
     && typeof gap?.params.age === "string" ? clickGapMessage(gap.params.age, Math.abs(clicks[0] - clicks[1])) : null;
   const strategies = visible.flatMap((player) => {
-    const read = match.strategy.participants.find((row) => row.player === player.id)
-      ?? review.strategy.find((row) => row.player === player.id);
-    return read ? [{ player, read }] : [];
+    const strategy = match.strategy.participants.find((row) => row.player === player.id);
+    const read = strategy ?? review.strategy.find((row) => row.player === player.id);
+    return read ? [{ player, read, signals: strategy?.signals }] : [];
   });
   const duration = numeric(header.duration_s);
   const lanes = visible.map((player) => {
@@ -80,22 +81,22 @@ export function Review() {
           <strong>{findingMessage(item, context)}</strong>
           <EvidenceTag evidence={item.evidence} />
         </li>)}
-      </ul> : <p className="empty">{review.state === "insufficient" ? en.noReview : en.noFindings}</p>}
+      </ul> : <p className="empty">{headlineEmptyMessage(review.state)}</p>}
       {/* What can I practise next? */}
-      {practice.length > 0 && <section className="practice-next">
+      <section className="practice-next">
         <h3>{en.practise}</h3>
-        <ul>{practice.map((item) => <li key={item.priority}>
+        {practice.length > 0 ? <ul>{practice.map((item) => <li key={item.priority}>
           {findingMessage(item, context)} <EvidenceTag evidence={item.evidence} />
-        </li>)}</ul>
-      </section>}
+        </li>)}</ul> : <p className="empty">{practiceEmptyMessage(review.state, match.identity.state)}</p>}
+      </section>
     </Panel>
     {/* What opening, transition and plan do each participant’s orders suggest? */}
     {strategies.length > 0 && <Panel title={en.strategyRead}
       actions={<Link href={detailPath(id, "strategy")}>{en.strategy}</Link>}>
       <p className="caption strategy-marker"><strong>{en.experimental}</strong> <EvidenceTag evidence="estimated" /></p>
-      <ul className="strategy-summary">{strategies.map(({ player, read }) => <li key={player.id}>
+      <ul className="strategy-summary">{strategies.map(({ player, read, signals }) => <li key={player.id}>
         <PlayerKey player={player} />{levels.map((level) => <span key={level}>
-          <small>{en[level]}</small>{levelMessage(read[level])}
+          <small>{en[level]}</small>{levelMessage(read[level], signals?.[`${level}_window_truncated`] === true)}
         </span>)}
       </li>)}</ul>
     </Panel>}

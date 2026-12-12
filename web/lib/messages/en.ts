@@ -2,6 +2,8 @@
 
 type Read = components["schemas"]["StrategyRead"];
 type Finding = components["schemas"]["ReviewFinding"];
+type ReviewState = components["schemas"]["Review"]["state"];
+type IdentityState = components["schemas"]["Identity"]["state"];
 type Params = Record<string, unknown>;
 type MessageContext = {
   playerName?: (player: number) => string;
@@ -55,7 +57,8 @@ const limits = {
 export const limitMessage = (id: string) => lookup(limits, id, "A limit applies to this analysis.");
 
 const labels = {
-  "opening.drush": "Drush", "opening.fast_castle": "Fast Castle", "opening.drush_fc": "Drush FC",
+  "opening.drush": "Militia ordered in Dark Age", "opening.fast_castle": "Fast Castle",
+  "opening.drush_fc": "Militia ordered in Dark Age + Fast Castle",
   "opening.maa": "Men-at-Arms", "opening.militia_line": "Militia line", "opening.archers": "Archers",
   "opening.scouts": "Scouts", "opening.skirms_spears": "Skirms + Spears", "opening.trush": "Tower rush",
   "transition.knights": "Knights", "transition.crossbows": "Crossbows", "transition.camels": "Camels",
@@ -197,7 +200,7 @@ const counterNames: Record<string, string> = {
 };
 export const counterNameMessage = (id: unknown) => typeof id === "string"
   ? lookup(counterNames, id, "Unknown counter option") : "Unknown counter option";
-export const signalMessage = (signal: string) => signal.replaceAll("_", " ");
+export const signalMessage = (signal: string) => lookup(labels, signal, signal.replaceAll("_", " "));
 export const unitLineMessage = (name: string, grouped: boolean) => grouped ? `${name} line` : name;
 export const ageEventMessage = (age: string, kind: "click" | "arrival") => `${age} ${kind === "click" ? "click" : "arrival"}`;
 export const clickGapMessage = (age: string, seconds: number) => `${age} click gap · ${formatTime(seconds)}`;
@@ -233,8 +236,24 @@ export const idleIssueMessage = (issue: string) => lookup({
 export const earlierLaterMessage = (seconds: number, earlier: boolean) =>
   seconds === 0 ? "At the same time" : `${formatNumber(seconds)} s ${earlier ? "earlier" : "later"}`;
 
-export function levelMessage(read: Read | undefined) {
+export function practiceEmptyMessage(state: ReviewState, identity: IdentityState) {
+  if (state === "insufficient") return "Not enough recorded data to evaluate practice items.";
+  if (identity !== "manual" && identity !== "profile") return "Confirm which participant you are to get practice items.";
+  if (state === "limited") return "No practice item from the available data. Some sources were unavailable, so not every rule was evaluated.";
+  return "No finding met the conditions for a practice item.";
+}
+
+export function headlineEmptyMessage(state: ReviewState) {
+  if (state === "insufficient") return en.noReview;
+  if (state === "limited") return "No headline findings from the available data. Not every rule was evaluated.";
+  return en.noFindings;
+}
+
+export function levelMessage(read: Read | undefined, truncated = false) {
   if (!read) return evidence.unknown;
+  if (read.status === "insufficient_signals" && truncated) {
+    return "Insufficient signals · recording ended before the window closed";
+  }
   const names = read.labels.map((item) => strategyLabelMessage(item.id)).join(" + ");
   const state = strategyStatusMessage(read.status);
   return read.status === "classified" && names ? names : [state, names].filter(Boolean).join(" · ");
@@ -298,7 +317,13 @@ const messages: Record<string, Render> = {
   "finding.counter_check": (p, [first, second], context, finding) => {
     const ordered = typeof p.ordered_root_id === "number" ? context.unitName?.(p.ordered_root_id) : undefined;
     const rival = second === "You" ? "your" : `${second}’s`;
-    return `${first} ordered ${ordered ?? line(p.ordered_line)}${finding.t_s == null ? "" : " at " + time(finding.t_s)} during ${rival} ${line(p.opposing_line)} window in ${text(p.age, "this age")}.`;
+    const ages = Array.isArray(p.ages) ? p.ages.filter((age): age is string => typeof age === "string" && !!age) : [];
+    const when = finding.t_s == null ? "" : ` at ${time(finding.t_s)}`;
+    if (ages.length > 1) {
+      const ageList = new Intl.ListFormat("en").format(ages);
+      return `${first} ordered ${ordered ?? line(p.ordered_line)} during ${rival} ${line(p.opposing_line)} windows in ${ageList}${when ? ` (first${when})` : ""}.`;
+    }
+    return `${first} ordered ${ordered ?? line(p.ordered_line)}${when} during ${rival} ${line(p.opposing_line)} window in ${ages[0] ?? text(p.age, "this age")}.`;
   },
   "finding.villager_production_gap": (p, [name, rival]) => {
     const gap = typeof p.gap_s === "number"

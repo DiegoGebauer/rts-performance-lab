@@ -43,7 +43,7 @@ class ReviewRoutesTests(TestCase):
         investment = summarize(orders, knowledge, state, civs={1: "Demo Civ", 2: "Demo Civ"},
                                age_arrivals=arrivals)
         strategy = classify(orders, knowledge, state, players=players, age_arrivals=arrivals,
-                            map_name="Arabia", usable=True, investment=investment)
+                            map_name="Arabia", usable=True, investment=investment, duration_s=2400)
         expected = review(dict(
             players=players, me=2, duel_confirmed=True, map_name="Arabia", duration_s=2400,
             ages={1: {"Feudal Age": dict(click_s=470, arrival_s=600),
@@ -61,6 +61,8 @@ class ReviewRoutesTests(TestCase):
         self.assertEqual(left["opening"]["status"], "mixed")
         self.assertEqual(right["opening"]["status"], "ambiguous")
         self.assertEqual(right["transition"]["status"], "insufficient_signals")
+        self.assertEqual(left["plan"]["window"]["to_s"], 2400)
+        self.assertIs(left["signals"]["transition_window_truncated"], False)
         self.assertEqual({item["supports"] for item in right["opening"]["evidence"]}, {"for", "against"})
 
     def test_fixture_contexts(self):

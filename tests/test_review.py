@@ -5,7 +5,9 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Any
 import unittest
+from unittest.mock import patch
 
+from rtslab.analysis.counters import COUNTERS, CounterOption, Matchup
 from rtslab.analysis.investment import summarize
 from rtslab.analysis.review import REVIEW_ALGORITHM_VERSION, review
 from rtslab.analysis.review_rules import DEFAULT_THRESHOLDS, REVIEW_RULES_VERSION, RULES
@@ -65,7 +67,7 @@ def recalculated(facts: dict[str, Any]) -> dict[str, Any]:
                                     civs={p["player"]: p["civ"] for p in facts["players"]}, age_arrivals=arrivals)
     facts["strategy"] = classify(facts["orders"], facts["catalog"], facts["catalog_state"], usable=True,
                                  players=facts["players"], age_arrivals=arrivals, map_name=facts["map_name"],
-                                 investment=facts["investment"])
+                                 investment=facts["investment"], duration_s=facts["duration_s"])
     return facts
 
 
@@ -276,6 +278,7 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(item["players"], [1, 2])
         self.assertEqual(item["t_s"], 800)
         self.assertEqual(item["params"]["counter"], "skirmisher")
+        self.assertEqual(item["params"]["ages"], [FEUDAL])
         self.assertEqual(item["params"]["rule_status"], "hypothesis")
         self.assertFalse(any(finding["params"].get("finding_id") == id_ for finding in report["findings"]))
         self.facts["orders"].append(unit(KNIGHT, 820, 4, player=2))
@@ -291,6 +294,31 @@ class ReviewTests(unittest.TestCase):
         self.check(id_, 0)
         self.facts["orders"] = None
         self.check(id_, 0)
+
+    def test_counter_checks_group_only_matching_lines_and_counters_across_ages(self):
+        feudal = [unit(ARCHER, 720, 4, player=2), unit(SKIRM, 800, 2)]
+        self.facts["orders"] = [*feudal, unit(ARCHER, 1350, 4, player=2), unit(SKIRM, 1400, 2)]
+        id_ = "finding.counter_check"
+        item, = entries(review(self.facts), id_)
+        self.assertEqual(item["params"]["ages"], [FEUDAL, CASTLE])
+        self.assertEqual((item["params"]["age"], item["t_s"]), (FEUDAL, 800))
+        self.assertEqual(item["params"]["options"], [dict(unit_id=SKIRM, required_tech_id=None)])
+
+        for rival, response in ((ARCHER, KNIGHT), (KNIGHT, SPEAR)):
+            with self.subTest(rival=rival, response=response):
+                self.facts["orders"] = [*feudal, unit(rival, 1350, 4, player=2), unit(response, 1400, 2)]
+                first, second = entries(review(self.facts), id_)
+                self.assertEqual([first["params"]["ages"], second["params"]["ages"]], [[FEUDAL], [CASTLE]])
+
+    def test_counter_checks_union_options_unlocked_in_later_ages(self):
+        self.facts["orders"] = [unit(SCOUT, 720, 4, player=2), unit(SPEAR, 800, 2),
+                                unit(SCOUT, 1350, 4, player=2), unit(SPEAR, 1400, 2)]
+        matchup = Matchup((CounterOption("synthetic_spear_line", (SPEAR, PIKE)),))
+        with patch.dict(COUNTERS, {"scout": matchup}):
+            item, = entries(review(self.facts), "finding.counter_check")
+        self.assertEqual(item["params"]["ages"], [FEUDAL, CASTLE])
+        self.assertEqual(item["params"]["options"], [dict(unit_id=SPEAR, required_tech_id=None),
+                                                    dict(unit_id=PIKE, required_tech_id=PIKEMAN)])
 
     def test_base_button_counter_reports_required_tech_and_checks_unlock_at_order(self):
         self.facts["orders"] = [unit(KNIGHT, 1350, 9, player=2), unit(SPEAR, 1390, 5)]
@@ -394,6 +422,7 @@ class ReviewTests(unittest.TestCase):
         report = review(self.facts)
         self.assertEqual(report["headline"], [])
         self.assertEqual(report["practice"], [])
+        self.assertFalse(any(item["type"] == "recommendation" for item in report["findings"]))
         self.assertEqual(len(report["strategy"]), 4)
         for item in report["findings"]:
             self.assertEqual(len(item["players"]), 1)
@@ -456,7 +485,7 @@ class ReviewTests(unittest.TestCase):
         expected = review(self.facts)
         self.assertEqual(expected["review_algorithm_version"], REVIEW_ALGORITHM_VERSION)
         self.assertEqual(expected["review_rules_version"], REVIEW_RULES_VERSION)
-        self.assertEqual((REVIEW_ALGORITHM_VERSION, REVIEW_RULES_VERSION), (2, 2))
+        self.assertEqual((REVIEW_ALGORITHM_VERSION, REVIEW_RULES_VERSION), (3, 3))
         self.assertEqual(expected["thresholds"], DEFAULT_THRESHOLDS)
         self.assertEqual(self.facts["catalog"].data, initial["catalog"].data)
         self.assertEqual({k: v for k, v in self.facts.items() if k != "catalog"},
