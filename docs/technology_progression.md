@@ -65,3 +65,6 @@ Componente del **Game State Engine** (`research/game_state_engine.md`), que sust
 - Reglas del proyecto: versionado del algoritmo, evidencia visible y ningún dato ausente como 0.
 
 No empieza sin aprobación; depende de K2 para los tiempos y de la decisión sobre P1 (cancelaciones y rechazos).
+
+## Actualización 2026-12-13
+El nivel 2 está integrado en el producto. Un nivel 3 experimental (orden + duración nominal) y la inferencia por sucesor existen en el Game State Engine, sin conectar: [game_state_engine.md](game_state_engine.md). La cola nominal **no** sirve para fechar investigaciones (H8).

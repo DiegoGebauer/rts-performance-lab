@@ -6,8 +6,8 @@ Actualizado: 2026-12-13. Contrastado con el repositorio local; los resultados de
 | Elemento | Estado |
 |---|---|
 | Rama activa | `feature/alpha-03-p0`, con los commits de la fase 0.3 por delante de `main`; se publica en `origin` (repositorio privado) al cerrar cada bloque auditado |
-| Último commit de código | `d908cfd` (geometría de amenaza y territorio, experimental y sin conectar al producto); último cambio visible en el producto: `8e26ae4` (#27) |
-| Integraciones recientes | C2b.5a en `1b40afc`, C2b.5b en `c4a3730`, GS-T nivel 2 en `8632dfc`, #27 en `8e26ae4`, PoC espacial en `85272fa`, recursos y mapa en `eab46f5`, Knowledge esquema 4 en `c3fc248`, espacial fase 3 en `d908cfd` |
+| Último commit de código | `ee7522f` (Game State fase 1, experimental y sin conectar al producto); último cambio visible en el producto: `8e26ae4` (#27) |
+| Integraciones recientes | C2b.5a en `1b40afc`, C2b.5b en `c4a3730`, GS-T nivel 2 en `8632dfc`, #27 en `8e26ae4`, PoC espacial en `85272fa`, recursos y mapa en `eab46f5`, Knowledge esquema 4 en `c3fc248`, espacial fase 3 en `d908cfd`, Game State fase 1 en `ee7522f` |
 | `main` | `f8a6503`, baseline de Alpha 0.1, igual que `origin/main` |
 | Alpha 0.2 | `feature/alpha-02-ui` (`611b8e9`, publicada). PR #1 abierto según ROADMAP; no se consultó GitHub |
 | Dependencia | La fase 0.3 nace de 0.2: no puede integrarse antes que el PR #1 |
@@ -51,7 +51,7 @@ catálogo por build (data/knowledge) → analysis/ (inversión, estrategia, revi
 | **Reconstruido** | Inicio efectivo y espera de cola de una edad, ganador, modo, línea militar de una orden, paso de mejora de una investigación ordenada, composición ordenada |
 | **Estimado** | Idle TC, inversión nominal, lecturas de estrategia |
 | **Hipótesis estratégica** | Counters, alternativas, apertura y plan (experimentales) |
-| **No disponible hoy** | Recursos recolectados o flotantes, aldeanos vivos y ociosos, producción completada, mejoras completadas, bajas, daño, valor del ejército vivo, housed, posiciones de unidades, combates |
+| **No disponible en el producto** | Recursos recolectados o flotantes, aldeanos vivos y ociosos, producción completada, mejoras completadas, bajas, daño, valor del ejército vivo, housed, posiciones de unidades, combates. El Game State experimental solo **estima** producción creada y finalizaciones |
 
 Una orden de producción, construcción o investigación **no** demuestra que se completara.
 
@@ -143,6 +143,7 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 | Fuente | Alcance | Qué demuestra |
 |---|---|---|
 | SAGE (CC0), 10 candidatas; 3 a 1 s | Build 175278, Arabia 1v1, ELO 2100–2300 | BUILD 900/900, colas 1 601/1 601, RESEARCH 251/251, edades 36/36, `amount` total; órdenes = 56–94 % de la producción real |
+| SAGE, Game State (1 de desarrollo, 9 de evaluación) | Ídem; catálogo de otro build | Hipótesis H1–H10 de [game_state_engine.md](game_state_engine.md) |
 | Observaciones manuales propias | 10 partidas de desarrollo y 1 independiente | Error de Idle TC v1 |
 | Pruebas del usuario con partidas reales | W1, R1, C1, I1.3, C2b.4, la partida Romans contra Lithuanians y GS-T nivel 2 | Utilidad percibida y defectos de presentación; no precisión |
 | Fixtures sintéticos | S1, revisión, API y web | Comportamiento de las reglas; no precisión en partidas reales |
@@ -150,14 +151,14 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 Sin demostrar: equivalencia entre los builds 175278 y 188329, validez para 800–1600 de ELO, precisión de S1 y del Coach. SAGE es referencia experimental y vive fuera de Git en `data/external/`.
 
 ## Estado de las pruebas
-Resultados de Spatial Intelligence fase 3 (2026-12-13), sobre el árbol de `d908cfd`:
+Resultados de Game State fase 1 (2026-12-13), sobre el árbol de `ee7522f`:
 
 | Suite | Resultado | Registro |
 |---|---|---|
-| Núcleo | 306 ejecutadas, 5 omitidas, sin fallos | SI fase 3 |
-| API | 59 ejecutadas, 4 omitidas, sin fallos | SI fase 3 |
+| Núcleo | 324 ejecutadas, 5 omitidas, sin fallos | Game State fase 1 |
+| API | 59 ejecutadas, 4 omitidas, sin fallos | Game State fase 1 |
 | Web | Sin cambios web ni nueva ejecución. Unitarias 28 pasan (#27); typecheck, lint y e2e: último resultado en GS-T nivel 2 (e2e 36 pasan, 1 omitida) | #27 y GS-T nivel 2 |
-| Pyright | `src`, `tests` y `scripts`: 109 en la base y 109 ahora, 0 nuevos. `api` no cambió (3 preexistentes, #27) | SI fase 3 |
+| Pyright | `src`, `tests` y `scripts`: 109 en la base y 109 ahora, 0 nuevos. `api` no cambió (3 preexistentes, #27) | Game State fase 1 |
 
 - El núcleo se ejecuta en el worktree o en una copia limpia, nunca en el repositorio principal. Las pruebas con partidas reales se omiten salvo `RTSLAB_ALLOW_PRIVATE_RECORDINGS=1`, que solo define el usuario.
 - Dos pruebas de Streamlit fallan en el entorno local con assets y datos reales (decisión 43).
@@ -175,15 +176,30 @@ Resultados de Spatial Intelligence fase 3 (2026-12-13), sobre el árbol de `d908
 - Dos errores de Pyright preexistentes en `api/tests/coach_fixtures.py:298` (`str | None` pasado donde se espera una ruta; uno por `__new__` y otro por `__init__`). Solo afectan a fixtures.
 - El análisis del producto no consume aún tributos, murallas, bengalas ni patrones de actividad militar. El laboratorio espacial sí usa las órdenes de muralla.
 
-## Game State Engine (no implementado)
-Matriz y pruebas P1–P9, todas sin aprobar o sin ejecutar: [game_state_engine.md](../research/game_state_engine.md).
+## Game State Engine (fase 1, experimental y sin conectar)
+`analysis/game_state.py`, **algoritmo 1** (`ee7522f`, 2026-12-13). Contrato, resultados y límites: [game_state_engine.md](game_state_engine.md). No lo consume la API, la web, Strategy, Investment, Idle TC ni el Coach.
+
+| Capacidad | Evidencia | Evaluación (9 partidas SAGE 175278) |
+|---|---|---|
+| Enlace `BUILD` ↔ ID de instancia | reconstruido | 301/301 correctos; cubre 301 de 1349 entidades de edificio (incluye murallas y auxiliares) |
+| Edificio terminado por su uso | corroborado | 41/41 (2 partidas a 1 s) |
+| Cotas inferiores de unidades y aldeanos creados | corroborado | 0 violaciones de 408; 85 % y 48 % de la verdad |
+| Unidades creadas por cola nominal | estimado | MAE aldeanos 1,38 (baseline 4,73), militares 0,78 (1,21); sesgo positivo que crece con el tiempo |
+| Fin de construcción | estimado | Mediana 4,2 s, 84 % a ≤ 20 s (2 partidas) |
+| Fin de tecnología (orden + duración) | estimado | Mediana 0,8 s, 91 % a ≤ 15 s (2 partidas) |
+| Requisito terminado por su sucesor | reconstruido | 12/12 (2 partidas) |
+
+**Rechazado:** la cola para fechar investigaciones, `ordered` como máximo de militares (unidades que salen en pareja) y `SYNC` (`obj_count`, `total_res`) como estado más allá del primer tercio.
+
+**Desconocido:** población viva y capacidad, bloqueo, existencias por recurso, recolección, bajas, daño, combates y posiciones.
+
+**Sin verificar:** 68.9 / 188329, ELO fuera de 2100–2300 y mapas distintos de Arabia.
 
 | Componente futuro | Qué necesita |
 |---|---|
-| Technology State Engine | Nivel 2 (órdenes) integrado. Falta estado estimado → confirmado; depende de bonificaciones verificadas y de cancelaciones/rechazos ([estudio](technology_progression.md)) |
-| Población y housed | Edificios terminados y capacidad (P8); hoy no reconstruible ([estudio](../research/housed_time.md)) |
+| Cancelaciones y rechazos | P1; limita las colas y el Idle TC |
+| Población y housed | Capacidad verificada y casas terminadas (P8) ([estudio](../research/housed_time.md)) |
 | Recursos | Solo una cota inferior débil, por medir (P6) |
-| Aldeanos y producción real | Modelo o fuente de estado (P5, P7); ML solo tras agotar lo determinista |
 | Bajas, daño, combates | Fuente autorizada o simulación; sin vía actual |
 
 ## Análisis espacial
@@ -211,6 +227,8 @@ Matriz y pruebas P1–P9, todas sin aprobar o sin ejecutar: [game_state_engine.m
 | Activar el catálogo de esquema 4 | Decisión del Product Owner |
 | Aplicar bonificaciones a cálculos | Verificación una a una y un encargo nuevo |
 | Comprobar lo espacial en 188329 | Product Owner: partida de referencia y otra |
+| Comprobar el informe de estado temporal en 68.9 | Product Owner: una partida propia ([cómo](game_state_engine.md)) |
+| Game State fase 2: cancelaciones, más enlaces, capacidad | P1 y esa comprobación |
 | Validar las categorías de recursos fuera de la muestra conocida | Partidas no usadas y, para la caza, separar la fauna sin comida |
 | Calibrar las hipótesis espaciales | Partidas etiquetadas por una persona |
 | Conectar lo espacial a Strategy y Coach | Esa comprobación y un encargo nuevo |
@@ -221,7 +239,7 @@ En cada caso manda el código o el commit:
 | Documento | Dice | Vigente |
 |---|---|---|
 | `README.md`, `ARCHITECTURE.md` | Producto Streamlit, sin análisis militar | Web + API con estrategia, inversión y revisión |
-| `docs/technology_progression.md` | Estudio sin implementar | Nivel 2 integrado; niveles 3 y 4 sin implementar |
+| `docs/technology_progression.md` | Estudio sin implementar | Nivel 2 integrado; estado estimado experimental en el Game State, sin conectar |
 | `docs/next_task.md` | Proponer K1 | K1 integrado (`3c3cb5f`) |
 | `docs/web_quickstart.md` | Informe y secciones en español | Cinco pestañas en inglés |
 | `AGENTS.md` | La UI actual sigue en español | Vistas de partida en inglés; portada y Ajustes en español |

@@ -103,3 +103,11 @@ Conclusión: una cota **estrictamente válida** solo admite gasto seguro e ingre
 
 ## Límites
 Sin acceso a memoria, inyección, elusión, scraping no autorizado ni asistencia en vivo. Sin aplicaciones externas para los usuarios. SAGE es referencia experimental, no verdad absoluta, y no representa todavía a 800–1600 ni al build 188329.
+
+## Fase 1: reconstrucción temporal (2026-12-13)
+Implementada y medida; contrato y resultados en [../docs/game_state_engine.md](../docs/game_state_engine.md). Actualiza esta matriz solo en lo experimental:
+- **Reconstruible y validado en 175278:** ID de instancia de parte de los edificios, edificio terminado por su uso, cotas inferiores de unidades creadas.
+- **Estimable y validado en 175278:** unidades creadas (cola nominal), fin de construcción y de tecnologías.
+- **Sin cambios (clase 6):** población viva, existencias, bajas, daño.
+- **`SYNC`:** `obj_count` y `total_res` rechazados como estado más allá del primer tercio; los demás campos no tienen unidad interpretable.
+- **Pruebas:** P5 sigue sin ejecutar y no hizo falta ML para superar los baselines; P1, P3, P4, P6, P7 y P8 siguen abiertas. P1 gana prioridad: las órdenes rechazadas o canceladas son el principal error de las colas.
