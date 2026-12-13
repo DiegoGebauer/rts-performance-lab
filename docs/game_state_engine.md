@@ -82,6 +82,17 @@ El sesgo sigue siendo positivo y creciente: quedan las órdenes que el juego no 
 
 **Ablación (MAE aldeanos / militares, evaluación):** completo 1,20 / 0,38; sin cancelaciones 1,36 / 0,70; sin modificadores 1,20 / 0,47. Cómputo: unas décimas de segundo por partida.
 
+### Tras aceptar `SPECIAL` con byte 25 = 1 (`e9ac128`, 2026-12-13)
+
+Las tablas anteriores son las de la fase 2, sin este cambio. Al repetir el validador, los `SPECIAL` no reconocidos de `02117` y `02684` pasan de 2 a 0, y las dos cancelaciones nuevas retiran un aldeano que estaba en cola (no son falsas). Precisión 33/33 y recall 13/14 sin cambios.
+
+| Estimación (evaluación) | Antes | Después |
+|---|---|---|
+| H15, MAE de aldeanos | 1,201 | 1,179 |
+| H16 (desactivada) | 1,620 | 1,642 |
+| H17 (no se usa) | 1,198 | 1,205 |
+| H19, mediana cota/verdad | 1,121 | 1,114 |
+
 ## Resultados de la fase 1 (baseline)
 Mismas partidas y catálogo; criterios en [tasks/game_state_1.md](tasks/game_state_1.md). Las hipótesis con resolución de 1 s usan 2 partidas.
 

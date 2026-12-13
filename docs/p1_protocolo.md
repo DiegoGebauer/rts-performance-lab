@@ -142,4 +142,4 @@ El informe lista, con el reloj de juego, cada pedido, cancelación, investigaci�
 - **Huecos de 30 s:** separan los pasos en el tiempo, de modo que cada orden de la grabación se empareja sin ambigüedad con un paso de la hoja.
 
 ## 9. Casos pendientes observados en 68.9
-- **`SPECIAL` no reconocido** (2026-12-13): en la comprobación funcional del informe sobre una partida propia de 35:18 apareció un `SPECIAL` cuya estructura no coincide con la medida en 67.2. El motor no lo usa. Puede ser una orden con otra longitud o un cambio de formato. Ejecuta `scripts/p1_diagnose.py` sobre esa partida y envía la sección de acciones no reconocidas (solo contiene la acción, su reloj y sus bytes).
+- **`SPECIAL` no reconocido** (2026-12-13): en la partida propia de 35:18 aparece un `SPECIAL` que ningún lector reconoce. **No es la variante de byte 25** (orden encadenada): el lector táctico ya la aceptaba cuando se vio, y desde entonces también el del Game State. La causa sigue desconocida. Ejecuta `scripts/p1_diagnose.py` sobre esa partida y envía la sección «Comandos de juego con formato no reconocido» (solo contiene la acción, su reloj y sus bytes).

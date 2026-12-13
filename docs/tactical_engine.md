@@ -1,4 +1,4 @@
-# Tactical Intelligence (experimental, algoritmo 1)
+# Tactical Intelligence (experimental, algoritmo 2)
 
 Analiza **dónde, cuándo y contra qué objetivos aparentes** dio órdenes militares cada jugador. Una grabación contiene órdenes, no estado: nada aquí es una posición real, un combate, una baja ni una intención. No está conectado al producto (ni API, ni web, ni Coach).
 
@@ -18,16 +18,17 @@ Solo 1v1 con final confirmado. `--catalog` es opcional (líneas de mejora, alcan
 |---|---|
 | `ingest/unit_commands.py` | Decodifica las selecciones de 19 tipos de comando, con el mismo `seq` que `events.parse`. No toca el parser productivo |
 | `analysis/military.py` | Dueño, clase, familia y grupos de las entidades |
-| `analysis/tactical.py` | Señales, episodios, eventos, momentos y contrato `tactical.experimental/1` |
+| `analysis/tactical.py` | Señales, episodios, eventos, momentos amplios y contrato `tactical.experimental/1` |
+| `analysis/tactical_review.py` | Puntos de revisión (`review/1`) |
 | `analysis/tactical_map.html`, `scripts/tactical_report.py` | Laboratorio |
-| `scripts/validate_tactical_sage.py` | Validación T1–T14 |
+| `scripts/validate_tactical_sage.py` | Validación T1–T14, RV1, RV2 y variante; `--manifest` para partidas nuevas |
 
 ## Datos recuperados (build 175278 / save 67.2)
 
 - **Selecciones de unidades** por comando, con destino, objetivo, puntos de ruta, formación, postura y orden especial.
 - **Selecciones reutilizadas:** `MOVE` y `ORDER` con contador −1 repiten la última selección de ese par de comandos del mismo jugador. `mgz` las devuelve vacías: son dos tercios de los movimientos (9 058 de 13 662 en evaluación). Recuperadas, coinciden 9 058/9 058 en `MOVE` y 1 330/1 331 en `ORDER` (en el caso restante la referencia tiene una unidad menos). Un `MOVE` de la grabación no aparece en la referencia.
 - `SPECIAL` y `UNGARRISON`: `mgz` lee sus IDs un byte antes.
-- `SPECIAL` byte 25: vale 0 o 1. Significado sin verificar. **El lector del Game State exige 0** y descarta los demás.
+- `SPECIAL` byte 25: es «extend» (orden encadenada). Coincide con la referencia SAGE en 935 de 935 (4 con 1, 931 con 0). Desde `e9ac128` lo aceptan los dos decodificadores; los demás campos se siguen validando igual.
 
 **Sin recuperar:** posiciones reales de las unidades, tipo de la mayoría de las unidades, combates, bajas, daño, recursos.
 
@@ -36,11 +37,15 @@ Solo 1v1 con final confirmado. `--catalog` es opcional (líneas de mejora, alcan
 | Dato | Regla | Evidencia |
 |---|---|---|
 | Dueño | El jugador que selecciona el ID; cabecera para objetos iniciales | `reconstructed` / `observed` |
-| Clase | Aldeano (construye, repara o recolecta), edificio (produce, investiga), militar (formación, postura, patrulla…), animal (cabecera); si no, `unknown` | `reconstructed` |
+| Clase | Aldeano (construye, repara o recolecta), edificio (produce, investiga), militar (formación, postura, patrulla, mover con ataque, autoexplorar…), animal (cabecera); si no, `unknown` | `reconstructed` |
 | Familia | Solo si hasta su primera selección el jugador había pedido una única línea militar | `reconstructed` |
 | Grupo | Selecciones sucesivas con Jaccard ≥ 0,5 en 120 s | `reconstructed` |
 
 Una unidad que deja de aparecer en los comandos **no** es una baja.
+
+El laboratorio separa los **IDs distintos asociados al grupo durante toda su existencia** de los **IDs de una orden concreta**, con sus clases, familias y sin clasificar. Ninguna de las dos cifras es el tamaño del ejército: las unidades vivas son desconocidas.
+
+**Clases desconocidas.** `DE_ATTACK_MOVE` (69/69) y `DE_AUTOSCOUT` (9/9) eran militares en la referencia y ahora cuentan como señal; en SAGE solo ganan **una** entidad. La orden 8 de `SPECIAL` como indicio de aldeano se descartó: acertaba 29 de 46. La mayoría de las desconocidas solo aparecen en `MOVE`, `ORDER` y `SPECIAL`, y ampliar más la cobertura pide datos que la grabación no trae.
 
 ## Señales y eventos
 
@@ -53,6 +58,20 @@ Una orden militar es *candidata a contacto* si apunta a un objeto rival identifi
 | `early_aggression`, `defensive_response`, `counter_activity`, `reinforcement`, `target_shift`, `withdrawal`, `multi_front` | hipótesis | sin validar (sin referencia posible; ver [tactical_labeling.md](tactical_labeling.md)) |
 
 Cada evento lleva `id, type, claim, evidence, validation, player, start_ms, end_ms, zone, entities, target, supporting, contradicting, limitations, algorithm_version`. Los identificadores están en inglés y el texto visible sale de la plantilla.
+
+## Episodios, deduplicación y puntos de revisión
+
+Un episodio puede durar minutos sin ser un error: en la partida de desarrollo hay episodios de 199 s con órdenes cada pocos segundos en la misma zona, y los combates de referencia duran 74–129 s. Por eso **no se parten**: se marcan momentos dentro de ellos.
+
+| Nivel | Qué es | Estado |
+|---|---|---|
+| Episodio | Órdenes candidatas encadenadas (≤ 30 s, ≤ 20 casillas) | Sin cambios |
+| Momento amplio | Agrupación de eventos del algoritmo 1 | **Baseline**, idéntico al anterior |
+| Punto de revisión | Instante con un cambio concreto; ventana de −10 s a +30 s | `review_suggestion`, sin validar |
+
+**Candidatos** (por episodio): primer objetivo rival (3), nueva categoría de objetivo (2), reanudación tras ≥ 20 s (2), cambio de zona ≥ 20 casillas (1), grupo que se incorpora con ≥ 3 IDs (1), acercamiento sin objetivo rival (0,5). Suman: órdenes rivales a ±30 s y ≤ 25 casillas (1), fortificación (1), cambio de cola o línea (0,5). Se conserva el más fuerte en 45 s y 25 casillas, y anota cuántos absorbió y por qué. Los 8 primeros son los principales. Reglas y pesos quedaron fijados en `docs/tasks/tactical_2.md` antes de evaluar.
+
+**Deduplicación.** `counter_activity`, `target_shift` y `multi_front` se emitían una vez por cada pareja de episodios: ahora hay uno por episodio y tipo, con `related_episodes`. No se pierde la relación ni cambian los momentos amplios.
 
 ## Validación
 
@@ -105,12 +124,74 @@ La primera ejecución dio T1 con 7 acciones fallidas. Correcciones, todas de med
 
 T2–T14 no cambiaron de veredicto.
 
+## Algoritmo 2: comparación y criterios RV1 y RV2 (2026-12-13)
+
+Mismas 10 partidas. **T1, T2 y T5–T14 son idénticos** a los del algoritmo 1; T3 pasa de 290 a 291 militares y T4 de 71 a 72 familias. La columna «con daño» cuenta un ancla si hay daño entre los jugadores de −10 s a +30 s y a ≤ 20 casillas.
+
+| Ancla (9 de evaluación) | Con daño | Precisión |
+|---|---|---|
+| 5 primeros puntos de revisión | 40/45 | **0,89** |
+| Todos los puntos (28,8 por partida) | 117/259 | 0,45 |
+| Inicio de 5 momentos amplios | 13/42 | 0,31 |
+| Inicio de 5 ventanas con más órdenes | 19/45 | 0,42 |
+| Inicio de cada episodio candidato | 145/336 | 0,43 |
+
+| Criterio | Exige | Resultado | Veredicto |
+|---|---|---|---|
+| RV1 | Precisión de los 5 primeros ≥ 0,80 y mayor que momentos y volumen | 0,89 frente a 0,31 y 0,42 | **pasa** |
+| RV2 | Cubrir ≥ 0,50 de los combates y precisión de todos ≥ inicio de episodio + 0,10 | cubre 0,86; 0,45 frente a 0,43 | **no pasa** |
+
+- **RV1 no es una validación independiente.** Estas partidas ya se habían usado, y el orden da más peso al primer objetivo rival, que ya se sabía preciso en ellas.
+- **La lista completa no filtra.** Los puntos con objetivo rival aciertan 90/105 (0,86) y los de solo proximidad 27/154 (0,18). El laboratorio lo advierte.
+- La anticipación de RV2 se mide contra el lugar del primer evento de daño del combate.
+- Momentos amplios: mediana 87 s y máximo 677 s. Cada punto de revisión ofrece 40 s.
+
+**Variante `hostile_target/1`** (congelada, comparable en el laboratorio, no activa): precisión 0,89 y recall 0,88 en evaluación, 0,86 y 0,87 en desarrollo. El validador devuelve `pass: null` por `exposed_data`. En el laboratorio se ve lo que descarta: en `01864`, 595 de las 705 órdenes en candidatas.
+
+**Cambios posteriores a la evaluación**, solo de presentación y sin tocar reglas ni umbrales: la celda de densidad solo se divide si ambos jugadores tienen destinos en ella, opacidad mínima, listas de IDs plegadas y el aviso sobre «Solo proximidad».
+
+## Validación independiente: propuesta
+
+Nada de esto está descargado. Requiere autorización.
+
+| Conjunto | Contenido | Volumen aprox. |
+|---|---|---|
+| Desarrollo | Las 10 actuales (ya expuestas); opcionalmente 10 nuevas | 50 MB las nuevas |
+| Evaluación reservada | 20 partidas nuevas de `may2026`, estratificadas por ELO y ≥ 4 mapas; grabación y export a 60 s | 100 MB |
+
+- **Procedencia:** [Siewart/sage](https://huggingface.co/datasets/Siewart/sage) (subconjunto `may2026`), ficha consultada el 2026-12-13: CC0-1.0, salvo los campos de contenido del juego, bajo las Xbox Game Content Usage Rules; las grabaciones, para uso local no comercial y sin redistribuir.
+- **Límites:** builds sin declarar en la ficha; las 10 locales son 175278 / 67.2. No se encontró ninguna fuente pública de 188329 / 68.9 con daño y comandos. `kotd4` son jugadores identificables de un torneo y no se usa.
+- **Descartado:** [aoe2dataset](https://github.com/aoerecinfo/aoe2dataset) (MIT, build 43210 de 2021, sin daño, comandos ni grabaciones).
+- **68.9** solo puede validarse con partidas propias y [etiquetado humano](tactical_labeling.md) (línea P1).
+
+Procedimiento: elegir los identificadores antes de abrir ningún export y escribir un manifiesto, con `independent: true` **solo** si ninguna de las de evaluación se ha usado (el código no lo comprueba):
+
+```powershell
+.\.venv\Scripts\python.exe -X utf8 scripts\validate_tactical_sage.py <carpeta SAGE> <salida.json> --manifest <manifiesto.json>
+```
+
+`{"build": 175278, "development": ["01328"], "evaluation": ["..."], "fine": [], "independent": true}`
+
 ## Limitaciones
-- **Los momentos pueden durar varios minutos** (hasta 11): unen episodios encadenados sin duración máxima. El informe salta al primer minuto y muestra el rango. Acotarlos requiere un incremento con su validación.
+- **Los momentos amplios pueden durar varios minutos** (hasta 11): encadenan episodios sin duración máxima. Son el baseline; la lista principal son los puntos de revisión.
 - El empate de puntuación entre momentos favorece a los más tempranos.
 - El ganado propio puede aparecer como Gaia.
 - Sin catálogo, la familia usa el ID de unidad pedido; el catálogo del build 175278 no existe.
 - 68.9 sin verificar: estructuras, extracción de objetos iniciales y reutilización de selección.
 
+## Comprobaciones funcionales del Product Owner (68.9)
+No son una validación cuantitativa del formato ni de las señales.
+
+| Fecha | Partida | Resultado |
+|---|---|---|
+| 2026-12-13 | Romans contra Ethiopians, propia, 35:18 | 1 853 órdenes; 1 658 selecciones reutilizadas y 0 sin recuperar; 558 órdenes (30 %) y 70 entidades con clase desconocida; 1 `SPECIAL` no reconocido. Mapa, deslizador, ventanas y destinos funcionan |
+
+El decodificador táctico de esa ejecución ya aceptaba el byte 25 = 1, así que **la causa de ese `SPECIAL` es otra y sigue sin identificar**; `scripts/p1_diagnose.py` muestra su acción, reloj y bytes.
+
+La proporción de clase desconocida dobla la de SAGE (15 %). Esta partida ya se inspeccionó: es **caso de desarrollo** y no sirve como evaluación independiente.
+
+## Vista de densidad
+Cuenta **destinos ordenados** por celda (4, 8 o 16 casillas), por jugador, con los filtros de tiempo, tipo de orden y clase. La intensidad usa raíz cuadrada. No representa presencia de tropas, control del territorio, daño ni intensidad de combate.
+
 ## Contrato para una integración futura
-`tactical.build` devuelve JSON determinista (`schema`, `players`, `orders`, `episodes`, `events`, `moments`, `groups`, `entities`, `coverage`). Para no presentar una hipótesis como hecho, el consumidor debe mostrar `claim` y `validation`, y **no promover** a Match Review eventos `failed` o `hypothesis` como afirmaciones. Destino previsto: momentos y mapa en Match Review; grupos en Military; cobertura y limitaciones en Data & Methodology.
+`tactical.build` devuelve JSON determinista (`schema`, `algorithm_version`, `players`, `orders`, `episodes`, `events`, `moments`, `review_moments`, `variants`, `groups`, `entities`, `coverage`). Para no presentar una hipótesis como hecho, el consumidor debe mostrar `claim` y `validation`, y **no promover** a Match Review eventos `failed` o `hypothesis` como afirmaciones. Destino previsto: puntos de revisión y mapa en Match Review; grupos en Military; cobertura y limitaciones en Data & Methodology.
