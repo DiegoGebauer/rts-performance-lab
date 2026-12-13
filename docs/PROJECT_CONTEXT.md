@@ -37,7 +37,7 @@ Objetivo: explicar **qué podría haber hecho mejor el jugador, cuándo y por qu
 |---|---|
 | Housed y producción bloqueada | No. Las órdenes no bastan para reconstruirlo |
 | Producción económica y militar | Parcial: **órdenes** emitidas, inversión nominal e Idle TC estimado. No producción real |
-| Evolución tecnológica | Parcial: clics y llegadas de edad, órdenes de mejoras y aviso de mejora no ordenada. Sin progresión por línea ni estado completado |
+| Evolución tecnológica | Parcial: clics y llegadas de edad, órdenes de mejoras, progresión de órdenes por línea militar y aviso de mejora no ordenada. Sin estado completado |
 | Posicionamiento de torres y castillos | No. Las órdenes de construcción traen coordenadas, pero no se analizan |
 | Protección y exposición de recursos | No |
 | Counters y cambios de composición | Parcial y como hipótesis: composición **ordenada**, una comprobación de counter y Tech Switch experimental |
@@ -94,7 +94,7 @@ Análisis completo en [licensing.md](../research/licensing.md) (no es asesoría 
 
 ## Decisiones pendientes
 - Cómo validar S1 y el Coach con partidas reales etiquetadas.
-- Alcance y prioridad de la investigación espacial y táctica (todavía sin estudio propio).
+- Alcance y prioridad de Spatial y Tactical Intelligence: la viabilidad espacial ya tiene [estudio](../research/spatial_intelligence_feasibility.md), sin implementación; la táctica sigue sin estudio propio.
 - Fuente de las bonificaciones de civ (K2) y licencia de los datos del juego.
 - Viabilidad y permisos de la adquisición automática de partidas (V-R2).
 - Presentación y retención del rating del rival; política de privacidad para la beta.

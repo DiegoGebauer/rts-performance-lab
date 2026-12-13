@@ -114,6 +114,7 @@ Cada incremento es una rama `codex/<nombre>` desde la fase, con su especificaci�
 - Reversión: `auto_ingest = false`; el botón manual y "Importar" siguen funcionando; revertir el commit no toca los datos.
 
 ### E5. Parches
+- Dirección futura de calidad y actualización del catálogo (con E2 y K2, sin fase nueva): [knowledge_architecture.md](knowledge_architecture.md#calidad-de-datos-y-actualización-por-parche-dirección-futura).
 - `compat` por build en la matriz (`desconocido → sondeado → con_catálogo → validado → degradado/bloqueado`), mostrado en la cabecera de la partida; costes y disponibilidad se suprimen si el build no tiene catálogo validado.
 - `check_updates`: consulta **de solo lectura** a los commits públicos de `aoe2techtree` ("Implement DE Update N"), sin datos tuyos, ejecutada a petición. Muestra si hay un build nuevo; **no importa ni actualiza nada**. Cualquier importación sigue el procedimiento manual con `catalog.diff` y contraste.
 - Aceptación: un build desconocido entra en `degradado` con aviso y sin catálogo; un build con catálogo importado pero sin validar no muestra costes como verificados; `check_updates` funciona sin red (mensaje claro) y no escribe en `data/`.

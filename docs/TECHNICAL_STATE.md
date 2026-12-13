@@ -1,13 +1,13 @@
 # RTS Performance Lab: estado técnico
 
-Actualizado: 2026-12-12. Contrastado con el repositorio local; no se ejecutaron pruebas ni se abrieron grabaciones para redactarlo. Producto: [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md). Plan: [ROADMAP.md](../ROADMAP.md). Agentes: [agent_workflow.md](agent_workflow.md).
+Actualizado: 2026-12-13. Contrastado con el repositorio local; no se ejecutaron pruebas ni se abrieron grabaciones para redactarlo. Producto: [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md). Plan: [ROADMAP.md](../ROADMAP.md). Agentes: [agent_workflow.md](agent_workflow.md).
 
 ## Rama e integración
 | Elemento | Estado |
 |---|---|
 | Rama activa | `feature/alpha-03-p0`, solo local (sin upstream); con los commits de la fase 0.3 por delante de `main` |
-| Último commit de producto | `8632dfc` (GS-T nivel 2, progresión de órdenes por línea) |
-| Integraciones recientes | C2b.5a en `1b40afc`, C2b.5b en `c4a3730`, GS-T nivel 2 en `8632dfc` |
+| Último commit de producto | `8e26ae4` (#27, mejoras militares en Strategy) |
+| Integraciones recientes | C2b.5a en `1b40afc`, C2b.5b en `c4a3730`, GS-T nivel 2 en `8632dfc`, #27 en `8e26ae4` |
 | `main` | `f8a6503`, baseline de Alpha 0.1, igual que `origin/main` |
 | Alpha 0.2 | `feature/alpha-02-ui` (`611b8e9`, publicada). PR #1 abierto según ROADMAP; no se consultó GitHub |
 | Dependencia | La fase 0.3 nace de 0.2: no puede integrarse antes que el PR #1 |
@@ -89,9 +89,11 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 - Tecnologías y edificios deduplicados frente a brutos. Un coste desconocido reduce la cobertura; nunca vale 0.
 
 ## Strategy Engine (S1)
-- `analysis/strategy.py`, algoritmo 2, reglas 3. **Experimental** (decisión 77). Detalle: [strategy_engine.md](strategy_engine.md).
+- `analysis/strategy.py`, **algoritmo 3**, reglas 3. **Experimental** (decisión 77). Detalle: [strategy_engine.md](strategy_engine.md).
 - Clasifica apertura, transición y plan, con evidencia a favor y en contra y estados `classified`, `mixed`, `ambiguous`, `insufficient_signals`, `unsupported`.
 - Las ventanas terminan como muy tarde al final de la grabación. Las órdenes de Militia en Dark se leen como órdenes, no como Drush, y por sí solas no implican agresión; cuentan para una apertura Man-at-Arms.
+- Man-at-Arms y Crossbowman se reconocen por el ID que da el catálogo según la civ, no por nombre (algoritmo 3). **#27 corregido técnicamente; pendiente de validación funcional por el Product Owner.** No exige regenerar el catálogo ni reprocesar partidas. Coach, Investment y Progression no cambian.
+- Regresión: `tests/test_strategy_upgrades.py` crea su catálogo con el importador real de K1, con mejoras sin nombre. Son datos sintéticos: no miden precisión.
 - Límites: sin reglas por civilización (incluidos Romans), unidades únicas parciales, pocos mapas clasificados, mapas de agua e híbridos sin soporte, precisión sin medir.
 
 ## Progression Engine (GS-T nivel 2)
@@ -102,7 +104,8 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 - **«Not ordered» solo dice que no hay una orden registrada.** No implica que la tecnología no esté disponible ni que el jugador haya cometido un error.
 - Tecnologías gratuitas y bonificaciones de civ o de equipo requieren K2.
 - Civilización o árbol fuera del catálogo: estado desconocido, nunca «sin mejoras».
-- **Pendiente:** validación con el catálogo real (build 188329) y con partidas reales. Solo se probó con datos sintéticos.
+- **Validación funcional inicial (2026-12-12):** en las capturas de una partida real (Teutons contra Spanish) revisadas por el Product Owner, la progresión de la línea de Militia y la orden de Man-at-Arms a las 09:56 se muestran correctamente. Una partida y una línea: **no es validación general de precisión**. Según el PO, es la partida reservada del jugador de unos 1700 ELO (1755); ahora es un caso de diagnóstico y desarrollo, **no una muestra independiente** para medir precisión estratégica.
+- **Pendiente:** otras líneas, civilizaciones y partidas.
 - Límites: cancelaciones y órdenes rechazadas no se distinguen; la composición oculta filas sueltas por nombre de unidad, así que dos unidades con el mismo nombre podrían dar un total corto (caso no observado); la edad de desbloqueo viaja en el contrato pero no se muestra; la tabla «Timings» sigue repitiendo algunos tiempos de mejora.
 
 ## Competitive Coach y Match Review
@@ -134,20 +137,20 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 |---|---|---|
 | SAGE (CC0), 10 candidatas; 3 a 1 s | Build 175278, Arabia 1v1, ELO 2100–2300 | BUILD 900/900, colas 1 601/1 601, RESEARCH 251/251, edades 36/36, `amount` total; órdenes = 56–94 % de la producción real |
 | Observaciones manuales propias | 10 partidas de desarrollo y 1 independiente | Error de Idle TC v1 |
-| Pruebas del usuario con partidas reales | W1, R1, C1, I1.3, C2b.4 y la partida Romans contra Lithuanians | Utilidad percibida y defectos de presentación; no precisión |
+| Pruebas del usuario con partidas reales | W1, R1, C1, I1.3, C2b.4, la partida Romans contra Lithuanians y GS-T nivel 2 | Utilidad percibida y defectos de presentación; no precisión |
 | Fixtures sintéticos | S1, revisión, API y web | Comportamiento de las reglas; no precisión en partidas reales |
 
 Sin demostrar: equivalencia entre los builds 175278 y 188329, validez para 800–1600 de ELO, precisión de S1 y del Coach. SAGE es referencia experimental y vive fuera de Git en `data/external/`.
 
 ## Estado de las pruebas
-Resultados de la auditoría de GS-T nivel 2 (2026-12-12), sobre el código de `8632dfc`:
+Resultados de #27 (2026-12-13), sobre el árbol de `8e26ae4`:
 
 | Suite | Resultado | Registro |
 |---|---|---|
-| Núcleo | 246 ejecutadas, 5 omitidas, sin fallos | GS-T nivel 2 |
-| API | 59 ejecutadas, 4 omitidas, sin fallos | GS-T nivel 2 |
-| Web | typecheck y lint sin errores, 28 unitarias; e2e 36 pasan y 1 omitida (4v4, fuera del filtro de capturas). Tras el último cambio de texto se repitieron las de Military: 12 pasan y 1 omitida | GS-T nivel 2 |
-| Pyright | 0 errores nuevos en los archivos afectados; 2 preexistentes (ver deuda técnica) | GS-T nivel 2 |
+| Núcleo | 254 ejecutadas, 5 omitidas, sin fallos | #27 |
+| API | 59 ejecutadas, 4 omitidas, sin fallos | #27 |
+| Web | 28 unitarias pasan. Para #27 no se ejecutaron typecheck, lint ni e2e (solo cambió la versión en el fixture); último resultado, en GS-T nivel 2: sin errores y e2e 36 pasan, 1 omitida | #27 y GS-T nivel 2 |
+| Pyright | 0 errores nuevos. Totales preexistentes: 109 en `src`, `tests` y `scripts` (ninguno en los archivos de #27) y 3 en `api` (2 de ellos en `coach_fixtures.py`) | #27 |
 
 - El núcleo se ejecuta en el worktree o en una copia limpia, nunca en el repositorio principal. Las pruebas con partidas reales se omiten salvo `RTSLAB_ALLOW_PRIVATE_RECORDINGS=1`, que solo define el usuario.
 - Dos pruebas de Streamlit fallan en el entorno local con assets y datos reales (decisión 43).
@@ -158,10 +161,11 @@ Resultados de la auditoría de GS-T nivel 2 (2026-12-12), sobre el código de `8
 - Versionado y reanálisis parcial (E2): hay firmas en la web, pero el catálogo no entra en ellas.
 - Persistencia duplicada entre web y laboratorio. Sin CI ni `pyproject.toml`.
 - `aocref` sin licencia: sustituir antes de distribuir o comercializar.
-- Defectos abiertos de la prueba real ([backlog C2b.5](tasks/c2b_5_estabilizacion_backlog.md)): #15–#25.
+- Defectos abiertos de las pruebas reales ([backlog C2b.5](tasks/c2b_5_estabilizacion_backlog.md)): #15–#26 y #28–#36. El #27 está corregido, pendiente de validación funcional.
+- Calidad de datos del Knowledge Engine (mejoras sin nombre, unidades sin nombre, comparaciones por nombre): deuda registrada en el backlog. Quality Gates y actualización controlada por parche son **objetivos futuros** ([knowledge_architecture.md](knowledge_architecture.md#calidad-de-datos-y-actualización-por-parche-dirección-futura)), relacionados con K1, K2, E2 y E5.
 - Pendientes tras C2b.5b: precisión estratégica sin validar con partidas etiquetadas; refuerzos con Skirmishers sin Spearmen sin clasificar; sin aviso de final temprano si la partida acaba antes de Feudal; la ausencia de recomendaciones se explica solo en general; cobertura visual parcial de los mensajes nuevos.
 - Pendientes tras GS-T nivel 2: ver «Progression Engine».
-- Dos errores de Pyright preexistentes en `api/tests/coach_fixtures.py:297` (`str | None` pasado donde se espera una ruta; uno por `__new__` y otro por `__init__`). Solo afectan a fixtures.
+- Dos errores de Pyright preexistentes en `api/tests/coach_fixtures.py:298` (`str | None` pasado donde se espera una ruta; uno por `__new__` y otro por `__init__`). Solo afectan a fixtures.
 - El análisis no consume aún tributos, murallas, bengalas ni patrones de actividad militar.
 
 ## Game State Engine (no implementado)
@@ -176,29 +180,29 @@ Matriz y pruebas P1–P9, todas sin aprobar o sin ejecutar: [game_state_engine.m
 | Bajas, daño, combates | Fuente autorizada o simulación; sin vía actual |
 
 ## Análisis espacial
-**No implementado y sin estudio de viabilidad propio.**
-- Observado: coordenadas de las órdenes de construcción (la API las conserva en las órdenes de edificios). El parser retiene en memoria el contenido de cada comando, pero no se ha inventariado qué coordenadas sirven.
+**No implementado.** Spatial Intelligence Fase 0 documentada, sin implementación autorizada. Estudio de viabilidad (2026-12-12, sin abrir grabaciones): [spatial_intelligence_feasibility.md](../research/spatial_intelligence_feasibility.md).
+- Observado: coordenadas de las órdenes de construcción (la API las conserva en las órdenes de edificios). El estudio inventaría qué coordenadas conserva o descarta cada paso.
 - Sin parsear o sin obtener: recursos del mapa, posiciones iniciales y posiciones de unidades a lo largo del tiempo.
 - Por eso no se puede juzgar hoy exposición de recursos, ubicación de torres o castillos, ni ataques.
-- Siguiente paso razonable (pendiente de aprobación): un estudio acotado de qué permiten las coordenadas de comandos y el mapa de la cabecera, antes de diseñar Spatial o Tactical Intelligence.
+- Daño y bajas no se pueden obtener de las órdenes. Propuesta pendiente de aprobación: un PoC que clasifique dónde se ordenan las construcciones con las coordenadas ya guardadas.
 
 ## Próximos incrementos y dependencias
 | Incremento | Depende de |
 |---|---|
-| Validación funcional de Military (GS-T nivel 2) con el catálogo real | Prueba del usuario con una partida ya analizada |
+| Ampliar la validación de Military (GS-T nivel 2) a otras líneas y civilizaciones | Partidas ya analizadas por el usuario |
+| Validación funcional de #27 en Strategy y Match Review | Product Owner, con la partida de referencia |
 | Validar S1 y Coach con partidas etiquetadas | Autorización de cada grabación |
 | E2 / E5: versionado y compatibilidad por build | Antes de R2a y de la beta |
 | R2a historial local | C2b.5 y E2 |
 | R3 Coach v0 ampliado → R4 beta privada | Datos validados, privacidad y retención |
 | K2 bonificaciones | Fuente y licencia (K-P2, K-P3) |
-| GS-P y estudio espacial | Aprobación |
+| GS-P y PoC espacial | Aprobación |
 
 ## Documentación desfasada
 En cada caso manda el código o el commit:
 | Documento | Dice | Vigente |
 |---|---|---|
 | `README.md`, `ARCHITECTURE.md` | Producto Streamlit, sin análisis militar | Web + API con estrategia, inversión y revisión |
-| `docs/PROJECT_CONTEXT.md` | Sin progresión por línea | Progresión de órdenes por línea integrada (`8632dfc`); sigue sin estado completado |
 | `docs/technology_progression.md` | Estudio sin implementar | Nivel 2 integrado; niveles 3 y 4 sin implementar |
 | `docs/next_task.md` | Proponer K1 | K1 integrado (`3c3cb5f`) |
 | `docs/web_quickstart.md` | Informe y secciones en español | Cinco pestañas en inglés |

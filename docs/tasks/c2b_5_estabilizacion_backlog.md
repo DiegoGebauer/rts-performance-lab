@@ -64,6 +64,51 @@ El usuario valora especialmente **Investment by age** y quiere darle más protag
 | 24 | Strategy | Revisar la agrupación temporal del Build order. | web | Revisión primero; el cambio, si procede, se especifica aparte. |
 | 25 | Futuro | **Investment by age** como fuente de características para Player Intelligence y Machine Learning. | — | Solo registro. No se amplían motores ni se implementan modelos de ML. Si se usa, requiere aprobación previa y la validación de `aoe2-data-validation`. |
 
+## Feedback de la partida de referencia (2026-12-12)
+
+Caso y estudio espacial: `research/spatial_intelligence_feasibility.md`. Registro sin resolver. GS-T nivel 2 tuvo ahí su **validación funcional inicial con una partida real** (no de precisión). El **#20** sigue pendiente; el **#7** vuelve a verse: sin hallazgos ni recomendaciones aunque había diferencias descriptivas claras.
+
+| # | P | Pestaña | Hallazgo | Diagnóstico (lectura de código) | Capa |
+|---|---|---|---|---|---|
+| 26 | P1 | Match Review | Falta identificar fortalezas, oportunidades y momentos estratégicos. | Amplía #7. | motor de revisión |
+| 27 | P0 | Strategy (se propaga a Match Review) | Una apertura con Man-at-Arms ordenado se lee como «Militia line»; la orden de Crossbowman no cuenta como transición. | **Corregido técnicamente** (`8e26ae4`); pendiente de validación funcional del PO. | motor S1 |
+| 28 | P1 | Strategy | «Militia ordered in Dark Age» y «Militia line» resultan redundantes. | Ver #27; revisar también sin Man-at-Arms. | motor S1 |
+| 29 | P1 | Strategy | No interpreta estrategias combinadas (Man-at-Arms Rush + Tower Rush). | `trush` exige 3 torres y no mira su posición. Depende del estudio espacial. | motor S1 |
+| 30 | P2 | Strategy y Match Review | No relaciona la estrategia de un jugador con la del otro. | Sin reglas de interacción. | motores |
+| 31 | P1 | Strategy | Arabian Desert se reconoce como mapa, pero su tipo sale desconocido. | Falta en `MAP_CLASSES`; hay que curar su clase. | motor S1 |
+| 32 | P2 | Match Review | Etiquetas superpuestas en «Key moments». | Sin diagnosticar. | web |
+| 33 | P2 | Match Review | Evaluar «Full event timeline» al final, interactivo y plegable, y si ayuda a comprender en 30–60 s. | Reutilizar `Timeline`, hoy en Data & Methodology. | web |
+| 34 | P1 | Military | «Not ordered» lista mejoras de edades no alcanzadas, como si fueran oportunidades perdidas. | El contrato ya trae la edad del paso y la vista no la usa. El Coach sí la respeta. | web |
+| 35 | P2 | Data & Methodology | El Progression Engine no aparece en «Versions and provenance». | Omisión de GS-T en `data.tsx`. | web |
+| 36 | P2 | Build order e inversión | Las órdenes de muralla no aparecen ni se valoran. | `metrics.orders` solo toma `BUILD`. | motor (requiere aprobación) |
+
+### #27: diagnóstico y corrección (2026-12-13)
+Consulta de solo lectura del catálogo `188329/aoe2techtree@e56728e76b7d/s3` y órdenes sintéticas. Sin grabaciones ni base local. Corrección integrada en `feature/alpha-03-p0` (`8e26ae4`); **pendiente de validación funcional por el PO**.
+
+- **Causa raíz:** `knowledge/aoe2techtree.py` toma el nombre de una tecnología solo de los nodos `Tech` del árbol. Las mejoras de unidad figuran como nodos `Unit`, así que `unit_upgrades` crea la tecnología con `name = null`. S1 la buscaba por nombre.
+- **Alcance del dato:** 107 de las 109 tecnologías de mejora de unidad no tienen nombre, en **todos los pasos** (solo Warships y Heavy Warships lo tienen). Revisadas: Man-at-Arms 222, Crossbowman 100, Light Cavalry 254, Cavalier 209, Pikeman 197, Elite Skirmisher 98. IDs, relaciones, edades y costes sí están.
+- **Efecto anterior:** dos comparaciones de `analysis/strategy.py`. `opening.maa` nunca se emitía y `opening.militia_line` se emitía aunque hubiera MAA ordenada; `transition.crossbows` solo salía con 4 o más arqueros, aunque la regla también admite la orden de Crossbowman.
+- **Sin fallo propio:** Progression (cruza por ID y nombra con aocref); I1 (valora por ID); Coach (solo compara Fletching y Bloodlines, que sí tienen nombre; no existe un hallazgo de mejora de la línea de Militia). El Coach **hereda** la etiqueta en `finding.strategy_read`; sus familias agrupan MAA y Militia line, así que las comparaciones no cambian.
+- **Pruebas:** los fixtures anteriores daban nombre a las mejoras. Ahora no, y `tests/test_strategy_upgrades.py` crea el catálogo con el importador real de K1 (6 de sus 8 casos fallan con el código anterior). Son datos sintéticos: no validan precisión estratégica.
+- **Corrección:** S1 localiza la unidad mejorada (Man-at-Arms en la línea Militia, Crossbowman en la línea Archer) según la civ y toma la tecnología de `catalog.upgrade_tech`. Civ sin la mejora: señal falsa. Catálogo que no permite saberlo: señal desconocida, sin `maa` ni `militia_line`. S1 `ALGORITHM_VERSION` 3; reglas S1, Coach, contrato 5, formato almacenado, catálogo y partidas guardadas no cambian. Falta la comprobación del PO en la partida de referencia.
+- **Con la corrección**, Militia en Dark Age seguida de MAA se lee `drush` + `maa` (`mixed`): la redundancia sigue en el #28.
+- **Relacionado, fuera de esta corrección:** Trebuchet (la unidad 331 se llama «Trebuchet (Packed)» y la 42 no tiene nombre) queda fuera de la línea de asedio; 7 unidades sin nombre (entre ellas Ratha y Xolotl Warrior) hacen que S1 descarte sus órdenes y el Coach omita el análisis militar de esa edad; la web no recibe nombres de tecnologías y los counters con mejora dirían «Requires the upgrade» (lectura de código, sin ver en pantalla).
+
+#### Deuda de calidad de datos (registrada el 2026-12-13, sin resolver)
+Corregir S1 **no repara el importador de K1**.
+
+| Deuda | Efecto conocido |
+|---|---|
+| 107 de 109 tecnologías de mejora sin nombre (ya anotado en [knowledge_architecture.md](../knowledge_architecture.md)) | Un consumidor que las busque por nombre falla en silencio |
+| Trebuchet: la unidad 331 se llama «Trebuchet (Packed)» y la 42 no tiene nombre | Queda fuera de la línea de asedio del Coach; S1 lo cuenta como `other_military` |
+| 7 unidades sin nombre (entre ellas Ratha y Xolotl Warrior) | S1 descarta sus órdenes y el Coach omite el análisis militar de esa edad. No comprobado con grabaciones |
+| La web no recibe nombres de tecnologías (solo conoce Fletching y Bloodlines) | Los counters con mejora dirían «Requires the upgrade» (lectura de código) |
+| Comparaciones por nombre que quedan en S1, Coach e I1 (líneas, unidades económicas, edificios, `Castle Age`, mejoras del Coach) | Coinciden con el catálogo 188329; un cambio de nombre en la fuente las rompería sin error |
+| Fixtures con nombres escritos a mano | Pueden ocultar huecos de la fuente real. `tests/test_strategy_upgrades.py` usa el importador; falta extenderlo a otros motores |
+| S1 no declara un límite cuando no puede resolver una mejora | No se explica por qué falta la etiqueta; exige texto nuevo en la web |
+
+Dirección futura: [calidad de datos y actualización por parche](../knowledge_architecture.md#calidad-de-datos-y-actualización-por-parche-dirección-futura).
+
 ## Limitaciones tras C2b.5b
 
 - **#2:** si la partida acaba antes de Feudal se lee «Insufficient signals», sin aviso de final temprano.

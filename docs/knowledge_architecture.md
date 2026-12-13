@@ -69,6 +69,35 @@ El motor de análisis no cambia mientras el esquema se mantenga. Si cambia la fo
 - `genieutils-py` (lectura de los archivos DAT) y lectura directa de la instalación del juego: pendientes de investigar viabilidad técnica, licencia y condiciones de uso; exigen dependencia nueva y aprobación. Darían efectos de tecnologías, que aoe2techtree solo describe en texto.
 - Una fuente nueva es un adaptador nuevo que produce el mismo esquema y su propia entrada en `builds.json`; el importador actual solo conoce aoe2techtree.
 
+## Calidad de datos y actualización por parche (dirección futura)
+Registrado el 2026-12-13. **Nada de esta sección está implementado ni fija una arquitectura.** Origen: el defecto #27 ([backlog](tasks/c2b_5_estabilizacion_backlog.md)), con 107 de 109 mejoras de unidad sin nombre.
+
+### Quality Gates
+Comprobaciones antes de publicar un catálogo: integridad referencial, unicidad de identificadores, coherencia de líneas, disponibilidad por civilización, costes y tiempos, campos desconocidos, cobertura de nombres, diferencias entre builds y regresiones de los motores consumidores. Cada campo se declara **obligatorio u opcional**. Un dato desconocido queda desconocido: ni cero ni inventado.
+
+### Actualización por parche
+Procedimiento reproducible, sobre el manual de «Un parche nuevo»: detectar el parche oficial → identificar el build → confirmar que hay datos estructurados para ese build → importar en **staging** (área aislada, sin efecto en los análisis) → normalizar y validar → comparar con el anterior → revisar cambios en unidades, tecnologías y civs → probar los motores → aprobar y publicar → conservar los históricos.
+
+| Trazabilidad | Hoy |
+|---|---|
+| Build, fuente, commit, esquema, hash del contenido, fecha | En el `manifest.json` de cada catálogo |
+| Resultado de las validaciones | Solo los avisos del importador |
+
+Se mantiene: una partida de un build anterior **no** se analiza con el catálogo más reciente, y un dato desconocido de un build no se rellena con otro sin evidencia y autorización.
+
+### Datos que harán falta
+Bonificaciones económicas y militares, team bonuses, tecnologías gratuitas y modificadores de producción e investigación (**K2**); HP, ataque, armadura, bonificaciones de ataque, alcance, visión, velocidad y efectos tecnológicos (Spatial, Tactical y Game State). Los **datos objetivos del juego** llevan fuente y build; las **reglas e hipótesis estratégicas** propias se mantienen aparte.
+
+### Dependencias y límites
+| Pieza | Relación |
+|---|---|
+| K1 | Catálogo actual; aoe2techtree como fuente principal y aocref como complemento |
+| K2 | Fuente y licencia de bonificaciones y estadísticas, por investigar |
+| E2 | El catálogo aún no entra en las firmas de los resultados guardados |
+| E5 | Matriz de compatibilidad por build y `check_updates` de solo lectura ([plan_motor_datos.md](plan_motor_datos.md)) |
+
+La licencia del código de una fuente no autoriza por sí sola el uso comercial de sus datos o activos; siguen las restricciones de [licensing.md](../research/licensing.md).
+
 ## Contratos para el análisis militar (definidos, sin implementar)
 
 | Concepto | Contrato | Falta |
