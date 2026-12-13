@@ -149,14 +149,14 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 Sin demostrar: equivalencia entre los builds 175278 y 188329, validez para 800–1600 de ELO, precisión de S1 y del Coach. SAGE es referencia experimental y vive fuera de Git en `data/external/`.
 
 ## Estado de las pruebas
-Resultados del bloque Game Knowledge Engine (2026-12-13), sobre el árbol de `c3fc248`:
+Resultados de Spatial Intelligence fase 3 (2026-12-13), sobre el árbol de `d908cfd`:
 
 | Suite | Resultado | Registro |
 |---|---|---|
-| Núcleo | 291 ejecutadas, 5 omitidas, sin fallos | Knowledge Engine |
-| API | 59 ejecutadas, 4 omitidas, sin fallos | Knowledge Engine |
+| Núcleo | 306 ejecutadas, 5 omitidas, sin fallos | SI fase 3 |
+| API | 59 ejecutadas, 4 omitidas, sin fallos | SI fase 3 |
 | Web | Sin cambios web ni nueva ejecución. Unitarias 28 pasan (#27); typecheck, lint y e2e: último resultado en GS-T nivel 2 (e2e 36 pasan, 1 omitida) | #27 y GS-T nivel 2 |
-| Pyright | `src`, `tests` y `scripts`: 109 en la base y 109 ahora, 0 nuevos. `api` no cambió (3 preexistentes, #27) | Knowledge Engine |
+| Pyright | `src`, `tests` y `scripts`: 109 en la base y 109 ahora, 0 nuevos. `api` no cambió (3 preexistentes, #27) | SI fase 3 |
 
 - El núcleo se ejecuta en el worktree o en una copia limpia, nunca en el repositorio principal. Las pruebas con partidas reales se omiten salvo `RTSLAB_ALLOW_PRIVATE_RECORDINGS=1`, que solo define el usuario.
 - Dos pruebas de Streamlit fallan en el entorno local con assets y datos reales (decisión 43).
@@ -186,14 +186,16 @@ Matriz y pruebas P1–P9, todas sin aprobar o sin ejecutar: [game_state_engine.m
 | Bajas, daño, combates | Fuente autorizada o simulación; sin vía actual |
 
 ## Análisis espacial
-**Experimental, integrado y sin conectar** a la API, la web, Strategy ni el Coach: PoC (`85272fa`) y reconstrucción de recursos (`eab46f5`, algoritmo 2; 2026-12-13). Contrato: [spatial_engine.md](spatial_engine.md). Resultados y límites: [estudio](../research/spatial_intelligence_feasibility.md), §12–§16.
+**Experimental, integrado y sin conectar** a la API, la web, Strategy ni el Coach: PoC (`85272fa`), reconstrucción de recursos (`eab46f5`) y fase 3 (`d908cfd`; 2026-12-13). Contrato: [spatial_engine.md](spatial_engine.md). Resultados y límites del PoC y los recursos: [estudio](../research/spatial_intelligence_feasibility.md), §12–§16; de la fase 3: `spatial_engine.md`.
 - `analysis/spatial.py`: zonas de órdenes BUILD en un 1v1, señal de tower rush y geometría de amenaza (oro, piedra y campamentos más cercanos; presión territorial como hipótesis). Con un catálogo de esquema 4 del mismo build añade el alcance base como referencia.
 - `ingest/initial_objects.py` y `analysis/resources.py`: objetos iniciales desde la cabecera, depósitos, lado geométrico y relación con campamentos. Solo estado inicial.
 - `ingest/start_positions.py`: TC inicial; respaldo del anterior.
 - Validado en 175278 / 67.2: oro, piedra, reliquias, aldeanos y TC con precisión y recall 1,0 en 9 partidas. Sin catálogo, **incompletos:** bayas 0,76, madera 0,84, pastoreo 0,38, caza 0,22 de recall. Con las categorías del esquema 4 (regresión descriptiva, no independiente): bayas, madera y pastoreo 1,0; caza 0,96 de recall y 0,88 de precisión.
 - Órdenes: `forward` 23/23 y 0 falsos entre 748 `home`; responder siempre `home` ya daba 97 %.
 - **68.9 / 188329 sin verificar.** Pendiente la comprobación del Product Owner con `scripts/spatial_report.py` (mapa HTML con deslizador; `--diagnose`).
-- Sin obtener: posiciones a lo largo del tiempo, alcance, daño y bajas. `SYNC`: §13, sin ampliar.
+- **Fase 3:** terreno y elevación, áreas de alcance nominal y potencial (el efectivo es siempre desconocido), exposición de recursos, territorio, hipótesis para ambos jugadores y mapa HTML interactivo (`--html`). Alcances solo con un catálogo de esquema 4 del mismo build (`--catalog`).
+- En 175278: terreno 100 % en 9 partidas; 13 de 13 fortificaciones terminadas representadas. **No mide precisión estratégica.**
+- Sin obtener: posiciones de unidades a lo largo del tiempo, finalización de edificios y tecnologías, guarnición, transitabilidad, daño y bajas. `SYNC`: §13, sin ampliar.
 
 ## Próximos incrementos y dependencias
 | Incremento | Depende de |
@@ -208,7 +210,7 @@ Matriz y pruebas P1–P9, todas sin aprobar o sin ejecutar: [game_state_engine.m
 | Aplicar bonificaciones a cálculos | Verificación una a una y un encargo nuevo |
 | Comprobar lo espacial en 188329 | Product Owner: partida de referencia y otra |
 | Validar las categorías de recursos fuera de la muestra conocida | Partidas no usadas y, para la caza, separar la fauna sin comida |
-| Geometría de alcance y territorio | Bloque Spatial Intelligence fase 3 (en curso) |
+| Calibrar las hipótesis espaciales | Partidas etiquetadas por una persona |
 | Conectar lo espacial a Strategy y Coach | Esa comprobación y un encargo nuevo |
 | GS-P | Aprobación |
 

@@ -80,3 +80,19 @@ Por supuesto geométrico, el área incluye los puntos cuya distancia a la posici
 `scripts/validate_threat_sage.py --sage-dir <carpeta> --catalog <esquema-4> --out <json>` prefiere exportaciones de 1 s y conserva por partida la resolución usada. Contrasta cada casilla con SAGE. Empareja por propietario, familia y hasta 1,5 casillas, con una pareja por entidad y emplazamiento y prioridad a las entidades registradas como terminadas en alguna ventana. El cálculo cubre las cinco familias de alcance. El TC inicial se informa aparte. Jaccard es intersección dividida por unión de los objetos cubiertos desde ambas posiciones, con un conjunto fijo de recursos iniciales SAGE. Los pares sin estadísticas o sin objetos en la unión quedan sin Jaccard. El agregado usa la suma de intersecciones y uniones por par. El catálogo que difiere del build SAGE queda etiquetado en la salida y solo se usa en el validador.
 
 El caso `01328` se informa como desarrollo. En las nueve restantes se exige dimensión exacta y coincidencia ≥ 0,99 de terreno y elevación por partida, cobertura agregada de fortificaciones terminadas ≥ 0,95, Jaccard agregado ≥ 0,95 y análisis ≤ 5 s por partida sin lectura de las entradas. También se registran desacuerdos A/B e hipótesis con semilado 0, `h` y `h+1` cuando la huella está disponible. Las fracciones descriptivas de realización y finalización usan como denominadores los emplazamientos y las órdenes emitidas, incluidas las repeticiones. El numerador cuenta parejas y no atribuye la construcción a un intento concreto. La resolución de las ventanas condiciona la observación de entidades y finalizaciones. Estas comparaciones miden geometría y cobertura, con las hipótesis registradas de forma descriptiva.
+
+#### Resultados (2026-12-13, sobre `d908cfd`)
+
+Nueve partidas SAGE de evaluación, build 175278, con el catálogo 188329 (corroboración entre builds).
+
+| Criterio | Resultado |
+|---|---|
+| Terreno y elevación | 100 % en las nueve partidas y en la de desarrollo; dimensión 120 |
+| Fortificaciones terminadas representadas | 13 de 13 |
+| Objetos cubiertos: desde la orden frente a la posición real | Jaccard 1,0 (la posición del edificio coincide con la de la orden) |
+| Tiempo de análisis | máximo 0,04 s |
+| Órdenes de fortificación o TC | 17 emplazamientos, 17 aparecen en SAGE, 13 terminados |
+| Zonas A frente a B | 36 desacuerdos de 1007 órdenes comparables |
+| Sensibilidad a la huella (0, h, h+1) | ninguno de 144 estados cambia |
+
+La muestra es pequeña y casi todas las hipótesis quedan `not_observed`: no mide precisión estratégica. Un Town Center en obra es en SAGE una entidad que al terminar se sustituye por otra en la misma posición; el validador las cuenta una vez. Terreno, objetos iniciales y mapa siguen sin verificar en 68.9.
