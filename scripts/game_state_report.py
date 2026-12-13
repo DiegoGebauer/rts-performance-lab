@@ -9,12 +9,11 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-# `python -I` no añade la carpeta del script, donde están los módulos hermanos.
 sys.path.insert(1, str(Path(__file__).resolve().parent))
 
-from rtslab.analysis import game_state
+from rtslab.analysis import game_state, game_state_v2
 from rtslab.events.parse import parse_replay
-from rtslab.ingest import initial_objects, sync_samples
+from rtslab.ingest import initial_objects, queue_commands, sync_samples
 from rtslab.knowledge import catalog as knowledge, refdata
 
 if __package__:
@@ -22,247 +21,412 @@ if __package__:
 else:
     from spatial_report import _parse_clock, output_path, write_new
 
-LABELS = dict(ordered="Ordenado", estimated_complete="Finalización estimada",
-              corroborated_complete="Finalización corroborada", delete_ordered="Borrado ordenado",
-              implied_by_successor="Requisito implícito por sucesor", villager="Aldeanos", military="Militares",
-              building="Edificio", technology="Tecnología", population_alive="Población viva",
-              population_capacity="Capacidad de población", population_blocked="Bloqueo por población",
-              resources="Existencias", food="Comida", wood="Madera", stone="Piedra", gold="Oro",
-              no_verified_losses="Faltan bajas verificadas",
-              no_verified_population_capacity="Falta capacidad verificada",
-              no_verified_population_or_capacity="Faltan población viva y capacidad verificadas",
-              no_verified_resource_stocks="Faltan existencias y recolección verificadas",
-              catalog_unavailable="Catálogo ausente", initial_objects_unavailable="Objetos iniciales ausentes",
-              incomplete_queue_estimates="Colas con estimaciones incompletas",
-              unit_type_unavailable="Falta el ID de tipo de una orden de producción",
-              invalid_order_amount="Cantidad de la orden inválida",
-              nominal_duration_unavailable="Falta la duración nominal",
-              missing_type_id="Falta el ID de tipo",
-              prior_queue_duration_unresolved="Duración de un pedido anterior desconocida",
-              no_instance_link="Sin enlace a una instancia",
-              no_linked_command="Sin comando observado sobre la instancia enlazada",
-              trained_unit_type_unresolved="Tipo de unidad entrenada indeterminado",
-              no_sync_samples="Sin muestras SYNC", sync_read_error="Error al leer SYNC", sync_not_requested="SYNC sin solicitar",
-              lower_bound_exceeds_ordered="La cota supera las órdenes registradas",
-              initial_objects_unverified_save=("Aviso: la lectura de objetos iniciales solo está verificada en el "
-                                               "guardado 67.2; revisa enlaces de edificios y cotas inferiores."))
-NOTICE = ("Experimental. Tiempos nominales sin bonificaciones, cancelaciones ni rechazos: las unidades en parejas "
-          "o gratuitas superan lo ordenado. La cota inferior cuenta unidades creadas (no vivas) y usa los comandos "
-          "de toda la partida. Validado solo con 10 partidas SAGE de otro build; SYNC y el escenario de cola de "
-          "las investigaciones no superaron la validación.")
+GROUPS = {"villager": "Aldeanos", "military": "Militares"}
+EVIDENCE = {"observed": "Observado", "reconstructed": "Reconstruido", "corroborated": "Corroborado",
+            "estimated": "Estimado", "unknown": "Desconocido"}
+TRANSITIONS = dict(ordered="Orden", estimated_complete="Fin estimado", completion_upper_bound="Primer uso funcional",
+                   corroborated_complete="Fin corroborado", delete_ordered="Borrado", cancelled="Cancelación",
+                   implied_by_successor="Requisito implícito por sucesor")
+WARNINGS = dict(initial_objects_unavailable="Registro inicial ausente",
+                initial_objects_unverified_save="Lectura de objetos iniciales sin verificar para este guardado",
+                queue_commands_unavailable="Lectura ampliada de comandos ausente",
+                queue_action_count_mismatch="El recuento de acciones no permite alinear los campos ampliados",
+                queue_layout_mismatch="Algunos comandos tienen un formato no reconocido",
+                production_modifiers_verified_on_other_build="Modificadores medidos en otro build")
+NOTICE = ("Reconstrucción retrospectiva. Las colas suponen que entran los pedidos salvo evidencia o reglas "
+          "explícitas. Población viva y bloqueo por población desconocidos.")
 
 
 def _clock(t_ms):
     minutes, seconds = divmod(int(t_ms) // 1000, 60)
-    return f"{minutes:02d}:{seconds:02d}"
+    return f"{minutes}:{seconds:02d}"
 
 
 def _shown(row):
-    reason = row.get("reason")
-    detail = f" · {LABELS.get(reason, reason)}" if reason else ""
-    return f'{row["value"] if row["value"] is not None else "—"} [{row["evidence"]}{detail}]'
+    value = row["value"]
+    return f'{value if value is not None else "—"} [{EVIDENCE[row["evidence"]]}]'
 
 
-def _names(state):
-    kinds = {("unit", o["id"]) for o in state["orders"] if o["kind"] == "unit"}
-    kinds |= {("tech", t["id"]) for t in state["technologies"]}
-    kinds |= {("building", b["building_id"]) for b in state["buildings"]}
-    return {f"{kind}:{i}": (refdata.tech(i) if kind == "tech" else refdata.obj(i)) or f"#{i}"
-            for kind, i in kinds if i is not None}
+def _inspect(state, t_ms):
+    engine = game_state_v2 if state["algorithm"]["version"] == 2 else game_state
+    return engine.state_at(state, t_ms)
 
 
-def _counts(rows):
-    return ", ".join(f"{LABELS[k]} {n} [{e}]" for (k, e), n in sorted(
-        Counter((r["state"], r["evidence"]) for r in rows).items())) or "sin órdenes registradas"
+def _coverage(state) -> game_state.Row:
+    links = Counter(e["link"].get("rule") for e in state["entities"])
+    condition = Counter(r["status"] for r in state.get("cancellations", []))
+    return dict(
+        links={k: links[k] for k in ("L1", "L2")}, sites=len(state["buildings"]),
+        linked_sites=len({e["link"]["build_seq"] for e in state["entities"] if "build_seq" in e["link"]}),
+        orders=len(state["orders"]),
+        unknown_orders=sum(o["queue_estimate"]["value"] is None for o in state["orders"]),
+        cancellations=sum(condition.values()), ambiguous=condition["ambiguous_slot"],
+        no_pending=condition["no_pending_item"], mismatches=state.get("command_coverage", {}).get("layout_mismatch", {}),
+        modifiers={m["effect"]["id"]: m["n"] for m in state.get("modifier_applications", [])})
 
 
-def render_text(state, t_ms, reference=None):
-    current = game_state.state_at(state, t_ms)
-    lines = [NOTICE, *(LABELS.get(w, w) for w in state["warnings"]), f'Instante {_clock(current["t_ms"])} · algoritmo {state["algorithm"]["version"]}',
-             f'Catálogo {_shown(state["catalog"])} · máximo ID inicial {_shown(state["initial_max_id"])}']
+def render_text(state, t_ms, reference=None, baseline=None):
+    current = _inspect(state, t_ms)
+    previous = game_state.state_at(baseline, t_ms)["players"] if baseline is not None else {}
+    coverage = _coverage(state)
+    lines = [NOTICE, *(WARNINGS.get(w, w) for w in state["warnings"]),
+             f'Instante {_clock(current["t_ms"])}  |  Algoritmo {state["algorithm"]["version"]}',
+             f'Catálogo {_shown(state["catalog"])}  |  Máximo ID inicial {_shown(state["initial_max_id"])}',
+             f'Enlaces L1 {coverage["links"]["L1"]}, L2 {coverage["links"]["L2"]} '
+             f'({coverage["linked_sites"]}/{coverage["sites"]} órdenes BUILD)',
+             f'Órdenes sin estimación {coverage["unknown_orders"]}/{coverage["orders"]}  |  '
+             f'Cancelaciones {coverage["cancellations"]}, ambiguas {coverage["ambiguous"]}, '
+             f'sin ítem pendiente {coverage["no_pending"]}']
+    if coverage["mismatches"]:
+        lines.append("Formatos no reconocidos  " + ", ".join(f"{k} {v}" for k, v in coverage["mismatches"].items()))
+    if coverage["modifiers"]:
+        lines.append("Modificadores  " + ", ".join(f"{k} × {v}" for k, v in coverage["modifiers"].items()))
     for player, view in current["players"].items():
         lines.append(f"Jugador {player}")
         prod = view["production"]
         for group, row in prod["groups"].items():
-            line = (f'  {LABELS[group]} · ordenado {_shown(row["ordered"])} · estimado {_shown(row["estimated"])}'
-                    f' · cota inferior {_shown(row["lower_bound"])} · pedidos sin estimación {row["unknown_orders"]["value"]}')
+            parts = [f'ordenado {_shown(row["ordered"])}', f'estimado {_shown(row["estimated"])}',
+                     f'cota {_shown(row["lower_bound"])}']
+            if "ordered_max" in row:
+                parts.insert(1, f'máximo ajustado {_shown(row["ordered_max"])}')
+            if player in previous:
+                parts.insert(2, f'v1 {_shown(previous[player]["production"]["groups"][group]["estimated"])}')
             if reference is not None:
                 truth = reference.get(player, {}).get(group)
                 estimate = row["estimated"]["value"]
                 delta = estimate - bisect_right(truth, current["t_ms"]) if truth is not None and estimate is not None else "—"
-                line += f" · estimado − referencia {delta}"
-            lines.append(line)
-        lines.append(f'  Cota inferior de unidades {_shown(prod["lower_bound_units"])}')
-        lines.append(f'  Edificios · {_counts(view["buildings"])}')
-        lines.append(f'  Tecnologías · {_counts(view["technologies"])}')
-        implied = sum("implication" in row for row in view["technologies"])
-        lines.append(f'  Requisitos implícitos {implied} · investigaciones sin estimación '
-                     f'{prod["unknown_research_orders"]["value"]}')
-        if prod["unknown_unit_type_orders"]["value"]:
-            lines.append(f'  Órdenes de unidad sin tipo {prod["unknown_unit_type_orders"]["value"]}')
-    lines.append(f'Órdenes sin jugador atribuido {current["unassigned_orders"]["value"]}')
-    for name, row in current["unknowns"].items():
-        if name == "resources":
-            lines.extend(f'  {LABELS[k]} {_shown(v)}' for k, v in row.items())
-        else:
-            lines.append(f'  {LABELS[name]} {_shown(row)}')
-    sync = state["sync"]
-    lines.append(f'SYNC · señal experimental · {len(sync["samples"])} muestras' if sync["samples"]
-                 else f'SYNC · {_shown(sync)}')
+                parts.append(f"estimado − referencia {delta}")
+            lines.append(f'  {GROUPS[group]}  |  ' + "  |  ".join(parts))
+        if "population_capacity" in view:
+            lines.append(f'  Capacidad {_shown(view["population_capacity"])}')
+    lines.append(f'SYNC {len(state["sync"]["samples"])} muestras  |  '
+                 f'total_res {state["sync"].get("total_res_status", state["sync"]["status"])}')
     return "\n".join(lines)
 
 
-def render_html(state, t_ms, reference=None):
-    cutoff = game_state.state_at(state, t_ms)["t_ms"]
-    current = render_text(state, cutoff, reference)
+def _names(state):
+    kinds = {(o["kind"], o["id"]) for o in state["orders"]}
+    kinds |= {("building", b["building_id"]) for b in state["buildings"]}
+    kinds |= {("building", q.get("building_type")) for q in state["queues"]}
+    kinds |= {("tech", t["id"]) for t in state["technologies"]}
+    return {f"{kind}:{i}": refdata.tech(i) if kind == "tech" else refdata.obj(i)
+            for kind, i in sorted((kind, i) for kind, i in kinds if i is not None)}
+
+
+def render_html(state, t_ms, reference=None, baseline=None):
+    cutoff = _inspect(state, t_ms)["t_ms"]
     payload = dict(
         production=[r for r in state["production"] if r["t_ms"] <= cutoff],
+        baseline=[r for r in baseline["production"] if r["t_ms"] <= cutoff] if baseline else [],
         transitions=[r for r in state["transitions"] if r["t_ms"] <= cutoff],
-        buildings=[b for b in state["buildings"] if b["ordered"]["t_ms"] <= cutoff],
-        queues=state["queues"], sync=state["sync"], reference=reference, labels=LABELS,
-        players=state["players"], unknowns=state["unknowns"], catalog=state["catalog"], names=_names(state),
-        initial_max_id=state["initial_max_id"],
-        unassigned=[o["t_ms"] for o in state["orders"] if o["attributed_player"]["value"] is None])
+        buildings=[b for b in state["buildings"] if b["ordered"]["t_ms"] <= cutoff], queues=state["queues"],
+        orders=state["orders"], cancellations=state.get("cancellations", []), sync=state["sync"],
+        reference=reference, players=state["players"], names=_names(state), groups=GROUPS, evidence=EVIDENCE,
+        labels=TRANSITIONS, idle=game_state_v2.tc_idle(state) if state["algorithm"]["version"] == 2 else [],
+        arrivals=state.get("age_arrivals", {}))
     data = escape(json.dumps(payload, ensure_ascii=False, allow_nan=False))
+    summary = escape(render_text(state, cutoff, reference, baseline))
+    legend = "".join(f'<span><i class="{key}"></i>{label}</span>' for key, label in EVIDENCE.items())
     return f"""<!doctype html>
-<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>Estado de partida de AoE2</title>
+<html lang="es"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Estado de partida</title>
 <style>
-body {{ font: 16px system-ui, sans-serif; margin: 2rem auto; padding: 0 1rem; max-width: 80rem }}
-table {{ width: 100%; border-collapse: collapse; font-size: .9rem; font-variant-numeric: tabular-nums }}
-th, td {{ border-bottom: 1px solid #aaa; padding: .28rem .45rem; text-align: left }}
-label {{ margin-right: 1rem }} input[type=range] {{ width: min(34rem, 55vw) }}
-pre {{ white-space: pre-wrap }} section {{ margin: 1.5rem 0 }} .scroll {{ max-height: 25rem; overflow: auto }}
-thead {{ position: sticky; top: 0; background: Canvas }}
+:root {{ color-scheme: light; background: #eff4f8; color: #182536; font: 16px/1.55 "Segoe UI", sans-serif;
+  --rule:#b9c9d8; --observed:#095487; --reconstructed:#723494; --corroborated:#146555;
+  --estimated:#8a4b0d; --unknown:#535f6d; }}
+body {{max-width:1140px; margin:0 auto; padding:1.2rem clamp(1rem,4vw,3rem) 3rem;}}
+header {{border-bottom:3px solid #203d58; padding-bottom:1rem;}}
+h1,h2,h3 {{line-height:1.15; color:#203d58;}}
+h1 {{font: bold clamp(2.25rem,6vw,4.2rem)/1.06 Georgia,serif; margin:.6rem 0;}}
+h2 {{font-size:1.35rem; margin:0 0 .65rem;}} h3 {{font-size:1rem;}}
+p {{max-width:72ch; margin:.6rem 0;}}
+section {{border-top:1px solid var(--rule); padding:1.25rem 0;}}
+.controls,.legend {{display:flex; flex-wrap:wrap; gap:.7rem 1.3rem; align-items:center; margin:1rem 0;}}
+.controls label {{display:grid; gap:.2rem; font-weight:600;}}
+.controls select,.controls input {{font:inherit; color:inherit; max-width:15rem;}}
+:focus-visible {{outline:3px solid #095487; outline-offset:3px;}}
+.legend span {{display:flex; align-items:center; gap:.45rem;}}
+.legend i {{display:inline-block; width:1.5rem; border-top:3px solid currentColor;}}
+.legend .reconstructed {{border-top-style:dashed; color:var(--reconstructed);}}
+.legend .estimated {{border-top-style:dotted; color:var(--estimated);}}
+.legend .corroborated {{border-top-style:double; color:var(--corroborated);}}
+.legend .observed {{color:var(--observed);}} .legend .unknown {{border-top:1px dashed var(--unknown);}}
+.charts {{display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr)); gap:.7rem 1.4rem;}}
+figure {{margin:0; background:#fff; padding:.5rem .8rem .7rem; border-left:3px solid var(--rule);}}
+figcaption {{font-weight:600;}} .series {{font-size:.8rem; display:flex; flex-wrap:wrap; gap:.2rem .8rem;}}
+.scroll {{overflow:auto; max-height:34rem;}}
+svg {{display:block; width:100%; height:auto; overflow:visible;}}
+svg text {{font:12px "Segoe UI",sans-serif; fill:#182536;}}
+.axis {{stroke:#8799aa; stroke-width:1;}}
+.trace {{fill:none; stroke-width:2.2;}} .estimated {{color:var(--estimated);}} .unknown {{color:var(--unknown);}}
+.observed {{color:var(--observed);}} .corroborated {{color:var(--corroborated);}}
+.reconstructed {{color:var(--reconstructed);}}
+svg .observed,svg .estimated,svg .corroborated,svg .reconstructed,svg .unknown {{stroke:currentColor;}}
+svg .estimated {{stroke-dasharray:3 4;}} svg .corroborated {{stroke-dasharray:9 2 2 2;}}
+svg .reconstructed {{stroke-dasharray:7 3;}} svg .unknown {{stroke-dasharray:1 5;}}
+svg .baseline {{stroke-dasharray:12 6;}} svg .reference {{stroke:#243041; stroke-width:1;}}
+svg .upper {{stroke-dasharray:6 2 1 2;}} svg .calibrated {{stroke-dasharray:1 2;}}
+.empty {{stroke:#a6b9ca; stroke-width:1; stroke-dasharray:3 3;}}
+pre {{white-space:pre-wrap; font:inherit; font-variant-numeric:tabular-nums;}}
+table {{border-collapse:collapse; width:100%; background:white; font-size:.9rem;}}
+th,td {{text-align:left; padding:.35rem .55rem; border-bottom:1px solid var(--rule);}}
+th {{position:sticky; top:0; background:#dfeaf2;}}
 </style>
-<h1>Estado de partida de AoE2</h1><p>{escape(NOTICE)}</p>
-{"".join(f"<p><strong>{escape(LABELS[w])}</strong></p>" for w in state["warnings"])}
-<label>Instante <input id="time" type="range" min="0" max="{int(cutoff)}" value="{int(cutoff)}"></label>
-<output id="clock" for="time"></output>
+<header><h1>Estado de partida</h1><p>{escape(NOTICE)}</p></header>
+<form class="controls" onsubmit="return false">
+<label>Reloj <input id="time" type="range" min="0" max="{int(cutoff)}" step="1" value="{int(cutoff)}">
+<output for="time" id="clock">{_clock(cutoff)}</output></label>
 <label>Jugador <select id="player"><option value="">Todos</option></select></label>
-<section aria-label="Resumen"><pre id="summary">{escape(current)}</pre></section>
-<section><h2>Transiciones</h2><label>Tipo <select id="kind"><option value="">Todos</option>
-<option value="building">Edificio</option><option value="technology">Tecnología</option></select></label>
+<label>Edificio <select id="building"><option value="">Todos</option></select></label>
+<label>Unidad <select id="unit"><option value="">Todas</option></select></label>
+</form>
+<div class="legend" aria-label="Evidencia">{legend}</div>
+<section><h2>Producción acumulada</h2><div id="production" class="charts"></div></section>
+<section><h2>Colas por edificio</h2><p>La línea fina marca huecos nominales y el aspa marca una cancelación.
+Las duraciones de producción suponen que la cola avanza sin bloqueo.</p>
+<div class="scroll"><svg id="gantt" role="img" aria-label="Gantt de producción"></svg></div><div id="cancel"></div></section>
+<section><h2>Construcción e investigación</h2>
+<svg id="milestones" role="img" aria-label="Cronología de construcción e investigación"></svg>
 <div class="scroll" id="timeline"></div></section>
-<section><h2>Órdenes de construcción</h2><div class="scroll" id="buildings"></div></section>
-<section><h2>Colas por edificio</h2><div class="scroll" id="queues"></div></section>
-<section><h2>SYNC · señal experimental</h2><div class="scroll" id="sync"></div></section>
+<section><h2>Capacidad estimada y muestras SYNC</h2><div id="signals" class="charts"></div></section>
+<section><h2>Idle TC experimental</h2><p><strong>No superó su validación</strong>: no lo uses como Idle TC.
+TC-segundos por edad; se cuentan como ociosos los huecos nominales de al menos 2 s.
+La tabla usa la ventana completa de cada TC.</p><div class="scroll" id="idle"></div></section>
+<section><h2>Resumen y cobertura</h2><pre>{summary}</pre></section>
 <template id="payload">{data}</template>
-""" + _HTML_SCRIPT + "</html>\n"
+<script>{SCRIPT}</script>
+</html>"""
 
 
-_HTML_SCRIPT = r"""
-<script>
+SCRIPT = r"""
 const get = id => document.getElementById(id);
 const data = JSON.parse(get('payload').content.textContent);
-const label = key => data.labels[key] ?? key;
-const named = (kind, id) => data.names[kind + ':' + id] ?? (id === null || id === undefined ? '—' : '#' + id);
+const named = (kind, id) => data.names[kind + ':' + id] ?? (id == null ? '—' : '#' + id);
 const clock = ms => Math.floor(ms / 60000) + ':' + String(Math.floor(ms / 1000) % 60).padStart(2, '0');
-const shown = row => (row.value ?? '—') + ' [' + row.evidence + (row.reason ? ' · ' + label(row.reason) : '') + ']';
-const timestamp = row => row.value === null ? shown(row) : clock(row.value) + ' [' + row.evidence + ']';
-for (const player of data.players) get('player').add(new Option('Jugador ' + player, player));
+const glyph = {observed:'●', reconstructed:'◆', corroborated:'■', estimated:'△', unknown:'×'};
+const shown = row => row?.value == null ? '—' : row.value;
+const node = (tag, text, parent) => {
+  const element = document.createElement(tag);
+  if (text != null) element.textContent = String(text);
+  parent?.append(element);
+  return element;
+};
+const svg = (parent, tag, attributes, title) => {
+  const element = document.createElementNS(get('gantt').namespaceURI, tag);
+  for (const [k,v] of Object.entries(attributes)) element.setAttribute(k, v);
+  if (title != null) {
+    if (tag === 'text') element.textContent = title;
+    else svg(element, 'title', {}).textContent = title;
+  }
+  parent.append(element);
+  return element;
+};
+const line = (el, x1, y1, x2, y2, cls, title) => svg(el,'line',{x1,y1,x2,y2,class:cls},title);
+const option = (id, value, label) => node('option', label, get(id)).value = value;
+data.players.forEach(p => option('player', p, 'Jugador ' + p));
+const buildingTypes = new Map(data.queues.map(q => [q.instance_id,q.building_type]));
+for (const b of data.buildings) for (const id of b.instance_ids.value ?? []) buildingTypes.set(id,b.building_id);
+for (const o of data.orders) for (const id of o.building_ids) if (!buildingTypes.has(id)) buildingTypes.set(id,o.building_type);
+for (const [id,type] of [...buildingTypes].sort((a,b) => a[0]-b[0]))
+  option('building', id, named('building', type) + ' #' + id);
+for (const id of [...new Set(data.orders.filter(o => o.kind === 'unit' && o.id != null).map(o => o.id))].sort((a,b) => a-b))
+  option('unit', id, named('unit',id));
 
-function table(id, headers, rows, empty) {
-  if (!rows.length) { get(id).textContent = empty; return; }
-  const table = document.createElement('table');
-  const header = table.createTHead().insertRow();
-  for (const text of headers) {
-    const cell = document.createElement('th');
-    cell.scope = 'col';
-    cell.textContent = text;
-    header.append(cell);
+function chart(host, title, series, time) {
+  const figure = node('figure', null, host);
+  node('figcaption', title, figure);
+  const el = svg(figure,'svg',{viewBox:'0 0 520 155',role:'img','aria-label':title});
+  const visible = series.map(s => ({...s, points:s.points.filter(([t]) => t <= time)}));
+  const points = visible.flatMap(s => s.points.filter(([,v]) => v != null));
+  if (!points.length) {
+    svg(el,'text',{x:14,y:68},'Sin muestras en la selección');
+    return;
   }
-  const body = table.createTBody();
-  for (const row of rows) {
-    const tr = body.insertRow();
-    for (const value of row) tr.insertCell().textContent = value ?? '—';
+  let max = 1;
+  for (const [,v] of points) max = Math.max(max,v);
+  const x = t => 42 + 464 * t / Math.max(1,time);
+  const y = v => 123 - v * 105 / max;
+  for (const v of [0,max]) {
+    line(el,42,y(v),506,y(v),'axis');
+    svg(el,'text',{x:2,y:y(v)+4},String(Math.round(v*10)/10));
   }
-  get(id).replaceChildren(table);
+  svg(el,'text',{x:42,y:145},'0:00');
+  svg(el,'text',{x:506,y:145,'text-anchor':'end'},clock(time));
+  const legend = node('div', null, figure);
+  legend.className = 'series';
+  for (const s of visible) {
+    const label = node('span',(glyph[s.cls.split(' ')[0]] ?? '◇') + ' ' + s.label,legend);
+    label.className = s.cls;
+    let path = '', prev = null;
+    for (const [t,v] of s.points) {
+      if (v == null) {
+        if (prev != null && s.step !== false) path += 'H' + x(t);
+        prev = null;
+        continue;
+      }
+      path += prev == null ? 'M' + x(t) + ',' + y(v) :
+              s.step === false ? 'L' + x(t) + ',' + y(v) : 'H' + x(t) + 'V' + y(v);
+      if (s.step === false || prev == null) svg(el,'circle',{cx:x(t),cy:y(v),r:1.65,class:s.cls,fill:'currentColor'});
+      prev = v;
+    }
+    if (prev != null && s.step !== false) path += 'H' + x(time);
+    svg(el,'path',{d:path,class:'trace ' + s.cls},s.label);
+  }
+}
+
+function table(id, headers, rows) {
+  const target = get(id);
+  target.replaceChildren();
+  if (!rows.length) { node('p','Sin datos en la selección.',target); return; }
+  const t = node('table',null,target), head = node('tr',null,node('thead',null,t)), body = node('tbody',null,t);
+  for (const name of headers) node('th',name,head);
+  for (const values of rows) {
+    const tr = node('tr',null,body);
+    for (const v of values) node('td',v ?? '—',tr);
+  }
+}
+
+function gantt(time, visible, building, unit) {
+  const el = get('gantt');
+  el.replaceChildren();
+  const queues = data.queues.filter(q => visible(q.player ?? q.jobs[0]?.player) &&
+    (!building || String(q.instance_id) === building) &&
+    (!unit || q.jobs.some(j => j.kind === 'unit' && String(j.id) === unit && j.ordered_ms <= time)) &&
+    (q.start_ms ?? q.jobs[0]?.ordered_ms ?? Infinity) <= time);
+  const y = i => 32 + i * 29;
+  const x = t => 224 + 774 * Math.min(t,time) / Math.max(1,time);
+  el.setAttribute('viewBox','0 0 1010 ' + (queues.length ? y(queues.length) : 78));
+  if (!queues.length) svg(el,'text',{x:8,y:38},'Sin colas en la selección');
+  for (const [i,q] of queues.entries()) {
+    const kind = q.building_type == null ? 'Edificio' : named('building',q.building_type);
+    const center = y(i), label = kind + ' #' + q.instance_id;
+    svg(el,'text',{x:8,y:center+4},label);
+    line(el,224,center+11,998,center+11,'axis');
+    for (const p of q.periods ?? []) {
+      if (p.start_ms > time || !['empty_queue','unknown'].includes(p.kind)) continue;
+      line(el,x(p.start_ms),center,x(p.end_ms),center,p.kind === 'unknown' ? 'unknown' : 'empty',
+           p.kind === 'unknown' ? 'Cola desconocida' : 'Sin órdenes en cola según el modelo');
+    }
+    for (const job of q.jobs) {
+      if (job.ordered_ms > time || (unit && (job.kind !== 'unit' || String(job.id) !== unit))) continue;
+      const start = job.start_ms.value, info = named(job.kind,job.id) + ' · orden ' + clock(job.ordered_ms);
+      if (start == null) {
+        svg(el,'text',{x:x(job.ordered_ms),y:center+4,class:'unknown'},'×');
+        continue;
+      }
+      if (start > time) continue;
+      const end = job.end_ms ?? job.effective_finish_ms.value ?? time;
+      const yJob = job.kind === 'tech' ? center - 5 : center;
+      if (end >= start) line(el,x(start),yJob,x(end),yJob,'trace ' + job.evidence,info);
+      if (job.effective_finish_ms.evidence === 'corroborated' && end <= time)
+        svg(el,'rect',{x:x(end)-2,y:yJob-2,width:4,height:4,class:'corroborated',fill:'currentColor'},info);
+      if (job.status === 'producer_deleted' && end <= time) svg(el,'text',{x:x(end),y:center+4,class:'reconstructed'},'×');
+    }
+    for (const c of data.cancellations) {
+      if (c.building_instance_id !== q.instance_id || c.t_ms > time) continue;
+      if (unit && (c.item.value?.kind !== 'unit' || String(c.item.value.id) !== unit)) continue;
+      const xx = x(c.t_ms);
+      line(el,xx-4,center-4,xx+4,center+4,'observed','Cancelación, hueco ' + c.slot);
+      line(el,xx-4,center+4,xx+4,center-4,'observed');
+    }
+  }
+}
+
+function milestones(time, transitions, players) {
+  const el = get('milestones');
+  el.replaceChildren();
+  const lanes = players.flatMap(p => [['building',p],['technology',p]]);
+  const x = t => 224 + 774 * t / Math.max(1,time);
+  el.setAttribute('viewBox','0 0 1010 ' + (40 + lanes.length * 29));
+  for (const [index,[kind,p]] of lanes.entries()) {
+    const y = 14 + index * 29;
+    const label = 'J' + p + ' / ' + (kind === 'building' ? 'Construcción' : 'Investigación');
+    svg(el,'text',{x:8,y:y+4},label);
+    line(el,224,y,998,y,'axis');
+    for (const row of transitions) {
+      if (row.kind !== kind || row.player !== p) continue;
+      const xx = x(row.t_ms), detail = named(kind === 'building' ? 'building' : 'tech',row.id);
+      const evidence = row.evidence;
+      const mark = row.state === 'cancelled' || row.state === 'delete_ordered' ? '×' : glyph[evidence];
+      const yMark = row.state === 'ordered' ? y-3 : y+9;
+      const point = svg(el,'text',{x:xx,y:yMark,'text-anchor':'middle',class:evidence},mark);
+      svg(point,'title',{}).textContent = clock(row.t_ms) + ' / ' + detail + ' / ' + (data.labels[row.state] ?? row.state);
+    }
+  }
+  const yLabel = 15 + lanes.length * 29;
+  svg(el,'text',{x:224,y:yLabel},'0:00');
+  svg(el,'text',{x:998,y:yLabel,'text-anchor':'end'},clock(time));
 }
 
 function update() {
-  const time = Number(get('time').value);
-  const player = get('player').value;
-  const kind = get('kind').value;
+  const time = Number(get('time').value), player = get('player').value;
+  const building = get('building').value, unit = get('unit').value;
   const visible = p => !player || String(p) === player;
   get('clock').textContent = clock(time);
-  const transitions = data.transitions.filter(r => r.t_ms <= time && visible(r.player));
-  const latest = new Map();
-  const implied = new Set();
-  for (const row of transitions) {
-    const key = [row.player, row.kind, row.seq ?? row.id].join('/');
-    if (row.state === 'implied_by_successor') implied.add(key);
-    else {
-      const terminal = row.kind === 'building' ? 'delete_ordered' : 'corroborated_complete';
-      if (latest.get(key)?.state !== terminal) latest.set(key, row);
+  const prod = get('production'), signals = get('signals');
+  prod.replaceChildren();
+  signals.replaceChildren();
+  for (const p of data.players.filter(visible)) {
+    const series = data.production.filter(r => r.player === p);
+    const previous = data.baseline.filter(r => r.player === p);
+    for (const [group,name] of Object.entries(data.groups)) {
+      const definitions = [['ordered','Ordenado','observed'],['ordered_max','Máximo ajustado','estimated'],
+                           ['estimated',previous.length ? 'Estimado v2' : 'Estimado','estimated'],
+                           ['lower_bound','Cota','corroborated'],['calibrated','Calibrado','estimated calibrated']];
+      const rows = definitions.filter(([key]) => series.some(r => key in r.groups[group])).map(([key,label,cls]) =>
+        ({label,cls: key === 'ordered_max' ? cls + ' upper' : cls,
+          points:series.map(r => [r.t_ms,r.groups[group][key]?.value])}));
+      if (previous.length) rows.push({label:'Estimado v1',cls:'estimated baseline',
+                                      points:previous.map(r => [r.t_ms,r.groups[group].estimated.value])});
+      const truth = data.reference?.[p]?.[group];
+      if (truth) rows.push({label:'Referencia',cls:'reference',points:[[0,0],...truth.map((t,i) => [t,i+1])]});
+      chart(prod,'Jugador ' + p + ' / ' + name,rows,time);
     }
-  }
-  const production = new Map();
-  for (const row of data.production) if (row.t_ms <= time && visible(row.player)) production.set(row.player, row);
-  const summary = ['Catálogo ' + shown(data.catalog) + ' · máximo ID inicial ' + shown(data.initial_max_id)];
-  for (const [p, prod] of production) {
-    summary.push('Jugador ' + p);
-    for (const [group, row] of Object.entries(prod.groups)) {
-      const reference = data.reference?.[p]?.[group];
-      const diff = data.reference ? ' · estimado − referencia ' +
-        (reference && row.estimated.value !== null ? row.estimated.value - reference.filter(t => t <= time).length : '—') : '';
-      summary.push('  ' + label(group) + ' · ordenado ' + shown(row.ordered) + ' · estimado ' +
-        shown(row.estimated) + ' · cota inferior ' + shown(row.lower_bound) +
-        ' · pedidos sin estimación ' + row.unknown_orders.value + diff);
+    for (const [key,label] of [['total_res','Existencias totales'],['obj_count','Conteo de objetos']]) {
+      const points = data.sync.samples.filter(r => r.players[p]).map(r => [r.t_ms,r.players[p][key].value]);
+      chart(signals,'Jugador ' + p + ' / ' + label,[{label:'SYNC',cls:'observed',points,step:false}],time);
     }
-    summary.push('  Cota inferior de unidades ' + shown(prod.lower_bound_units));
-    for (const type of ['building', 'technology']) {
-      const counts = new Map();
-      for (const row of latest.values()) if (row.player === p && row.kind === type) {
-        const name = label(row.state) + ' [' + row.evidence + ']';
-        counts.set(name, (counts.get(name) ?? 0) + 1);
-      }
-      const entries = [...counts].map(([name, n]) => n + ' ' + name);
-      summary.push('  ' + label(type) + ' · ' + (entries.join(', ') || 'sin órdenes registradas'));
-    }
-    summary.push('  Requisitos implícitos ' + [...implied].filter(k => k.startsWith(p + '/')).length +
-      ' · investigaciones sin estimación ' + prod.unknown_research_orders.value);
-    if (prod.unknown_unit_type_orders.value)
-      summary.push('  Órdenes de unidad sin tipo ' + prod.unknown_unit_type_orders.value);
+    chart(signals,'Jugador ' + p + ' / Capacidad',[{label:'Capacidad estimada',cls:'estimated',
+       points:series.map(r => [r.t_ms,r.population_capacity?.value])}],time);
   }
-  summary.push('Órdenes sin jugador atribuido ' + data.unassigned.filter(t => t <= time).length);
-  for (const [key, row] of Object.entries(data.unknowns)) {
-    if (key === 'resources') {
-      for (const [resource, stock] of Object.entries(row)) summary.push(label(resource) + ' ' + shown(stock));
-    } else summary.push(label(key) + ' ' + shown(row));
-  }
-  get('summary').textContent = summary.join('\n');
-
-  table('timeline', ['Instante', 'Jugador', 'Tipo', 'Qué', 'Secuencia BUILD', 'Transición', 'Evidencia'],
-    transitions.filter(r => !kind || r.kind === kind).map(r => [
-      clock(r.t_ms), r.player, label(r.kind), named(r.kind === 'building' ? 'building' : 'tech', r.id), r.seq,
-      label(r.state) + (r.successor_id !== undefined ? ' (sucesor ' + named('tech', r.successor_id) + ')' : ''),
-      r.evidence
-    ]), 'Sin transiciones en la selección.');
-  const builds = data.buildings.filter(b => b.ordered.t_ms <= time && visible(b.player)).map(b => [
-    b.seq, b.player, clock(b.ordered.t_ms), named('building', b.building_id), b.point?.join(', '), b.builders,
-    shown(b.nominal_time_s), shown(b.instance_ids), timestamp(b.estimated_finish_ms),
-    b.corroborated_complete.value === null || b.corroborated_complete.value <= time ?
-      timestamp(b.corroborated_complete) : '—'
-  ]);
-  table('buildings', ['Secuencia', 'Jugador', 'Orden', 'Tipo de edificio', 'Posición', 'Constructores del modelo',
-    'Duración nominal (s)', 'Instancias enlazadas', 'Fin estimado', 'Primer uso funcional'],
-    builds, 'Sin órdenes de construcción en la selección.');
-  const queueRows = data.queues.flatMap(q => q.jobs.filter(r => r.ordered_ms <= time && visible(r.player))
-    .map(r => [q.instance_id, r.player, r.kind, named(r.kind, r.id), r.seq, clock(r.ordered_ms),
-      timestamp(r.start_ms), timestamp(r.finish_ms), timestamp(r.effective_finish_ms)]));
-  table('queues', ['Edificio', 'Jugador', 'Tipo', 'Qué', 'Secuencia', 'Orden', 'Inicio', 'Fin nominal', 'Fin aplicado'],
-    queueRows, 'Sin pedidos asignados en la selección.');
-  const syncRows = data.sync.samples.filter(r => r.t_ms <= time).flatMap(r =>
-    Object.entries(r.players).filter(([p]) => visible(p)).map(([p, v]) =>
-      [clock(r.t_ms), p, shown(v.obj_count), shown(v.total_res)]));
-  table('sync', ['Instante', 'Jugador', 'obj_count', 'total_res'], syncRows,
-    data.sync.reason ? label(data.sync.reason) : 'Sin muestras en la selección.');
+  gantt(time,visible,building,unit);
+  table('cancel',['Reloj','Jugador','Edificio','Hueco','Ítem afectado','Estado'],
+    data.cancellations.filter(c => c.t_ms <= time && visible(c.player) &&
+      (!building || String(c.building_instance_id) === building) &&
+      (!unit || (c.item.value?.kind === 'unit' && String(c.item.value.id) === unit))).map(c => [
+       clock(c.t_ms), c.player, c.building_instance_id, c.slot,
+       c.item.value ? glyph[c.item.evidence] + ' ' + named(c.item.value.kind,c.item.value.id) : '—',
+       {matched:'Reconstruido',ambiguous_slot:'Hueco ambiguo',no_pending_item:'Sin ítem pendiente'}[c.status]
+    ]));
+  const researchBuildings = new Map(data.orders.filter(o => o.kind === 'tech').map(o => [o.seq,o.building_ids]));
+  const sites = new Map(data.buildings.map(b => [b.seq,b]));
+  const transitions = data.transitions.filter(r => r.t_ms <= time && visible(r.player) && (!building ||
+    (r.kind === 'building' ? (r.instance_ids ?? sites.get(r.seq)?.instance_ids.value ?? []).some(i => String(i) === building)
+     : (researchBuildings.get(r.seq) ?? []).some(i => String(i) === building))));
+  milestones(time,transitions,data.players.filter(visible));
+  table('timeline',['Reloj','Jugador','Construcción o investigación','Transición','Evidencia'],
+    transitions.map(r => [
+      clock(r.t_ms),r.player,named(r.kind === 'building' ? 'building' : 'tech',r.id),
+      data.labels[r.state] ?? r.state,glyph[r.evidence] + ' ' + data.evidence[r.evidence]
+    ]));
+  // Sin mensajes de llegada de edad no hay forma de repartir el tiempo por edades.
+  const reached = p => Object.keys(data.arrivals[p] ?? {}).length > 0;
+  table('idle',['Jugador','Edad','Producción','Investigación','Cola vacía','Desconocido','Ocioso estimado','Bloqueo'],
+    data.idle.filter(r => visible(r.player) && (reached(r.player) || r.age === 'Dark Age')).map(r =>
+      [r.player,reached(r.player) ? r.age : 'Toda la partida (sin llegadas de edad)',shown(r.production_s),shown(r.research_s),shown(r.empty_queue_s),shown(r.unknown_s),
+       shown(r.idle_s),shown(r.potentially_blocked_s)]));
 }
-for (const id of ['time', 'player', 'kind']) get(id).addEventListener('input', update);
+for (const id of ['time','player','building','unit']) get(id).addEventListener('input',update);
 update();
-</script>
 """
+
+
+def _civ_arg(value):
+    number, mark, civ = value.partition("=")
+    if not mark or not number.isdecimal() or int(number) <= 0 or not civ.strip():
+        raise argparse.ArgumentTypeError("Usa un número de jugador y una civilización, por ejemplo 1=Franks.")
+    return int(number), civ.strip()
 
 
 def main():
@@ -273,6 +437,7 @@ def main():
     parser.add_argument("--json", type=Path)
     parser.add_argument("--html", type=Path)
     parser.add_argument("--reference", type=Path)
+    parser.add_argument("--civ", type=_civ_arg, action="append", default=[])
     args = parser.parse_args()
     try:
         json_path = output_path(args.json) if args.json else None
@@ -287,7 +452,13 @@ def main():
         catalog = knowledge.load_folder(args.catalog)
         if replay["meta"]["game_build"] is not None and catalog.data["build"] != replay["meta"]["game_build"]:
             raise ValueError("El build del catálogo difiere del de la grabación.")
-        state = game_state.build(replay, catalog, initial_objects.read(args.recording), sync_samples.read(args.recording))
+        civs = dict(args.civ)
+        if len(civs) != len(args.civ) or not civs.keys() <= {p["number"] for p in replay["players"]}:
+            raise ValueError("Indica como máximo una civilización por jugador presente.")
+        initial, sync = initial_objects.read(args.recording), sync_samples.read(args.recording)
+        commands = queue_commands.read(args.recording)
+        baseline = game_state.build(replay, catalog, initial, sync)
+        state = game_state_v2.build(replay, catalog, initial, sync, commands=commands, civs=civs)
         cutoff = state["duration_ms"] if args.until is None else min(args.until, state["duration_ms"])
         reference = None
         if args.reference:
@@ -298,13 +469,14 @@ def main():
             ref = read_reference(args.reference, state["initial_max_id"]["value"])
             reference = {str(p): groups for p, groups in ref.unit_times.items()}
         if json_path:
-            report = dict(state, inspection=game_state.state_at(state, cutoff))
+            report = dict(state, inspection=game_state_v2.state_at(state, cutoff), idle_tc=game_state_v2.tc_idle(state),
+                          baseline=dict(algorithm=baseline["algorithm"], production=baseline["production"]))
             if reference is not None:
                 report["reference_unit_creation_ms"] = reference
             write_new(json_path, json.dumps(report, ensure_ascii=False, allow_nan=False, indent=2) + "\n")
         if html_path:
-            write_new(html_path, render_html(state, cutoff, reference))
-        print(render_text(state, cutoff, reference))
+            write_new(html_path, render_html(state, cutoff, reference, baseline))
+        print(render_text(state, cutoff, reference, baseline))
     except OSError:
         parser.exit(1, "No se pudo leer una entrada o crear la salida. Comprueba que la salida no exista.\n")
     except (ValueError, KeyError) as error:
