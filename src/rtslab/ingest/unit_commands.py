@@ -67,12 +67,12 @@ def decode(action, data) -> Row | None:
         points = [_point(x, y) for x, y in zip(xs[:count], ys[:count])]
         row.update(reset=raw[4], point_count=count, waypoints=points, x=points[0][0], y=points[0][1])
     elif action == "SPECIAL":
-        # El byte 25 vale 0 o 1 (4 de 935 en SAGE). Su significado no está verificado.
+        # Byte 25: "extend" (orden encadenada). Coincide con la referencia SAGE en 935 de 935.
         if raw[16:20] != b"\xff" * 4 or raw[25] > 1 or raw[26:29] != b"\x00\x01\x00":
             return None
         target, x, y = unpack_from("<iff", raw, 4)
         x, y = _point(x, y)
-        row.update(target_id=target, x=x, y=y, slot=unpack_from("<I", raw, 20)[0], order_id=raw[24], flag=raw[25])
+        row.update(target_id=target, x=x, y=y, slot=unpack_from("<I", raw, 20)[0], order_id=raw[24], extend=raw[25])
     elif action in {"UNGARRISON", "ATTACK_GROUND", "GATHER_POINT", "BUILD"}:
         x, y = _point(*unpack_from("<ff", raw, 4))
         row.update(x=x, y=y)

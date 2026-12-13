@@ -77,11 +77,11 @@ class CommandTest(unittest.TestCase):
                 for invalid in (data[:-1], data + b"\0", packet(data[3:-1]), packet(data[3:] + b"\0")):
                     self.assertIsNone(unit_commands.decode(action, invalid))
 
-    def test_special_flag_and_empty_slots(self):
+    def test_special_extend_and_empty_slots(self):
         flagged = pack("<IiffiIB4sI", 1, 999, 4, 5, -1, 0, 5, b"\x01\0\x01\0", 300)
         row = unit_commands.decode("SPECIAL", packet(flagged))
         assert row is not None
-        self.assertEqual((row["flag"], row["target_id"], row["ids"]), (1, 999, [300]))
+        self.assertEqual((row["extend"], row["target_id"], row["ids"]), (1, 999, [300]))
         row = unit_commands.decode("UNGARRISON", packet(pack("<Iffi5xII", 2, 4, 5, 999, unit_commands.EMPTY_ID, 300)))
         assert row is not None
         self.assertEqual(row["ids"], [300])

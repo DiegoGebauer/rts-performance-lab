@@ -86,6 +86,17 @@ class BinaryCommandsTests(TestCase):
             with self.subTest(action=action):
                 self.assertIsNone(wire.decode(action, data))
 
+    def test_special_extend_byte(self):
+        base = special_bytes(100, slot=7)
+        payload = bytearray(base[3:])
+        payload[25] = 1
+        self.assertEqual(wire.decode("SPECIAL", frame(bytes(payload))), wire.decode("SPECIAL", base))
+        for offset, value in ((25, 2), (26, 1), (27, 0), (28, 1), (16, 0)):
+            broken = bytearray(payload)
+            broken[offset] = value
+            with self.subTest(offset=offset):
+                self.assertIsNone(wire.decode("SPECIAL", frame(bytes(broken))))
+
     def test_reader_sequence_and_atomic_failure(self):
         data = pack("<II", 8, 0) + decode_frames(
             (Action.DE_QUEUE, queue_bytes(100)), (Action.STOP, frame(pack("<II", 1, 200))),

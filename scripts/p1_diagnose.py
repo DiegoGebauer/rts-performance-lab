@@ -106,9 +106,6 @@ def diagnose(replay, commands, unit_rows=None):
     if unit_rows is not None:
         lines.extend(["", "## Comandos de juego con formato no reconocido", ""])
         aligned = unit_rows["status"] == "ok" and unit_rows["actions"] == len(events)
-        flagged = sum(r["action"] == "SPECIAL" and r.get("flag") == 1 for r in unit_rows["by_seq"].values())
-        if flagged:
-            lines.extend([f"SPECIAL con el byte 25 activo: {flagged}. El motor de estado todavía no los reconoce.", ""])
         if not aligned:
             lines.append("No se pudo alinear el lector de comandos.")
         elif not unit_rows["unrecognized"]:

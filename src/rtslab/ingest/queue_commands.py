@@ -36,7 +36,8 @@ def decode(action, data) -> dict[str, Any] | None:
     ids = list(unpack_from(f"<{selected}I", raw, offset))
     result: dict[str, Any] = dict(object_ids=ids)
     if action == "SPECIAL":
-        if raw[16:20] != b"\xff" * 4 or raw[25:29] != b"\0\0\1\0":
+        # Byte 25: "extend" (orden encadenada). Coincide con la referencia SAGE en 935 de 935.
+        if raw[16:20] != b"\xff" * 4 or raw[25] > 1 or raw[26:29] != b"\0\1\0":
             return None
         if raw[24] == 4:
             slot, = unpack_from("<I", raw, 20)
