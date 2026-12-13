@@ -34,13 +34,32 @@ def summarize(report):
                    "command_stream_unavailable": "No se pudo alinear el lector de comandos."}
         return reasons.get(report["reason"], "La grabación no admite el análisis táctico.")
     cov = report["coverage"]
-    lines = ["Laboratorio táctico experimental · algoritmo 1 · señales no validadas"]
+    lines = [f'Laboratorio táctico experimental · algoritmo {report["algorithm_version"]} · señales no validadas']
     if not report["header_validated"] or report["initial_validation"] != "sage_67_2":
         lines.append("Aviso. El formato de guardado o la extracción de objetos iniciales carecen de verificación.")
     lines.extend(f"{p.get('civilization') or 'Civilización desconocida'} · J{i}"
                  for i, p in enumerate(report["players"], 1))
     lines.append(f'{cov["military_orders"]} órdenes seleccionadas · {len(report["episodes"])} episodios candidatos '
                  f'· {len(report["moments"])} momentos.')
+    names = {p["number"]: f"J{i}" for i, p in enumerate(report["players"], 1)}
+    reasons = {
+        "first_identified_target": "Primer objetivo rival", "new_target_category": "Nueva categoría de objetivo",
+        "resumed_after_pause": "Reanudación tras una pausa", "target_area_shift": "Cambio de zona del objetivo",
+        "group_joined": "Incorporación de un grupo", "approach_without_target": "Acercamiento sin objetivo rival",
+        "rival_orders_nearby": "Órdenes rivales cercanas", "fortification_ordered": "Fortificación cercana ordenada",
+        "production_change_nearby": "Cambio cercano de cola o línea pedida",
+    }
+    principal = [r for r in report["review_moments"] if r["rank"] <= report["review_options"]["primary_count"]]
+    lines.append(f"Puntos de revisión principales ({len(principal)})")
+    for point in principal:
+        minutes, seconds = divmod(point["t_ms"] // 1000, 60)
+        lines.append(f'{minutes:02d}:{seconds:02d} · {" / ".join(names[p] for p in point["players"])} '
+                     f'· {", ".join(reasons[r] for r in point["reasons"])}')
+    for name, variant in report["variants"].items():
+        c = variant["comparison"]
+        lines.append(f'{name} (exploratoria, sin validar) · órdenes vigentes {c["baseline"]}, '
+                     f'variante {c["variant"]}, comunes {c["shared_orders"]}, '
+                     f'solo vigentes {c["baseline_only_orders"]}, solo variante {c["variant_only_orders"]}.')
     lines.append(f'{cov["reused_selections"]} selecciones reutilizadas · '
                  f'{cov["unrecovered_selections"]} sin recuperar · '
                  f'{cov["orders_with_unknown_class"]} órdenes con clase desconocida.')

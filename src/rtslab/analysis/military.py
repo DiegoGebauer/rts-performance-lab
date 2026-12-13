@@ -7,7 +7,8 @@ from typing import Any
 from ..knowledge import refdata
 from . import spatial
 
-MILITARY_ACTIONS = {"FORMATION", "STANCE", "PATROL", "STOP", "FOLLOW", "ATTACK_GROUND"}
+MILITARY_ACTIONS = {"FORMATION", "STANCE", "PATROL", "STOP", "FOLLOW", "ATTACK_GROUND",
+                    "DE_ATTACK_MOVE", "DE_AUTOSCOUT"}
 VILLAGER_ACTIONS = {"BUILD", "WALL", "REPAIR"}
 BUILDING_ACTIONS = {"DE_QUEUE", "RESEARCH", "GATHER_POINT", "BUY", "SELL", "BACK_TO_WORK", "DELETE"}
 GATHER_TARGETS = {"wood", "gold", "stone", "berries"}

@@ -1,4 +1,4 @@
-"""Valida Tactical experimental/1 con las particiones fijas de SAGE build 175278."""
+"""Valida Tactical experimental/1 con las particiones de referencia de SAGE."""
 
 import argparse
 from bisect import bisect_left, bisect_right
@@ -56,6 +56,44 @@ TARGET_ACTIONS = {"ORDER", "SPECIAL", "UNGARRISON", "FOLLOW", "GUARD", "REPAIR",
 GROUPED = {"DELETE", "BACK_TO_WORK"}
 PRESSURE = {"T6": ("contact_candidate", None), "T7": ("economic_pressure_candidate", "villager"),
             "T8": ("building_pressure_candidate", "building")}
+REVIEW_PROTOCOL = dict(top=5, hit_before_ms=10_000, hit_after_ms=30_000, hit_tiles=20,
+                       onset_before_ms=45_000, onset_after_ms=15_000, onset_tiles=25, significant_events=3,
+                       rv1_precision=.80, rv2_recall=.50, rv2_precision_gain=.10, min_aggregate_n=20)
+VARIANT_ID = "hostile_target/1"
+VARIANT_PROTOCOL = dict(precision=.75, recall=.70, f1_gain=.05)
+
+
+class Manifest(TypedDict):
+    build: int
+    development: tuple[str, ...]
+    evaluation: tuple[str, ...]
+    fine: tuple[str, ...]
+    independent: bool
+
+
+def _manifest_ids(values) -> tuple[str, ...]:
+    if not isinstance(values, list) or any(not isinstance(x, str) or not re.fullmatch(r"[0-9]+", x) for x in values):
+        raise ValueError("Las particiones deben contener identificadores numéricos como cadenas.")
+    if len(set(values)) != len(values):
+        raise ValueError("La partición contiene identificadores repetidos.")
+    return tuple(values)
+
+
+def _read_manifest(path: Path | None) -> Manifest:
+    if path is None:
+        return {"build": BUILD, "development": (DEVELOPMENT,), "evaluation": EVALUATION,
+                "fine": tuple(sorted(FINE)), "independent": False}
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if (not isinstance(data, dict) or data.keys() != {"build", "development", "evaluation", "fine", "independent"}
+            or type(data["build"]) is not int or data["build"] <= 0 or type(data["independent"]) is not bool):
+        raise ValueError("El manifiesto requiere build, development, evaluation, fine e independent.")
+    dev = data["development"]
+    development = _manifest_ids([dev] if isinstance(dev, str) else dev)
+    evaluation, fine = _manifest_ids(data["evaluation"]), _manifest_ids(data["fine"])
+    if not evaluation or set(development) & set(evaluation) or set(fine) - set(development + evaluation):
+        raise ValueError("Las particiones deben ser disjuntas y fine debe referirse a partidas declaradas.")
+    return {"build": data["build"], "development": development, "evaluation": evaluation,
+            "fine": fine, "independent": data["independent"]}
 
 
 class Rates(TypedDict):
@@ -321,7 +359,44 @@ def _moment_hits(moments, damage):
     return dict(predicted=len(moments), matched=matched, covered=len(found), significant=len(damage))
 
 
-def _fine_checks(path, prefix, orders):
+def _review_checks(state, volume, damage, episodes) -> tactical.Row:
+    protocol = REVIEW_PROTOCOL
+    times = [row["start_ms"] for row in damage]
+    points = state["review_moments"]
+    top = [r for r in points if r["rank"] <= protocol["top"]]
+
+    def count_hits(anchors, time_key):
+        matched = 0
+        for anchor in anchors:
+            t = anchor[time_key]
+            left = bisect_left(times, t - protocol["hit_before_ms"])
+            right = bisect_right(times, t + protocol["hit_after_ms"])
+            matched += any(dist(anchor["point"], damage[i]["point"]) <= protocol["hit_tiles"]
+                           for i in range(left, right))
+        return dict(predicted=len(anchors), matched=matched)
+
+    significant = [ep for ep in episodes if len(ep["rows"]) >= protocol["significant_events"]]
+    point_times = [r["t_ms"] for r in points]
+    covered = 0
+    for episode in significant:
+        t = episode["start_ms"]
+        left = bisect_left(point_times, t - protocol["onset_before_ms"])
+        right = bisect_right(point_times, t + protocol["onset_after_ms"])
+        covered += any(dist(episode["rows"][0]["point"], points[i]["point"]) <= protocol["onset_tiles"]
+                       for i in range(left, right))
+    return dict(
+        review=count_hits(top, "t_ms"), review_all=count_hits(points, "t_ms"),
+        moments=count_hits(state["moments"][:protocol["top"]], "start_ms"),
+        volume=count_hits(volume[:protocol["top"]], "start_ms"),
+        episode_start=count_hits([e for e in state["events"] if e["type"] == "contact_candidate"], "start_ms"),
+        tiers={tier: count_hits([p for p in points if p["evidence_tier"] == tier], "t_ms")
+               for tier in ("identified_target", "proximity_only")},
+        covered=covered, significant=len(significant), points=len(points), absorbed=sum(p["absorbed"] for p in points),
+        durations_ms=[m["end_ms"] - m["start_ms"] for m in state["moments"]],
+    )
+
+
+def _fine_checks(path, prefix, orders, *, evaluation=EVALUATION):
     if path is None or not orders:
         return dict(cohesion=[], random_cohesion=[], destinations=0, destinations_met=0)
     rng = Random(SEED)
@@ -336,7 +411,7 @@ def _fine_checks(path, prefix, orders):
         samples = {}
         for order in orders:
             j = bisect_left(clock, order["t_ms"])
-            if (prefix in EVALUATION and len(order["ids"]) >= 2 and j < len(clock)
+            if (prefix in evaluation and len(order["ids"]) >= 2 and j < len(clock)
                     and clock[j] - order["t_ms"] <= 1100):
                 samples[(timeline[j][1], order["player"], tuple(order["ids"]))] = clock[j]
         windows = {key[0] for key in samples}
@@ -392,7 +467,8 @@ def _fine_checks(path, prefix, orders):
     return fine
 
 
-def _evaluate(replay, commands, initial, truth, catalog=None, *, prefix=DEVELOPMENT, fine=None, table=None):
+def _evaluate(replay, commands, initial, truth, catalog=None, *, prefix=DEVELOPMENT, fine=None, table=None,
+              evaluation=EVALUATION):
     options = tactical.Options()
     start = perf_counter()
     state = tactical.build(replay, commands, initial, catalog, reference_duel=set(truth["civs"]) == {1, 2},
@@ -418,6 +494,7 @@ def _evaluate(replay, commands, initial, truth, catalog=None, *, prefix=DEVELOPM
     by_volume = tactical.cluster(
         [dict(o, start_ms=o["t_ms"], end_ms=o["t_ms"]) for o in orders], 30_000, 25, by_player=False)
     volume = sorted(by_volume, key=lambda g: (-len(g["rows"]), g["start_ms"]))[:5]
+    variant = state["variants"].get(VARIANT_ID, {}).get("events", [])
     sensitivities = {}
     for radius, seconds, distance in product((5, 10, 15), (15, 30, 60), (15, 20, 30)):
         scenario = replace(options, radius=radius, gap_ms=seconds * 1000, distance=distance)
@@ -437,7 +514,10 @@ def _evaluate(replay, commands, initial, truth, catalog=None, *, prefix=DEVELOPM
     return dict(state=state["state"], reason=state["reason"], decode=decode, entities=entities, metrics=metrics,
                 replay_end_confirmed=replay["meta"].get("end_confirmed"),
                 moments=dict(primary=_moment_hits(state["moments"], damage), order_volume=_moment_hits(volume, damage)),
-                fine=_fine_checks(fine, prefix, orders), seconds=elapsed, sensitivity=sensitivities,
+                review=_review_checks(state, volume, damage, reference["T6"]),
+                variant=dict(any_attacker=_matching(variant, reference["T6"]),
+                             same_attacker=_matching(variant, reference["T6"], same_attacker=True)),
+                fine=_fine_checks(fine, prefix, orders, evaluation=evaluation), seconds=elapsed, sensitivity=sensitivities,
                 ablation=ablations, orders=len(orders), unknown=sum("unknown" in r["classes"] for r in orders),
                 reference_counts=dict(hostile_damage=len(damage), damage_unknown_victim_class=sum(
                     r["victim"] is None for r in damage)), layouts=commands["layout_mismatch"])
@@ -476,7 +556,60 @@ def _median(values):
     return median(values) if values else None
 
 
-def summarize(reports, *, aggregate=False):
+def _summarize_review(reports, minimum):
+    reviews = [r["review"] for r in reports]
+
+    class AnchorPrecision(TypedDict):
+        predicted: int
+        matched: int
+        precision: float | None
+
+    def precision(rows) -> AnchorPrecision:
+        n, matched = (sum(row[k] for row in rows) for k in ("predicted", "matched"))
+        return {"predicted": n, "matched": matched, "precision": _fraction(matched, n)}
+
+    anchors = {key: precision([r[key] for r in reviews])
+               for key in ("review", "review_all", "moments", "volume", "episode_start")}
+    tiers = {key: precision([r["tiers"][key] for r in reviews]) for key in ("identified_target", "proximity_only")}
+    hits, significant = (sum(r[key] for r in reviews) for key in ("covered", "significant"))
+    recall = _fraction(hits, significant)
+    review, moments, volume = (anchors[k]["precision"] for k in ("review", "moments", "volume"))
+    all_points, starts = (anchors[k]["precision"] for k in ("review_all", "episode_start"))
+    n1 = min(anchors[k]["predicted"] for k in ("review", "moments", "volume"))
+    n2 = min(significant, anchors["review_all"]["predicted"], anchors["episode_start"]["predicted"])
+    rv1, rv2 = None, None
+    if n1 >= minimum and review is not None and moments is not None and volume is not None:
+        rv1 = review >= REVIEW_PROTOCOL["rv1_precision"] and review > max(moments, volume)
+    if n2 >= minimum and recall is not None and all_points is not None and starts is not None:
+        rv2 = recall >= REVIEW_PROTOCOL["rv2_recall"] and all_points >= starts + REVIEW_PROTOCOL["rv2_precision_gain"]
+    durations = [ms for r in reviews for ms in r["durations_ms"]]
+    points = [r["points"] for r in reviews]
+    return {
+        "RV1": {"n": n1, "pass": rv1},
+        "RV2": {"n": n2, "covered": hits, "significant": significant, "recall": recall, "pass": rv2},
+        "review": dict(anchors=anchors, by_evidence_tier=tiers, points_per_match=_fraction(sum(points), len(points)),
+                       absorbed=sum(r["absorbed"] for r in reviews),
+                       moments_duration_ms=dict(median=_median(durations), maximum=max(durations, default=None))),
+    }
+
+
+def _summarize_variant(reports, primary, independent, minimum):
+    metrics = {key: _rates([r["variant"][key] for r in reports]) for key in ("any_attacker", "same_attacker")}
+    main = metrics["any_attacker"]
+    n = min(main["predicted"], main["significant"], primary["predicted"])
+    f1, primary_f1 = main["f1"], primary["f1"]
+    difference = (f1 - primary_f1) if f1 is not None and primary_f1 is not None else None
+    p, r = main["precision"], main["recall"]
+    result = {"n": n, "metrics": metrics, "f1_above_primary": difference, "pass": None}
+    if not independent:
+        result["reason"] = "exposed_data"
+    elif n >= minimum and p is not None and r is not None and f1 is not None and primary_f1 is not None:
+        result["pass"] = (p >= VARIANT_PROTOCOL["precision"] and r >= VARIANT_PROTOCOL["recall"]
+                          and f1 >= primary_f1 + VARIANT_PROTOCOL["f1_gain"])
+    return result
+
+
+def summarize(reports, *, aggregate=False, independent=False):
     minimum = 20 if aggregate else 1
     results = {}
     decode = defaultdict(Counter)
@@ -556,6 +689,10 @@ def summarize(reports, *, aggregate=False):
         results[scenario] = {k: _rates([r[scenario][k] for r in reports]) for k in keys}
     orders, unknown = (sum(r[k] for r in reports) for k in ("orders", "unknown"))
     results["class_coverage"] = dict(orders=orders, unknown=unknown, unknown_fraction=_fraction(unknown, orders))
+    review_minimum = REVIEW_PROTOCOL["min_aggregate_n"] if aggregate else 1
+    results.update(_summarize_review(reports, review_minimum))
+    results["variants"] = {VARIANT_ID: _summarize_variant(
+        reports, results["T6"]["metrics"]["primary"]["any_attacker"], independent, minimum)}
     return results
 
 
@@ -566,13 +703,13 @@ def _inside(path, root):
     return resolved
 
 
-def _match_inputs(root, prefix):
+def _match_inputs(root, prefix, fine_ids):
     recordings = _inside(root / "aoe2rec", root)
     candidates = sorted(p for p in recordings.glob("*.aoe2record") if re.search(rf"(?<!\d){prefix}(?!\d)", p.stem))
     if len(candidates) != 1:
         raise ValueError(f"{prefix} requiere exactamente una grabación de SAGE.")
     coarse = _inside(root / "export60" / prefix / "export60_parquet.zip", root)
-    fine = _inside(root / "export1s" / prefix / "export1s_parquet.zip", root) if prefix in FINE else None
+    fine = _inside(root / "export1s" / prefix / "export1s_parquet.zip", root) if prefix in fine_ids else None
     return _inside(candidates[0], root), coarse, fine
 
 
@@ -581,39 +718,45 @@ def main():
     parser.add_argument("sage", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--catalog", type=Path)
+    parser.add_argument("--manifest", type=Path)
     args = parser.parse_args()
     try:
+        manifest = _read_manifest(args.manifest)
+        build = manifest["build"]
+        development, evaluation = manifest["development"], manifest["evaluation"]
         root = args.sage.resolve()
         output = output_path(args.output)
         if output.exists():
             raise FileExistsError
-        catalog, warning = select_catalog(BUILD, args.catalog) if args.catalog else (None, None)
+        catalog, warning = select_catalog(build, args.catalog) if args.catalog else (None, None)
         if warning:
             print(warning, file=sys.stderr)
         table = threat.load_table()
         reports = {}
-        for prefix in (DEVELOPMENT, *EVALUATION):
-            recording, coarse, fine = _match_inputs(root, prefix)
+        for prefix in (*development, *evaluation):
+            recording, coarse, fine = _match_inputs(root, prefix, manifest["fine"])
             replay = parse_replay(recording)
             # Las partidas fijadas del corpus SAGE están terminadas. El postgame puede faltar en la grabación.
             if not replay["meta"]["usable"]:
                 parser.exit(1, f"{prefix} requiere una grabación utilizable.\n")
-            if replay["meta"]["game_build"] not in (None, BUILD):
+            if replay["meta"]["game_build"] not in (None, build):
                 parser.exit(1, f"{prefix} no corresponde al build de referencia.\n")
             if replay["meta"]["game_build"] is None:
-                replay["meta"]["game_build"] = BUILD
+                replay["meta"]["game_build"] = build
             initial = initial_objects.read(recording)
             if initial["status"] != "ok":
                 initial["positions"] = start_positions.read(recording)["positions"]
             commands = unit_commands.read(recording)
             truth = read_reference(coarse)
-            reports[prefix] = _evaluate(replay, commands, initial, truth, catalog, prefix=prefix, fine=fine, table=table)
-        result: tactical.Row = dict(schema=tactical.SCHEMA, algorithm_version=tactical.ALGORITHM_VERSION, build=BUILD,
+            reports[prefix] = _evaluate(replay, commands, initial, truth, catalog, prefix=prefix, fine=fine,
+                                        table=table, evaluation=evaluation)
+        result: tactical.Row = dict(schema=tactical.SCHEMA, algorithm_version=tactical.ALGORITHM_VERSION, build=build,
                       catalog_id=catalog.id if catalog is not None else None, random_seed=SEED,
+                      manifest=manifest,
                       protocol=dict(
-                          layout_counts_seen=[DEVELOPMENT, *EVALUATION],
+                          layout_counts_seen=[*development, *evaluation],
                           selection_reuse_and_composition_development=DEVELOPMENT,
-                          evaluation_damage_previously_inspected=False, fine=sorted(FINE),
+                          fine=sorted(manifest["fine"]),
                           contact=dict(gap_ms=30_000, distance_tiles=20, significant_events=3,
                                        prediction_padding_ms=[10_000, 60_000],
                                        error_pairing="minimum_spatial_then_absolute_temporal_error",
@@ -624,16 +767,18 @@ def main():
                                                    "empty_selection_slots"],
                           entity_reference="earliest_available_window_per_id",
                           moments=dict(match_distance_tiles=25, volume_baseline="five_windows_by_order_count"),
+                          review=REVIEW_PROTOCOL, variants={VARIANT_ID: VARIANT_PROTOCOL},
                           arrival=dict(window_ms=60_000, tolerance_tiles=3, min_group_fraction=.5,
                                        unit_hits="any_fine_snapshot_in_window"),
                       ))
-        for name, ids in (("development", (DEVELOPMENT,)), ("evaluation", EVALUATION)):
+        for name, ids in (("development", development), ("evaluation", evaluation)):
+            independent = name == "evaluation" and manifest["independent"]
             result[name] = dict(
-                aggregate=summarize([reports[i] for i in ids], aggregate=True),
+                aggregate=summarize([reports[i] for i in ids], aggregate=True, independent=independent),
                 matches={i: dict(state=reports[i]["state"], reason=reports[i]["reason"],
                                reference_counts=reports[i]["reference_counts"], layout_mismatch=reports[i]["layouts"],
                                replay_end_confirmed=reports[i]["replay_end_confirmed"],
-                                 **summarize([reports[i]])) for i in ids})
+                                 **summarize([reports[i]], independent=independent)) for i in ids})
         write_new(output, json.dumps(result, ensure_ascii=False, sort_keys=True, allow_nan=False, indent=2) + "\n")
         print(f"Validación escrita. Partidas de desarrollo {len(result['development']['matches'])}. "
               f"Partidas de evaluación {len(result['evaluation']['matches'])}.")

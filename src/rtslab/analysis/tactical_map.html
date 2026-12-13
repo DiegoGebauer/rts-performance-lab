@@ -7,6 +7,7 @@
   :root { color-scheme: dark; --bg:#10191b; --panel:#172427; --ink:#ecede2; --muted:#adbfba;
     --border:#364b4d; --j1:#73daef; --j2:#ffad82; --accent:#e3d294; }
   * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
   body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.48 system-ui,sans-serif; }
   main { max-width:1520px; margin:auto; padding:clamp(1rem,3vw,2.5rem); }
   h1,h2,h3,p { margin:0; }
@@ -34,7 +35,10 @@
   .legend { border-top:1px solid var(--border); padding:.65rem 1rem; display:flex; gap:.35rem 1rem; flex-wrap:wrap; }
   .caption { padding:.5rem 1rem .8rem; }
   .side { display:grid; gap:1rem; align-content:start; }
+  .side details { margin-top:.65rem; }
   .side button, #timeline button { display:block; width:100%; margin:.25rem 0; }
+  .map-controls { display:flex; gap:.65rem 1rem; flex-wrap:wrap; padding:.75rem 1rem; }
+  #comparison { padding-bottom:.75rem; }
   .lower { display:grid; grid-template-columns:1fr 1fr; gap:1rem; margin-top:1rem; }
   #timeline, #groups { max-height:25rem; overflow:auto; }
   ul { margin:.2rem 0; padding-left:1.2rem; }
@@ -44,29 +48,49 @@
 </style>
 <main>
   <header>
-    <div><p class="notice">Experimental · algoritmo 1 · señales no validadas</p><h1>Laboratorio táctico</h1></div>
+    <div><p class="notice" id="version">Experimental · señales no validadas</p><h1>Laboratorio táctico</h1></div>
     <p id="players"></p>
   </header>
   <p class="notice" id="save-warning" hidden>El formato de guardado o la extracción inicial carecen de verificación.</p>
   <section class="controls" aria-label="Filtros">
     <label class="time">Reloj <input id="time" type="range" min="0" step="1"><output id="clock" for="time"></output></label>
-    <label>Ventana <select id="window"><option value="60000">Último minuto</option><option value="30000">Últimos 30 s</option><option value="120000">Últimos 2 min</option><option value="all">Desde el inicio</option></select></label>
+    <label>Ventana <select id="window"><option value="all">Desde el inicio</option><option value="30000">Últimos 30 s</option><option value="40000">Últimos 40 s</option><option value="60000">Último minuto</option><option value="120000">Últimos 2 min</option></select></label>
     <label>Jugador <select id="player"><option value="">Ambos</option></select></label>
     <label>Evento <select id="kind"><option value="">Todos</option></select></label>
+    <label>Tipo de orden <select id="action"><option value="">Todos</option></select></label>
+    <label>Clase <select id="unit-class"><option value="">Todas</option><option value="military">Solo militares identificados</option><option value="unknown">Con alguna desconocida</option></select></label>
+    <label>Candidatas a contacto <select id="contact"><option value="">Vigentes</option></select></label>
   </section>
+  <p id="comparison" class="muted"></p>
   <div class="grid">
     <section class="panel map" aria-label="Mapa de destinos ordenados">
+      <div class="map-controls">
+        <label>Vista <select id="map-mode"><option value="markers">Marcadores</option><option value="density">Densidad</option></select></label>
+        <label id="density-control" hidden>Cuadrícula <select id="cell-size"><option value="4">4 casillas</option><option value="8" selected>8 casillas</option><option value="16">16 casillas</option></select></label>
+      </div>
       <canvas id="map" width="920" height="640" aria-label="Mapa de recursos iniciales, bases y destinos ordenados"></canvas>
       <div class="legend" id="legend"></div>
-      <p class="muted caption">Los marcadores indican destinos ordenados. El mapa usa la orientación del laboratorio espacial. Los anillos indican alcance nominal.</p>
+      <div class="legend" id="density-legend" hidden></div>
+      <p id="markers-caption" class="muted caption">Los marcadores indican destinos ordenados. Los anillos indican alcance nominal.</p>
+      <p id="density-caption" class="muted caption" hidden>Densidad de destinos ordenados. No representa presencia de tropas, control del territorio, daño ni intensidad de combate.</p>
     </section>
     <div class="side">
-      <section class="panel"><h2>Momentos principales</h2><div id="moments"></div></section>
+      <section class="panel">
+        <h2 id="moments-title">Puntos de revisión</h2>
+        <label><input type="checkbox" id="wide-moments"> Mostrar momentos amplios</label>
+        <div id="moments"></div>
+      </section>
       <section class="panel" aria-live="polite"><h2>Evidencia</h2><div id="evidence"></div></section>
     </div>
   </div>
   <div class="lower">
-    <section class="panel"><h2>Cronología de la ventana</h2><div id="timeline"></div></section>
+    <section class="panel">
+      <h2>Cronología de la ventana</h2>
+      <div id="timeline">
+        <h3>Empieza en la ventana</h3><div id="starts"></div>
+        <details><summary>Empezó antes y sigue en la ventana</summary><div id="overlaps"></div></details>
+      </div>
+    </section>
     <section class="panel"><h2>Grupos de selección</h2><div id="groups"></div></section>
   </div>
   <footer><h2>Cobertura</h2><p id="coverage" class="muted"></p></footer>
@@ -77,13 +101,16 @@
 const data = JSON.parse(document.getElementById("dataset").textContent);
 const byId = id => document.getElementById(id);
 const time = byId("time"), windowSize = byId("window"), player = byId("player"), kind = byId("kind");
+const action = byId("action"), unitClass = byId("unit-class"), contact = byId("contact");
+const mapMode = byId("map-mode"), cellSize = byId("cell-size"), wideMoments = byId("wide-moments");
 const canvas = byId("map"), ctx = canvas.getContext("2d");
 const colors = ["#73daef", "#ffad82"];
 const playerIndex = new Map(data.players.map((p, i) => [p.number, i]));
 const playerName = p => "J" + (playerIndex.get(p) + 1);
 const color = p => colors[playerIndex.get(p)] || "#dddddd";
-const events = new Map(data.events.map(e => [e.id, e]));
 const orders = new Map(data.orders.map(o => [o.seq, o]));
+const episodes = new Map(data.episodes.map(e => [e.id, e]));
+const mainEvents = new Map(data.events.map(e => [e.id, e]));
 const types = {
   contact_candidate:"Candidata a contacto", economic_pressure_candidate:"Posible presión económica",
   building_pressure_candidate:"Posible presión sobre edificios", forward_fortification:"Fortificación adelantada ordenada",
@@ -118,7 +145,14 @@ const labels = {
   order_pattern:"Patrón de órdenes", geometric:"Lectura geométrica", hypothesis:"Hipótesis",
   explicit:"Selección explícita", reused:"Selección reutilizada", home:"Zona propia", intermediate:"Zona intermedia",
   forward:"Zona rival", economy:"Economía", new_fortification:"Fortificación nueva", response:"Respuesta",
-  production_change:"Cambio de cola o de línea pedida"
+  production_change:"Cambio de cola o de línea pedida", review_suggestion:"Sugerencia de revisión",
+  identified_target:"Objetivo atribuido al rival", proximity_only:"Solo proximidad",
+  first_identified_target:"Primer objetivo rival", new_target_category:"Nueva categoría de objetivo",
+  resumed_after_pause:"Reanudación tras una pausa", target_area_shift:"Cambio de zona del objetivo",
+  group_joined:"Incorporación de un grupo", approach_without_target:"Acercamiento sin objetivo rival",
+  rival_orders_nearby:"Órdenes rivales cercanas", fortification_ordered:"Fortificación cercana ordenada",
+  production_change_nearby:"Cambio cercano de cola o línea pedida", a:"Zona de J1", b:"Zona de J2",
+  neutral:"Zona neutral"
 };
 const actions = {
   MOVE:["Mover","●"], ORDER:["Interactuar","◆"], PATROL:["Patrullar","▲"],
@@ -129,6 +163,7 @@ const resourceStyle = {
   wood:["Árboles","#5c8966",1.3], herdable:["Pastoreo","#a48865",2], huntable:["Caza","#ba8853",2],
   fish:["Peces","#549aa9",2], relic:["Reliquia","#b589e3",2.6]
 };
+const destinations = o => o.waypoints.length ? o.waypoints : (o.point ? [o.point] : []);
 const label = key => labels[key] || key;
 const clock = ms => [Math.floor(ms / 60000), Math.floor(ms / 1000) % 60].map(v => String(v).padStart(2, "0")).join(":");
 const el = (tag, value, parent, cls) => {
@@ -153,9 +188,12 @@ const groupList = (title, values, parent) => {
   const list = el("ul", "", parent);
   for (const value of values) el("li", value, list);
 };
-let selectedEvent = null, selectedOrder = null, selectedMoment = null, markers = [];
+let selection = null, reviewWindow = null, markers = [], cells = new Map();
 const activePlayer = row => !player.value || row.player === Number(player.value);
-const activeEvent = e => activePlayer(e) && (!kind.value || kind.value === e.type);
+const activeOrder = o => activePlayer(o) && (!action.value || action.value === o.action) &&
+  (!unitClass.value || (unitClass.value === "unknown" ? o.classes.includes("unknown") :
+    o.classes.length === 1 && o.classes[0] === "military"));
+const eventOrders = e => [...(e.order_seqs || []), ...(e.related_seqs || [])];
 
 data.players.forEach((p, i) => {
   const name = playerName(p.number) + " · " + (p.civilization || "Civilización desconocida");
@@ -164,6 +202,15 @@ data.players.forEach((p, i) => {
   el("option", name, player).value = p.number;
 });
 for (const [id, name] of Object.entries(types)) el("option", name, kind).value = id;
+for (const [id, [name]] of Object.entries(actions)) el("option", name, action).value = id;
+for (const [id, variant] of Object.entries(data.variants)) {
+  el("option", id + " (exploratoria, sin validar)", contact).value = id;
+  const c = variant.comparison;
+  el("span", id + " · Órdenes en candidatas vigentes " + c.baseline + " · variante " + c.variant +
+    " · comunes " + c.shared_orders + " · solo vigentes " + c.baseline_only_orders +
+    " · solo variante " + c.variant_only_orders, byId("comparison"));
+}
+byId("version").textContent = "Experimental · algoritmo " + data.algorithm_version + " · señales no validadas";
 if (!data.header_validated || data.initial_validation !== "sage_67_2") byId("save-warning").hidden = false;
 for (const [name, shape] of Object.values(actions)) el("span", shape + " " + name, byId("legend"));
 el("span", "Solo contorno si la selección incluye una clase desconocida", byId("legend"), "muted");
@@ -206,13 +253,73 @@ function polygon(points, fill, stroke) {
   ctx.fillStyle = fill; ctx.strokeStyle = stroke;
   ctx.fill(); ctx.stroke();
 }
-function jump(t, event=null, order=null, moment=null) {
-  time.value = t;
-  selectedEvent = event; selectedOrder = order; selectedMoment = moment;
+const isSelected = (type, id) => selection?.type === type && selection.id === id;
+function select(type, id) {
+  selection = {type, id};
   render();
 }
-function draw(visibleOrders, now) {
+function jumpToReview(review) {
+  windowSize.value = "40000";
+  reviewWindow = [review.from_ms, review.to_ms];
+  time.value = review.to_ms;
+  select("review", review.id);
+}
+function jumpToMoment(moment, firstEvent) {
+  reviewWindow = null;
+  windowSize.value = "60000";
+  time.value = firstEvent.start_ms + 60000;
+  select("moment", moment.id);
+}
+function drawDensity(visibleOrders) {
+  const size = Number(cellSize.value), both = !player.value;
+  let maximum = 0;
+  for (const o of visibleOrders) {
+    for (const [x,y] of destinations(o)) {
+      if (x < 0 || y < 0 || x > extent || y > extent) continue;
+      const ix = Math.min(Math.floor(x / size), Math.ceil(extent / size) - 1);
+      const iy = Math.min(Math.floor(y / size), Math.ceil(extent / size) - 1);
+      const key = ix + "," + iy;
+      if (!cells.has(key)) cells.set(key, {ix, iy, counts:new Map()});
+      const cell = cells.get(key);
+      if (!cell.counts.has(o.player)) cell.counts.set(o.player, {total:0, actions:new Map(), unknown:new Set()});
+      const counts = cell.counts.get(o.player);
+      maximum = Math.max(maximum, ++counts.total);
+      counts.actions.set(o.action, (counts.actions.get(o.action) || 0) + 1);
+      if (o.classes.includes("unknown")) counts.unknown.add(o.seq);
+    }
+  }
+  for (const [key, cell] of cells) {
+    const x = cell.ix * size, y = cell.iy * size, right = Math.min(x + size, extent), bottom = Math.min(y + size, extent);
+    const half = (x + right) / 2;
+    const split = both && cell.counts.size > 1;
+    for (const [p, counts] of cell.counts) {
+      const leftEdge = split && playerIndex.get(p) === 1 ? half : x;
+      const rightEdge = split && playerIndex.get(p) === 0 ? half : right;
+      ctx.globalAlpha = .2 + .8 * Math.sqrt(counts.total / maximum);
+      polygon([[leftEdge,y],[rightEdge,y],[rightEdge,bottom],[leftEdge,bottom]],color(p),"transparent");
+      ctx.globalAlpha = 1;
+    }
+    if (isSelected("cell", key)) polygon([[x,y],[right,y],[right,bottom],[x,bottom]],"transparent","#e3d294");
+  }
+  ctx.beginPath();
+  for (let line = size; line < extent; line += size) {
+    ctx.moveTo(...project([line,0])); ctx.lineTo(...project([line,extent]));
+    ctx.moveTo(...project([0,line])); ctx.lineTo(...project([extent,line]));
+  }
+  ctx.strokeStyle = "#91ada74a"; ctx.stroke();
+  const legend = byId("density-legend");
+  legend.replaceChildren();
+  el("span", "Máximo " + maximum + " destinos por " + (both ? "jugador y celda" : "celda"), legend);
+  for (const p of data.players.filter(p => !player.value || p.number === Number(player.value))) {
+    el("span", "■ " + playerName(p.number), legend).style.color = color(p.number);
+  }
+}
+function draw(visibleOrders, chronology, start, now, highlighted) {
   markers = [];
+  cells = new Map();
+  const density = mapMode.value === "density";
+  byId("density-control").hidden = byId("density-legend").hidden = byId("density-caption").hidden = !density;
+  byId("legend").hidden = byId("markers-caption").hidden = density;
   ctx.clearRect(0,0,canvas.width,canvas.height);
   polygon([[0,0],[extent,0],[extent,extent],[0,extent]], "#162523", "#52695d");
   ctx.save();
@@ -221,20 +328,25 @@ function draw(visibleOrders, now) {
     const style = resourceStyle[r.category];
     if (style) symbol(...project([r.x,r.y]),"circle",style[2],style[1]);
   }
-  ctx.setLineDash([5, 5]); ctx.lineWidth = 1.4;
-  for (const area of data.ranges || []) {
-    if (!activePlayer(area) || area.t_ms > now) continue;
-    const [x,y] = project(area.point);
-    for (const radius of new Set([area.range, area.min_range])) {
-      if (radius <= 0) continue;
-      ctx.beginPath();
-      ctx.ellipse(x,y,Math.SQRT2*360*radius/extent,Math.SQRT2*270*radius/extent,0,0,Math.PI*2);
-      ctx.strokeStyle = color(area.player); ctx.stroke();
+  if (density) drawDensity(visibleOrders);
+  else if (!action.value && !unitClass.value) {
+    const linkedBuilds = new Set(chronology.flatMap(e => [e.target?.build_seq, ...(e.related_fortifications || [])]));
+    const visibleSite = row => activePlayer(row) && row.t_ms >= start && row.t_ms <= now &&
+      (!kind.value || linkedBuilds.has(row.seq));
+    ctx.setLineDash([5, 5]); ctx.lineWidth = 1.4;
+    for (const area of (data.ranges || []).filter(visibleSite)) {
+      const [x,y] = project(area.point);
+      for (const radius of new Set([area.range, area.min_range])) {
+        if (radius <= 0) continue;
+        ctx.beginPath();
+        ctx.ellipse(x,y,Math.SQRT2*360*radius/extent,Math.SQRT2*270*radius/extent,0,0,Math.PI*2);
+        ctx.strokeStyle = color(area.player); ctx.stroke();
+      }
     }
-  }
-  ctx.setLineDash([]); ctx.lineWidth = 1.4;
-  for (const b of data.buildings || []) {
-    if (b.point && b.t_ms <= now && activePlayer(b)) symbol(...project(b.point),"square",4,color(b.player),false);
+    ctx.setLineDash([]); ctx.lineWidth = 1.4;
+    for (const b of (data.buildings || []).filter(visibleSite)) {
+      if (b.point) symbol(...project(b.point),"square",4,color(b.player),false);
+    }
   }
   for (const p of data.players) {
     const base = data.bases?.players[p.number]?.used;
@@ -244,29 +356,30 @@ function draw(visibleOrders, now) {
     ctx.font = "bold 15px system-ui"; ctx.fillText(playerName(p.number),x+13,y-9);
   }
   const shapes = {MOVE:"circle", ORDER:"diamond", PATROL:"triangle", DE_ATTACK_MOVE:"square", ATTACK_GROUND:"cross"};
-  for (const o of visibleOrders) {
-    const points = o.waypoints.length ? o.waypoints : (o.point ? [o.point] : []);
-    for (const pt of points) {
+  for (const o of density ? [] : visibleOrders) {
+    for (const pt of destinations(o)) {
       const [x,y] = project(pt);
-      if (selectedOrder === o.seq) symbol(x,y,"circle",10,"#e3d294",false);
+      if (isSelected("order", o.seq)) symbol(x,y,"circle",10,"#e3d294",false);
       symbol(x,y,shapes[o.action],4.8,color(o.player),!o.classes.includes("unknown"));
       markers.push({x,y,order:o});
     }
   }
-  const highlighted = events.get(selectedEvent);
   if (highlighted && highlighted.point) {
     const [x,y] = project(highlighted.point);
     symbol(x,y,"circle",13,"#e3d294",false);
   }
   ctx.restore();
 }
-function showEvidence() {
+const interval = row => clock(row.start_ms) + " → " + clock(row.end_ms);
+const episodeText = ep => "dentro de un episodio de " + clock(ep.start_ms) + "–" + clock(ep.end_ms);
+const familyName = id => data.unit_names[id] || "Familia " + id;
+function showEvidence(row, visibleIds, start, now) {
   const box = byId("evidence");
   box.replaceChildren();
-  const e = events.get(selectedEvent), o = orders.get(selectedOrder);
-  if (e) {
+  if (selection?.type === "event") {
+    const e = row;
     el("p", types[e.type] + " · " + playerName(e.player), box);
-    el("p", clock(e.start_ms) + "–" + clock(e.end_ms) + " · " + label(e.zone), box, "muted");
+    el("p", interval(e) + " · " + label(e.zone), box, "muted");
     el("p", [e.claim,e.evidence,e.validation].map(label).join(" · "), box, "notice");
     groupList("A favor", e.supporting.map(label), box);
     groupList("En contra", e.contradicting.map(label), box);
@@ -274,12 +387,30 @@ function showEvidence() {
     if (e.town_center) el("p", "El episodio incluye una señal relacionada con un TC.", box);
     if (Array.isArray(e.target) && e.target.length) groupList("Objetivos", e.target.map(t => "#" + t.id + " · " + label(t.classification)), box);
     if (e.entities.length) el("p", e.entities.length + " IDs seleccionados", box, "muted");
-    const moment = data.moments.find(m => m.id === selectedMoment);
-    if (moment && moment.production_context.length) groupList("Contexto de producción estimado",
-      moment.production_context.map(r => clock(r.t_ms) + " · " + playerName(r.player) + " · " +
+    if (e.related_episodes) groupList("Episodios relacionados", e.related_episodes.map(id => {
+      const ep = episodes.get(id);
+      return playerName(ep.player) + " · " + interval(ep);
+    }), box);
+  } else if (selection?.type === "review") {
+    el("p", clock(row.t_ms) + " · " + row.players.map(playerName).join(" / ") + " · " + label(row.zone), box);
+    el("p", [row.claim,row.evidence_tier,row.validation].map(label).join(" · "), box, "notice");
+    groupList("Motivos", row.reasons.map(label), box);
+    groupList("Episodios", row.episodes.filter(activePlayer).map(ep => playerName(ep.player) + " · " + interval(ep)), box);
+    const count = row.order_seqs.filter(seq => visibleIds.has(seq)).length;
+    el("p", count + " órdenes asociadas visibles", box, "muted");
+    if (row.absorbed) groupList("Puntos cercanos absorbidos · " + row.absorbed,
+      Object.entries(row.absorbed_reasons).map(([reason,n]) => label(reason) + " (" + n + ")"), box);
+    groupList("Limitaciones", row.limitations.map(label), box);
+  } else if (selection?.type === "moment") {
+    el("p", interval(row) + " · " + row.players.map(playerName).join(" / "), box);
+    groupList("Señales del momento amplio", row.signals.map(label), box);
+    const production = row.production_context.filter(r => activePlayer(r) && r.t_ms >= start && r.t_ms <= now);
+    if (production.length) groupList("Contexto de producción estimado",
+      production.map(r => clock(r.t_ms) + " · " + playerName(r.player) + " · " +
       (r.type === "queue_removal" ? "Orden de quitar de la cola" : "Cambio de línea pedida") +
-      (r.unit_id === null ? "" : " · unidad " + r.unit_id)), box);
-  } else if (o) {
+      (r.unit_id === null ? "" : " · " + familyName(r.unit_id))), box);
+  } else if (selection?.type === "order") {
+    const o = row;
     el("p", [clock(o.t_ms), playerName(o.player), actions[o.action][0]].join(" · "), box);
     el("p", [label(o.ids_source), label(o.zone), o.group, o.classes.map(label).join(", ")].join(" · "), box, "muted");
     if (o.target_id !== null) el("p", "Objetivo #" + o.target_id + " · " + label(o.target_class), box);
@@ -287,67 +418,182 @@ function showEvidence() {
     groupList("Selección", o.ids.map(id => {
       const entity = data.entities[id];
       return "#" + id + " · " + label(entity.class.value) +
-        (entity.family.value === null ? "" : " · familia " + entity.family.value);
+        (entity.family.value === null ? "" : " · " + familyName(entity.family.value));
     }), box);
-  } else el("p", "Selecciona un momento, un evento o un destino.", box, "muted");
+  } else if (selection?.type === "cell") {
+    const size = Number(cellSize.value), x = row.ix * size, y = row.iy * size;
+    el("p", "Celda x " + x + "–" + Math.min(x + size, extent) + ", y " + y + "–" + Math.min(y + size, extent), box);
+    for (const p of data.players.map(p => p.number).filter(p => activePlayer({player:p}))) {
+      const counts = row.counts.get(p);
+      el("h3", playerName(p) + " · " + (counts?.total || 0) + " destinos ordenados", box);
+      for (const [action,n] of counts?.actions || []) el("p", actions[action][0] + " · " + n, box);
+      el("p", "Órdenes con alguna clase desconocida · " + (counts?.unknown.size || 0), box, "muted");
+    }
+  } else el("p", "Selecciona un punto de revisión, un evento o un destino del mapa.", box, "muted");
+}
+function renderMoments(reviews, broad) {
+  const box = byId("moments");
+  box.replaceChildren();
+  byId("moments-title").textContent = wideMoments.checked ? "Momentos amplios" : "Puntos de revisión";
+  if (wideMoments.checked) {
+    for (const [m,event] of broad) {
+      button(interval(m) + " · " + m.players.map(playerName).join(" / ") + " · " + m.signals.map(label).join(", "),
+        box, () => jumpToMoment(m,event), isSelected("moment", m.id));
+    }
+  } else {
+    const limit = data.review_options.primary_count;
+    const others = reviews.filter(r => r.rank > limit);
+    const secondary = others.length ? document.createElement("details") : null;
+    if (secondary) el("summary", "Más puntos en la ventana (" + others.length + ")", secondary);
+    if (reviews.some(r => r.evidence_tier === "proximity_only")) {
+      el("p", "Los puntos «Solo proximidad» a menudo no corresponden a ningún combate.", box, "muted");
+    }
+    for (const r of reviews) {
+      const ep = r.episodes[0];
+      button(clock(r.t_ms) + " · " + r.players.map(playerName).join(" / ") + " · " +
+        r.reasons.map(label).join(", ") + " · " + label(r.evidence_tier) + " · " + episodeText(ep),
+        r.rank <= limit ? box : secondary, () => jumpToReview(r), isSelected("review", r.id));
+    }
+    if (secondary) {
+      if (others.some(r => isSelected("review", r.id))) secondary.open = true;
+      box.append(secondary);
+    }
+  }
+  if (!box.childElementCount) el("p", "Sin resultados para esta ventana y estos filtros.", box, "muted");
+}
+function renderTimeline(chronology, visible, visibleIds, start) {
+  const starts = byId("starts"), overlaps = byId("overlaps");
+  starts.replaceChildren();
+  overlaps.replaceChildren();
+  const rows = [...chronology, ...visible].sort((a,b) => (a.start_ms ?? a.t_ms) - (b.start_ms ?? b.t_ms));
+  for (const row of rows) {
+    if (row.type) {
+      const count = (row.order_seqs || []).filter(seq => visibleIds.has(seq)).length;
+      const detail = row.episode ? " · " + (count ? count + " órdenes en la ventana" : "sin órdenes en la ventana") : "";
+      button(interval(row) + " · " + playerName(row.player) + " · " + types[row.type] + " · " +
+        label(row.validation) + detail, row.start_ms < start ? overlaps : starts,
+        () => select("event", row.id), isSelected("event", row.id));
+    } else {
+      button(clock(row.t_ms) + " · " + playerName(row.player) + " · " + actions[row.action][0] + " · " + row.group,
+        starts, () => select("order", row.seq), isSelected("order", row.seq));
+    }
+  }
+  if (!starts.childElementCount) el("p", "Sin actividad que empiece en esta ventana.", starts, "muted");
+  if (!overlaps.childElementCount) el("p", "Sin episodios anteriores solapados.", overlaps, "muted");
+}
+function groupComposition(ids, parent) {
+  const classes = new Map(), families = new Map(), unknown = [];
+  for (const id of ids) {
+    const entity = data.entities[id], kind = entity.class.value, family = entity.family.value;
+    classes.set(kind, (classes.get(kind) || 0) + 1);
+    if (kind === "unknown") unknown.push(id);
+    if (family !== null) families.set(family, (families.get(family) || 0) + 1);
+  }
+  el("p", "Clases · " + Array.from(classes, ([kind,n]) => label(kind) + " " + n).join(", "), parent, "muted");
+  el("p", "Familias identificadas · " + (Array.from(families, ([id,n]) => familyName(id) + " " + n).join(", ") ||
+    "ninguna"), parent, "muted");
+  el("p", "IDs sin clasificar · " + unknown.length, parent, "muted");
+}
+function idList(ids, parent) {
+  const more = el("details", "", parent);
+  el("summary", ids.length + " IDs", more);
+  el("p", ids.join(", "), more, "muted");
+}
+function renderGroups(visible) {
+  const box = byId("groups");
+  const open = new Set(Array.from(box.querySelectorAll("details[open][data-group]"), d => d.dataset.group));
+  box.replaceChildren();
+  const latest = new Map(visible.map(o => [o.group, o]));
+  for (const g of data.groups || []) {
+    const order = latest.get(g.id);
+    if (!order) continue;
+    const detail = el("details","",box);
+    detail.dataset.group = g.id;
+    detail.open = open.has(g.id);
+    el("summary", playerName(g.player) + " · " + g.id + " · " + clock(g.first_ms) + "–" + clock(g.last_ms),
+      detail, "p" + (playerIndex.get(g.player)+1));
+    el("h3", "IDs distintos asociados durante toda su existencia (no es el tamaño del ejército)", detail);
+    idList(g.members, detail);
+    groupComposition(g.members, detail);
+    el("h3", "IDs de la última orden visible · " + clock(order.t_ms), detail);
+    idList(order.ids, detail);
+    groupComposition(order.ids, detail);
+    el("p", "Unidades vivas: desconocido", detail, "muted");
+  }
+  if (!box.childElementCount) el("p", "Sin grupos con órdenes visibles.", box, "muted");
 }
 function render() {
-  const now = Number(time.value), start = windowSize.value === "all" ? 0 : Math.max(0,now-Number(windowSize.value));
+  const cursor = Number(time.value);
+  const now = reviewWindow?.[1] ?? cursor;
+  const start = Math.max(0, reviewWindow?.[0] ?? (windowSize.value === "all" ? 0 : cursor - Number(windowSize.value)));
   byId("clock").textContent = clock(start) + "–" + clock(now);
-  const selectedType = selectedEvent && !activeEvent(events.get(selectedEvent));
-  if (selectedType) selectedEvent = null;
-  if (selectedOrder && !activePlayer(orders.get(selectedOrder))) selectedOrder = null;
-  const chronology = data.events.filter(e => activeEvent(e) && e.start_ms <= now && e.end_ms >= start);
-  const linkedOrders = new Set(chronology.flatMap(e => [...(e.order_seqs || []), ...(e.related_seqs || [])]));
-  const visible = data.orders.filter(o => activePlayer(o) && o.t_ms >= start && o.t_ms <= now &&
-    (!kind.value || linkedOrders.has(o.seq)));
-  draw(visible, now);
-  const moments = byId("moments");
-  moments.replaceChildren();
-  for (const m of data.moments) {
-    const e = m.events.map(id => events.get(id)).find(activeEvent);
-    if (!e) continue;
-    button(clock(m.start_ms) + (m.end_ms - m.start_ms > 60000 ? "–" + clock(m.end_ms) : "") + " · " + m.players.map(playerName).join(" / ") + " · " +
-      m.signals.map(label).join(", "), moments, () => jump(Math.min(m.end_ms, m.start_ms + 60000), e.id, null, m.id), m.id === selectedMoment);
+  const variant = data.variants[contact.value];
+  const events = variant ? [...data.events.filter(e => e.type !== "contact_candidate"), ...variant.events] : data.events;
+  const windowOrders = data.orders.filter(o => o.t_ms >= start && o.t_ms <= now && activeOrder(o));
+  const windowIds = new Set(windowOrders.map(o => o.seq));
+  const chronology = events.filter(e => activePlayer(e) && (!kind.value || kind.value === e.type) &&
+    e.start_ms <= now && e.end_ms >= start &&
+    ((!action.value && !unitClass.value) || eventOrders(e).some(seq => windowIds.has(seq))));
+  const linked = new Set(chronology.flatMap(eventOrders));
+  const visible = kind.value ? windowOrders.filter(o => linked.has(o.seq)) : windowOrders;
+  const visibleIds = new Set(visible.map(o => o.seq));
+  const reviews = wideMoments.checked ? [] : data.review_moments.filter(r =>
+    r.t_ms >= start && r.t_ms <= now && r.order_seqs.some(seq => visibleIds.has(seq)));
+  const broad = new Map();
+  if (wideMoments.checked) {
+    for (const m of data.moments) {
+      if (m.start_ms > now || m.end_ms < start) continue;
+      const ids = new Set(m.events);
+      const originalContactOrders = new Set(variant ? m.events.map(id => mainEvents.get(id))
+        .filter(e => e.type === "contact_candidate").flatMap(eventOrders) : []);
+      const event = chronology.find(e => ids.has(e.id) || (variant && e.type === "contact_candidate" &&
+        e.order_seqs.some(seq => originalContactOrders.has(seq))));
+      if (event) broad.set(m, event);
+    }
   }
-  if (!moments.childElementCount) el("p", "Sin momentos para estos filtros.", moments, "muted");
-  const list = byId("timeline");
-  list.replaceChildren();
-  const rows = [...chronology.map(e => [e.start_ms, e, null]), ...visible.map(o => [o.t_ms, null, o])];
-  rows.sort((a,b) => a[0]-b[0]);
-  for (const [t,e,o] of rows) {
-    const text = e ? types[e.type] + " · " + label(e.validation) : actions[o.action][0] + " · " + o.group;
-    button(clock(t) + " · " + playerName((e || o).player) + " · " + text, list,
-      () => jump(e ? Math.min(e.end_ms, t + 60000) : t,e?.id ?? null,o?.seq ?? null), e ? e.id === selectedEvent : o.seq === selectedOrder);
+  let row = null;
+  if (selection?.type === "event") row = chronology.find(e => e.id === selection.id);
+  if (selection?.type === "order" && visibleIds.has(selection.id)) row = orders.get(selection.id);
+  if (selection?.type === "review") row = reviews.find(r => r.id === selection.id);
+  if (selection?.type === "moment") row = [...broad.keys()].find(m => m.id === selection.id);
+  if (!row && selection?.type !== "cell") selection = null;
+  if (selection?.type === "cell" && mapMode.value !== "density") selection = null;
+  draw(visible, chronology, start, now, selection?.type === "order" ? null : row);
+  if (selection?.type === "cell") {
+    row = cells.get(selection.id);
+    if (!row) selection = null;
   }
-  if (!list.childElementCount) el("p", "Sin actividad para esta ventana.", list, "muted");
-  const groupBox = byId("groups");
-  groupBox.replaceChildren();
-  const activeGroups = new Set(visible.map(o => o.group));
-  for (const g of data.groups || []) {
-    if (!activePlayer(g) || (kind.value ? !activeGroups.has(g.id) : g.first_ms > now || g.last_ms < start)) continue;
-    const detail = el("details","",groupBox);
-    const summary = el("summary", playerName(g.player) + " · " + g.id + " · " + clock(g.first_ms) +
-      "–" + clock(g.last_ms) + " · " + g.members.length + " IDs", detail);
-    summary.className = "p" + (playerIndex.get(g.player)+1);
-    el("p", "IDs registrados en el grupo · " + g.members.join(", "), detail, "muted");
-  }
-  if (!groupBox.childElementCount) el("p", "Sin grupos para esta ventana.", groupBox, "muted");
-  showEvidence();
+  renderMoments(reviews, broad);
+  renderTimeline(chronology, visible, visibleIds, start);
+  renderGroups(visible);
+  showEvidence(row, visibleIds, start, now);
 }
 canvas.addEventListener("click", ev => {
   const bounds = canvas.getBoundingClientRect();
   const x = (ev.clientX-bounds.left)*canvas.width/bounds.width, y = (ev.clientY-bounds.top)*canvas.height/bounds.height;
+  if (mapMode.value === "density") {
+    const sum = (x - 100) * extent / 360, diff = (y - 320) * extent / 270;
+    const tileX = (sum - diff) / 2, tileY = (sum + diff) / 2, size = Number(cellSize.value);
+    const key = Math.floor(tileX / size) + "," + Math.floor(tileY / size);
+    if (cells.has(key)) select("cell", key);
+    return;
+  }
   let best = null, distance = 12;
   for (const m of markers) {
     const d = Math.hypot(m.x-x,m.y-y);
     if (d <= distance) { best = m.order; distance = d; }
   }
-  if (best) { selectedOrder = best.seq; selectedEvent = null; selectedMoment = null; render(); }
+  if (best) select("order", best.seq);
 });
 time.max = data.duration_ms;
 time.value = data.duration_ms;
-for (const input of [time,windowSize,player,kind]) input.addEventListener("input",render);
+for (const input of [time,windowSize,player,kind,action,unitClass,contact,mapMode,cellSize,wideMoments]) {
+  input.addEventListener("input", () => {
+    if (input === time || input === windowSize) reviewWindow = null;
+    if (input === cellSize && selection?.type === "cell") selection = null;
+    render();
+  });
+}
 render();
 </script>
 </html>
