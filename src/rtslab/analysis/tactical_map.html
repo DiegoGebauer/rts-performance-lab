@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Laboratorio táctico</title>
+<style>
+  :root { color-scheme: dark; --bg:#10191b; --panel:#172427; --ink:#ecede2; --muted:#adbfba;
+    --border:#364b4d; --j1:#73daef; --j2:#ffad82; --accent:#e3d294; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.48 system-ui,sans-serif; }
+  main { max-width:1520px; margin:auto; padding:clamp(1rem,3vw,2.5rem); }
+  h1,h2,h3,p { margin:0; }
+  h1 { font:clamp(2.3rem,6vw,4.5rem)/1.02 Georgia,serif; letter-spacing:-.055em; }
+  h2 { font:1.45rem Georgia,serif; margin-bottom:.7rem; }
+  h3 { font-size:.9rem; margin:.8rem 0 .25rem; }
+  header { display:flex; gap:1rem; flex-wrap:wrap; align-items:end; justify-content:space-between;
+    border-bottom:1px solid var(--border); padding-bottom:1.1rem; }
+  .notice { color:var(--accent); font-weight:650; }
+  .muted, small, li { color:var(--muted); }
+  .controls { display:flex; gap:.75rem 1.25rem; flex-wrap:wrap; align-items:center; padding:1rem 0; }
+  label { display:flex; flex-wrap:wrap; align-items:center; gap:.55rem; }
+  select, button { font:inherit; color:inherit; background:var(--panel); border:1px solid var(--border);
+    border-radius:5px; padding:.35rem .55rem; }
+  button { cursor:pointer; text-align:left; }
+  button:hover, button[aria-current="true"] { border-color:var(--accent); background:#283638; }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .time { flex:1 1 20rem; }
+  input[type=range] { flex:1; min-width:8rem; accent-color:var(--accent); }
+  output, .clock { font-variant-numeric:tabular-nums; color:var(--accent); white-space:nowrap; }
+  .grid { display:grid; grid-template-columns:minmax(0, 1fr) minmax(265px, 330px); gap:1rem; align-items:start; }
+  .panel { border:1px solid var(--border); border-radius:8px; background:var(--panel); padding:1rem; min-width:0; }
+  .map { padding:0; overflow:hidden; }
+  canvas { display:block; width:100%; height:auto; background:#0b1417; }
+  .legend { border-top:1px solid var(--border); padding:.65rem 1rem; display:flex; gap:.35rem 1rem; flex-wrap:wrap; }
+  .caption { padding:.5rem 1rem .8rem; }
+  .side { display:grid; gap:1rem; align-content:start; }
+  .side button, #timeline button { display:block; width:100%; margin:.25rem 0; }
+  .lower { display:grid; grid-template-columns:1fr 1fr; gap:1rem; margin-top:1rem; }
+  #timeline, #groups { max-height:25rem; overflow:auto; }
+  ul { margin:.2rem 0; padding-left:1.2rem; }
+  footer { padding:1rem 0 0; }
+  .p1 { color:var(--j1); } .p2 { color:var(--j2); }
+  @media (max-width:850px) { .grid,.lower { grid-template-columns:1fr; } }
+</style>
+<main>
+  <header>
+    <div><p class="notice">Experimental · algoritmo 1 · señales no validadas</p><h1>Laboratorio táctico</h1></div>
+    <p id="players"></p>
+  </header>
+  <p class="notice" id="save-warning" hidden>El formato de guardado o la extracción inicial carecen de verificación.</p>
+  <section class="controls" aria-label="Filtros">
+    <label class="time">Reloj <input id="time" type="range" min="0" step="1"><output id="clock" for="time"></output></label>
+    <label>Ventana <select id="window"><option value="60000">Último minuto</option><option value="30000">Últimos 30 s</option><option value="120000">Últimos 2 min</option><option value="all">Desde el inicio</option></select></label>
+    <label>Jugador <select id="player"><option value="">Ambos</option></select></label>
+    <label>Evento <select id="kind"><option value="">Todos</option></select></label>
+  </section>
+  <div class="grid">
+    <section class="panel map" aria-label="Mapa de destinos ordenados">
+      <canvas id="map" width="920" height="640" aria-label="Mapa de recursos iniciales, bases y destinos ordenados"></canvas>
+      <div class="legend" id="legend"></div>
+      <p class="muted caption">Los marcadores indican destinos ordenados. El mapa usa la orientación del laboratorio espacial. Los anillos indican alcance nominal.</p>
+    </section>
+    <div class="side">
+      <section class="panel"><h2>Momentos principales</h2><div id="moments"></div></section>
+      <section class="panel" aria-live="polite"><h2>Evidencia</h2><div id="evidence"></div></section>
+    </div>
+  </div>
+  <div class="lower">
+    <section class="panel"><h2>Cronología de la ventana</h2><div id="timeline"></div></section>
+    <section class="panel"><h2>Grupos de selección</h2><div id="groups"></div></section>
+  </div>
+  <footer><h2>Cobertura</h2><p id="coverage" class="muted"></p></footer>
+</main>
+<script type="application/json" id="dataset">__TACTICAL_JSON__</script>
+<script>
+"use strict";
+const data = JSON.parse(document.getElementById("dataset").textContent);
+const byId = id => document.getElementById(id);
+const time = byId("time"), windowSize = byId("window"), player = byId("player"), kind = byId("kind");
+const canvas = byId("map"), ctx = canvas.getContext("2d");
+const colors = ["#73daef", "#ffad82"];
+const playerIndex = new Map(data.players.map((p, i) => [p.number, i]));
+const playerName = p => "J" + (playerIndex.get(p) + 1);
+const color = p => colors[playerIndex.get(p)] || "#dddddd";
+const events = new Map(data.events.map(e => [e.id, e]));
+const orders = new Map(data.orders.map(o => [o.seq, o]));
+const types = {
+  contact_candidate:"Candidata a contacto", economic_pressure_candidate:"Posible presión económica",
+  building_pressure_candidate:"Posible presión sobre edificios", forward_fortification:"Fortificación adelantada ordenada",
+  fortification_exposure:"Depósito dentro del alcance nominal", early_aggression:"Actividad temprana",
+  defensive_response:"Posible respuesta defensiva", counter_activity:"Posible actividad en la mitad opuesta",
+  reinforcement:"Posible incorporación de unidades", target_shift:"Cambio aparente de objetivo",
+  withdrawal:"Destinos de vuelta a la zona propia", multi_front:"Actividad en dos sectores"
+};
+const labels = {
+  hostile_target:"Objetivo atribuido al rival", near_enemy_building:"Cerca de un edificio ordenado o un TC inicial rival",
+  near_enemy_economy:"Cerca de un depósito inicial o una orden económica rival", in_enemy_zone:"Destino en zona rival",
+  enemy_villager:"Objetivo clasificado como aldeano rival", enemy_building:"Objetivo clasificado como edificio rival",
+  enemy_military:"Objetivo clasificado como militar rival", enemy_unknown:"Objetivo rival de clase desconocida",
+  own:"Objeto propio", gaia:"Gaia", unknown:"Desconocido", military:"Militar", villager:"Aldeano",
+  building:"Edificio", animal:"Animal",
+  ordered_destinations_back_home:"El grupo recibió destinos en su zona dentro de 30 s",
+  all_selected_classes_unknown:"Todas las unidades seleccionadas tienen clase desconocida",
+  no_identified_hostile_target:"Sin objetivo atribuido al rival",
+  spatial_forward_build_order:"Orden de construcción en zona rival", initial_deposit_in_nominal_range:"Geometría de un depósito inicial y el alcance nominal",
+  before_castle_research_order:"Anterior al clic a Castle Age", same_group_home_destinations:"El mismo grupo recibió destinos en su zona",
+  nearby_rival_orders:"Órdenes rivales cercanas en la ventana temporal",
+  rival_episode_in_attacker_half:"Episodio rival en la mitad del primer jugador",
+  new_military_ids_in_active_episode:"IDs militares nuevos en una selección que conserva miembros",
+  same_group_distant_episodes:"Mismo grupo en episodios distantes", overlapping_distant_episodes:"Episodios distantes con ventanas solapadas",
+  ordered_destinations_only:"Destinos y objetivos según las órdenes emitidas",
+  entity_labels_reconstructed:"Clases y propietarios reconstruidos a partir de selecciones y cabecera",
+  initial_resources_only:"Recursos iniciales, sujetos a agotamiento, traslado o tala",
+  heuristic_association:"Asociación por una regla experimental", ordered_site_only:"Emplazamiento de una orden de construcción",
+  nominal_range_only:"Alcance nominal según la fuente indicada",
+  passed:"Validación aprobada", failed:"Validación fallida", not_validated:"Sin validar",
+  observed:"Observado", reconstructed:"Reconstruido", estimated:"Estimado",
+  order_pattern:"Patrón de órdenes", geometric:"Lectura geométrica", hypothesis:"Hipótesis",
+  explicit:"Selección explícita", reused:"Selección reutilizada", home:"Zona propia", intermediate:"Zona intermedia",
+  forward:"Zona rival", economy:"Economía", new_fortification:"Fortificación nueva", response:"Respuesta",
+  production_change:"Cambio de cola o de línea pedida"
+};
+const actions = {
+  MOVE:["Mover","●"], ORDER:["Interactuar","◆"], PATROL:["Patrullar","▲"],
+  DE_ATTACK_MOVE:["Mover con ataque","■"], ATTACK_GROUND:["Atacar terreno","✚"]
+};
+const resourceStyle = {
+  gold:["Oro","#d6b760",2.7], stone:["Piedra","#aab5bb",2.3], berries:["Bayas","#dd82a6",2.2],
+  wood:["Árboles","#5c8966",1.3], herdable:["Pastoreo","#a48865",2], huntable:["Caza","#ba8853",2],
+  fish:["Peces","#549aa9",2], relic:["Reliquia","#b589e3",2.6]
+};
+const label = key => labels[key] || key;
+const clock = ms => [Math.floor(ms / 60000), Math.floor(ms / 1000) % 60].map(v => String(v).padStart(2, "0")).join(":");
+const el = (tag, value, parent, cls) => {
+  const node = document.createElement(tag);
+  node.textContent = value;
+  if (cls) node.className = cls;
+  parent.append(node);
+  return node;
+};
+const button = (value, parent, action, active=false) => {
+  const node = el("button", value, parent);
+  node.type = "button";
+  if (active) node.setAttribute("aria-current", "true");
+  node.addEventListener("click", action);
+};
+const groupList = (title, values, parent) => {
+  el("h3", title, parent);
+  if (!values.length) {
+    el("p", "Sin evidencia registrada", parent, "muted");
+    return;
+  }
+  const list = el("ul", "", parent);
+  for (const value of values) el("li", value, list);
+};
+let selectedEvent = null, selectedOrder = null, selectedMoment = null, markers = [];
+const activePlayer = row => !player.value || row.player === Number(player.value);
+const activeEvent = e => activePlayer(e) && (!kind.value || kind.value === e.type);
+
+data.players.forEach((p, i) => {
+  const name = playerName(p.number) + " · " + (p.civilization || "Civilización desconocida");
+  if (i) el("span", "  /  ", byId("players"));
+  el("span", name, byId("players"), "p" + (i + 1));
+  el("option", name, player).value = p.number;
+});
+for (const [id, name] of Object.entries(types)) el("option", name, kind).value = id;
+if (!data.header_validated || data.initial_validation !== "sage_67_2") byId("save-warning").hidden = false;
+for (const [name, shape] of Object.values(actions)) el("span", shape + " " + name, byId("legend"));
+el("span", "Solo contorno si la selección incluye una clase desconocida", byId("legend"), "muted");
+el("span", "□ Construcción ordenada · ◎ Base", byId("legend"));
+for (const [name, shade] of Object.values(resourceStyle)) el("span", "• " + name, byId("legend")).style.color = shade;
+if (data.resources === null) el("span", "Recursos iniciales no disponibles", byId("legend"), "muted");
+if (data.coverage) {
+  const c = data.coverage;
+  const layouts = Object.entries(c.layout_mismatch).map(([a, n]) => a + " " + n).join(", ");
+  byId("coverage").textContent = c.reused_selections + " selecciones reutilizadas · " +
+    c.unrecovered_selections + " sin recuperar · " + c.orders_with_unknown_class + " de " +
+    c.military_orders + " órdenes con clase desconocida · " + c.unknown_entities +
+    " entidades seleccionadas de clase desconocida. Formatos no reconocidos (" + (layouts || "ninguno detectado") + ").";
+}
+const extent = data.map_size || [...data.orders, ...data.buildings || []].reduce(
+  (limit, r) => r.point ? Math.max(limit, ...r.point) : limit, 120);
+const project = ([x,y]) => [100 + 360 * (x+y) / extent, 320 + 270 * (y-x) / extent];
+function symbol(x, y, type, size, shade, filled=true) {
+  ctx.beginPath();
+  if (type === "circle") ctx.arc(x,y,size,0,Math.PI*2);
+  else if (type === "square") ctx.rect(x-size,y-size,size*2,size*2);
+  else if (type === "diamond" || type === "triangle") {
+    ctx.moveTo(x,y-size);
+    ctx.lineTo(x+size,y+(type === "triangle" ? size : 0));
+    if (type === "diamond") ctx.lineTo(x,y+size);
+    ctx.lineTo(x-size,y+(type === "triangle" ? size : 0));
+    ctx.closePath();
+  } else {
+    ctx.moveTo(x-size,y); ctx.lineTo(x+size,y);
+    ctx.moveTo(x,y-size); ctx.lineTo(x,y+size);
+  }
+  ctx.fillStyle = ctx.strokeStyle = shade;
+  if (filled && type !== "cross") ctx.fill();
+  else ctx.stroke();
+}
+function polygon(points, fill, stroke) {
+  ctx.beginPath();
+  points.forEach((p, i) => i ? ctx.lineTo(...project(p)) : ctx.moveTo(...project(p)));
+  ctx.closePath();
+  ctx.fillStyle = fill; ctx.strokeStyle = stroke;
+  ctx.fill(); ctx.stroke();
+}
+function jump(t, event=null, order=null, moment=null) {
+  time.value = t;
+  selectedEvent = event; selectedOrder = order; selectedMoment = moment;
+  render();
+}
+function draw(visibleOrders, now) {
+  markers = [];
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  polygon([[0,0],[extent,0],[extent,extent],[0,extent]], "#162523", "#52695d");
+  ctx.save();
+  ctx.clip();
+  for (const r of data.resources || []) {
+    const style = resourceStyle[r.category];
+    if (style) symbol(...project([r.x,r.y]),"circle",style[2],style[1]);
+  }
+  ctx.setLineDash([5, 5]); ctx.lineWidth = 1.4;
+  for (const area of data.ranges || []) {
+    if (!activePlayer(area) || area.t_ms > now) continue;
+    const [x,y] = project(area.point);
+    for (const radius of new Set([area.range, area.min_range])) {
+      if (radius <= 0) continue;
+      ctx.beginPath();
+      ctx.ellipse(x,y,Math.SQRT2*360*radius/extent,Math.SQRT2*270*radius/extent,0,0,Math.PI*2);
+      ctx.strokeStyle = color(area.player); ctx.stroke();
+    }
+  }
+  ctx.setLineDash([]); ctx.lineWidth = 1.4;
+  for (const b of data.buildings || []) {
+    if (b.point && b.t_ms <= now && activePlayer(b)) symbol(...project(b.point),"square",4,color(b.player),false);
+  }
+  for (const p of data.players) {
+    const base = data.bases?.players[p.number]?.used;
+    if (!base || !activePlayer({player:p.number})) continue;
+    const [x,y] = project(base);
+    symbol(x,y,"circle",9,color(p.number),false);
+    ctx.font = "bold 15px system-ui"; ctx.fillText(playerName(p.number),x+13,y-9);
+  }
+  const shapes = {MOVE:"circle", ORDER:"diamond", PATROL:"triangle", DE_ATTACK_MOVE:"square", ATTACK_GROUND:"cross"};
+  for (const o of visibleOrders) {
+    const points = o.waypoints.length ? o.waypoints : (o.point ? [o.point] : []);
+    for (const pt of points) {
+      const [x,y] = project(pt);
+      if (selectedOrder === o.seq) symbol(x,y,"circle",10,"#e3d294",false);
+      symbol(x,y,shapes[o.action],4.8,color(o.player),!o.classes.includes("unknown"));
+      markers.push({x,y,order:o});
+    }
+  }
+  const highlighted = events.get(selectedEvent);
+  if (highlighted && highlighted.point) {
+    const [x,y] = project(highlighted.point);
+    symbol(x,y,"circle",13,"#e3d294",false);
+  }
+  ctx.restore();
+}
+function showEvidence() {
+  const box = byId("evidence");
+  box.replaceChildren();
+  const e = events.get(selectedEvent), o = orders.get(selectedOrder);
+  if (e) {
+    el("p", types[e.type] + " · " + playerName(e.player), box);
+    el("p", clock(e.start_ms) + "–" + clock(e.end_ms) + " · " + label(e.zone), box, "muted");
+    el("p", [e.claim,e.evidence,e.validation].map(label).join(" · "), box, "notice");
+    groupList("A favor", e.supporting.map(label), box);
+    groupList("En contra", e.contradicting.map(label), box);
+    groupList("Limitaciones", e.limitations.map(label), box);
+    if (e.town_center) el("p", "El episodio incluye una señal relacionada con un TC.", box);
+    if (Array.isArray(e.target) && e.target.length) groupList("Objetivos", e.target.map(t => "#" + t.id + " · " + label(t.classification)), box);
+    if (e.entities.length) el("p", e.entities.length + " IDs seleccionados", box, "muted");
+    const moment = data.moments.find(m => m.id === selectedMoment);
+    if (moment && moment.production_context.length) groupList("Contexto de producción estimado",
+      moment.production_context.map(r => clock(r.t_ms) + " · " + playerName(r.player) + " · " +
+      (r.type === "queue_removal" ? "Orden de quitar de la cola" : "Cambio de línea pedida") +
+      (r.unit_id === null ? "" : " · unidad " + r.unit_id)), box);
+  } else if (o) {
+    el("p", [clock(o.t_ms), playerName(o.player), actions[o.action][0]].join(" · "), box);
+    el("p", [label(o.ids_source), label(o.zone), o.group, o.classes.map(label).join(", ")].join(" · "), box, "muted");
+    if (o.target_id !== null) el("p", "Objetivo #" + o.target_id + " · " + label(o.target_class), box);
+    groupList("Señales", o.signals.map(label), box);
+    groupList("Selección", o.ids.map(id => {
+      const entity = data.entities[id];
+      return "#" + id + " · " + label(entity.class.value) +
+        (entity.family.value === null ? "" : " · familia " + entity.family.value);
+    }), box);
+  } else el("p", "Selecciona un momento, un evento o un destino.", box, "muted");
+}
+function render() {
+  const now = Number(time.value), start = windowSize.value === "all" ? 0 : Math.max(0,now-Number(windowSize.value));
+  byId("clock").textContent = clock(start) + "–" + clock(now);
+  const selectedType = selectedEvent && !activeEvent(events.get(selectedEvent));
+  if (selectedType) selectedEvent = null;
+  if (selectedOrder && !activePlayer(orders.get(selectedOrder))) selectedOrder = null;
+  const chronology = data.events.filter(e => activeEvent(e) && e.start_ms <= now && e.end_ms >= start);
+  const linkedOrders = new Set(chronology.flatMap(e => [...(e.order_seqs || []), ...(e.related_seqs || [])]));
+  const visible = data.orders.filter(o => activePlayer(o) && o.t_ms >= start && o.t_ms <= now &&
+    (!kind.value || linkedOrders.has(o.seq)));
+  draw(visible, now);
+  const moments = byId("moments");
+  moments.replaceChildren();
+  for (const m of data.moments) {
+    const e = m.events.map(id => events.get(id)).find(activeEvent);
+    if (!e) continue;
+    button(clock(m.start_ms) + (m.end_ms - m.start_ms > 60000 ? "–" + clock(m.end_ms) : "") + " · " + m.players.map(playerName).join(" / ") + " · " +
+      m.signals.map(label).join(", "), moments, () => jump(Math.min(m.end_ms, m.start_ms + 60000), e.id, null, m.id), m.id === selectedMoment);
+  }
+  if (!moments.childElementCount) el("p", "Sin momentos para estos filtros.", moments, "muted");
+  const list = byId("timeline");
+  list.replaceChildren();
+  const rows = [...chronology.map(e => [e.start_ms, e, null]), ...visible.map(o => [o.t_ms, null, o])];
+  rows.sort((a,b) => a[0]-b[0]);
+  for (const [t,e,o] of rows) {
+    const text = e ? types[e.type] + " · " + label(e.validation) : actions[o.action][0] + " · " + o.group;
+    button(clock(t) + " · " + playerName((e || o).player) + " · " + text, list,
+      () => jump(e ? Math.min(e.end_ms, t + 60000) : t,e?.id ?? null,o?.seq ?? null), e ? e.id === selectedEvent : o.seq === selectedOrder);
+  }
+  if (!list.childElementCount) el("p", "Sin actividad para esta ventana.", list, "muted");
+  const groupBox = byId("groups");
+  groupBox.replaceChildren();
+  const activeGroups = new Set(visible.map(o => o.group));
+  for (const g of data.groups || []) {
+    if (!activePlayer(g) || (kind.value ? !activeGroups.has(g.id) : g.first_ms > now || g.last_ms < start)) continue;
+    const detail = el("details","",groupBox);
+    const summary = el("summary", playerName(g.player) + " · " + g.id + " · " + clock(g.first_ms) +
+      "–" + clock(g.last_ms) + " · " + g.members.length + " IDs", detail);
+    summary.className = "p" + (playerIndex.get(g.player)+1);
+    el("p", "IDs registrados en el grupo · " + g.members.join(", "), detail, "muted");
+  }
+  if (!groupBox.childElementCount) el("p", "Sin grupos para esta ventana.", groupBox, "muted");
+  showEvidence();
+}
+canvas.addEventListener("click", ev => {
+  const bounds = canvas.getBoundingClientRect();
+  const x = (ev.clientX-bounds.left)*canvas.width/bounds.width, y = (ev.clientY-bounds.top)*canvas.height/bounds.height;
+  let best = null, distance = 12;
+  for (const m of markers) {
+    const d = Math.hypot(m.x-x,m.y-y);
+    if (d <= distance) { best = m.order; distance = d; }
+  }
+  if (best) { selectedOrder = best.seq; selectedEvent = null; selectedMoment = null; render(); }
+});
+time.max = data.duration_ms;
+time.value = data.duration_ms;
+for (const input of [time,windowSize,player,kind]) input.addEventListener("input",render);
+render();
+</script>
+</html>

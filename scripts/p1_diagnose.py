@@ -10,7 +10,7 @@ sys.path.insert(1, str(Path(__file__).resolve().parent))
 
 from rtslab.analysis import game_state_v2
 from rtslab.events.parse import parse_replay
-from rtslab.ingest import queue_commands
+from rtslab.ingest import queue_commands, unit_commands
 from rtslab.knowledge import refdata
 from rtslab.knowledge.catalog import Fact
 
@@ -48,7 +48,7 @@ def _selection(ids):
     return f'{len(ids)} ({", ".join(str(i) for i in ids)})' if ids else "—"
 
 
-def diagnose(replay, commands):
+def diagnose(replay, commands, unit_rows=None):
     state = game_state_v2.build(replay, _ControlTimes(), None, commands=commands)
     events, _, _ = game_state_v2._event_rows(replay, commands)
     cancellations = {}
@@ -103,6 +103,25 @@ def diagnose(replay, commands):
             append(event, action, _named("building", event["p"].get("building_id")))
         elif action == "DELETE":
             append(event, action)
+    if unit_rows is not None:
+        lines.extend(["", "## Comandos de juego con formato no reconocido", ""])
+        aligned = unit_rows["status"] == "ok" and unit_rows["actions"] == len(events)
+        flagged = sum(r["action"] == "SPECIAL" and r.get("flag") == 1 for r in unit_rows["by_seq"].values())
+        if flagged:
+            lines.extend([f"SPECIAL con el byte 25 activo: {flagged}. El motor de estado todavía no los reconoce.", ""])
+        if not aligned:
+            lines.append("No se pudo alinear el lector de comandos.")
+        elif not unit_rows["unrecognized"]:
+            lines.append("Ninguno detectado.")
+        else:
+            by_seq = {event["seq"]: event for event in events}
+            lines.extend(["| Reloj | Jugador | Acción | Longitud del cuerpo | Bytes del comando (hexadecimal) |",
+                          "| --- | --- | --- | --- | --- |"])
+            for row in unit_rows["unrecognized"]:
+                event = by_seq[row["seq"]]
+                player = row["player"] if type(row["player"]) is int else event["player"]
+                lines.append(f'| {_clock(event["t_ms"])} | {player if player is not None else "—"} | '
+                             f'{row["action"]} | {row["length"]} | `{row["raw_hex"]}` |')
     return "\n".join(lines) + "\n"
 
 
@@ -116,7 +135,7 @@ def main():
         replay = parse_replay(args.recording)
         if not replay["meta"]["usable"] or not replay["meta"]["end_confirmed"]:
             parser.exit(1, "Se requiere una grabación utilizable con final confirmado.\n")
-        markdown = diagnose(replay, queue_commands.read(args.recording))
+        markdown = diagnose(replay, queue_commands.read(args.recording), unit_commands.read(args.recording))
         if output is not None:
             write_new(output, markdown)
         else:
