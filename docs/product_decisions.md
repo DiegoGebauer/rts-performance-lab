@@ -150,3 +150,8 @@
       - debe usarse la duración real de la partida cuando esté disponible;
       - la precisión no está medida;
       - las reglas por civilización siguen pendientes.
+
+78. **El frontend del producto es el actual; los informes HTML experimentales son herramientas de laboratorio** (2026-12-13).
+    - Se conservan el frontend Next.js, el diseño Obsidian, la navegación y la arquitectura de producto.
+    - Los informes de `scripts/*_report.py` sirven para investigar, diagnosticar y validar. No son un frontend alternativo ni reemplazan al producto.
+    - Los motores espaciales, temporales y tácticos se integran en FastAPI y en el frontend actual cuando sus capacidades superan su validación.

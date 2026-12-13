@@ -140,3 +140,6 @@ El informe lista, con el reloj de juego, cada pedido, cancelación, investigaci�
 - **Variables aisladas:** cada partida prueba un solo efecto. Si A tuviera cancelaciones o rechazos, no sabríamos a qué atribuir una diferencia.
 - **El alimento como medidor:** el replay registra lo que pediste, no lo que se encoló. La caída de alimento sí refleja lo encolado, y puedes verla sin herramientas.
 - **Huecos de 30 s:** separan los pasos en el tiempo, de modo que cada orden de la grabación se empareja sin ambigüedad con un paso de la hoja.
+
+## 9. Casos pendientes observados en 68.9
+- **`SPECIAL` no reconocido** (2026-12-13): en la comprobación funcional del informe sobre una partida propia de 35:18 apareció un `SPECIAL` cuya estructura no coincide con la medida en 67.2. El motor no lo usa. Puede ser una orden con otra longitud o un cambio de formato. Ejecuta `scripts/p1_diagnose.py` sobre esa partida y envía la sección de acciones no reconocidas (solo contiene la acción, su reloj y sus bytes).

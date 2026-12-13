@@ -131,3 +131,13 @@ Qué mirar, contrastando con el replay dentro del juego:
 2. Órdenes rechazadas: necesitan una señal nueva; los duplicados rápidos no bastan.
 3. Enlaces: órdenes de recolección sobre granjas y campamentos.
 4. Modificadores candidatos: partidas que los ejerciten (Conscription, bonos de equipo, Elite Blackwood).
+
+## Comprobaciones funcionales del Product Owner (68.9)
+No son una validación cuantitativa del formato ni de las estimaciones.
+
+| Fecha | Qué se ejecutó | Resultado |
+|---|---|---|
+| 2026-12-13 | Informe del algoritmo 1, partida propia de 35:18 | Funciona con el catálogo del build 188329 |
+| 2026-12-13 | Informe del algoritmo 2, la misma partida | 253 órdenes (4 sin estimación); 28 de 122 `BUILD` enlazadas; 12 cancelaciones (7 reconstruidas, 1 ambigua, 4 sin ítem pendiente); 316 muestras `SYNC`; 1 `SPECIAL` no reconocido. Producción, Gantt, construcción, tecnologías y capacidad se visualizan |
+
+Las 4 cancelaciones sin ítem pendiente (un tercio) son un aviso: la cola simulada puede no coincidir con la real, o el formato de 68.9 puede diferir. P1 (partida B) lo decide.

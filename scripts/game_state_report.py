@@ -383,7 +383,7 @@ function update() {
       if (truth) rows.push({label:'Referencia',cls:'reference',points:[[0,0],...truth.map((t,i) => [t,i+1])]});
       chart(prod,'Jugador ' + p + ' / ' + name,rows,time);
     }
-    for (const [key,label] of [['total_res','Existencias totales'],['obj_count','Conteo de objetos']]) {
+    for (const [key,label] of [['total_res','total_res (señal experimental)'],['obj_count','Conteo de objetos']]) {
       const points = data.sync.samples.filter(r => r.players[p]).map(r => [r.t_ms,r.players[p][key].value]);
       chart(signals,'Jugador ' + p + ' / ' + label,[{label:'SYNC',cls:'observed',points,step:false}],time);
     }
