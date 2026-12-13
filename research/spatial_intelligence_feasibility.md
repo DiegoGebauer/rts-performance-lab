@@ -2,7 +2,7 @@
 
 Estudio de solo lectura sobre el código propio, `mgz` 1.8.51 instalado y estudios previos. No se abrió ninguna grabación, base local, `data/` ni dataset, y no se modificó código. **Todo lo que depende de una grabación 188329 sigue sin verificar.**
 
-**Actualización (2026-12-13):** el PoC está implementado y validado en 175278; ver §12–§14. Lo que sigue de §0 a §11 es el estudio previo.
+**Actualización (2026-12-13):** el PoC (§12–§14) y la reconstrucción de recursos (§15–§16) están implementados y probados en 175278. Lo que sigue de §0 a §11 es el estudio previo.
 
 **Conclusión:** se puede clasificar **dónde se ordena construir** con lo que ya se guarda. Los recursos del mapa y las posiciones iniciales dependen de leer la cabecera 68.9, que hoy no sabemos hacer. El daño y las bajas no se pueden obtener de los comandos.
 
@@ -208,4 +208,42 @@ Componente en `85272fa`: `analysis/spatial.py`, `ingest/start_positions.py`, `sc
 - **Go** para integrar el componente experimental: cumple los cuatro criterios del §9 en 175278.
 - **No-go todavía** para mostrarlo en el producto o usarlo en Strategy o Coach: falta que el Product Owner confirme la coherencia espacial en 188329 (partida de referencia y otra), con el informe.
 - **Límites:** un mapa (Arabia; no Arabian Desert), ELO alto, muy pocos casos ofensivos, orientación del mapa sin verificar, partidas por equipos y arranques no estándar fuera.
-- **Siguiente hipótesis, sin probar:** con la misma disposición de registro podrían leerse las minas de oro y piedra de la cabecera, lo que respondería si una torre amenaza piedra u oro. Requiere un encargo propio.
+- **Siguiente hipótesis, sin probar:** con la misma disposición de registro podrían leerse las minas de oro y piedra de la cabecera, lo que respondería si una torre amenaza piedra u oro. Requiere un encargo propio. **Hecho en la fase 2, §15.**
+
+## 15. Fase 2: recursos y mapa (2026-12-13, algoritmo 2)
+
+Componente en `eab46f5`: `ingest/initial_objects.py`, `analysis/resources.py`, geometría de amenaza en `analysis/spatial.py` e informe ampliado ([contrato](../docs/spatial_engine.md), especificación `docs/tasks/spatial_resources.md`).
+
+**Extracción.** Los bloques de objetos de `mgz.fast.header` se leen entrando en su marcador, sin la parte de la cabecera que falla. Es lectura estructurada (clase, propietario, ID, `instance_id`, posición), con bucle acotado y fallo cerrado. No usa las coordenadas de SAGE.
+
+**Método.** `01328` fue la única partida de desarrollo; criterios fijados en la especificación antes de evaluar las otras nueve. La categoría de referencia sale de los atributos de SAGE, no de la tabla de IDs del extractor. Dos correcciones previas a ver resultados: avanzar como `mgz` en los objetos omitidos, y no exigir postgame al validador (`02280` no lo trae).
+
+**Resultado de la evaluación (9 partidas, 9/9 extraídas):**
+
+| Categoría | Referencia | Extraídos con su ID | Precisión | Recall | Error mediano | Criterio |
+|---|---|---|---|---|---|---|
+| Oro | 324 | 100 % | 1,0 | 1,0 | 0 | cumple |
+| Piedra | 216 | 100 % | 1,0 | 1,0 | 0 | cumple |
+| Reliquias | 45 | 100 % | 1,0 | 1,0 | 0 | cumple |
+| Aldeanos | 57 | 100 % | 1,0 | 1,0 | 0 (partidas de 1 s) | cumple |
+| Town Center | 18 | 100 % | 1,0 | 1,0 | 0 | cumple |
+| Bayas | 110 | 100 % | 1,0 | **0,76** | 0 | **no cumple** |
+| Madera | 15 744 | 100 % | 1,0 | **0,84** | 0 | **no cumple** |
+| Pastoreo | 142 | 100 % | 1,0 | **0,38** | 0 (partidas de 1 s) | **no cumple** |
+| Caza | 200 | 100 % | 1,0 | **0,22** | 0 (partidas de 1 s) | **no cumple** |
+| Peces | 0 | — | — | — | — | inconcluso |
+
+- **Veredicto prefijado: no-go para el conjunto**, por el recall de cuatro categorías. El fallo es de clasificación, no de extracción: esos objetos salen como `unknown`.
+- **IDs que faltan** (vistos en la evaluación, **no añadidos** para no ajustar sobre la muestra de prueba): madera 1054, 1348, 1349, 1717, 2567, 2570; bayas 1549, 2599, 2650; pastoreo 1243, 1596, 1598, 1600, 2590; caza 1139, 1301, 2084, 2086, 2088, 2098, 2099, 2591, 2597.
+- Los 12 peces contados como falsos positivos son peces de orilla que la regla de referencia no reconoce.
+- Propietario de pastoreo 0,59: la referencia ya refleja conversiones; en la cabecera están en Gaia.
+- Sin duplicados. Dimensión del mapa obtenida en todas.
+
+**Resource Mapping y Threat Geometry.** Lado (J1, J2 o neutral) de cada objeto de oro y piedra: precisión, recall y F1 de 1,0 (324 y 216 objetos). «Torre, castillo o militar a 10 casillas de oro o de piedra»: 16 y 12 casos positivos de 60 órdenes, todos correctos. Es coherencia geométrica con las mismas bases, esperable con posiciones exactas; **no** mide amenaza real. La presión territorial y los depósitos no tienen referencia: quedan como hipótesis. El catálogo solo tiene coste y tiempo, sin alcances.
+
+## 16. Conclusión go/no-go de la fase 2
+
+- **Go** para integrar el componente experimental y usar **oro, piedra, TC y reliquias** en el informe, con bayas, madera y animales marcados como listas incompletas.
+- **No-go** para Strategy, Coach o producto: 68.9 sin probar y cuatro categorías incompletas.
+- **Siguiente paso:** comprobar con grabaciones propias en 188329 (`--diagnose` si el extractor no está disponible; también lista los IDs sin clasificar) y completar la tabla con esos IDs. Validar la tabla ampliada exige una muestra no usada.
+- **Dependencia de Knowledge Engine:** alcance de torres, castillos y Town Center por build, con fuente verificable.

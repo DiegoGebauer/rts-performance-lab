@@ -15,7 +15,9 @@ La salida serializable incluye `status`, `reason`, `algorithm_version`, `thresho
 
 ## Objetos iniciales y geometría de recursos
 
-`rtslab.ingest.initial_objects.read(path)` descomprime la cabecera en solo lectura. Requiere una dimensión inequívoca entre 60 y 480, los tres bloques de cada propietario desde Gaia, posiciones finitas dentro del mapa, IDs de instancia únicos, una posición de TC por jugador y algún recurso reconocido en Gaia. Los diagnósticos registran los bloques leídos, marcadores, categorías e IDs sin categoría. Los objetos conservados de clases 10, 30, 70 y 80 llevan evidencia `reconstructed`. La etiqueta `sage_67_2` identifica la versión del guardado usada en el desarrollo de la extracción. La evaluación independiente sigue pendiente.
+`rtslab.ingest.initial_objects.read(path)` descomprime la cabecera en solo lectura. Requiere una dimensión inequívoca entre 60 y 480, los tres bloques de cada propietario desde Gaia, posiciones finitas dentro del mapa, IDs de instancia únicos, una posición de TC por jugador y algún recurso reconocido en Gaia. Los diagnósticos registran los bloques leídos, marcadores, categorías e IDs sin categoría. Los objetos conservados de clases 10, 30, 70 y 80 llevan evidencia `reconstructed`. La etiqueta `sage_67_2` identifica la versión del guardado usada en la validación. En 68.9 el extractor sigue sin verificar.
+
+**Evaluación (2026-12-13, nueve partidas no usadas al diseñarlo):** extrae el 99,96 % de los objetos iniciales con su ID y posición exactos. Oro, piedra, reliquias, aldeanos y Town Center: precisión y recall 1,0. **Listas incompletas** (`incomplete_categories`): bayas (recall 0,76), madera (0,84), pastoreo (0,38) y caza (0,22), por IDs de variantes de mapa que la tabla no tiene. Que no aparezcan no significa que no existan. Detalle en el estudio, §15.
 
 `rtslab.analysis.resources.build(objects, bases, orders, players=...)` agrupa oro, piedra, bayas y madera por enlace simple. Un depósito puede contener una cadena de objetos separados de sus vecinos por hasta 3 casillas en oro, piedra y bayas, y 2 en madera. Una rejilla limita la búsqueda a las celdas vecinas. El centroide ubica el depósito y toda distancia se mide hasta su miembro más cercano. El lado `a` corresponde al menor número de jugador y `b` al mayor. Se aplican los umbrales espaciales 0,4 y 0,6 a las distancias a las bases. El intervalo cerrado es `neutral` y sin dos bases válidas el lado es `unknown`. Se asigna un lado al depósito y también a cada objeto individual de oro y piedra. El lado expresa una asociación geométrica. Las órdenes de campamento muestran depósitos compatibles a un máximo de 6 casillas con evidencia `estimated`.
 
@@ -31,7 +33,7 @@ El prefijo `01328` se informa como desarrollo. Las demás muestras integran la e
 
 ## Estado y uso
 
-**Experimental.** No está conectado a la API, la web, Strategy ni el Coach, y no se conectará hasta que el Product Owner compruebe la coherencia espacial en el build 188329. Resultados de validación: `research/spatial_intelligence_feasibility.md` §12. Una coordenada fuera de `[0, 100000]` se trata como ausente.
+**Experimental.** No está conectado a la API, la web, Strategy ni el Coach, y no se conectará hasta que el Product Owner compruebe la coherencia espacial en el build 188329. Resultados de validación: `research/spatial_intelligence_feasibility.md` §12 (órdenes y bases) y §15 (objetos y recursos). Una coordenada fuera de `[0, 100000]` se trata como ausente.
 
 El informe requiere un replay utilizable con cierre confirmado. Usa los TC del extractor de objetos cuando están disponibles. Si ambos lectores entregan TC distintos, informa la discrepancia, conserva los TC de `start_positions` y omite el mapa de recursos. Si faltan ambos, usa el estimador de bases. `--diagnose` imprime diagnósticos, controles y razón de ambos lectores y termina antes de analizar órdenes, también fuera de un duelo.
 
