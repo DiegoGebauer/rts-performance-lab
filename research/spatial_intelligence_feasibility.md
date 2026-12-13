@@ -2,6 +2,8 @@
 
 Estudio de solo lectura sobre el código propio, `mgz` 1.8.51 instalado y estudios previos. No se abrió ninguna grabación, base local, `data/` ni dataset, y no se modificó código. **Todo lo que depende de una grabación 188329 sigue sin verificar.**
 
+**Actualización (2026-12-13):** el PoC está implementado y validado en 175278; ver §12–§14. Lo que sigue de §0 a §11 es el estudio previo.
+
 **Conclusión:** se puede clasificar **dónde se ordena construir** con lo que ya se guarda. Los recursos del mapa y las posiciones iniciales dependen de leer la cabecera 68.9, que hoy no sabemos hacer. El daño y las bajas no se pueden obtener de los comandos.
 
 ## 0. Caso de referencia (datos comunicados por el Product Owner)
@@ -141,7 +143,7 @@ Fuera del PoC: intención, daño, murallas, equipos, producto. Después, y por s
 
 ## 9. Criterios de aceptación y go/no-go
 
-Propuestos, pendientes de tu aprobación:
+Aprobados el 2026-12-13 y aplicados sin cambios (resultados en §12):
 
 | Criterio | Go | No-go |
 |---|---|---|
@@ -166,3 +168,44 @@ Con pocas torres adelantadas en SAGE, el acuerdo puede no ser concluyente; en es
 ## 11. Feedback de producto
 
 Registrado en `docs/tasks/c2b_5_estabilizacion_backlog.md` (#26–#36 y nota en #7). El **#27** se confirmó después (2026-12-13) con el catálogo real: las mejoras de unidad no tienen nombre en **ningún** paso de línea (107 de 109) y S1 las buscaba por nombre; el Coach no comparaba esas tecnologías, solo heredaba la etiqueta de S1. El estado de la corrección está en el backlog.
+
+## 12. Resultados del PoC (2026-12-13, algoritmo 1)
+
+Componente en `85272fa`: `analysis/spatial.py`, `ingest/start_positions.py`, `scripts/spatial_report.py` ([contrato](../docs/spatial_engine.md)). Umbrales del §8 sin cambios, fijados antes de medir. «Antes de Feudal» se fijó como antes del **clic** a Feudal (observado, no depende del chat).
+
+**Datos:** las 10 partidas públicas de SAGE ya descargadas (1v1 Arabia, ELO 2100–2300, build 175278, guardado 67.2). Reproducir: `scripts/validate_spatial_sage.py --out <json fuera del repo>`; Python 3.13, `pyarrow` 26.0.1, `mgz` 1.8.51.
+
+| Medida | Resultado | Criterio |
+|---|---|---|
+| Casos sintéticos (11 pruebas) | Todos correctos | Todos |
+| BUILD: instante, jugador, tipo y coordenadas frente a SAGE | 900/900 | — |
+| TC inicial leído de la cabecera | 20/20 jugadores | — |
+| Cobertura de la base estimada (partidas de 8 min o más) | 20/20 (100 %) | ≥ 90 % |
+| Error de la base estimada frente al TC real | Mediana 5,8 casillas; máximo 13,0; 5 de 20 por encima de 8 | Mediana ≤ 8 |
+| Acuerdo de etiqueta, órdenes no usadas para estimar la base | 771/771 (100 %) | ≥ 95 % |
+| Ídem, órdenes realmente `forward` | 23/23 | — |
+| Ídem, torres y castillos | 11/11 (8 defensivos, 3 adelantados) | — |
+
+**Lectura honesta del 100 %.** 748 de las 771 órdenes del corte primario son `home`: responder siempre `home` ya daría **97,0 %** y superaría el umbral del 95 %, así que ese criterio por sí solo no discrimina. La evidencia útil es **23/23 `forward` reconocidas y 0 falsos `forward` entre 748 `home`**. Esas 23 salen de 4 de las 10 partidas, con solo 2 torres y 1 castillo adelantados. Es acuerdo **geométrico** (la misma regla con el TC real), no precisión en clasificar estrategias. La señal de tower rush salió `compatible` en 1 de 20 jugadores y no hay etiqueta con la que contrastarla.
+
+**Posiciones iniciales.** Los tres lectores de cabecera de `mgz` fallan ya en 67.2. El registro de objeto de `mgz` (`parse_object`), buscado con clase 80, ID de Town Center y propietario jugador, da exactamente un TC por jugador. Es un lector aparte del parser, falla cerrado y en **68.9 no está probado**.
+
+## 13. SYNC frente a SAGE (investigación acotada)
+
+`scripts/probe_sync_sage.py`, con los tres exports de 1 s. `mgz` extrae valores DE en 67.2: una muestra por jugador cada 6,5 s (219–255 por partida). La definición de referencia de `obj_count` se eligió en `01328` y se confirmó en las otras dos.
+
+| Campo | Referencia SAGE | Primer tercio | Partida completa |
+|---|---|---|---|
+| `obj_count` | Entidades propias de tipo unidad (70) y edificio (80) | Mediana del error 0; 99–100 % a ≤ 5 | Mediana 0–1; 69–82 % a ≤ 5; en el último tercio solo 18–41 % |
+| `total_res` | Suma de comida, madera, piedra y oro | Mediana 0,5–0,8; 91–96 % a ≤ 5 | Mediana 1,3–1,5; 79–82 % a ≤ 5 |
+
+- **Útil:** hay señal real de estado por jugador. `obj_count` casi exacto al principio; `total_res` cercano al total de las reservas.
+- **Sin explicar:** la divergencia tardía. No se puede separar la deriva de la reconstrucción de CaptureAge del significado real del campo.
+- **No demostrado:** nada en 68.9; no hay desglose por tipo de recurso, posiciones, ni causa de las bajadas. No sirve aún para afirmar bajas o daño, y no se implementa ningún Game State Engine.
+
+## 14. Conclusión go/no-go
+
+- **Go** para integrar el componente experimental: cumple los cuatro criterios del §9 en 175278.
+- **No-go todavía** para mostrarlo en el producto o usarlo en Strategy o Coach: falta que el Product Owner confirme la coherencia espacial en 188329 (partida de referencia y otra), con el informe.
+- **Límites:** un mapa (Arabia; no Arabian Desert), ELO alto, muy pocos casos ofensivos, orientación del mapa sin verificar, partidas por equipos y arranques no estándar fuera.
+- **Siguiente hipótesis, sin probar:** con la misma disposición de registro podrían leerse las minas de oro y piedra de la cabecera, lo que respondería si una torre amenaza piedra u oro. Requiere un encargo propio.

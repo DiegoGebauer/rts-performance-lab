@@ -6,8 +6,8 @@ Actualizado: 2026-12-13. Contrastado con el repositorio local; no se ejecutaron 
 | Elemento | Estado |
 |---|---|
 | Rama activa | `feature/alpha-03-p0`, solo local (sin upstream); con los commits de la fase 0.3 por delante de `main` |
-| Último commit de producto | `8e26ae4` (#27, mejoras militares en Strategy) |
-| Integraciones recientes | C2b.5a en `1b40afc`, C2b.5b en `c4a3730`, GS-T nivel 2 en `8632dfc`, #27 en `8e26ae4` |
+| Último commit de producto | `85272fa` (PoC espacial experimental, sin conectar al producto); último cambio visible: `8e26ae4` (#27) |
+| Integraciones recientes | C2b.5a en `1b40afc`, C2b.5b en `c4a3730`, GS-T nivel 2 en `8632dfc`, #27 en `8e26ae4`, PoC espacial en `85272fa` |
 | `main` | `f8a6503`, baseline de Alpha 0.1, igual que `origin/main` |
 | Alpha 0.2 | `feature/alpha-02-ui` (`611b8e9`, publicada). PR #1 abierto según ROADMAP; no se consultó GitHub |
 | Dependencia | La fase 0.3 nace de 0.2: no puede integrarse antes que el PR #1 |
@@ -143,14 +143,14 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 Sin demostrar: equivalencia entre los builds 175278 y 188329, validez para 800–1600 de ELO, precisión de S1 y del Coach. SAGE es referencia experimental y vive fuera de Git en `data/external/`.
 
 ## Estado de las pruebas
-Resultados de #27 (2026-12-13), sobre el árbol de `8e26ae4`:
+Resultados del PoC espacial (2026-12-13), sobre el árbol de `85272fa`:
 
 | Suite | Resultado | Registro |
 |---|---|---|
-| Núcleo | 254 ejecutadas, 5 omitidas, sin fallos | #27 |
-| API | 59 ejecutadas, 4 omitidas, sin fallos | #27 |
-| Web | 28 unitarias pasan. Para #27 no se ejecutaron typecheck, lint ni e2e (solo cambió la versión en el fixture); último resultado, en GS-T nivel 2: sin errores y e2e 36 pasan, 1 omitida | #27 y GS-T nivel 2 |
-| Pyright | 0 errores nuevos. Totales preexistentes: 109 en `src`, `tests` y `scripts` (ninguno en los archivos de #27) y 3 en `api` (2 de ellos en `coach_fixtures.py`) | #27 |
+| Núcleo | 265 ejecutadas, 5 omitidas, sin fallos | PoC espacial |
+| API | 59 ejecutadas, 4 omitidas, sin fallos | PoC espacial |
+| Web | Sin cambios web ni nueva ejecución. Unitarias 28 pasan (#27); typecheck, lint y e2e: último resultado en GS-T nivel 2 (e2e 36 pasan, 1 omitida) | #27 y GS-T nivel 2 |
+| Pyright | `src`, `tests` y `scripts`: 109 en la base y 109 ahora, 0 nuevos. `api` no cambió (3 preexistentes, #27) | PoC espacial |
 
 - El núcleo se ejecuta en el worktree o en una copia limpia, nunca en el repositorio principal. Las pruebas con partidas reales se omiten salvo `RTSLAB_ALLOW_PRIVATE_RECORDINGS=1`, que solo define el usuario.
 - Dos pruebas de Streamlit fallan en el entorno local con assets y datos reales (decisión 43).
@@ -180,11 +180,12 @@ Matriz y pruebas P1–P9, todas sin aprobar o sin ejecutar: [game_state_engine.m
 | Bajas, daño, combates | Fuente autorizada o simulación; sin vía actual |
 
 ## Análisis espacial
-**No implementado.** Spatial Intelligence Fase 0 documentada, sin implementación autorizada. Estudio de viabilidad (2026-12-12, sin abrir grabaciones): [spatial_intelligence_feasibility.md](../research/spatial_intelligence_feasibility.md).
-- Observado: coordenadas de las órdenes de construcción (la API las conserva en las órdenes de edificios). El estudio inventaría qué coordenadas conserva o descarta cada paso.
-- Sin parsear o sin obtener: recursos del mapa, posiciones iniciales y posiciones de unidades a lo largo del tiempo.
-- Por eso no se puede juzgar hoy exposición de recursos, ubicación de torres o castillos, ni ataques.
-- Daño y bajas no se pueden obtener de las órdenes. Propuesta pendiente de aprobación: un PoC que clasifique dónde se ordenan las construcciones con las coordenadas ya guardadas.
+**PoC experimental integrado** (`85272fa`, algoritmo 1; 2026-12-13). No está conectado a la API, la web, Strategy ni el Coach. Contrato: [spatial_engine.md](spatial_engine.md). Resultados y límites: [estudio](../research/spatial_intelligence_feasibility.md), §12–§14.
+- `analysis/spatial.py`: clasifica órdenes BUILD de un 1v1 (`home`, `defensive`, `forward`, `indeterminate`), proximidad a economía propia y rival, y señal de tower rush `compatible` / `not_observed` / `unknown`. Evidencia `estimated`.
+- `ingest/start_positions.py`: TC inicial desde la cabecera. 20/20 en SAGE (67.2); **sin verificar en 68.9**; falla cerrado.
+- Validado en 175278: 900/900 coordenadas BUILD; base estimada 20/20 con mediana de 5,8 casillas; `forward` 23/23 y 0 falsos entre 748 `home`. El 100 % de acuerdo global apenas supera a responder siempre `home` (97 %). No mide precisión estratégica.
+- Pendiente: comprobación del Product Owner en 188329 con `scripts/spatial_report.py`.
+- Sin obtener: recursos del mapa, posiciones de unidades, alcance, daño y bajas. `SYNC` muestra señal útil al inicio en 67.2, sin validar en 68.9 (§13).
 
 ## Próximos incrementos y dependencias
 | Incremento | Depende de |
@@ -196,7 +197,9 @@ Matriz y pruebas P1–P9, todas sin aprobar o sin ejecutar: [game_state_engine.m
 | R2a historial local | C2b.5 y E2 |
 | R3 Coach v0 ampliado → R4 beta privada | Datos validados, privacidad y retención |
 | K2 bonificaciones | Fuente y licencia (K-P2, K-P3) |
-| GS-P y PoC espacial | Aprobación |
+| Comprobar el PoC espacial en 188329 | Product Owner: partida de referencia y otra |
+| Conectar lo espacial a Strategy y Coach | Esa comprobación y un encargo nuevo |
+| GS-P | Aprobación |
 
 ## Documentación desfasada
 En cada caso manda el código o el commit:
