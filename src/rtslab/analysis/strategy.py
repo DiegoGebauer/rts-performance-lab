@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from rtslab.knowledge.catalog import Catalog
 
 
-ALGORITHM_VERSION = 2
+ALGORITHM_VERSION = 3
 _TOWERS = frozenset({"Watch Tower", "Guard Tower", "Keep"})
 _MAP_BY_NAME = {name.casefold(): kind for name, kind in MAP_CLASSES.items()}
 _OPERATORS = {"eq": eq, "ge": ge, "lt": lt, "ge_if_known": ge}
@@ -33,6 +33,8 @@ _COUNT_WINDOWS = ("dark", "feudal", "castle", "plan")
 _TIMING_KEYS = ("feudal_arrival_s", "castle_click_s", "castle_arrival_s")
 _TRUNCATION_KEYS = ("opening_window_truncated", "transition_window_truncated")
 _NON_AGGRESSIVE_OPENINGS = {"opening.fast_castle", "opening.drush", "opening.drush_fc"}
+# Señal -> (unidad mejorada, raíz de su línea). El catálogo no nombra estas tecnologías: se llega por la unidad.
+_UPGRADES = {"man_at_arms": ("Man-at-Arms", "Militia"), "crossbowman": ("Crossbowman", "Archer")}
 
 Scalar = str | int | float | bool | None
 Window = tuple[int, int]
@@ -105,6 +107,36 @@ def _resolve_orders(rows: Sequence[Mapping], catalog: "Catalog", civ: str,
             continue
         resolved.append(Order(kind, ident, name, row["t_ms"], amount, military_class, castle_unit))
     return resolved
+
+
+def _upgrade_techs(catalog: "Catalog", civ: str, unit_name: str, root_name: str) -> frozenset[int] | None:
+    """IDs de las tecnologías que mejoran la línea `root_name` hasta `unit_name` en esta civ.
+
+    Vacío: la civ no tiene la mejora. None: el catálogo no permite saberlo.
+    """
+    units = [int(ident) for ident in catalog.data["entities"]["unit"]
+             if catalog.fact("unit", ident, "name").value == unit_name]
+    techs = set()
+    for unit_id in units:
+        root = catalog.line_root(civ, unit_id)
+        if root is not None and catalog.fact("unit", root, "name").value == root_name:
+            tech_id = catalog.upgrade_tech(unit_id)
+            if tech_id is not None:
+                techs.add(tech_id)
+    if techs:
+        return frozenset(techs)
+    statuses = {catalog.tree_status(civ, "unit", unit_id) for unit_id in units}
+    # Una variante regional ajena a la civ no figura en su árbol (None).
+    if "not_available" in statuses and statuses <= {"not_available", None}:
+        return frozenset()
+    return None
+
+
+def _upgrade_ordered(orders: Sequence[Order], techs: frozenset[int] | None) -> Signal:
+    """Indica si consta la orden, no si la mejora terminó. Sin IDs no se afirma ni se niega."""
+    if techs is None:
+        return Signal()
+    return _present(order for order in orders if order.kind == "tech" and order.id in techs)
 
 
 def _select(orders: Sequence[Order], bounds: Window) -> list[Order]:
@@ -296,7 +328,7 @@ def _evaluate(level: str, window: dict | None, signals: dict[str, Signal],
 
 def _opening(orders: Sequence[Order], feudal: int | None, castle: int | None, click: int | None,
              signals: dict[str, Signal], thresholds: Mapping[str, int | float],
-             duration_s: float | None) -> dict:
+             duration_s: float | None, upgrades: Mapping[str, frozenset[int] | None]) -> dict:
     if feudal is None:
         return _evaluate("opening", None, signals, thresholds)
     end = feudal + round(1000 * thresholds["opening_feudal_window_s"])
@@ -313,7 +345,7 @@ def _opening(orders: Sequence[Order], feudal: int | None, castle: int | None, cl
         feudal_fc_military=_count(order for order in feudal_orders
                                   if order.military_class in ("militia", "archer", "scout")),
         feudal_military=_count(order for order in feudal_orders if order.military_class is not None),
-        man_at_arms=_present(_named(feudal_orders, "tech", ("Man-at-Arms",))),
+        man_at_arms=_upgrade_ordered(feudal_orders, upgrades["man_at_arms"]),
         archery_range=_present(_named(feudal_orders, "building", ("Archery Range",))),
         stable=_present(_named(feudal_orders, "building", ("Stable",))),
         feudal_towers=_count(_named(feudal_orders, "building", _TOWERS)),
@@ -323,7 +355,8 @@ def _opening(orders: Sequence[Order], feudal: int | None, castle: int | None, cl
 
 
 def _transition(orders: Sequence[Order], castle: int | None, signals: dict[str, Signal],
-                thresholds: Mapping[str, int | float], duration_s: float | None) -> dict:
+                thresholds: Mapping[str, int | float], duration_s: float | None,
+                upgrades: Mapping[str, frozenset[int] | None]) -> dict:
     if castle is None:
         return _evaluate("transition", None, signals, thresholds)
     end = castle + round(1000 * thresholds["transition_window_s"])
@@ -332,7 +365,7 @@ def _transition(orders: Sequence[Order], castle: int | None, signals: dict[str, 
     _line_counts(castle_orders, "castle", signals)
     signals.update(
         transition_window_truncated=Signal(truncated),
-        crossbowman=_present(_named(castle_orders, "tech", ("Crossbowman",))),
+        crossbowman=_upgrade_ordered(castle_orders, upgrades["crossbowman"]),
         castle_town_centers=_count(_named(castle_orders, "building", ("Town Center",))),
         castle_villager_orders=_present(_named(castle_orders, "unit", ("Villager",))),
     )
@@ -346,12 +379,13 @@ def _transition(orders: Sequence[Order], castle: int | None, signals: dict[str, 
 
 
 def _participant(orders: Sequence[Order], arrivals: Mapping[str, int], end_s: float | None,
-                 share: float | None, thresholds: Mapping[str, int | float], duration_s: float | None) -> dict:
+                 share: float | None, thresholds: Mapping[str, int | float], duration_s: float | None,
+                 upgrades: Mapping[str, frozenset[int] | None]) -> dict:
     signals: dict[str, Signal] = {}
     feudal, castle, imperial = (arrivals.get(age) for age in ("Feudal Age", "Castle Age", "Imperial Age"))
     click = _castle_click(orders, feudal, castle)
-    opening = _opening(orders, feudal, castle, click, signals, thresholds, duration_s)
-    transition = _transition(orders, castle, signals, thresholds, duration_s)
+    opening = _opening(orders, feudal, castle, click, signals, thresholds, duration_s, upgrades)
+    transition = _transition(orders, castle, signals, thresholds, duration_s, upgrades)
 
     military_openings = [signals[label["id"]] for label in opening["labels"]
                          if label["id"] not in _NON_AGGRESSIVE_OPENINGS]
@@ -443,7 +477,8 @@ def classify(orders: Iterable[Mapping], catalog: "Catalog | None", catalog_state
             if share is None:
                 limits.add("investment_unavailable")
             resolved = _resolve_orders(grouped[player], catalog, civ, limits)
-            result = _participant(resolved, arrivals, end_s, share, effective, duration_s)
+            upgrades = {signal: _upgrade_techs(catalog, civ, *names) for signal, names in _UPGRADES.items()}
+            result = _participant(resolved, arrivals, end_s, share, effective, duration_s, upgrades)
         participants.append(dict(player=player, civ=civ, **result))
 
     return dict(algorithm_version=ALGORITHM_VERSION, rules_version=RULES_VERSION,

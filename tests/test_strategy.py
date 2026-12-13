@@ -22,6 +22,7 @@ UNITS = {
     "Scout Cavalry": 13, "Skirmisher": 14, "Spearman": 15, "Camel Rider": 16,
     "Cavalry Archer": 17, "Eagle Scout": 18, "Battle Elephant": 19,
     "Mangonel": 20, "Synthetic Guard": 21, "Crossbowman": 22, "Synthetic Rider": 23,
+    "Man-at-Arms": 24,
 }
 BUILDINGS = {
     "Archery Range": 31, "Stable": 32, "Watch Tower": 33, "Town Center": 34,
@@ -41,9 +42,14 @@ def strategy_catalog():
     roots: dict[str, dict] = {str(ident): dict(status="available", requires={}) for ident in UNITS.values()}
     for unique in ("Synthetic Guard", "Synthetic Rider"):
         roots[str(UNITS[unique])]["building"] = BUILDINGS["Castle"]
-    roots[str(UNITS["Crossbowman"])] = dict(
-        status="requires_research", requires={"id": UNITS["Archer"]}, upgrade_step=True,
-    )
+    data["upgrade_techs"] = {}
+    # Como el catálogo real: la tecnología de mejora no tiene nombre y se llega a ella por la unidad.
+    for name, root in (("Crossbowman", "Archer"), ("Man-at-Arms", "Militia")):
+        roots[str(UNITS[name])] = dict(
+            status="requires_research", requires={"id": UNITS[root]}, upgrade_step=True,
+        )
+        data["upgrade_techs"][str(UNITS[name])] = dict(id=TECHS[name])
+        data["entities"]["tech"][str(TECHS[name])]["name"] = None
     data["rules"] = {"Aland": {"unit": roots}}
     return Catalog(data, dict(source="synthetic", commit="abc123abc123", schema=3),
                    {"civ_names": {"Synthetic Alias": "Aland"}})
@@ -401,7 +407,7 @@ class StrategyTests(unittest.TestCase):
         self.assertTrue(features(self.report(rows), 1)["opening_scouts"])
         self.assertEqual(result["thresholds"], DEFAULT_THRESHOLDS | overrides)
         self.assertEqual((result["algorithm_version"], result["rules_version"], result["catalog_id"]),
-                         (2, 3, self.catalog.id))
+                         (3, 3, self.catalog.id))
         self.assertEqual(result["limits"], sorted(result["limits"]))
         with self.assertRaises(ValueError):
             self.report(rows, thresholds={"unknown": 10})

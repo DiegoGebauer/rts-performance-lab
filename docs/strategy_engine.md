@@ -20,6 +20,16 @@ Estas limitaciones se registran, pero el motor no se amplía todavía para resol
 
 El catálogo resuelve las líneas por civilización, los nombres y los edificios de producción. Los recuentos suman `amount` como total de la orden. Las unidades sin nombre en el catálogo se excluyen de los recuentos y generan `unknown_unit_identity`. `other_military` agrupa unidades de nombre conocido con línea sin clase, salvo las económicas y de apoyo, y genera `unclassified_military_line`. La unidad única se reconoce por el edificio Castle y se agrupa por `unit_id`. El límite `unique_unit_by_castle_building` advierte que esta aproximación puede omitir unidades de otros edificios.
 
+**Mejoras militares (algoritmo 3).** Man-at-Arms y Crossbowman se reconocen por el ID de la tecnología, nunca por su nombre: el catálogo importado no nombra las mejoras de unidad. Para cada civ, S1 localiza la unidad mejorada, comprueba que su línea tiene la raíz esperada (Militia o Archer) y toma la tecnología de `upgrade_tech`. Hay tres resultados:
+
+| El catálogo dice | Señal | Efecto |
+|---|---|---|
+| La civ tiene la mejora | `true` o `false` según conste la **orden** en la ventana | Reglas habituales |
+| La civ no tiene la mejora | `false` | `opening.maa` y la alternativa de Crossbowman no se emiten |
+| No permite saberlo (línea incompleta o sin árbol) | desconocida | No se emite `opening.maa` ni `opening.militia_line`; Crossbowman solo cuenta por el número de arqueros |
+
+Una orden de mejora no demuestra que la tecnología terminara.
+
 La tabla `MAP_CLASSES` es una curación corta de S1.1 por terreno de Random Map, con nombres de `knowledge/refdata.py` (aocref). Arabia es `land_open`, Arena y Black Forest son `land_closed`, Four Lakes es `hybrid` e Islands y Team Islands son `water`. Se evalúan mapas fuera de la tabla con `map_class_unknown`. En equipos se evalúa a cada participante por separado y se declara `team_roles_not_modelled`.
 
 ## Ventanas, evidencia y estados
@@ -104,7 +114,7 @@ def signals(feudal_arrival_s, dark, feudal, castle, plan, *, opening_truncated=F
 
 plan_window = dict(from_s=0.0, to_s=650.0)
 expected = {
-    "algorithm_version": 2,
+    "algorithm_version": 3,
     "rules_version": 3,
     "catalog_id": "7/synthetic@abc123abc123/s3",
     "thresholds": dict(DEFAULT_THRESHOLDS),

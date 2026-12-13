@@ -210,6 +210,7 @@ def install_investment_catalog(root: Path, *, progression: bool = False):
         ):
             units[str(unit)] = item(name, food=30)
             techs[str(tech)] = item(name, food=40)
+            del techs[str(tech)]["name"]  # como el catálogo real: la tecnología de mejora no tiene nombre
             civ_rules[str(unit)] = dict(status="requires_research", age=age, upgrade_step=True,
                                        requires=dict(kind="unit", id=prior))
             upgrades[str(unit)] = dict(id=tech)
