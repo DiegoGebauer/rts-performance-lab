@@ -1,6 +1,34 @@
 # Flujo de desarrollo con agentes
 
-Claude planifica, implementa lo menor y audita; Codex implementa lo acotado en un worktree; el usuario aprueba el plan y la integración. Las reglas de privacidad y seguridad del proyecto (`AGENTS.md`, sección «Aislamiento» y siguientes) prevalecen sobre este flujo, y ningún nivel amplía los permisos de los agentes.
+Se trabaja por **bloques funcionales completos** (decisión del usuario, 2026-12-13). El usuario autoriza el bloque; dentro de él, Claude y Codex deciden los detalles. Las reglas de privacidad y seguridad del proyecto (`AGENTS.md`, sección «Aislamiento» y siguientes) prevalecen sobre este flujo, y ningún nivel amplía los permisos de los agentes.
+
+## Responsabilidades
+
+| Quién | Qué |
+|---|---|
+| ChatGPT | Arquitectura estratégica, dirección de producto, investigación externa, Ciencia de Datos y diseño de incrementos |
+| Claude Code | Arquitectura técnica, orquestación, correcciones menores, auditoría e integración |
+| Codex `gpt-6-luna` `low` | Correcciones delegadas de bajo riesgo |
+| Codex `gpt-6-luna` `medium` | Frontend, funcionalidades sencillas e integración |
+| Codex `gpt-6.2-sol` `medium` | Implementación principal: motores analíticos, API, lógica compleja e ingeniería |
+| Codex `gpt-6.2-sol` `high` | Problemas excepcionalmente complejos, con autorización específica |
+
+## Autorización de bloque
+
+Un bloque funcional autorizado puede incluir diagnóstico, diseño técnico, implementación, delegación a Codex, pruebas, auditoría, corrección de defectos, documentación, commit e integración local. Cubre **solo lo que nombra**.
+
+- Dentro del alcance no se piden aprobaciones intermedias. Los detalles de implementación quedan a criterio de Claude y Codex, respetando requisitos y criterios de aceptación.
+- Si el bloque autoriza la integración local y cumple sus criterios, se integra sin preguntar de nuevo. El push, `main` y los PR no van incluidos salvo que se nombren.
+- Se pide autorización adicional **solo** ante: cambio relevante de alcance; decisión arquitectónica irreversible o no contemplada; dependencia nueva; cambio de privacidad, seguridad o permisos; acceso a datos privados; riesgo legal; necesidad de cambiar algoritmos ajenos al bloque; incumplimiento significativo de los criterios; modelo o esfuerzo no autorizado.
+
+## Cuota
+
+- Agrupar tareas relacionadas y delegar funcionalidades completas, no microtareas.
+- Una especificación compacta por bloque; sin planes ni diagnósticos duplicados.
+- Claude corrige directamente los defectos menores que detecte al auditar. Una sola ronda automática de corrección entre agentes.
+- Pruebas específicas durante el desarrollo; suites obligatorias al cierre.
+- La documentación se actualiza una vez, al cerrar el bloque, y se registra el consumo disponible.
+- Nada de esto relaja el aislamiento, el preflight, la privacidad, la validación independiente de motores, parser y algoritmos críticos, ni los criterios científicos.
 
 ## Niveles de trabajo
 
@@ -9,14 +37,14 @@ El nivel se elige por **complejidad y riesgo**, no por el número de archivos o 
 | Nivel | Cuándo | Quién implementa | Plan | Auditoría y pruebas |
 |---|---|---|---|---|
 | **Fast Fix** | Corrección o ajuste dentro de un alcance ya aprobado y de bajo riesgo: presentación, texto, pruebas, documentación, defecto con causa identificada | Claude, directamente y con el contexto ya cargado. Si se delega: `gpt-6-luna` `low` | Ninguno adicional: el alcance aprobado es el plan | Tipos, lint y pruebas del área; e2e filtrado (ver «Pruebas») |
-| **Feature** | Funcionalidad acotada, con especificación en `docs/tasks/` | `gpt-6-luna` `medium` para presentación e integración sencilla; `gpt-6.2-sol` `medium` para motores, API y lógica con estado | Especificación aprobada | Auditoría enfocada: diff contra los criterios, pruebas específicas, una suite de regresión pertinente y capturas solo de las vistas tocadas |
-| **Research & Critical Engineering** | Parser, algoritmos de `metrics/` y `events/`, motores de estado, cualquier dato que exija validación contra una verdad de campo | `gpt-6.2-sol` `medium` como punto de partida; `high` solo si el plan lo justifica y el usuario lo autoriza de forma explícita al aprobarlo | Plan con criterios de validación, aprobado | Validación independiente (una revisión de solo lectura, distinta de quien implementó), verdad de campo, suite completa en el worktree, Pyright frente a la base y comparación de métricas |
+| **Feature** | Funcionalidad acotada, con especificación en `docs/tasks/` | `gpt-6-luna` `medium` para presentación e integración sencilla; `gpt-6.2-sol` `medium` para motores, API y lógica con estado | Especificación dentro del bloque autorizado | Auditoría enfocada: diff contra los criterios, pruebas específicas, una suite de regresión pertinente y capturas solo de las vistas tocadas |
+| **Research & Critical Engineering** | Parser, algoritmos de `metrics/` y `events/`, motores de estado, cualquier dato que exija validación contra una verdad de campo | `gpt-6.2-sol` `medium` como punto de partida; `high` solo si el bloque lo justifica y el usuario lo autoriza de forma explícita | Criterios de validación fijados antes de medir, en el bloque autorizado | Validación independiente (una revisión de solo lectura, distinta de quien implementó), verdad de campo, suite completa en el worktree, Pyright frente a la base y comparación de métricas |
 
 Reglas comunes:
 - Una tarea pequeña con el alcance ya aprobado no necesita planificación adicional. Un encargo delegado ya es un plan aprobado: la especificación lo declara y Codex implementa sin volver a pedirlo.
 - Claude resuelve directamente las correcciones menores que el usuario haya autorizado (típicamente, defectos con causa conocida detectados en la auditoría). Delegar una ronda más cuesta más cuota que corregirlas.
 - Una sola ronda automática de corrección entre agentes; otra requiere autorización.
-- Sin aprobación del usuario no hay commit en la rama de la fase, merge ni push. Una autorización de integración cubre solo lo que nombra.
+- Sin autorización del usuario (la del bloque vale) no hay commit en la rama de la fase, merge ni push.
 - Modelos y esfuerzos admitidos por el lanzador: `gpt-6-luna` (`low`, `medium`) y `gpt-6.2-sol` (`medium`, `high`). Cualquier otro (por ejemplo `gpt-6.2-astra`) requiere autorización y un cambio del lanzador. Registrar modelo y esfuerzo de cada delegación.
 
 Claude investiga, dirige lo visual y valida con sus herramientas; esas herramientas no pasan a Codex: lo que necesite saber va escrito en la especificación.
