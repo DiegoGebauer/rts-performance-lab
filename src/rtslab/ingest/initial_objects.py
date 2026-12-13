@@ -49,7 +49,7 @@ def category_for(class_id, object_id, categories=None):
     return kind
 
 
-def _map_sizes(raw):
+def map_sizes(raw):
     # Mismo anclaje que parse_map, sin el filtro por versión de guardado.
     prefix = raw[:400]
     words = [value for value, in iter_unpack("<I", prefix[:len(prefix) // 4 * 4])]
@@ -126,7 +126,7 @@ def read(path, categories=None) -> dict:
             result["reason"] = "invalid_players"
             return result
 
-        sizes = diagnostics["map_candidates"] = _map_sizes(raw)
+        sizes = diagnostics["map_candidates"] = map_sizes(raw)
         checks["map_size"] = len(sizes) == 1
         if not checks["map_size"]:
             result["reason"] = "ambiguous_map_size" if sizes else "missing_map_size"

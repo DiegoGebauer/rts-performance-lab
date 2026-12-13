@@ -1,0 +1,19 @@
+{
+  "188329": {
+    "source": "Textos de ayuda del build 188329, contrastados con los efectos del DAT 147949",
+    "effects": [
+      {"id": 199, "name": "Fletching", "families": ["tower", "castle", "krepost"], "range_add": 1},
+      {"id": 200, "name": "Bodkin Arrow", "families": ["tower", "castle", "krepost"], "range_add": 1},
+      {"id": 201, "name": "Bracer", "families": ["tower", "castle", "krepost"], "range_add": 1},
+      {"id": 486, "name": "Eupseong", "families": ["tower"], "range_add": 2},
+      {"id": 691, "name": "Hill Forts", "families": ["town_center"], "range_add": 3},
+      {"id": 11, "name": "Crenellations", "families": ["castle"], "range_add": 3},
+      {"id": 10, "name": "Artillery", "families": ["bombard_tower"], "range_add": 2},
+      {"id": 322, "name": "Murder Holes", "families": ["tower", "bombard_tower", "castle", "krepost"], "min_range": 0}
+    ],
+    "footprints": {
+      "source": "Masters de SAGE, build 175278",
+      "half_side": {"tower": 0.5, "castle": 2, "town_center": 2, "bombard_tower": null, "krepost": null}
+    }
+  }
+}

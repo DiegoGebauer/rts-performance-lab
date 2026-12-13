@@ -1,0 +1,529 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mapa espacial experimental</title>
+<style>
+:root { color-scheme: light; --ink:#232e31; --paper:#eef1eb; --line:#bfcac2; --accent:#16625f; }
+* { box-sizing:border-box; }
+body { margin:0; color:var(--ink); background:var(--paper); font:15px/1.45 "Trebuchet MS",sans-serif; }
+header, main { width:min(1510px,100%); margin:auto; padding:1rem clamp(1rem,3vw,2.8rem); }
+header { border-bottom:1px solid var(--line); }
+h1,h2 { font-family:Cambria,Georgia,serif; font-weight:600; margin:0 0 .35em; }
+h1 { font-size:clamp(1.9rem,5vw,3.1rem); }
+h2 { font-size:1.32rem; }
+p { margin:.25em 0 .65em; }
+.layout { display:grid; grid-template-columns:minmax(0,1fr) minmax(250px,320px); gap:1.25rem; }
+.tools,.legend,.time { display:flex; flex-wrap:wrap; gap:.55rem 1.1rem; align-items:center; padding:.6rem 0; }
+.time input { flex:1; min-width:125px; }
+output { font:700 1rem Consolas,monospace; min-width:7ch; }
+fieldset { border:1px solid var(--line); margin:.5rem 0; padding:.55rem .8rem; }
+fieldset label { display:inline-block; padding:.22rem .65rem .22rem 0; }
+button,select { font:inherit; color:inherit; background:#f8faf5; border:1px solid #93a59b; padding:.32rem .58rem; }
+input { accent-color:var(--accent); }
+:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.viewport { position:relative; background:#d8dfd7; border:1px solid #aab8b0; }
+canvas { display:block; width:100%; height:clamp(335px,62vh,760px); touch-action:none; cursor:grab; }
+canvas:active { cursor:grabbing; }
+.tip { position:absolute; pointer-events:none; background:#f8faf5; padding:.3em .6em; border:1px solid var(--line); }
+aside { border-left:1px solid var(--line); padding-left:1rem; min-width:0; overflow-wrap:anywhere; }
+aside section { margin-bottom:1.05rem; border-bottom:1px solid var(--line); padding-bottom:.65rem; }
+ul { padding-left:1.2em; margin:.3em 0; }
+details { margin:.5em 0; }
+summary { cursor:pointer; font-weight:700; }
+.events { max-height:21rem; overflow:auto; }
+.muted { color:#4c6058; }
+.legend b { font-size:1.2rem; padding-right:.22rem; }
+@media(max-width:830px) { .layout { grid-template-columns:1fr; } aside { border-left:0; padding:0; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Mapa espacial experimental</h1>
+  <p id="players"></p>
+  <p>Recursos iniciales y órdenes emitidas. Los alcances son escenarios condicionales. La finalización y la guarnición son desconocidas.</p>
+</header>
+<main class="layout">
+  <div>
+    <div class="time"><label for="time">Órdenes hasta</label><input id="time" type="range" min="0" step="1"><output id="clock" for="time"></output></div>
+    <div class="tools">
+      <label>Jugador <select id="player"><option value="">Ambos</option></select></label>
+      <label>Edificio <select id="building"><option value="">Todos</option></select></label>
+      <button id="plus" aria-label="Acercar">+</button><button id="minus" aria-label="Alejar">−</button>
+      <button id="reset">Restablecer vista</button>
+    </div>
+    <div class="viewport">
+      <canvas id="map" tabindex="0" aria-label="Mapa interactivo. Usa las flechas para desplazar la vista y los botones para cambiar el zoom."></canvas>
+      <span id="tip" class="tip" hidden></span>
+    </div>
+    <div class="legend">
+      <span><b>●</b>Recurso inicial</span><span><b>■</b>TC inicial</span><span><b>◇</b>Orden</span>
+      <span><b>△</b>Posición hipotética</span><span><b>○</b>Base estimada</span>
+      <span>Alcance nominal con línea continua</span><span>Alcance potencial con línea discontinua</span>
+    </div>
+    <p id="map-status" class="muted"></p>
+    <fieldset id="layers"><legend>Capas</legend></fieldset>
+    <fieldset id="resources"><legend>Recursos iniciales</legend></fieldset>
+  </div>
+  <aside>
+    <section><h2>Ficha</h2><div id="selection" aria-live="polite">Selecciona una posición marcada.</div></section>
+    <section>
+      <h2>Comparar dos torres hipotéticas</h2>
+      <label>Autor <select id="author"></select></label>
+      <button id="compare">Elegir dos posiciones</button>
+      <p id="comparison" aria-live="polite"></p>
+    </section>
+    <section><h2>Hipótesis</h2><p id="snapshot" class="muted"></p><div id="hypotheses"></div></section>
+    <section><h2>Cronología</h2><p class="muted">Las órdenes posteriores se relacionan por tiempo y, si tienen posición, por distancia.</p>
+      <ul id="timeline" class="events"></ul>
+    </section>
+  </aside>
+</main>
+<script type="application/json" id="spatial-model"><!-- SPATIAL_MODEL --></script>
+<script>
+"use strict";
+const byId = id => document.getElementById(id);
+const m = JSON.parse(byId("spatial-model").textContent);
+const canvas = byId("map"), ctx = canvas.getContext("2d"), time = byId("time"), tip = byId("tip");
+const terrain = m.terrain?.status === "ok" ? m.terrain : null;
+const colors = {J1:"#0e518b",J2:"#952e3a"};
+const resource = {
+  gold:["Oro","#a37100"], stone:["Piedra","#46576a"], berries:["Bayas","#92235b"], wood:["Madera","#286146"],
+  fish:["Peces","#07757e"], herdable:["Pastoreo","#815c35"], huntable:["Caza","#a14929"], relic:["Reliquias","#663a88"]
+};
+const labels = {
+  tower_rush:"Tower rush", defensive_towers:"Torres defensivas", forward_castle:"Forward castle",
+  castle_drop:"Castle drop", gold_pressure:"Presión rival sobre oro", stone_pressure:"Presión rival sobre piedra",
+  exposed_expansion:"Expansión expuesta", forward_military:"Militar adelantado",
+  first_forward_order:"Primera orden adelantada", area_ordered:"Área a partir de la orden",
+  initial_resource_enters_area:"Depósito inicial entra en el escenario",
+  new_economic_order_in_area:"Orden económica nueva dentro del área",
+  new_economic_order_near_area:"Orden económica nueva cerca del área",
+  subsequent_rival_order:"Orden rival posterior"
+};
+const status = {compatible:"Compatible",not_observed:"Sin señal en las órdenes",unknown:"Desconocido"};
+const evidenceLabels = {
+  forward_tower_before_castle:"Torre adelantada antes del clic a Castle",
+  rival_economic_order_in_area:"Orden económica rival en el escenario",
+  rival_base_in_area:"Base rival en el escenario",
+  rival_side_deposit_in_area:"Depósito inicial del lado rival en el escenario",
+  home_tower_near_own_economy:"Torre cerca de una orden económica propia",
+  home_tower_near_initial_tc:"Torre cerca del TC propio inicial",
+  forward_castle_order:"Orden de castillo adelantada",
+  own_side_initial_objects_in_rival_area:"Recursos iniciales del lado propio en un escenario rival",
+  expansion_outside_home:"Expansión ordenada fuera de la zona local",
+  expansion_order_in_rival_area:"Expansión ordenada en un escenario rival",
+  forward_building_and_military_unit:"Edificio adelantado y unidad militar ordenados antes de Castle"
+};
+const missingLabels = {
+  bases:"bases", initial_resources:"recursos iniciales", range_or_site_position:"alcance o posición",
+  resource_categories:"categorías de recursos", resource_category:"categoría del recurso",
+  rival_economy_position:"posición de la economía rival", tower_or_economy_position:"posición de la torre o de la economía",
+  tower_position_or_zone:"posición o zona de la torre", castle_position_or_zone:"posición o zona del castillo",
+  expansion_position_or_zone:"posición o zona de la expansión", unit_class:"clasificación de la unidad",
+  military_building_position_or_zone:"posición o zona del edificio militar",
+  rival_range_or_site_position:"alcance o posición rival", rival_economy_position_or_range:"posición económica rival o alcance",
+  rival_range_or_expansion_position:"alcance rival o posición de la expansión"
+};
+const timeText = value => {
+  const s = Math.floor(value / 1000);
+  return String(Math.floor(s / 60)).padStart(2,"0") + ":" + String(s % 60).padStart(2,"0");
+};
+const add = (parent, tag, text) => {
+  const el = document.createElement(tag);
+  el.textContent = text;
+  parent.append(el);
+  return el;
+};
+const option = (parent, key, name) => { add(parent,"option",name).value = key; };
+const layers = {};
+function toggle(parent, key, name, checked) {
+  const label = add(parent,"label","");
+  const input = document.createElement("input");
+  input.type = "checkbox";
+  input.checked = checked;
+  input.addEventListener("change",update);
+  label.append(input,document.createTextNode(" " + name));
+  layers[key] = input;
+}
+for (const [key,name,on] of [
+  ["terrain","Terreno por ID",true],["elevation","Elevación",true],["orders","Órdenes",true],
+  ["nominal","Alcance nominal",false],["potential","Alcance potencial",true],["footprint","Huella estimada",true],
+  ["territory","Territorio A/B",false]
+]) toggle(byId("layers"),key,name,on);
+for (const [key,[name]] of Object.entries(resource)) {
+  const quality = m.resource_reliability[key];
+  toggle(byId("resources"),key,name + (quality === "incomplete" ? " (lista incompleta)" :
+    quality === "unreliable" ? " (clasificación incierta)" : ""),true);
+}
+const orderBySeq = new Map(m.orders.map(row => [row.seq,row]));
+const siteBySeq = new Map(m.sites.map(site => [site.seq,site]));
+const resourceGroups = new Map();
+for (const r of m.resources ?? []) if (r[5] !== null) {
+  if (!resourceGroups.has(r[5])) resourceGroups.set(r[5],[]);
+  resourceGroups.get(r[5]).push(r);
+}
+const building = byId("building"), player = byId("player"), author = byId("author");
+for (const p of m.players) { option(player,p.player,p.player); option(author,p.player,p.player); }
+const buildings = new Map(m.orders.map(row => [row.building,row.label]));
+for (const [id,label] of [...buildings].sort((a,b) => a[1].localeCompare(b[1]))) {
+  option(building,String(id),label);
+}
+for (const [i,p] of m.players.entries()) {
+  if (i) add(byId("players"),"span","  /  ");
+  add(byId("players"),"b",`● ${p.player}`).style.color = colors[p.player];
+  add(byId("players"),"span",` · ${p.civ ?? "Civilización desconocida"}`);
+}
+const hasRanges = m.sites.some(site => site.nominal.status === "source");
+byId("map-status").textContent = [
+  terrain ? "Terreno reconstruido · agua probable en azul según peces iniciales" : "Terreno y elevación desconocidos",
+  m.resources === null ? "Recursos iniciales desconocidos" : "",
+  hasRanges ? "Alcance efectivo desconocido" : "Alcances de órdenes desconocidos",
+  m.range_info.warnings.length ? "Revisa la procedencia del alcance en la ficha" : "",
+  "Orientación frente al minimapa sin verificar"
+].filter(Boolean).join(" · ");
+time.max = m.t_ms;
+time.value = m.t_ms;
+const fallbackPoints = [...m.orders.map(row => row.point), ...m.bases.map(row => row.point)].filter(Boolean);
+const extent = m.map_size ?? Math.max(1,...fallbackPoints.map(point => Math.max(...point) + 1));
+const clock = () => Number(time.value);
+const shown = row => (!player.value || row.player === player.value) &&
+  (!building.value || String(row.building ?? row.building_id) === building.value);
+const enabled = key => layers[key].checked;
+const color = p => colors[p] ?? "#374843";
+let zoom = 1, pan = [0,0], size = [1,1], markers = [], pick = null, drag = null;
+let comparison = [], comparing = false;
+
+function area(site, level, point = site.point) {
+  if (!point || site.t_ms > clock() || site.nominal.status !== "source") return null;
+  let reach = site.nominal.range, min = site.nominal.min_range;
+  const effects = [];
+  if (level === "potential") for (const tech of site.effects) if (tech.t_ms <= clock()) {
+    effects.push(tech.name); reach += tech.range_add;
+    if (tech.min_range !== null) min = tech.min_range;
+  }
+  return {point,reach,min,h:enabled("footprint") ? site.footprint.half_side ?? 0 : 0,effects};
+}
+function covers(a,x,y) {
+  const d = Math.hypot(Math.max(0,Math.abs(a.point[0]-x)-a.h),Math.max(0,Math.abs(a.point[1]-y)-a.h));
+  return d >= a.min && d <= a.reach;
+}
+const raster = document.createElement("canvas");
+if (terrain) raster.width = raster.height = terrain.dimension;
+let rasterMode;
+function paintTerrain() {
+  const mode = [enabled("terrain"),enabled("elevation")].join();
+  if (!terrain || rasterMode === mode) return;
+  rasterMode = mode;
+  const r = raster.getContext("2d"), n = terrain.dimension;
+  const im = r.createImageData(n,n);
+  const water = new Set(terrain.probable_water?.terrain_ids ?? []);
+  let max = 1;
+  for (const h of terrain.elevation) max = Math.max(max,h);
+  for (let i=0; i<n*n; i++) {
+    const id = terrain.terrain[i], shade = enabled("elevation") ? Math.round(35*terrain.elevation[i]/max) : 0;
+    const rgb = !enabled("terrain") ? [192,196,187] : water.has(id) ? [124,178,187] :
+      [156+(id*17)%39,172+(id*23)%36,126+(id*29)%41];
+    im.data.set([rgb[0]+shade,rgb[1]+shade,rgb[2]+shade,255],i*4);
+  }
+  r.putImageData(im,0,0);
+}
+const scale = () => Math.min(size[0],size[1])*.92/extent*zoom;
+const offset = () => [(size[0]-extent*scale())/2+pan[0],(size[1]-extent*scale())/2+pan[1]];
+const world = (x,y) => offset().map((o,i) => ([x,y][i]-o)/scale());
+const screen = point => offset().map((o,i) => point[i]*scale()+o);
+function rangePath(a,r) {
+  const [x,y] = a.point, e = a.h + r;
+  if (e > 0) ctx.roundRect(x-e,y-e,2*e,2*e,r);
+}
+function drawArea(a,p,level) {
+  ctx.beginPath();
+  rangePath(a,a.reach);
+  if (a.min > 0) rangePath(a,a.min);
+  ctx.fillStyle = color(p) + "20"; ctx.fill("evenodd");
+  ctx.strokeStyle = color(p); ctx.lineWidth = 1.1/scale();
+  ctx.setLineDash(level === "nominal" ? [] : [4/scale(),3/scale()]);
+  ctx.stroke(); ctx.setLineDash([]);
+}
+function marker(point,role,p,label,obj) {
+  const [x,y] = point, r = (role === "resource" ? (obj[3] === "wood" ? 1.65 : 2.9) : 5)/scale();
+  ctx.beginPath();
+  if (role === "header") ctx.rect(x-r,y-r,2*r,2*r);
+  else if (role === "comparison") {
+    ctx.moveTo(x,y-r*1.5); ctx.lineTo(x+r*1.4,y+r); ctx.lineTo(x-r*1.4,y+r); ctx.closePath();
+  } else if (role === "order") {
+    ctx.moveTo(x,y-r); ctx.lineTo(x+r,y); ctx.lineTo(x,y+r); ctx.lineTo(x-r,y); ctx.closePath();
+  } else ctx.arc(x,y,r,0,Math.PI*2);
+  ctx.fillStyle = role === "resource" ? resource[obj[3]][1] : color(p);
+  ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = 1.5/scale();
+  if (["comparison","estimated","order"].includes(role)) ctx.stroke(); else ctx.fill();
+  markers.push({point,role,label,obj});
+}
+function bZone(row,current) {
+  let own = Infinity, rival = Infinity;
+  for (const other of current) {
+    if (other.seq === row.seq || other.seq === row.repeat_of_seq || other.repeat_of_seq !== null ||
+      other.type === "wall" || !other.point) continue;
+    const d = Math.hypot(other.point[0]-row.point[0],other.point[1]-row.point[1]);
+    if (other.player === row.player) own = Math.min(own,d);
+    else rival = Math.min(rival,d);
+  }
+  return !Number.isFinite(own) || !Number.isFinite(rival) ? "unknown" : own < rival ? "home" : rival < own ? "forward" : "neutral";
+}
+function overlayA() {
+  const wanted = m.base_source === "header" ? "header" : "estimated";
+  const seeds = m.bases.filter(base => base.type === wanted);
+  if (seeds.length !== 2) return;
+  const step = Math.max(1,Math.ceil(extent/120));
+  for (let y=0; y<extent; y+=step) for (let x=0; x<extent; x+=step) {
+    const a = Math.hypot(x+.5-seeds[0].point[0],y+.5-seeds[0].point[1]);
+    const b = Math.hypot(x+.5-seeds[1].point[0],y+.5-seeds[1].point[1]);
+    const f = a/(a+b);
+    ctx.fillStyle = f < m.territory.home_ratio ? color(seeds[0].player)+"29" :
+      f > m.territory.forward_ratio ? color(seeds[1].player)+"29" : "#ffffff66";
+    ctx.fillRect(x,y,step,step);
+  }
+}
+function paint() {
+  const box = canvas.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  size = [box.width,box.height];
+  if (canvas.width !== Math.round(box.width*dpr) || canvas.height !== Math.round(box.height*dpr)) {
+    canvas.width = Math.round(box.width*dpr); canvas.height = Math.round(box.height*dpr);
+  }
+  ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,...size);
+  ctx.translate(...offset()); ctx.scale(scale(),scale());
+  ctx.fillStyle = "#edf0e4"; ctx.fillRect(0,0,extent,extent);
+  paintTerrain(); ctx.imageSmoothingEnabled = false;
+  if (terrain && (enabled("terrain") || enabled("elevation"))) ctx.drawImage(raster,0,0);
+  ctx.save(); ctx.beginPath(); ctx.rect(0,0,extent,extent); ctx.clip();
+  if (enabled("territory")) overlayA();
+  for (const site of m.sites.filter(shown)) {
+    for (const level of ["nominal","potential"]) if (enabled(level)) {
+      const a = area(site,level);
+      if (a) drawArea(a,site.player,level);
+    }
+    const h = site.footprint.half_side;
+    if (enabled("footprint") && site.t_ms <= clock() && site.point && h > 0) {
+      ctx.strokeStyle = color(site.player);
+      ctx.lineWidth = 1/scale();
+      ctx.strokeRect(site.point[0]-h,site.point[1]-h,2*h,2*h);
+    }
+  }
+  markers = [];
+  for (const row of m.resources ?? []) if (enabled(row[3])) marker(row.slice(1,3),"resource",null,resource[row[3]][0],row);
+  for (const base of m.bases) if (!player.value || base.player === player.value) {
+    marker(base.point,base.type,base.player,base.type === "header" ? "TC inicial" : "Base estimada",base);
+  }
+  const current = m.orders.filter(row => row.time <= clock() && row.point);
+  if (enabled("orders")) for (const row of current.filter(shown)) {
+    if (row.repeat_of_seq !== null) continue;
+    if (row.end) {
+      ctx.beginPath(); ctx.moveTo(...row.point); ctx.lineTo(...row.end);
+      ctx.strokeStyle = color(row.player); ctx.lineWidth = 1.5/scale(); ctx.stroke();
+    }
+    if (enabled("territory")) {
+      const b = bZone(row,current);
+      if (b !== "unknown" && row.zone !== "unknown" && b !== row.zone) {
+        ctx.beginPath(); ctx.arc(...row.point,9/scale(),0,2*Math.PI);
+        ctx.strokeStyle="#532a12"; ctx.lineWidth=2/scale(); ctx.stroke();
+      }
+    }
+    marker(row.point,"order",row.player,row.label,row);
+  }
+  const prototype = m.comparison_sites.find(site => site.player === author.value);
+  for (const [i,point] of comparison.entries()) {
+    const a = prototype && area(prototype,"potential",point);
+    if (a && enabled("potential")) drawArea(a,author.value,"potential");
+    marker(point,"comparison",author.value,`Torre hipotética ${i+1}`,{});
+  }
+  ctx.restore();
+}
+function selection() {
+  const pane = byId("selection"); pane.replaceChildren();
+  if (!pick || (pick.role === "order" && (pick.obj.time > clock() || !shown(pick.obj) || !enabled("orders"))) ||
+      (pick.role === "resource" && !enabled(pick.obj[3]))) {
+    add(pane,"p","Selecciona una posición marcada."); return;
+  }
+  add(pane,"strong",pick.label);
+  add(pane,"p",pick.point.map(x=>x.toFixed(2)).join(", ") + " casillas");
+  if (pick.role === "resource") {
+    add(pane,"p",`Objeto inicial · ${evidenceNames[m.resource_evidence]} · ${sideName(pick.obj[4])}`);
+    add(pane,"p",`Fiabilidad de la categoría: ${qualityLabels[m.resource_reliability[pick.obj[3]]]}`);
+    if (pick.obj[5] !== null) {
+      const initial = resourceGroups.get(pick.obj[5]);
+      const possible = m.sites.filter(site => site.t_ms <= clock() && shown(site))
+        .map(site => area(site,"potential"));
+      const count = possible.filter(a => a && covers(a,...pick.point)).length;
+      const complete = possible.every(Boolean);
+      add(pane,"p",`Grupo inicial · ${initial.length} objetos reconocidos · ${sideName(m.resource_groups[pick.obj[5]].side)}.`);
+      add(pane,"p",complete ? `Áreas potenciales sobre el objeto con este filtro ${count} · estimado` :
+        count ? `Al menos ${count} áreas potenciales sobre el objeto · estimado` : "Superposición desconocida.");
+    }
+  } else if (pick.role === "terrain") {
+    const [x,y] = pick.point.map(Math.floor), i = y*terrain.dimension+x;
+    const id = terrain.terrain[i], probable = terrain.probable_water?.terrain_ids.includes(id);
+    add(pane,"p",`Terreno ID ${id} · elevación ${terrain.elevation[i]} · ${evidenceNames[terrain.evidence]}`);
+    if (probable) add(pane,"p","Agua probable · estimada a partir de peces iniciales.");
+  } else if (pick.role === "order") {
+    const r = pick.obj, site = siteBySeq.get(r.seq);
+    add(pane,"p",`${r.player} · ${timeText(r.time)} · Orden emitida · ${evidenceNames[r.evidence]}`);
+    if (enabled("territory")) {
+      const current = m.orders.filter(row => row.time <= clock() && row.point);
+      add(pane,"p",`Zona A ${zoneNames[r.zone] ?? r.zone} · zona B ${zoneNames[bZone(r,current)] ?? bZone(r,current)} · estimado`);
+    }
+    if (!site) return;
+    if (site.repetitions) {
+      const repeats = site.repeat_seqs.map(seq => orderBySeq.get(seq)).filter(row => row && row.time <= clock());
+      add(pane,"p",`Repeticiones hasta el instante ${repeats.length}`);
+    }
+    const potential = area(site,"potential"), nominal = area(site,"nominal");
+    if (!potential) add(pane,"p","Alcances nominal y potencial desconocidos.");
+    else {
+      add(pane,"p",`Nominal ${nominal.reach} (mín. ${nominal.min}) · Potencial ${potential.reach} (mín. ${potential.min}) casillas · estimado`);
+      add(pane,"p",`Fuente ${site.nominal.source}`);
+      if (potential.effects.length) add(pane,"p",`Tecnologías ordenadas ${potential.effects.join(", ")}. ${site.effect_source}`);
+      else if (!site.effect_source) add(pane,"p","Efectos de tecnologías desconocidos.");
+      if (enabled("footprint")) add(pane,"p",site.footprint.source ?
+        `Huella estimada de semilado ${potential.h}. ${site.footprint.source}` : "Huella desconocida. Se usa el punto de orden.");
+      const resources = m.resources?.filter(r => r[3] !== "relic" && covers(potential,r[1],r[2]));
+      add(pane,"p",resources ? `Objetos iniciales reconocidos en el escenario potencial ${resources.length}` :
+        "Cobertura de recursos desconocida.");
+    }
+    add(pane,"p",site.garrison_dependent ? "Alcance efectivo y guarnición desconocidos." : "Alcance efectivo desconocido.");
+    for (const warning of m.range_info.warnings) if (warning.expected) add(pane,"p",
+      `Efecto de ${warning.expected} omitido por discrepancia de nombre en el catálogo.`);
+  } else if (pick.obj.evidence) add(pane,"p",evidenceNames[pick.obj.evidence] ?? pick.obj.evidence);
+}
+function sideName(side) {
+  return side === "a" ? "lado " + m.players[0]?.player : side === "b" ? "lado " + m.players[1]?.player :
+    side === "neutral" ? "lado neutral" : "lado desconocido";
+}
+const qualityLabels = {classified:"clasificado", incomplete:"lista incompleta", unreliable:"clasificación incierta",
+  unknown:"clasificación desconocida"};
+const zoneNames = {home:"propia", intermediate:"intermedia", neutral:"intermedia", forward:"adelantada", unknown:"desconocida"};
+const evidenceNames = {observed:"observado", reconstructed:"reconstruido", estimated:"estimado"};
+const orderTimes = seqs => seqs.map(seq => orderBySeq.has(seq) ? timeText(orderBySeq.get(seq).time) : "sin posición").join(", ");
+function comparisonText() {
+  const el = byId("comparison"); el.replaceChildren();
+  const prototype = m.comparison_sites.find(site => site.player === author.value);
+  if (!prototype) { el.textContent = "Autor desconocido."; return; }
+  if (comparing) add(el,"span",`Pulsa la posición ${comparison.length+1} en el mapa. `);
+  for (const [i,point] of comparison.entries()) {
+    const a = area(prototype,"potential",point), counts = new Map();
+    const name = `Torre ${i+1} (${point.map(x=>x.toFixed(1)).join(", ")})`;
+    if (!a || m.resources === null) { add(el,"span",name + " · cobertura desconocida. "); continue; }
+    for (const [,x,y,kind,side] of m.resources) if (kind !== "relic" && covers(a,x,y)) {
+      const key = `${resource[kind][0]} · ${sideName(side)} · ${qualityLabels[m.resource_reliability[kind]]}`;
+      counts.set(key,(counts.get(key) ?? 0)+1);
+    }
+    const results = [...counts].map(([key,n]) => `${key} (${n})`);
+    add(el,"span",name + " · " + (results.join(", ") || "0 objetos iniciales reconocidos en el escenario") + ". ");
+  }
+}
+function sidebar() {
+  const h = byId("hypotheses"), timeline = byId("timeline");
+  const opened = new Set([...h.querySelectorAll("details[open]")].map(el=>el.dataset.player));
+  byId("snapshot").textContent = "Evaluación al corte del informe · " + timeText(m.t_ms);
+  h.replaceChildren(); timeline.replaceChildren();
+  for (const [p,signals] of Object.entries(m.hypotheses)) if (!player.value || player.value === p) {
+    const group = add(h,"details","");
+    group.dataset.player = p;
+    group.open = opened.has(p);
+    add(group,"summary",p);
+    const list = add(group,"ul","");
+    for (const [key,s] of Object.entries(signals)) {
+      const row = add(list,"li",`${labels[key]} · ${status[s.status]}`);
+      for (const support of s.evidence_for) add(row,"div",
+        `${evidenceLabels[support.code]} (órdenes de ${orderTimes(support.seqs)})`);
+      for (const counter of s.evidence_against) add(row,"div",
+        `En contra · ${evidenceLabels[counter.code]} (órdenes de ${orderTimes(counter.seqs)})`);
+      if (s.missing.length) add(row,"small",` · Datos pendientes · ${s.missing.map(code=>missingLabels[code]).join(", ")}`);
+    }
+  }
+  for (const row of m.timeline) {
+    if (row.t_ms > clock() || (player.value && player.value !== row.player)) continue;
+    const order = orderBySeq.get(row.seq), site = siteBySeq.get(row.site_seq);
+    if (building.value && String(site?.building_id ?? order?.building) !== building.value) continue;
+    const kind = row.kind === "subsequent_rival_order" && !order ? " · unidad militar ordenada" : "";
+    const target = row.type ? " · " + resource[row.type][0] + " · " + sideName(row.side) : "";
+    const relation = row.after_seq === undefined ? "" : ` · ${(row.delay_ms/1000).toFixed(0)} s después de la orden de ${orderTimes([row.after_seq])}`;
+    add(timeline,"li",`${timeText(row.t_ms)} · ${row.player} · ${labels[row.kind]}${kind}${target}${relation}`);
+  }
+  if (!timeline.childElementCount) add(timeline,"li","Sin coincidencias registradas hasta el instante.");
+}
+function update() {
+  byId("clock").textContent = timeText(clock());
+  sidebar(); comparisonText(); selection(); paint();
+}
+function zoomAt(factor,x,y) {
+  const p = world(x,y);
+  zoom = Math.min(18,Math.max(.65,zoom*factor));
+  const after = screen(p);
+  pan[0] += x-after[0]; pan[1] += y-after[1]; paint();
+}
+function candidate(x,y) {
+  let closest = null, min = 10;
+  for (const item of markers) {
+    const at = screen(item.point), d = Math.hypot(at[0]-x,at[1]-y);
+    if (d <= min) { min = d; closest = item; }
+  }
+  return closest;
+}
+canvas.addEventListener("wheel",e => {
+  e.preventDefault(); zoomAt(e.deltaY < 0 ? 1.16 : 1/1.16,e.offsetX,e.offsetY);
+},{passive:false});
+canvas.addEventListener("pointerdown",e => {
+  canvas.setPointerCapture(e.pointerId); drag = {x:e.offsetX,y:e.offsetY,pan:[...pan],moved:false};
+});
+canvas.addEventListener("pointermove",e => {
+  if (drag) {
+    const dx=e.offsetX-drag.x, dy=e.offsetY-drag.y;
+    drag.moved ||= Math.hypot(dx,dy)>3;
+    if (drag.moved) { pan=[drag.pan[0]+dx,drag.pan[1]+dy]; tip.hidden=true; paint(); }
+    return;
+  }
+  const item = candidate(e.offsetX,e.offsetY);
+  tip.hidden = !item;
+  if (item) {
+    tip.textContent=item.label; tip.style.left=Math.min(e.offsetX+10,size[0]-130)+"px";
+    tip.style.top=Math.max(0,e.offsetY-35)+"px";
+  }
+});
+canvas.addEventListener("pointerleave",() => { tip.hidden=true; });
+canvas.addEventListener("pointercancel",() => { drag=null; });
+canvas.addEventListener("pointerup",e => {
+  if (drag && !drag.moved) {
+    if (comparing) {
+      const p = world(e.offsetX,e.offsetY);
+      if (p.every(v=>v>=0 && v<=extent)) comparison.push(p);
+      comparing = comparison.length < 2;
+    } else {
+      pick = candidate(e.offsetX,e.offsetY);
+      const point = world(e.offsetX,e.offsetY);
+      if (!pick && terrain && point.every(v=>v>=0 && v<terrain.dimension)) {
+        pick = {point,role:"terrain",label:"Casilla del mapa",obj:{}};
+      }
+    }
+    update();
+  }
+  drag=null;
+});
+canvas.addEventListener("keydown",e => {
+  const arrows = {ArrowLeft:[35,0],ArrowRight:[-35,0],ArrowUp:[0,35],ArrowDown:[0,-35]};
+  if (arrows[e.key]) {
+    e.preventDefault(); pan=pan.map((v,i)=>v+arrows[e.key][i]); paint();
+  }
+});
+byId("plus").addEventListener("click",()=>zoomAt(1.25,size[0]/2,size[1]/2));
+byId("minus").addEventListener("click",()=>zoomAt(.8,size[0]/2,size[1]/2));
+byId("reset").addEventListener("click",()=>{ zoom=1; pan=[0,0]; paint(); });
+byId("compare").disabled = !m.comparison_sites.length;
+byId("compare").addEventListener("click",()=>{ comparison=[]; comparing=true; update(); });
+for (const select of [building,player,author]) select.addEventListener("change",update);
+time.addEventListener("input",update);
+new ResizeObserver(paint).observe(canvas);
+update();
+</script>
+</body>
+</html>

@@ -12,11 +12,11 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from rtslab.analysis import resources, spatial
+from rtslab.analysis import resources, spatial, spatial_view, threat
 from rtslab.config import load as load_config
 from rtslab.duel import is_confirmed_duel
 from rtslab.events.parse import parse_replay
-from rtslab.ingest import header as replay_header, initial_objects, start_positions
+from rtslab.ingest import header as replay_header, initial_objects, start_positions, terrain
 from rtslab.knowledge import catalog as knowledge, refdata
 from rtslab.metrics.metrics import orders
 
@@ -57,11 +57,45 @@ def replay_orders(replay):
     ]
 
 
-def report_data(replay, header, extracted=None, *, until=None, catalog=None) -> dict:
+# Clases de unidad del DAT: arqueros, infantería, caballería, pólvora, asedio y barcos de guerra.
+MILITARY_GROUPS = {0, 6, 12, 13, 22, 23, 35, 36, 44, 47, 51, 54, 55}
+MILITARY_NAMES = re.compile(
+    r"\b(?:archer|crossbowman|arbalester|skirmisher|militia|man-at-arms|swordsman|champion|"
+    r"spearman|pikeman|halberdier|scout cavalry|light cavalry|hussar|knight|cavalier|paladin|"
+    r"camel rider|battering ram|capped ram|siege ram|mangonel|onager|scorpion|trebuchet|"
+    r"bombard cannon|galley|galleon|fire ship|demolition ship|hand cannoneer)\b", re.IGNORECASE)
+
+
+def phase_orders(replay, catalog=None):
+    prod, research, build = orders(replay)
+    by_id = catalog.data.get("objects", {}) if catalog is not None else {}
+    queue = []
+    for row in prod:
+        ident = row["unit_id"]
+        group = by_id.get(str(ident), {}).get("class")
+        military = (False if row["category"] in ("villager", "non_military") else
+                    True if group in MILITARY_GROUPS or MILITARY_NAMES.search(row["unit"]) else None)
+        queue.append(dict(seq=row["seq"], t_ms=row["t_ms"], player=row["player"], kind="unit",
+                          id=ident, military=military))
+    walls = []
+    for event in replay["events"]:
+        if event["action"] == "WALL":
+            payload = event["p"]
+            walls.append(dict(seq=event["seq"], t_ms=event["t_ms"], player=event["player"], kind="wall",
+                              id=payload.get("building_id"), x=payload.get("x"), y=payload.get("y"),
+                              end=spatial.position((payload.get("x_end"), payload.get("y_end")))))
+    return ([dict(row, kind="building", id=row["building_id"]) for row in build]
+            + [dict(row, kind="tech", id=row["tech_id"]) for row in research] + queue + walls)
+
+
+def report_data(replay, header, extracted=None, *, until=None, catalog=None, reference_duel=False) -> dict:
+    if catalog is not None and (catalog.schema != knowledge.EXTENDED_SCHEMA
+                                or catalog.data["build"] != replay["meta"].get("game_build")):
+        catalog = None
     players = sorted((dict(number=p["number"], civ=p.get("civ")) for p in replay["players"]),
                      key=lambda p: p["number"])
     numbers = [p["number"] for p in players]
-    duel = is_confirmed_duel(replay["meta"]["mode"], len(numbers))
+    duel = (reference_duel and len(numbers) == 2) or is_confirmed_duel(replay["meta"]["mode"], len(numbers))
     rows = [row for row in replay_orders(replay) if until is None or row["t_ms"] <= until] if duel else []
     centers = header["positions"]
     resource_map = None
@@ -460,9 +494,16 @@ def main():
         if svg_path:
             write_new(svg_path, render_svg(report))
         if html_path:
-            write_new(html_path, render_html(report))
+            land = terrain.read(args.recording)
+            cutoff = replay["meta"]["duration_ms"] if args.until is None else min(args.until, replay["meta"]["duration_ms"])
+            phase = spatial_view.analyze(report, phase_orders(replay, catalog), catalog, threat.load_table(),
+                                         t_ms=cutoff, dimension=land["dimension"], include_exposure=False)
+            model = spatial_view.build(report, phase, land, label_building=_building, t_ms=cutoff)
+            write_new(html_path, spatial_view.render_html(model))
     except OSError:
         parser.exit(1, "No se pudo leer la grabación o crear la salida. Comprueba que la salida no exista.\n")
+    except ValueError as error:
+        parser.exit(1, f"{error}\n")
     print(render_text(report, show_all=args.all))
 
 
