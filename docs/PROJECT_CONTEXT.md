@@ -94,7 +94,7 @@ Análisis completo en [licensing.md](../research/licensing.md) (no es asesoría 
 
 ## Decisiones pendientes
 - Cómo validar S1 y el Coach con partidas reales etiquetadas.
-- Spatial Intelligence: fases 0–3 experimentales, sin conectar al producto; decidir qué validar antes de llevarlo al Coach. La táctica sigue sin estudio propio.
+- Spatial Intelligence: fases 0–3 experimentales, sin conectar al producto; decidir qué validar antes de llevarlo al Coach. Tactical Intelligence: fase 1 experimental ([tactical_engine.md](tactical_engine.md)); identifica entidades y grupos, pero sus señales de contacto aún no alcanzan la precisión fijada.
 - Licencia de los datos del juego para uso comercial. Las bonificaciones ya se describen en el esquema 4, sin aplicarse.
 - Activar el catálogo de esquema 4 como vigente.
 - Viabilidad y permisos de la adquisición automática de partidas (V-R2).

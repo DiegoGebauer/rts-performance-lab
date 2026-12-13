@@ -6,7 +6,7 @@ Actualizado: 2026-12-13. Contrastado con el repositorio local; los resultados de
 | Elemento | Estado |
 |---|---|
 | Rama activa | `feature/alpha-03-p0`, con los commits de la fase 0.3 por delante de `main`; se publica en `origin` (repositorio privado) al cerrar cada bloque auditado |
-| Último commit de código | Game State fase 2 (experimental, sin conectar al producto; `git log`); último cambio visible en el producto: `8e26ae4` (#27) |
+| Último commit de código | Tactical Intelligence fase 1 (experimental, sin conectar al producto; `git log`); último cambio visible en el producto: `8e26ae4` (#27) |
 | Integraciones recientes | C2b.5a en `1b40afc`, C2b.5b en `c4a3730`, GS-T nivel 2 en `8632dfc`, #27 en `8e26ae4`, PoC espacial en `85272fa`, recursos y mapa en `eab46f5`, Knowledge esquema 4 en `c3fc248`, espacial fase 3 en `d908cfd`, Game State fase 1 en `ee7522f` |
 | `main` | `f8a6503`, baseline de Alpha 0.1, igual que `origin/main` |
 | Alpha 0.2 | `feature/alpha-02-ui` (`611b8e9`, publicada). PR #1 abierto según ROADMAP; no se consultó GitHub |
@@ -143,6 +143,7 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 | Fuente | Alcance | Qué demuestra |
 |---|---|---|
 | SAGE (CC0), 10 candidatas; 3 a 1 s | Build 175278, Arabia 1v1, ELO 2100–2300 | BUILD 900/900, colas 1 601/1 601, RESEARCH 251/251, edades 36/36, `amount` total; órdenes = 56–94 % de la producción real |
+| SAGE, Tactical (1 de desarrollo, 9 de evaluación) | Build 175278, con eventos de daño | Hipótesis T1–T14 de [tactical_engine.md](tactical_engine.md) |
 | SAGE, Game State (1 de desarrollo, 9 de evaluación) | Ídem; catálogo de otro build | Hipótesis H1–H26 de [game_state_engine.md](game_state_engine.md) |
 | Observaciones manuales propias | 10 partidas de desarrollo y 1 independiente | Error de Idle TC v1 |
 | Pruebas del usuario con partidas reales | W1, R1, C1, I1.3, C2b.4, la partida Romans contra Lithuanians y GS-T nivel 2 | Utilidad percibida y defectos de presentación; no precisión |
@@ -151,14 +152,14 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 Sin demostrar: equivalencia entre los builds 175278 y 188329, validez para 800–1600 de ELO, precisión de S1 y del Coach. SAGE es referencia experimental y vive fuera de Git en `data/external/`.
 
 ## Estado de las pruebas
-Resultados de Game State fase 2 (2026-12-13), sobre el árbol integrado:
+Resultados de Tactical Intelligence fase 1 (2026-12-13), sobre el árbol integrado:
 
 | Suite | Resultado | Registro |
 |---|---|---|
-| Núcleo | 347 ejecutadas, 5 omitidas, sin fallos | Game State fase 2 |
-| API | 59 ejecutadas, 4 omitidas, sin fallos | Game State fase 2 |
+| Núcleo | 361 ejecutadas, 5 omitidas, sin fallos | Tactical fase 1 |
+| API | 59 ejecutadas, 4 omitidas, sin fallos | Tactical fase 1 |
 | Web | Sin cambios web ni nueva ejecución. Unitarias 28 pasan (#27); typecheck, lint y e2e: último resultado en GS-T nivel 2 (e2e 36 pasan, 1 omitida) | #27 y GS-T nivel 2 |
-| Pyright | `src`, `tests` y `scripts`: 109 en la base y 109 ahora, 0 nuevos. `api` no cambió (3 preexistentes, #27) | Game State fase 2 |
+| Pyright | `src`, `tests` y `scripts`: 109 en la base y 109 ahora, 0 nuevos. `api` no cambió (3 preexistentes, #27) | Tactical fase 1 |
 
 - El núcleo se ejecuta en el worktree o en una copia limpia, nunca en el repositorio principal. Las pruebas con partidas reales se omiten salvo `RTSLAB_ALLOW_PRIVATE_RECORDINGS=1`, que solo define el usuario.
 - Dos pruebas de Streamlit fallan en el entorno local con assets y datos reales (decisión 43).
@@ -207,6 +208,22 @@ El MAE de aldeanos **no superaba su criterio tal como se registró** (1,35; ped�
 | Recursos | Solo una cota inferior débil, por medir (P6) |
 | Bajas, daño, combates | Fuente autorizada o simulación; sin vía actual |
 
+## Tactical Intelligence (experimental y sin conectar)
+`analysis/tactical.py` y `military.py` (**algoritmo 1**), `ingest/unit_commands.py`, laboratorio `scripts/tactical_report.py`. Contrato `tactical.experimental/1`, resultados y límites: [tactical_engine.md](tactical_engine.md). No lo consume la API, la web ni el Coach.
+
+| Capacidad | Evaluación (9 partidas SAGE 175278) | Veredicto |
+|---|---|---|
+| Selecciones por comando, con reutilización en `MOVE`/`ORDER` | 16 de 18 acciones exactas; `SPECIAL` 815/816, `UNGARRISON` objetivos 375/383 | casi exacto; criterio 0,999 no superado en dos |
+| Dueño y clase de entidades | Dueño 1243/1243; militar 290/290, aldeano 630/630, edificio 305/307; recall militar 0,72 | pasa |
+| Familia de unidad | 71/71, cubre 26 % | pasa |
+| Grupos de selección | Cohesión 0,86 casillas (azar 10,4) | pasa |
+| Candidatas a contacto y presión | Precisión 0,55 / 0,22 / 0,41 (recall ≥ 0,99) | **no pasa** |
+| Cinco momentos por partida | 0,79 con daño; baseline por volumen 0,71 | **no pasa** |
+
+**Exploratorio, no adoptado:** exigir un objetivo rival identificado da precisión 0,89 y recall 0,88; necesita partidas nuevas.
+**Desconocido:** posiciones, combates, bajas, daño, tipo de la mayoría de las unidades e intenciones.
+**Sin verificar:** 68.9 / 188329. El lector del Game State rechaza los `SPECIAL` con byte 25 = 1 (4 de 816 en SAGE), probable causa del `SPECIAL` no reconocido de la comprobación en 68.9.
+
 ## Análisis espacial
 **Experimental, integrado y sin conectar** a la API, la web, Strategy ni el Coach: PoC (`85272fa`), reconstrucción de recursos (`eab46f5`) y fase 3 (`d908cfd`; 2026-12-13). Contrato: [spatial_engine.md](spatial_engine.md). Resultados y límites del PoC y los recursos: [estudio](../research/spatial_intelligence_feasibility.md), §12–§16; de la fase 3: `spatial_engine.md`.
 - `analysis/spatial.py`: zonas de órdenes BUILD en un 1v1, señal de tower rush y geometría de amenaza (oro, piedra y campamentos más cercanos; presión territorial como hipótesis). Con un catálogo de esquema 4 del mismo build añade el alcance base como referencia.
@@ -233,6 +250,9 @@ El MAE de aldeanos **no superaba su criterio tal como se registró** (1,35; ped�
 | Aplicar bonificaciones a cálculos | Verificación una a una y un encargo nuevo |
 | Comprobar lo espacial en 188329 | Product Owner: partida de referencia y otra |
 | Comprobar el informe de estado temporal v2 en 68.9 | Product Owner: una partida propia ([cómo](game_state_engine.md)). El informe v1 ya se ejecutó sin errores en una partida de 35:18 (comprobación funcional, no de precisión) |
+| Tactical: contacto exigiendo objetivo rival, momentos de duración acotada y ganado propio | Partidas no usadas (etiquetas propias o exports nuevos) |
+| Tactical: etiquetado de momentos | Product Owner ([protocolo](tactical_labeling.md)) |
+| Game State: aceptar `SPECIAL` con byte 25 = 1 | Autorización (cambia el decodificador) |
 | P1: cancelaciones, rechazos y housed | Product Owner ([protocolo](p1_protocolo.md), con `scripts/p1_diagnose.py`) |
 | Game State: órdenes rechazadas y más enlaces | Resultados de P1 |
 | Validar las categorías de recursos fuera de la muestra conocida | Partidas no usadas y, para la caza, separar la fauna sin comida |
