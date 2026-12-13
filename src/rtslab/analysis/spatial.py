@@ -3,7 +3,9 @@
 from math import dist
 from statistics import median
 
-ALGORITHM_VERSION = 1
+from ..ingest.start_positions import TC_IDS
+
+ALGORITHM_VERSION = 2
 HOME_RATIO = 0.4
 FORWARD_RATIO = 0.6
 NEAR_TILES = 10
@@ -18,6 +20,7 @@ MILITARY_IDS = frozenset({12, 87, 101, 49})
 FEUDAL = 101
 CASTLE = 102
 FORTIFICATIONS = {"tower", "castle"}
+THREAT_ROLES = FORTIFICATIONS | {"military"}
 ROLES = {building_id: role for role, ids in (
     ("economy", ECONOMY_IDS), ("tower", TOWER_IDS), ("castle", CASTLE_IDS),
     ("military", MILITARY_IDS), ("house", {70}),
@@ -61,17 +64,17 @@ def _geometry(point, own, rival):
     return d_own, d_rival, ratio, zone
 
 
-def _near(point, earlier):
+def _near(point, earlier, radius: int | None = NEAR_TILES):
     best = None
     if point is not None:
         for row in earlier:
             d = dist(point, (row["x"], row["y"]))
-            if d <= NEAR_TILES and (best is None or d < best["distance"]):
+            if (radius is None or d <= radius) and (best is None or d < best["distance"]):
                 best = dict(building_id=row["building_id"], t_ms=row["t_ms"], seq=row["seq"], distance=d)
     return best
 
 
-def _summary(rows, bases_known, castle_click):
+def _summary(rows, bases_known, castle_click) -> dict:
     unique = [row for row in rows if row["repeat_of_seq"] is None]
     fortified = [row for row in unique if row["role"] in FORTIFICATIONS]
     window = [row for row in unique if castle_click is None or chronology(row) < castle_click]
@@ -102,7 +105,47 @@ def _summary(rows, bases_known, castle_click):
     )
 
 
-def analyze(orders, *, players, duel, town_centers=None) -> dict:
+def _threat(point, row, deposits, own_camps, rival_camps):
+    from .resources import relationships
+
+    row.update(nearest_deposits=None, near_deposits=None, nearest_own_camp=None, nearest_rival_camp=None,
+               range_tiles=None, range_status="unknown")
+    if deposits is None or point is None or not (row["role"] in THREAT_ROLES or row["building_id"] in TC_IDS):
+        return
+    nearest = dict.fromkeys(("gold", "stone", "berries", "wood"))
+    nearby = []
+    for entry in relationships(point, deposits):
+        if nearest[entry["type"]] is None:
+            nearest[entry["type"]] = entry
+        if entry["distance"] <= NEAR_TILES:
+            nearby.append(entry)
+    row.update(nearest_deposits=nearest, near_deposits=nearby,
+               nearest_own_camp=_near(point, own_camps, radius=None),
+               nearest_rival_camp=_near(point, rival_camps, radius=None))
+
+
+def _territorial_summary(rows, rival_side, bases_known, resources_known):
+    forward = [row for row in rows if row["repeat_of_seq"] is None and row["zone"] == "forward"]
+    cluster = None
+    if bases_known and resources_known:
+        points = [(row["x"], row["y"]) for row in forward]
+        cluster = max((sum(dist(point, other) <= NEAR_TILES for other in points) for point in points), default=0)
+    rival_deposits = {row["seq"]: {entry["type"] for entry in row["near_deposits"] or ()
+                                  if entry["territory"] == rival_side} for row in rows}
+    fortified = [row for row in rows if row["repeat_of_seq"] is None and row["role"] in FORTIFICATIONS]
+    near_rival = {kind: [row["seq"] for row in fortified if kind in rival_deposits[row["seq"]]]
+                  for kind in ("gold", "stone")}
+    seqs = [row["seq"] for row in forward if row["role"] in THREAT_ROLES
+            and (rival_deposits[row["seq"]] or row["near_rival_economy"] is not None)]
+    status = ("compatible" if len(seqs) >= 2 else
+              "not_observed" if bases_known and resources_known else "unknown")
+    return dict(near_rival_resources=near_rival if bases_known and resources_known else None,
+                forward_cluster=cluster,
+                territorial_pressure=dict(status=status, seqs=seqs if status == "compatible" else [],
+                                          interpretation="hypothesis", evidence="estimated"))
+
+
+def analyze(orders, *, players, duel, town_centers=None, resources=None) -> dict:
     """Devuelve bases, filas BUILD y resumen por número de jugador."""
     rows: list[dict] = []
     result: dict = dict(algorithm_version=ALGORITHM_VERSION, thresholds=thresholds(), bases={},
@@ -155,6 +198,9 @@ def analyze(orders, *, players, duel, town_centers=None) -> dict:
 
     rivals = dict(zip(players, reversed(players)))
     economy = {p: [] for p in players}
+    camps = {p: [] for p in players}
+    camp_seqs = {camp["seq"] for camp in resources["camps"]} if resources is not None else set()
+    deposits = resources["deposits"] if resources is not None else None
     by_player = {p: [] for p in players}
     for row in rows:
         p, rival = row["player"], rivals.get(row["player"])
@@ -168,9 +214,15 @@ def analyze(orders, *, players, duel, town_centers=None) -> dict:
             label = "defensive"
         row.update(distance_own=d_own, distance_rival=d_rival, ratio=ratio, zone=zone,
                    label=label, near_own_economy=near_own, near_rival_economy=near_rival)
+        _threat(point, row, deposits, camps.get(p, ()), camps.get(rival, ()))
         if p in by_player:
             by_player[p].append(row)
             if point is not None and row["role"] == "economy" and row["repeat_of_seq"] is None:
                 economy[p].append(row)
+            if point is not None and row["seq"] in camp_seqs and row["repeat_of_seq"] is None:
+                camps[p].append(row)
     result["summary"] = {p: _summary(by_player[p], bases_known, clicks.get((p, CASTLE))) for p in players}
+    for p, rival_side in zip(players, ("b", "a")):
+        result["summary"][p].update(_territorial_summary(by_player[p], rival_side, bases_known,
+                                                        deposits is not None))
     return result
