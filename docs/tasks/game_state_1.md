@@ -104,3 +104,9 @@ Suite completa obligatoria en el worktree (`PYTHONPATH=src`, `<repo principal>\.
 Skills: aoe2-replay-analytics, aoe2-data-validation.
 Prohibido: commits, instalar dependencias, subagentes, red, leer `data/` o grabaciones.
 Informa: cambios por archivo, decisiones de diseño, pruebas y resultados, lo no verificado y desviaciones.
+
+## Adenda tras la partida de desarrollo y antes de evaluar (2026-12-13)
+Fijada habiendo visto solo `01328`; los umbrales no cambian.
+- **Oráculo de H1/H2/H7:** la referencia usa maestros por edad (herrería, monasterio), así que comparar familias marcaba como erróneos enlaces correctos. Un edificio que no sea Town Center es el de la orden si coincide posición, jugador y `sage:creationTime` = instante de la orden (más estricto que antes).
+- **H8b (nueva):** `orden + duración nominal`, sin cola, es una estimación útil de la finalización de una tecnología. Criterio: mediana ≤ 5 s y ≥ 80 % a ≤ 15 s en `01864` y `02280`. Motivo: en desarrollo la cola acumula pedidos que nunca se produjeron y retrasa la investigación hasta 196 s.
+- **Regla de decisión:** si H8 falla y H8b pasa, el motor publica `orden + duración` como estimación de tecnología y conserva la de cola como escenario sin validar. Si fallan ambas, la finalización queda experimental.
