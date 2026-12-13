@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from rtslab.analysis import resources, spatial
 from rtslab.events.parse import parse_replay
 from rtslab.ingest import initial_objects
+from rtslab.knowledge import catalog as knowledge
 
 if __package__:
     from .spatial_report import ROOT, output_path, replay_orders, write_new
@@ -150,6 +151,8 @@ def compare(reference, extraction, orders, bases, *, one_second):
     available = extraction["status"] == "ok"
     found, found_duplicates = _index(extraction["objects"] if available else [])
     categories = {kind: _category_counts() for kind in (*CATEGORIES, "other", "unknown")}
+    if extraction.get("category_validation") == "not_independent":
+        categories["predator"] = _category_counts()
     confusion = Counter()
     for instance_id in sorted(actual.keys() | found.keys()):
         expect, observed = actual.get(instance_id), found.get(instance_id)
@@ -211,10 +214,13 @@ def summarize(comparisons) -> dict:
             totals = geometry_totals.setdefault(signal, {})
             for label, metrics in labels.items():
                 totals.setdefault(label, Counter()).update(metrics)
-    for kind in (*CATEGORIES, "other", "unknown"):
+    kinds = (*CATEGORIES, "other", "unknown")
+    if any("predator" in match["categories"] for match in matches):
+        kinds += ("predator",)
+    for kind in kinds:
         counts = _category_counts()
         for match in matches:
-            for key, value in match["categories"][kind].items():
+            for key, value in match["categories"].get(kind, {}).items():
                 counts[key] += value
         tp = counts["correct_category"]
         stats = dict(_scores(tp, counts["extracted"] - tp + found_duplicates[kind], counts["reference"] - tp),
@@ -247,7 +253,39 @@ def summarize(comparisons) -> dict:
                 verdict=status)
 
 
-def _read_reference(archive, pq, pc):
+def _masters(archive, pq):
+    with ZipFile(archive) as zipped:
+        return pq.read_table(io.BytesIO(zipped.read("masters.parquet")), columns=MASTER_COLUMNS).to_pylist()
+
+
+def equivalent_categories(catalog, masters):
+    by_id = {}
+    for row in masters:
+        by_id.setdefault(row["id"], set()).add(row["objectGroup"])
+    categories = catalog.spatial_categories()
+    if categories is None:
+        raise ValueError("La equivalencia de objetos requiere el esquema 4.")
+    selected = {}
+    diagnostics: dict = dict(equivalent=[], missing_sage=[], mismatched={}, unknown_catalog=[])
+    for ident, obj in sorted(catalog.data["objects"].items(), key=lambda item: int(item[0])):
+        object_id = int(ident)
+        observed = by_id.get(object_id)
+        group = obj["class"]
+        if observed is None:
+            if object_id in categories:
+                diagnostics["missing_sage"].append(object_id)
+        elif type(group) is int and observed == {group}:
+            diagnostics["equivalent"].append(object_id)
+            if object_id in categories:
+                selected[object_id] = categories[object_id]
+        else:
+            diagnostics["mismatched"][object_id] = dict(catalog=group, sage=sorted(observed, key=str))
+    diagnostics["unknown_catalog"] = sorted(ident for ident in by_id if str(ident) not in catalog.data["objects"])
+    diagnostics["applied"] = sorted(selected)
+    return knowledge.ObjectCategories(selected, catalog.id), diagnostics
+
+
+def _read_reference(archive, pq, pc, masters=None):
     with ZipFile(archive) as zipped:
         with zipped.open("entities.parquet") as source, TemporaryFile() as table:
             copyfileobj(source, table)
@@ -259,21 +297,26 @@ def _read_reference(archive, pq, pc):
                 raise ValueError("entities.parquet no tiene ventanas.")
             entities = [row for batch in parquet.iter_batches(columns=ENTITY_COLUMNS)
                         for row in initial_entities(batch.filter(pc.equal(batch.column(0), window)).to_pylist(), window)]
-        masters = pq.read_table(io.BytesIO(zipped.read("masters.parquet")), columns=MASTER_COLUMNS)
+        if masters is None:
+            masters = pq.read_table(io.BytesIO(zipped.read("masters.parquet")), columns=MASTER_COLUMNS).to_pylist()
         players = pq.read_table(io.BytesIO(zipped.read("players.parquet")), columns=PLAYER_COLUMNS)
-    return reference_objects(entities, masters.to_pylist()), sage_positions(players.to_pylist())
+    return reference_objects(entities, masters), sage_positions(players.to_pylist())
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sage-dir", type=Path, default=ROOT / "data" / "external" / "sage")
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--catalog", type=Path)
     args = parser.parse_args()
     try:
         sage = args.sage_dir.resolve()
         if _private_data(sage):
             raise ValueError("--sage-dir apunta a una carpeta privada de data/.")
         out = output_path(args.out)
+        catalog = knowledge.load_folder(args.catalog) if args.catalog else None
+        if catalog is not None and catalog.schema < knowledge.EXTENDED_SCHEMA:
+            raise ValueError("--catalog requiere el esquema 4.")
     except (OSError, ValueError) as error:
         parser.error(str(error))
 
@@ -283,32 +326,41 @@ def main():
 
     inputs, matches, evaluations = {}, {}, []
     try:
+        samples = []
         for prefix, export60, recording in _inputs(sage):
             export1 = inside(sage / "export1s" / prefix / "export1s_parquet.zip", sage)
             one_second = export1.is_file()
             archive = export1 if one_second else export60
+            samples.append((prefix, archive, recording, one_second))
+        master_rows = {archive: _masters(archive, pq) for _, archive, _, _ in samples} if catalog else {}
+        categories, equivalence = (equivalent_categories(catalog, (row for rows in master_rows.values() for row in rows))
+                                   if catalog else (None, None))
+        for prefix, archive, recording, one_second in samples:
             inputs[prefix] = dict(export=_sha256(archive), recording=_sha256(recording),
                                   export_seconds=1 if one_second else 60)
-            reference, bases = _read_reference(archive, pq, pc)
+            reference, bases = _read_reference(archive, pq, pc, master_rows.get(archive))
             if len(bases) != 2 or any(point is None for point in bases.values()):
                 raise ValueError(f"{prefix} requiere dos bases de referencia válidas.")
             replay = parse_replay(recording)
             # El final no hace falta para los objetos iniciales: 02280 no trae postgame.
             if not replay["meta"]["usable"]:
                 raise ValueError(f"{prefix} requiere una grabación utilizable.")
-            extraction = initial_objects.read(recording)
+            extraction = initial_objects.read(recording, categories)
             comparison = compare(reference, extraction, replay_orders(replay), bases, one_second=one_second)
             matches[prefix] = dict(summarize([comparison]), extraction=extraction["status"], reason=extraction["reason"],
                                    save_version=extraction["save_version"], validation=extraction["validation"],
                                    game_build=replay["meta"].get("game_build"))
             if prefix != DEVELOPMENT:
                 evaluations.append(comparison)
-        result = dict(versions=dict(python=platform.python_version(), pyarrow=pa.__version__, mgz=version("mgz"),
+        result: dict = dict(versions=dict(python=platform.python_version(), pyarrow=pa.__version__, mgz=version("mgz"),
                                     spatial=spatial.ALGORITHM_VERSION),
                       constants=dict(spatial.thresholds(), deposit_link=resources.DEPOSIT_LINK,
                                      camp_tiles=resources.CAMP_TILES, gates=GATES),
                       inputs=inputs, development=dict(prefix=DEVELOPMENT, results=matches.pop(DEVELOPMENT, None)),
                       evaluation=dict(matches=matches, aggregate=summarize(evaluations)))
+        if catalog is not None:
+            result["catalog"] = dict(id=catalog.id, build=catalog.data["build"], category_validation="not_independent",
+                                     equivalence=equivalence)
         write_new(out, json.dumps(result, allow_nan=False, indent=2) + "\n")
     except (OSError, BadZipFile):
         parser.exit(1, "No se pudo leer SAGE o crear la salida. Usa una ruta de salida nueva.\n")

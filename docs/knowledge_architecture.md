@@ -1,6 +1,6 @@
 # Base de conocimiento (2026-12-08)
 
-**Incremento 1 implementado:** identidad, nombres, costes y tiempos base, disponibilidad por civ y procedencia. Ninguna métrica ni vista lo consume todavía. Evidencia de partida: `research/knowledge_base.md`.
+El catálogo contiene identidad, nombres, costes y tiempos base, disponibilidad por civ y procedencia. El esquema 4 añade un registro de objetos, estadísticas y bonificaciones descriptivas. Evidencia de partida en `research/knowledge_base.md`.
 
 ## Principios
 - Capa independiente: `knowledge/` no importa `events`, `metrics` ni `ui`. Recibe un build e IDs, devuelve datos.
@@ -92,7 +92,7 @@ Bonificaciones económicas y militares, team bonuses, tecnologías gratuitas y m
 | Pieza | Relación |
 |---|---|
 | K1 | Catálogo actual; aoe2techtree como fuente principal y aocref como complemento |
-| K2 | Fuente y licencia de bonificaciones y estadísticas, por investigar |
+| K2 | Estadísticas de aoe2techtree y modificadores descriptivos en esquema 4 |
 | E2 | El catálogo aún no entra en las firmas de los resultados guardados |
 | E5 | Matriz de compatibilidad por build y `check_updates` de solo lectura ([plan_motor_datos.md](plan_motor_datos.md)) |
 
@@ -111,8 +111,37 @@ La licencia del código de una fuente no autoriza por sí sola el uso comercial 
 Cuando una métrica consuma el catálogo, cada resultado guardará `catalog.id` y la versión de las verificaciones usadas.
 
 ## Siguientes incrementos
-1. Origen, edad y líneas por civ.
-2. Modificadores de coste de las civs que aparecen en tus partidas, verificados uno a uno.
-3. Tecnologías → unidades beneficiadas; clases de armadura.
+1. Verificar modificadores de coste uno a uno antes de considerar su aplicación.
+2. Tecnologías → unidades beneficiadas y efectos de armadura.
 
 **Fuera por ahora:** motor de inversión, clasificación estratégica, extracción desde el juego, automatización de parches, RAG y agentes.
+
+## Esquema 4 local
+
+`import_knowledge.py` sigue generando el esquema 3. El esquema 4 complementa los nombres de aoe2techtree con los nombres localizados de HALFON. Si ambas fuentes dan nombres diferentes, guarda el de HALFON como `name_alt`. El registro `objects` usa IDs de tipo de objeto y toma la categoría de la clase y el tipo que declara HALFON. El espacio de IDs de tecnología y el de instancias del replay son distintos. Las dos fuentes derivan del mismo DAT.
+
+`stat(kind, id, field)` consulta estadísticas base de aoe2techtree. `category(object_id)` consulta el registro. Ambas devuelven un `Fact` con estado de procedencia o de dato desconocido. El adaptador distingue valores mostrados, entre ellos el alcance, de atributos internos como la recarga o el alcance mínimo. Las dimensiones y la huella quedan desconocidas. `spatial_categories()` entrega el mapa de IDs y categorías con el identificador del catálogo.
+
+`civ_texts` conserva la descripción original. `bonus_lines` registra las frases admitidas y descartadas. `modifiers(civ)` devuelve los modificadores interpretados y su frase de origen. La gramática exige que encaje la frase completa. Solo una coincidencia inequívoca de nombres permite asignar IDs: `target_resolution` es `exact` (edificios, incluidas sus variantes homónimas, o tecnologías gratuitas y avances de edad), `named_unit_only` (la unidad nombrada; la fuente no permite enumerar sus mejoras) o `unresolved`. Una tecnología nunca es objetivo de un coste u otra estadística, porque puede llamarse como un grupo. Los modificadores llevan `executable: false` y los motores no los aplican. `bonus_coverage` resume frases totales, interpretadas y resueltas. `age_mode` distingue efectos que empiezan en una edad de los valores asociados a edades concretas.
+
+### Prerrequisitos
+
+En el esquema 3 los nodos `BuildingTech`/`BuildingNonTech` guardan `link_id` como edificio, aunque suele ser la tecnología o unidad previa del árbol. No se cambia, para no alterar resultados vigentes. El esquema 4 lo resuelve con los nodos del mismo árbol (`knowledge/requirements.py`); si no puede decidirlo, `requires` queda desconocido, y una unidad que se entrena en varios edificios lleva `any_of`. El requisito es el nodo previo del árbol de la fuente: no está comprobado en el juego.
+
+### Preparar y activar un parche
+
+`--dest` permite elegir el directorio de datos. El valor predeterminado viene de la configuración local.
+
+```powershell
+python scripts/knowledge.py stage --build <build> --src <aoe2techtree> --halfon-src <halfon> --accept-personal-use
+python scripts/knowledge.py diff --build <build>
+python scripts/knowledge.py activate --build <build> --yes
+python scripts/knowledge.py status
+python scripts/knowledge.py deactivate --build <build>
+```
+
+`check` consulta el HEAD remoto de cada fuente y lo compara con el commit registrado. `stage` usa checkouts limpios de los commits registrados. `--download` solicita descargar las fuentes para las que falte un checkout local. El proceso genera el catálogo dos veces, compara los SHA-256 y escribe `gates.json` en la carpeta del candidato bajo `knowledge/_staging/<build>/`. `stage` devuelve esa ruta relativa y la cobertura de bonificaciones. Los archivos de entrada y sus hashes, commits y notas de licencia quedan en el manifiesto con la versión del importador. `diff` muestra altas, bajas y cambios del candidato respecto del catálogo vigente.
+
+`activate` vuelve a ejecutar los controles. Los errores detienen la publicación. La generación aprobada se copia al directorio del build y un reemplazo atómico de `active.json` selecciona la carpeta y su hash. Un puntero inválido devuelve `invalid`. Sin puntero, `load()` selecciona el mayor esquema disponible hasta el 3. `deactivate` retira el puntero y conserva las generaciones. `load_folder()` verifica el hash de una carpeta explícita, incluso en staging.
+
+El identificador del esquema 4 incorpora ocho caracteres del hash de catálogo. En cualquier esquema, con hechos verificados propios cargados incorpora también `+v` y ocho caracteres del hash canónico de los hechos efectivos.

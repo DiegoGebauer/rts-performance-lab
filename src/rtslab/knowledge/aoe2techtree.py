@@ -19,6 +19,11 @@ STATUSES = {"ResearchedCompleted": "available", "NotAvailable": "not_available",
             "ResearchRequired": "requires_research"}
 REQUIREMENT_KINDS = {"UnitUpgrade": "unit", "Unit": "unit", "Research": "tech",
                      "BuildingTech": "building", "BuildingNonTech": "building"}
+DISPLAYED_STATS = dict(HP="hp", Attack="attack", Range="range", MeleeArmor="melee_armor",
+                       PierceArmor="pierce_armor")
+INTERNAL_STATS = dict(MinRange="min_range", LineOfSight="line_of_sight", Attacks="attacks",
+                       Armours="armours", Speed="speed", ReloadTime="reload_time",
+                       GarrisonCapacity="garrison_capacity", AccuracyPercent="accuracy")
 
 
 def _read(path):
@@ -124,12 +129,15 @@ def _substitutions(rules):
 def build(src, game_build) -> tuple[dict, list]:
     """-> (catálogo, avisos)."""
     root = Path(src) / "data"
-    raw = _read(root / "data.json")
+    return normalize(root, game_build, _read(root / "data.json"), _read)
+
+
+def normalize(root, game_build, raw, reader) -> tuple[dict, list]:
     names = defaultdict(set)
     trees = {}
     civ_names = {civ.casefold(): civ for civ in raw["civs"]}
     for f in sorted((root / "trees").glob("*.json")):
-        tree = _read(f)
+        tree = reader(f)
         nodes = tree["units_techs"] + tree["buildings"]
         if civ := civ_names.get(f.stem.casefold()):
             trees[civ] = nodes
@@ -170,6 +178,13 @@ def build(src, game_build) -> tuple[dict, list]:
     rules = {civ: _civ_rules(nodes, upgrade_techs) for civ, nodes in trees.items()}
     return dict(schema=SCHEMA, build=int(game_build), entities=entities, civs=civs,
                 rules=rules, upgrade_techs=upgrade_techs, substitutions=_substitutions(rules)), warnings
+
+
+def base_stats(raw):
+    return {kind: {ident: {name: entry[key] for key, name in (DISPLAYED_STATS | INTERNAL_STATS).items()
+                           if entry.get(key) is not None and (kind == "unit" or key != "Speed")}
+                   for ident, entry in raw["data"][FIELDS[kind][0]].items()}
+            for kind in ("unit", "building")}
 
 
 def provenance(src, commit, warnings):

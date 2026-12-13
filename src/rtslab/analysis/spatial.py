@@ -145,7 +145,7 @@ def _territorial_summary(rows, rival_side, bases_known, resources_known):
                                           interpretation="hypothesis", evidence="estimated"))
 
 
-def analyze(orders, *, players, duel, town_centers=None, resources=None) -> dict:
+def analyze(orders, *, players, duel, town_centers=None, resources=None, catalog=None) -> dict:
     """Devuelve bases, filas BUILD y resumen por número de jugador."""
     rows: list[dict] = []
     result: dict = dict(algorithm_version=ALGORITHM_VERSION, thresholds=thresholds(), bases={},
@@ -215,6 +215,10 @@ def analyze(orders, *, players, duel, town_centers=None, resources=None) -> dict
         row.update(distance_own=d_own, distance_rival=d_rival, ratio=ratio, zone=zone,
                    label=label, near_own_economy=near_own, near_rival_economy=near_rival)
         _threat(point, row, deposits, camps.get(p, ()), camps.get(rival, ()))
+        if catalog is not None and (row["role"] in FORTIFICATIONS or row["building_id"] in TC_IDS):
+            base_range = catalog.stat("building", row["building_id"], "range")
+            if base_range.status == "source":
+                row.update(range_tiles=base_range.value, range_status="base_source", range_source=catalog.id)
         if p in by_player:
             by_player[p].append(row)
             if point is not None and row["role"] == "economy" and row["repeat_of_seq"] is None:

@@ -28,9 +28,9 @@ def run(*a, cwd=None):
     return subprocess.run(a, cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
 
 
-def fetch(dest, ref, paths=("img", "data/trees", "LICENSE")):
+def fetch(dest, ref, paths=("img", "data/trees", "LICENSE"), *, repo=REPO):
     """Descarga solo `paths` del commit `ref` (una sola operación de red) y devuelve el SHA real."""
-    run("git", "init", "-q", cwd=dest); run("git", "remote", "add", "origin", REPO, cwd=dest)
+    run("git", "init", "-q", cwd=dest); run("git", "remote", "add", "origin", repo, cwd=dest)
     run("git", "config", "core.autocrlf", "false", cwd=dest)  # mismos bytes (y hashes) en cualquier equipo
     run("git", "sparse-checkout", "set", *paths, cwd=dest)
     run("git", "fetch", "-q", "--depth", "1", "--filter=blob:none", "origin", ref, cwd=dest)

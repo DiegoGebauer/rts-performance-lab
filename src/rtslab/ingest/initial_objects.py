@@ -36,9 +36,15 @@ class _BlockError(ValueError):
     pass
 
 
-def category_for(class_id, object_id):
+def category_for(class_id, object_id, categories=None):
     kind = CATEGORIES.get(object_id, "unknown")
-    if class_id not in CLASSES or (kind == "wood" and class_id not in (10, 30)):
+    if class_id not in CLASSES:
+        return "unknown"
+    if categories is not None and kind != "town_center":
+        category = categories.get(object_id)
+        if category is not None and (category != "predator" or kind != "huntable"):
+            return category
+    if kind == "wood" and class_id not in (10, 30):
         return "unknown"
     return kind
 
@@ -60,7 +66,7 @@ def _map_sizes(raw):
     return sorted(candidates)
 
 
-def _object_block(raw, pos, owner):
+def _object_block(raw, pos, owner, categories=None):
     """Replica la búsqueda de mgz con límites y avance estricto."""
     objects = []
     end = -1
@@ -87,7 +93,7 @@ def _object_block(raw, pos, owner):
             if obj["class_id"] in CLASSES:
                 objects.append(dict(owner=owner, class_id=obj["class_id"], object_id=obj["object_id"],
                                     instance_id=obj["instance_id"], **obj["position"],
-                                    category=category_for(obj["class_id"], obj["object_id"]),
+                                    category=category_for(obj["class_id"], obj["object_id"], categories),
                                     evidence="reconstructed"))
         pos = start + 31
     raise _BlockError("object_limit")
@@ -98,7 +104,7 @@ def town_centers(objects):
             if obj["owner"] and obj["class_id"] == 80 and obj["object_id"] in TC_IDS}
 
 
-def read(path) -> dict:
+def read(path, categories=None) -> dict:
     """Lee en rb y publica objetos solo al pasar todos los controles."""
     diagnostics: dict = dict(save_version=None, map_size=None, map_candidates=[], markers_found=[],
                              blocks={}, category_counts={}, uncategorized_ids=0, unknown_objects={})
@@ -106,6 +112,9 @@ def read(path) -> dict:
     result: dict = dict(status="unavailable", reason="unreadable_header", save_version=None,
                         validation="unverified", map_size=None, objects=[], checks=checks,
                         diagnostics=diagnostics)
+    if categories is not None:
+        result.update(category_source=getattr(categories, "catalog_id", "catalog"),
+                      category_validation="not_independent")
     objects: list[dict] = []
     try:
         _, raw, _, save = read_header(path)
@@ -136,7 +145,7 @@ def read(path) -> dict:
             pos = marker.end()
             counts: list[int] = diagnostics["blocks"].setdefault(owner, [])
             for _ in range(3):
-                block, pos = _object_block(raw, pos, owner)
+                block, pos = _object_block(raw, pos, owner, categories)
                 counts.append(len(block))
                 objects.extend(block)
         checks["object_blocks"] = True

@@ -13,10 +13,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from rtslab.analysis import resources, spatial
+from rtslab.config import load as load_config
 from rtslab.duel import is_confirmed_duel
 from rtslab.events.parse import parse_replay
-from rtslab.ingest import initial_objects, start_positions
-from rtslab.knowledge import refdata
+from rtslab.ingest import header as replay_header, initial_objects, start_positions
+from rtslab.knowledge import catalog as knowledge, refdata
 from rtslab.metrics.metrics import orders
 
 FOCUS = spatial.THREAT_ROLES
@@ -24,6 +25,8 @@ FOCUS = spatial.THREAT_ROLES
 NAMES = {71: "Town Center", 1808: "Mule Cart", 1889: "Pasture", 2556: "Settlement"}
 NOTICE = ("Experimental. Recursos iniciales, sujetos a agotamiento o tala. "
           "Órdenes emitidas, sin datos de alcance. Presión territorial hipotética.")
+CATALOG_NOTICE = ("Experimental. Recursos iniciales, sujetos a agotamiento o tala. "
+                  "Órdenes emitidas. Alcance base de catálogo. Presión territorial hipotética.")
 ORIENTATION = ("Orientación frente al minimapa sin verificar. "
                "Compara las posiciones respecto a los dos TC.")
 MAP_SYMBOLS = {
@@ -54,7 +57,7 @@ def replay_orders(replay):
     ]
 
 
-def report_data(replay, header, extracted=None, *, until=None) -> dict:
+def report_data(replay, header, extracted=None, *, until=None, catalog=None) -> dict:
     players = sorted((dict(number=p["number"], civ=p.get("civ")) for p in replay["players"]),
                      key=lambda p: p["number"])
     numbers = [p["number"] for p in players]
@@ -71,19 +74,24 @@ def report_data(replay, header, extracted=None, *, until=None) -> dict:
         } != object_centers
         if not mismatch:
             centers = object_centers
-            resource_map = resources.build(extracted["objects"], centers, rows, players=numbers)
+            resource_map = resources.build(extracted["objects"], centers, rows, players=numbers,
+                                           category_source=extracted.get("category_source"))
             resource_map["map_size"] = extracted["map_size"]
-    analysis = spatial.analyze(rows, players=numbers, duel=duel, town_centers=centers, resources=resource_map)
+    analysis = spatial.analyze(rows, players=numbers, duel=duel, town_centers=centers,
+                               resources=resource_map, catalog=catalog)
     changed = {}
     if analysis["bases"].get("source") == "header":
         estimated = spatial.analyze(rows, players=numbers, duel=duel)
         changed = {a["seq"]: b["label"] for a, b in zip(analysis["rows"], estimated["rows"])
                    if a["label"] != b["label"]}
     extractor = {k: v for k, v in extracted.items() if k != "objects"} if extracted is not None else None
-    return dict(players=players, game_build=replay["meta"].get("game_build"), header=header, analysis=analysis,
+    report = dict(players=players, game_build=replay["meta"].get("game_build"), header=header, analysis=analysis,
                 extractor=extractor, tc_mismatch=mismatch, resources=resource_map, until_ms=until,
                 estimated_label_changes=changed,
-                notice=NOTICE)
+                notice=CATALOG_NOTICE if catalog is not None else NOTICE)
+    if catalog is not None:
+        report["catalog_id"] = catalog.id
+    return report
 
 
 def json_data(report) -> dict:
@@ -97,7 +105,7 @@ def json_data(report) -> dict:
     ))
 
 
-def diagnose(header, extracted):
+def diagnose(header, extracted) -> dict:
     return dict(
         start_positions=dict(diagnostics=dict(save_version=header["save_version"], validation=header["validation"],
                                               positions=header["positions"]),
@@ -113,6 +121,14 @@ def _clock(t_ms):
 
 def _number(value):
     return "—" if value is None else f"{value:.2f}"
+
+
+def _base_range_text(row, catalog_id):
+    if catalog_id is None or (row["role"] not in spatial.FORTIFICATIONS and row["building_id"] not in spatial.TC_IDS):
+        return None
+    if row["range_status"] == "base_source":
+        return f'alcance base {_number(row["range_tiles"])} casillas ({row["range_source"]})'
+    return "alcance base desconocido"
 
 
 def _point(point):
@@ -147,14 +163,19 @@ def _deposit(entry, resource_map):
 
 def _resource_lines(resource_map):
     players = resource_map["players"]
-    yield (f'Listas incompletas: {", ".join(KINDS[k] for k in initial_objects.INCOMPLETE_CATEGORIES)}. '
-           'Que algo no aparezca no significa que no exista. Oro y piedra, completos en SAGE.')
+    if resource_map.get("category_validation") == "not_independent":
+        yield ("Categorías del catálogo con respaldo de la tabla interna. Cobertura sin validación independiente. "
+               "La caza puede incluir fauna que no da comida.")
+    else:
+        yield (f'Listas incompletas: {", ".join(KINDS[k] for k in initial_objects.INCOMPLETE_CATEGORIES)}. '
+               'Que algo no aparezca no significa que no exista. Oro y piedra, completos en SAGE.')
     for side in ("a", "b", "neutral", "unknown"):
         deposits = [entry for entry in resource_map["deposits"] if entry["territory"] == side]
         if not deposits:
             continue
         wood = [entry for entry in deposits if entry["type"] == "wood"]
-        yield (f'Recursos, {_side(side, players)} · madera: {len(wood)} depósitos, '
+        wood_label = "madera reconocida" if resource_map.get("category_validation") == "not_independent" else "madera"
+        yield (f'Recursos, {_side(side, players)} · {wood_label}: {len(wood)} depósitos, '
                f'{sum(entry["count"] for entry in wood)} árboles')
         for entry in deposits:
             if entry["type"] != "wood":
@@ -171,7 +192,7 @@ def _resource_lines(resource_map):
 def render_text(report, show_all=False):
     header, analysis = report["header"], report["analysis"]
     bases = analysis["bases"]
-    lines = [NOTICE, f'Build {report["game_build"] or "desconocido"} (geometría contrastada solo en 175278) · '
+    lines = [report.get("notice", NOTICE), f'Build {report["game_build"] or "desconocido"} (geometría contrastada solo en 175278) · '
              f'guardado {_number(header["save_version"])} · lector {header["validation"]} '
              f'({header["reason"] or header["status"]})',
              f'Motor v{analysis["algorithm_version"]} · {analysis["reason"] or analysis["status"]}']
@@ -199,7 +220,8 @@ def render_text(report, show_all=False):
         lines.extend(_resource_lines(report["resources"]))
 
     for row in analysis["rows"]:
-        if not show_all and row["role"] not in FOCUS:
+        catalog_range = _base_range_text(row, report.get("catalog_id"))
+        if not show_all and row["role"] not in FOCUS and not catalog_range:
             continue
         change = report["estimated_label_changes"].get(row["seq"])
         alternative = f" · etiqueta con base estimada {change}" if change else ""
@@ -209,9 +231,12 @@ def render_text(report, show_all=False):
                      f'· base rival {_number(row["distance_rival"])} casillas · {row["zone"]} / {row["label"]} '
                      f'· economía propia {_economy(row["near_own_economy"])} '
                      f'· rival {_economy(row["near_rival_economy"])}{alternative}{repeat}')
+        if catalog_range:
+            lines[-1] += f" · {catalog_range}"
         if row["role"] in spatial.FORTIFICATIONS:
             deposits = row["nearest_deposits"] or {}
-            near = [_deposit(deposits.get(kind), report["resources"]) if deposits.get(kind) else f"sin {KINDS[kind]}"
+            near = [_deposit(deposits.get(kind), report["resources"]) if deposits.get(kind)
+                    else f"{KINDS[kind]} sin depósito reconocido" if report.get("catalog_id") else f"sin {KINDS[kind]}"
                     for kind in ("gold", "stone")]
             lines.append(f'  Más cercanos: {near[0]} · {near[1]}'
                          f' · campamento propio {_economy(row["nearest_own_camp"])}'
@@ -249,18 +274,19 @@ def render_svg(report):
         if point is not None and row["repeat_of_seq"] is None:
             label = (f'{_building(row["building_id"])} {_clock(row["t_ms"])}'
                      if row["role"] in FOCUS else "")
-            points.append((point, row["player"], row["role"], label, row["t_ms"]))
+            points.append((point, row["player"], row["role"], label, row["t_ms"],
+                           _base_range_text(row, report.get("catalog_id"))))
     for p, base in analysis["bases"].get("players", {}).items():
         for kind in ("header", "estimated"):  # sin texto: forma y color bastan
             if base[kind] is not None:
-                points.append((base[kind], p, kind, "", None))
+                points.append((base[kind], p, kind, "", None, None))
 
     resource_map = report["resources"]
     if not analysis["bases"]:
         centers = (initial_objects.town_centers(resource_map["objects"]) if resource_map is not None
                    else report["header"]["positions"])
-        points.extend((point, p, "header", "", None) for p, point in centers.items())
-    limit = max((max(point) for point, _, _, _, _ in points), default=1)
+        points.extend((point, p, "header", "", None, None) for p, point in centers.items())
+    limit = max((max(point) for point, *_ in points), default=1)
     if resource_map is not None:
         limit = max(limit, resource_map["map_size"])
     limit = max(limit, 1)
@@ -271,7 +297,8 @@ def render_svg(report):
 
     svg = Element("svg", xmlns="http://www.w3.org/2000/svg", viewBox="0 0 920 725", role="img")
     SubElement(svg, "title").text = "Mapa experimental de órdenes de construcción"
-    SubElement(svg, "desc").text = f"{NOTICE} {ORIENTATION}"
+    notice = report.get("notice", NOTICE)
+    SubElement(svg, "desc").text = f"{notice} {ORIENTATION}"
     SubElement(svg, "rect", width="920", height="725", fill="white")
     corners = [project(x, y) for x, y in ((0, 0), (limit, 0), (limit, limit), (0, limit))]
     SubElement(svg, "polygon", points=" ".join(f"{x},{y}" for x, y in corners),
@@ -287,11 +314,13 @@ def render_svg(report):
                        stroke=palette.get(obj["owner"], "none"))
     labels = Element("g", {"font-family": "sans-serif", "font-size": "12"})
     placed = []
-    for point, p, kind, label, time in points:
+    for point, p, kind, label, time, range_text in points:
         x, y = project(*point)
         color = palette.get(p, "#555")
         if time is not None:
             group = SubElement(svg, "g", {"data-t": str(time), "font-family": "sans-serif", "font-size": "12"})
+            if range_text is not None:
+                SubElement(group, "title").text = range_text
             d = 4 if label else 2.5
             vertices = ((x, y - d), (x + d, y), (x, y + d), (x - d, y))
             SubElement(group, "polygon", points=" ".join(f"{px:.2f},{py:.2f}" for px, py in vertices), fill=color)
@@ -313,16 +342,19 @@ def render_svg(report):
             f'Jugador {player["number"]} · {player["civ"] or "civ desconocida"}')
     if resource_map is not None:
         for i, (kind, (name, fill, size)) in enumerate(MAP_SYMBOLS.items()):
-            if kind in initial_objects.INCOMPLETE_CATEGORIES:
+            if kind in resource_map["incomplete_categories"]:
                 name += "*"
+            elif kind in resource_map.get("unreliable_categories", ()):
+                name += "?"
             x = 24 + 106 * i
             SubElement(labels, "circle", cx=str(x), cy="646", r=size, fill=fill)
             SubElement(labels, "text", x=str(x + 10), y="650").text = name
     SubElement(labels, "text", x="20", y="669").text = (
         "Cuadrado: TC inicial · círculo hueco: base estimada · rombo: orden · puntos: recursos iniciales "
-        "(* lista incompleta)")
+        + ("(cobertura sin validación independiente)" if resource_map is not None
+           and resource_map.get("category_validation") == "not_independent" else "(* lista incompleta)"))
     SubElement(labels, "text", x="20", y="688").text = ORIENTATION
-    SubElement(labels, "text", x="20", y="707").text = NOTICE
+    SubElement(labels, "text", x="20", y="707").text = notice
     svg.append(labels)
     return tostring(svg, encoding="unicode")
 
@@ -356,6 +388,26 @@ def _parse_clock(value):
     return (60 * int(match[1]) + int(match[2])) * 1000
 
 
+def select_catalog(build, directory=None, *, data_dir=None):
+    if directory is not None:
+        try:
+            catalog = knowledge.load_folder(directory)
+        except ValueError:
+            return None, "Se rechazó --catalog porque la carpeta o el hash es inválido."
+        if build is None or catalog.data["build"] != build:
+            return None, "Se rechazó --catalog porque el build de la grabación es desconocido o distinto."
+        if catalog.schema < knowledge.EXTENDED_SCHEMA:
+            return None, "Se rechazó --catalog porque Spatial requiere un catálogo del esquema 4."
+        return catalog, None
+    if build is not None:
+        catalog, status = knowledge.load(build, data_dir if data_dir is not None else load_config()["data_dir"])
+        if status == "invalid":
+            return None, "Se rechazó el catálogo del build porque su puntero o contenido es inválido."
+        if catalog is not None and catalog.schema == knowledge.EXTENDED_SCHEMA:
+            return catalog, None
+    return None, None
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("recording", type=Path)
@@ -365,10 +417,23 @@ def main():
     parser.add_argument("--html", type=Path)
     parser.add_argument("--until", type=_parse_clock)
     parser.add_argument("--diagnose", action="store_true")
+    parser.add_argument("--catalog", type=Path)
     args = parser.parse_args()
     if args.diagnose:
-        print(json.dumps(diagnose(start_positions.read(args.recording), initial_objects.read(args.recording)),
-                         ensure_ascii=False, allow_nan=False, indent=2))
+        build = None
+        try:
+            _, raw, _, save = replay_header.read_header(args.recording)
+            build = replay_header.parse_build(raw, save)
+        except (OSError, ValueError):
+            pass
+        catalog, warning = select_catalog(build, args.catalog)
+        if warning:
+            print(warning, file=sys.stderr)
+        extracted = initial_objects.read(args.recording, catalog.spatial_categories() if catalog else None)
+        diagnostics = diagnose(start_positions.read(args.recording), extracted)
+        if catalog:
+            diagnostics["initial_objects"].update(category_source=catalog.id, category_validation="not_independent")
+        print(json.dumps(diagnostics, ensure_ascii=False, allow_nan=False, indent=2))
         return
     try:
         json_path = output_path(args.json) if args.json else None
@@ -385,8 +450,11 @@ def main():
             parser.exit(1, "La grabación no es utilizable.\n")
         if not replay["meta"]["end_confirmed"]:
             parser.exit(1, "La grabación no confirma el final de la partida.\n")
-        report = report_data(replay, start_positions.read(args.recording), initial_objects.read(args.recording),
-                             until=args.until)
+        catalog, warning = select_catalog(replay["meta"].get("game_build"), args.catalog)
+        if warning:
+            print(warning, file=sys.stderr)
+        extracted = initial_objects.read(args.recording, catalog.spatial_categories() if catalog else None)
+        report = report_data(replay, start_positions.read(args.recording), extracted, until=args.until, catalog=catalog)
         if json_path:
             write_new(json_path, json.dumps(json_data(report), ensure_ascii=False, allow_nan=False, indent=2) + "\n")
         if svg_path:

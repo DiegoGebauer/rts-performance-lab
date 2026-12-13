@@ -73,7 +73,7 @@ def relationships(point, deposits, types=DEPOSIT_LINK, *, radius=None):
     return sorted(found, key=lambda entry: (entry["distance"], entry["id"]))
 
 
-def build(objects, bases, orders, *, players) -> dict:
+def build(objects, bases, orders, *, players, category_source=None) -> dict:
     players = sorted(set(players))
     bases = {p: spatial.position(bases.get(p)) for p in players}
     reconstructed: list[dict] = [dict(obj, evidence="reconstructed")
@@ -106,6 +106,11 @@ def build(objects, bases, orders, *, players) -> dict:
         nearby = None if point is None else relationships(point, deposits, CAMP_TYPES[building_id], radius=CAMP_TILES)
         camps.append({**{key: order[key] for key in ("player", "seq", "t_ms")}, "building_id": building_id,
                       "deposits": nearby, "evidence": "estimated"})
-    return dict(players=players, objects=reconstructed, deposits=deposits, camps=camps,
-                incomplete_categories=list(INCOMPLETE_CATEGORIES),
-                thresholds=dict(deposit_link=dict(DEPOSIT_LINK), camp_tiles=CAMP_TILES))
+    result: dict = dict(players=players, objects=reconstructed, deposits=deposits, camps=camps,
+                        incomplete_categories=list(INCOMPLETE_CATEGORIES),
+                        thresholds=dict(deposit_link=dict(DEPOSIT_LINK), camp_tiles=CAMP_TILES))
+    if category_source is not None and category_source != "builtin":
+        # La clase de presa incluye fauna sin comida: en SAGE la precisión de "caza" baja a 0,88.
+        result.update(incomplete_categories=[], unreliable_categories=["huntable"], category_source=category_source,
+                      category_validation="not_independent")
+    return result

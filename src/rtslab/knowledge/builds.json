@@ -2,6 +2,12 @@
  "188329": {
   "source": "aoe2techtree",
   "commit": "e56728e76b7d08301fba7b18d5f16bc8554c109a",
-  "evidence": "El commit se titula 'Implement DE Update 188329' y es el build que declaran las cabeceras de las grabaciones locales."
+  "evidence": "El commit se titula 'Implement DE Update 188329' y es el build que declaran las cabeceras de las grabaciones locales.",
+  "supplemental": {
+   "halfon": {
+    "repo": "https://github.com/SiegeEngineers/halfon",
+    "commit": "7f96c37fc5f63c7141ec7d88e91c627beb375b28"
+   }
+  }
  }
 }
