@@ -111,3 +111,16 @@ Implementada y medida; contrato y resultados en [../docs/game_state_engine.md](.
 - **Sin cambios (clase 6):** población viva, existencias, bajas, daño.
 - **`SYNC`:** `obj_count` y `total_res` rechazados como estado más allá del primer tercio; los demás campos no tienen unidad interpretable.
 - **Pruebas:** P5 sigue sin ejecutar y no hizo falta ML para superar los baselines; P1, P3, P4, P6, P7 y P8 siguen abiertas. P1 gana prioridad: las órdenes rechazadas o canceladas son el principal error de las colas.
+
+## Fase 2: cancelaciones y modificadores (2026-12-13)
+Resultados y límites en [../docs/game_state_engine.md](../docs/game_state_engine.md). Lo medido en 175278 / 67.2 sobre el formato y el juego (sin verificar en 68.9):
+
+- **Payload de las acciones** tras la cabecera `<bh` (jugador, longitud), little endian. `DE_QUEUE`: nº de edificios h@0, tipo de productor h@6, unidad h@8, cantidad h@10, IDs u32 desde @16. `SPECIAL`: nº u32@0, objetivo@4, x@8, y@12, `ffffffff`@16, hueco u32@20, orden u8@24, `00 00 01 00`@25, IDs desde @29. `UNGARRISON`: longitud `21 + 4n`, IDs al final.
+- **Cancelar sí se graba** (`SPECIAL` orden 4, también investigaciones). **Rechazar no:** cada acción de la grabación corresponde a un comando ejecutado, y no hay registro de que el juego no lo aceptara.
+- **Cola:** grupos de ítems iguales consecutivos; con varios edificios la cantidad es el total y cada unidad va a la cola más corta.
+- **Rechazos:** en la partida de desarrollo un 30–37 % de las unidades pedidas no llegó a encolarse. Una orden idéntica a < 500 ms de otra rechazada falla el 82 % de las veces (22 unidades), pero como regla general empeora la estimación (precisión 0,63 en evaluación).
+- **IDs** crecientes con la creación (0 inversiones en 311 entidades).
+- **`SYNC.total_res`** se parece a la suma de existencias de ~0,5 s antes; la coincidencia baja del 96 % en el primer tercio al 84 % en el último. Un valor constante de 450 en las primeras muestras es compatible con existencias reales.
+- **Modificadores:** Blackwood Archer, 2 unidades por entrada; Wei, un aldeano por mejora económica.
+
+Sigue en clase 6 (desconocido): población viva, existencias por recurso, bajas y daño. Sin evidencia todavía: Conscription, bonos de equipo y Elite Blackwood.

@@ -119,3 +119,6 @@ Suite completa obligatoria en el worktree (`PYTHONPATH=src`, `<repo principal>\.
 Skills: aoe2-replay-analytics, aoe2-data-validation, aoe2-domain-expert.
 Prohibido: commits, instalar dependencias, subagentes, red, leer `data/` o grabaciones.
 Informa: cambios por archivo, decisiones de diseño, pruebas y resultados, lo no verificado y desviaciones.
+
+## Adenda: cambios posteriores a la evaluación (Claude, 2026-12-13)
+Tras la primera ejecución de la evaluación se cambió, sin mover ningún umbral: la interpretación del hueco de aldeanos (B.1 decía recortar al último grupo; ahora se cuenta el número esperado de grupos), el fechado de tecnologías (orden más duración, como decidió la fase 1; este encargo lo omitió) y el oráculo de H12 (maestros por edad). Resultados antes y después en [game_state_engine.md](../game_state_engine.md). El código de la primera ejecución no se versionó.

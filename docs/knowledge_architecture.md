@@ -110,6 +110,11 @@ La licencia del código de una fuente no autoriza por sí sola el uso comercial 
 
 Cuando una métrica consuma el catálogo, cada resultado guardará `catalog.id` y la versión de las verificaciones usadas.
 
+### Efectos de producción medidos fuera del catálogo
+El Game State experimental mantiene su propio registro (`analysis/production_modifiers.py`): `id`, tipo (`units_per_entry`, `train_rate`, `research_rate`, `build_rate`, `free_unit_on_research`), condición (ítem o edificio, civilización, tecnología), valor, estado (`verified_reference` o `candidate`) y fuente con su build. Solo se aplican los verificados. Los bonos de equipo se leen de `modifiers` del esquema 4 como candidatos, sin copiarlos.
+
+**Pendiente para el catálogo:** «unidades por entrada de cola» y «unidad gratuita al investigar» no tienen campo en el esquema 4 ni aparecen en sus frases de bonificación. Si una segunda métrica los necesita, deben pasar al catálogo como hechos verificados con build y procedencia.
+
 ## Siguientes incrementos
 1. Verificar modificadores de coste uno a uno antes de considerar su aplicación.
 2. Tecnologías → unidades beneficiadas y efectos de armadura.

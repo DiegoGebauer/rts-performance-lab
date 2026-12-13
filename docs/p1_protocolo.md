@@ -1,8 +1,13 @@
 # P1: partidas de control contra la IA (protocolo para el usuario)
 
-**Objetivo:** comprobar en el build actual (188329) cómo registra la grabación las órdenes de producción. Sirve para confirmar o refutar Idle TC v2 y para preparar I1. La verdad del experimento es lo que **tú observas** en pantalla. La grabación solo contiene comandos, y la compararemos con tus notas.
+**Objetivo:** comprobar en el build actual (188329, formato 68.9) cómo registra la grabación las órdenes de producción, las cancelaciones y lo que el juego no acepta. La verdad del experimento es lo que **tú observas** en pantalla. La grabación solo contiene comandos, y la compararemos con tus notas.
 
-Son **cuatro partidas separadas**, una por experimento, para no mezclar efectos. La A es la prioritaria; B, C y D son opcionales. Duración aproximada: A 12 min y B, C y D unos 4 min cada una.
+**Qué se sabe ya** (actualizado el 2026-12-13, medido en el build 175278 / formato 67.2 contra la referencia SAGE; [game_state_engine.md](game_state_engine.md)):
+- Cancelar un ítem de la cola **sí queda grabado**, con el edificio y la posición en la cola. En 68.9 no está comprobado.
+- Borrar una cimentación queda grabado como `DELETE` sobre ella.
+- En una partida de referencia, alrededor de un tercio de las unidades pedidas no llegó a encolarse, y la grabación no lo dice. No se sabe si es por recursos, población u otra causa.
+
+**Orden de prioridad**, una partida por experimento para no mezclar efectos: **B** (cancelaciones, ~6 min), **C** (rechazos, ~4 min), **D** (housed, ~4 min) y **A** (varios TC, ~12 min). B y C son las que más cambian el motor. Cada letra conserva su nombre anterior.
 
 > Lo que no está verificado del juego: la ubicación exacta de algunas opciones del lobby y de algunas teclas puede variar con la versión. Antes de A, haz el **ensayo de 30 s** (paso 0) para confirmar que la grabación se guarda.
 
@@ -38,7 +43,7 @@ Son **cuatro partidas separadas**, una por experimento, para no mezclar efectos.
 - **No canceles nada** salvo en la partida B. No pulses los iconos de la cola: un clic sobre un aldeano en cola lo cancela.
 - Entre un paso y el siguiente, espera a que **todas las colas estén vacías** y deja pasar **30 s más**. Así cada paso deja un hueco medible.
 
-## 2. Partida A: `amount` con 1, 2 y 3 TC (prioritaria)
+## 2. Partida A: `amount` con 1, 2 y 3 TC
 **Lobby:** edad inicial **Castillos (*Castle Age*)** y recursos iniciales **High** o el nivel más alto que no sea infinito. Necesitas al menos 1500 de alimento, 800 de madera y 200 de piedra. Anota en la hoja los recursos y la población que muestras a las 0:00 y haz la captura `A0-inicio`.
 
 **Preparación (no forma parte de la medición):**
@@ -67,25 +72,32 @@ Son **cuatro partidas separadas**, una por experimento, para no mezclar efectos.
 
 **Final:** espera a que todas las colas se vacíen. Ríndete con `F10` → Rendirse; la partida tiene que terminar, no basta con salir. Si puedes, en la pantalla de estadísticas finales haz capturas de las pestañas (`A-final-1`, `A-final-2`…). Es opcional y sirve para P3.
 
-## 3. Partida B: cancelaciones (opcional)
+## 3. Partida B: cancelaciones (prioritaria)
 **Lobby:** edad **Oscura (*Dark Age*)**, recursos **High**.
 1. Construye **3 casas** con los aldeanos iniciales y espera a que terminen (`B0-listo`). Pon a los aldeanos a talar.
 2. **B1:** TC1, `Shift` + clic (lote de 5). Pausa y haz la captura: cola y alimento.
 3. **B2:** unos 10 s después, **cancela los 2 últimos** aldeanos de la cola (clic en los dos iconos del final). Pausa y haz la captura; anota la hora y el alimento (debería volver).
 4. Espera a que la cola se vacíe y 30 s más.
 5. **B3:** 1 clic. Unos 10 s después, **cancela el aldeano que se está produciendo** (primer icono). Pausa y haz la captura; anota la hora.
-6. Espera 30 s y ríndete.
+6. **B4 (cola mixta):** pide 2 aldeanos, investiga **Loom** y pide 2 aldeanos más. Pausa y haz la captura de la cola. **Cancela solo Loom** y haz otra captura.
+7. **B5:** vuelve a investigar Loom y cancélala a los 10 s. Anota las dos horas.
+8. **B6 (construcción):** ordena una casa y, antes de que termine, **bórrala** (`Supr`). Anota la hora de la orden y la del borrado.
+9. Espera 30 s y ríndete.
 
-## 4. Partida C: órdenes rechazadas por recursos (opcional)
+Anota en qué icono hiciste clic contando desde el primero (1 = el que se está produciendo).
+
+## 4. Partida C: órdenes rechazadas por recursos
 **Lobby:** edad **Oscura**, recursos **Estándar** (deberías tener 200 de alimento; anótalo).
 1. Construye **2 casas** y pon a todos los aldeanos a **talar**. No toques ovejas, bayas ni granjas, para que el alimento no suba.
 2. **C1:** TC1, `Shift` + clic con 200 de alimento. Pausa y haz la captura: ¿cuántos se encolaron? ¿Cuánto alimento queda?
 3. Espera a que la cola se vacíe.
 4. **C2:** con el alimento por debajo de 50, 1 clic. Anota la hora y el mensaje que aparece (p. ej., «falta alimento») y haz la captura.
 5. **C3:** con el alimento por debajo de 50, `Shift` + clic. Igual que en C2.
-6. Espera 30 s y ríndete.
+6. **C4 (ráfaga):** con el alimento por debajo de 50, haz **5 clics muy seguidos** (menos de 2 s). Anota la hora y cuántos se encolaron.
+7. **C5 (ráfaga con recursos):** cuando tengas al menos 250 de alimento, haz **5 clics muy seguidos**. Anota la hora y cuántos se encolaron. Aquí se comprueba si repetir rápido descarta pedidos que sí se pueden pagar.
+8. Espera 30 s y ríndete.
 
-## 5. Partida D: housed (opcional)
+## 5. Partida D: housed
 **Lobby:** edad **Oscura**, recursos **Estándar**. **No construyas casas** hasta el paso D3.
 1. Anota la población inicial (debería ser 4/5). Pon a los aldeanos a talar.
 2. **D1:** en los primeros segundos, haz **3 clics** en TC1 (3 aldeanos). Anota la hora.
@@ -105,8 +117,17 @@ A1   |            |                  |        |                |                
 ```
 Anota también cualquier imprevisto: un clic de más, la IA que aparece, una cancelación accidental. Un imprevisto anotado no invalida la partida; uno sin anotar, sí.
 
-## 7. Entrega
-1. No envíes ni subas las grabaciones. Dime los **nombres de los archivos** (A, B, C, D) y **autoriza expresamente leer solo esos archivos**.
+## 7. Diagnóstico local (puedes hacerlo tú)
+Desde la raíz del repositorio. Solo lee la grabación y escribe un archivo nuevo dentro de `data/` o fuera del repositorio, sin nombres de jugador ni datos de tu cuenta:
+
+```powershell
+.\.venv\Scripts\python.exe -X utf8 scripts\p1_diagnose.py "<ruta de la grabación>" --out data\reports\p1_B.md
+```
+
+El informe lista, con el reloj de juego, cada pedido, cancelación, investigación, construcción y borrado, y si el formato se leyó sin discrepancias de estructura. Compara sus horas con tu hoja.
+
+## 8. Entrega
+1. No envíes ni subas las grabaciones. Basta con la hoja de observaciones y los informes del diagnóstico (apartado 7). Si hace falta abrir una grabación, dime los **nombres de los archivos** y **autoriza expresamente leer solo esos archivos**.
 2. Pásame la hoja de observaciones. Guarda las capturas: te pediré solo las que aclaren una duda y me las adjuntarás en el chat. Antes, comprueba que no muestran nombres de jugador ni datos de tu cuenta, o recórtalos.
 3. Con eso compararé, sin abrir otras grabaciones:
    - `amount` y los edificios de cada orden frente a la caída de alimento y las colas, por paso;

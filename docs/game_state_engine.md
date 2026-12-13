@@ -1,63 +1,112 @@
-# Game State Engine, fase 1: reconstrucción temporal (experimental, algoritmo 1)
+# Game State Engine: reconstrucción temporal (experimental, algoritmo 2)
 
-Integrado el 2026-12-13 (`ee7522f`). **No está conectado** a la API, la web, Strategy, Investment, Idle TC ni el Coach. Especificación y criterios, fijados antes de medir: [tasks/game_state_1.md](tasks/game_state_1.md). Antecedentes: [../research/game_state_engine.md](../research/game_state_engine.md).
+Fase 1 integrada el 2026-12-13 (`ee7522f`, algoritmo 1) y fase 2 el mismo día (algoritmo 2). **No está conectado** a la API, la web, Strategy, Investment, Idle TC ni el Coach. Especificaciones y criterios, fijados antes de medir: [tasks/game_state_1.md](tasks/game_state_1.md) y [tasks/game_state_2.md](tasks/game_state_2.md). Antecedentes: [../research/game_state_engine.md](../research/game_state_engine.md).
 
 Un replay contiene comandos, no estado. El motor no simula el juego: representa en el tiempo qué se **observa**, qué se **corrobora**, qué se **reconstruye**, qué se **estima** y qué es **desconocido**.
 
 ## Arquitectura
 | Pieza | Función |
 |---|---|
-| `analysis/game_state.py` | Motor puro: `build(replay, catalog, initial, sync)` calcula transiciones una vez (registro de eventos, *event sourcing*); `state_at(state, t)` consulta el estado en un instante |
-| `ingest/sync_samples.py` | Muestras periódicas de `SYNC` (`obj_count`, `total_res`), crudas |
-| `scripts/game_state_report.py` | Inspección: consola, HTML autónomo y JSON; `--reference` compara con un export de SAGE |
-| `scripts/validate_game_state_sage.py` | Hipótesis H1–H10 con desarrollo y evaluación separados |
+| `analysis/game_state.py` | Algoritmo 1, sin cambios: es el baseline reproducible |
+| `analysis/game_state_v2.py` | Algoritmo 2: `build(...)` calcula transiciones una vez (*event sourcing*); `state_at(state, t)` consulta un instante; `tc_idle(state)` es un Idle TC experimental |
+| `analysis/production_modifiers.py` | Registro de efectos sobre la producción, cada uno `verified_reference` o `candidate`. Solo se aplican los verificados |
+| `ingest/queue_commands.py` | Campos que `mgz` pierde o lee mal, con validación estricta de la estructura |
+| `ingest/sync_samples.py` | Muestras periódicas de `SYNC` (`obj_count`, `total_res`) |
+| `scripts/game_state_report.py` | Inspección: consola, HTML autónomo y JSON; compara algoritmo 1 y 2 |
+| `scripts/p1_diagnose.py` | Cronología local de una partida de control ([p1_protocolo.md](p1_protocolo.md)) |
+| `scripts/validate_game_state_sage.py`, `validate_game_state2_sage.py` | Hipótesis H1–H10 y H11–H26, con desarrollo y evaluación separados |
 
-Se eligieron reglas deterministas (enlaces, colas FIFO con tiempos nominales, cotas). No se usó un modelo estadístico: con 10 partidas de un solo build no habría forma de evaluarlo de forma independiente, y las reglas superan a los baselines.
+Reglas deterministas. No se usa un modelo estadístico: con 10 partidas de un solo build no habría forma de evaluarlo de forma independiente.
+
+## Lo que añade el algoritmo 2
+Las colas simulan cada ítem (unidad o investigación) en su edificio:
+
+| Comando | Qué se sabe (medido en 175278 / 67.2) | Uso |
+|---|---|---|
+| `SPECIAL`, orden 4 | Quitar de la cola: edificio y **hueco** (grupo de ítems iguales consecutivos) | Cancelación observada; el ítem afectado es reconstruido |
+| `DE_QUEUE` | Incluye el **tipo de edificio productor**, que `mgz` descarta | Valida selecciones y enlaces |
+| `SPECIAL`, `UNGARRISON` | `mgz` lee mal sus IDs (desplazados un byte) | IDs corregidos |
+| `DELETE` | Sobre una cimentación es el `cancelbuild` del juego | Construcción cancelada; la cola del edificio se vacía |
+
+- **Hueco ambiguo:** el juego elige al azar aldeano o aldeana (83/293) y no los agrupa, así que un tramo de *n* aldeanos ocupa entre 1 y *n* huecos. Se usa el número esperado, (*n*+1)/2, y la cancelación se marca `ambiguous_slot`.
+- **Modificadores verificados:** Blackwood Archer (2579) produce 2 unidades por entrada; Wei recibe un aldeano al terminar cada mejora económica medida (202, 55, 14, 13, 203, 278). La civilización se declara con `--civ`: no se puede leer de la cabecera en 67.2.
+- **Cota superior** `ordered_max`: pedidas × unidades por entrada + gratuitas − canceladas. `ordered` se conserva aparte, sin ajustar.
+- **Cota inferior por orden de IDs:** el juego asigna IDs crecientes, así que una unidad con ID menor que el de un edificio existía antes de que se ordenara. Es retrospectiva.
+- **Capacidad de población:** centros iniciales más edificios con finalización estimada (casa 5, TC 5, castillo 20, tope 200). Estimada; población viva y housed siguen desconocidos.
+- **Tecnologías:** se fechan como en la fase 1 (orden más duración). Una cancelación de investigación queda como `possible_cancellation` y no niega la finalización.
 
 ## Capacidades y evidencia
-| Dato | Evidencia | Cómo |
-|---|---|---|
-| Órdenes de construcción, investigación y producción | observado | Comandos |
-| ID de instancia de un edificio | reconstruido | **L1:** un comando sobre el ID trae la posición exacta del `BUILD`. **L2:** el pedido de producción solo admite un `BUILD` posible por tipo y orden de IDs |
-| Edificio terminado | corroborado | Se le encargó producir, investigar, comprar o vender |
-| Finalización de construcción | estimado | orden + `tiempo·3/(constructores+2)` |
-| Finalización de tecnología | estimado | orden + tiempo nominal (la cola se guarda aparte como escenario **rechazado**) |
-| Edad alcanzada | corroborado | Mensaje del juego |
-| Requisito terminado | reconstruido | Se ordenó su sucesor |
-| Unidades creadas | observado (ordenado), estimado (cola), corroborado (cota inferior) | La cota inferior son IDs nuevos distintos seleccionados como unidad; para aldeanos, los que construyeron |
-| Población viva, capacidad, bloqueo, existencias, bajas | desconocido | Sin fuente verificada |
+| Dato | Evidencia |
+|---|---|
+| Órdenes de construcción, investigación, producción y cancelación | observado |
+| ID de instancia de parte de los edificios; ítem afectado por una cancelación | reconstruido |
+| Edificio terminado por su uso; edad alcanzada; cotas inferiores de unidades | corroborado |
+| Unidades creadas, fin de construcción y de tecnología, capacidad, `ordered_max` | estimado |
+| Órdenes rechazadas, población viva, bloqueo, existencias por recurso, bajas, daño, combates, posiciones | **desconocido** |
 
-**Ciclo de vida de entidades.** Los IDs iniciales salen de la cabecera y todo ID mayor se creó en la partida. El juego asigna el ID de un edificio al ejecutarse la orden `BUILD`, así que los IDs crecen con las órdenes (una cimentación rechazada también consume ID). Un Town Center es la excepción: al terminar, la cimentación se sustituye por entidades nuevas. Que un ID deje de referenciarse **no** se interpreta como baja.
+## Resultados de la fase 2
+Referencia SAGE (CC0), build **175278**, Arabia 1v1, ELO 2100–2300; catálogo del build **188329**. Desarrollo: `01328`. Evaluación: las otras 9 partidas. Las hipótesis que necesitan resolución de 1 s usan 2.
 
-## Resultados de validación
-Referencia SAGE (CC0), build **175278**, Arabia 1v1, ELO 2100–2300; catálogo del build **188329** (no hay de 175278). Desarrollo: `01328`. Evaluación: otras 9 partidas (conocidas por incrementos anteriores, no usadas para ajustar estas reglas). Las hipótesis que exigen resolución de 1 s usan solo 2 partidas.
+**Hubo cambios después de ver la evaluación.** La primera ejecución usó el algoritmo tal como se especificó; la auditoría corrigió tres cosas y volvió a ejecutar. Los umbrales no se movieron, pero la segunda columna **ya no es una prueba a ciegas**:
+1. Hueco de aldeanos: índice de grupo con recorte al último → número esperado de grupos (desvía de la especificación).
+2. Tecnologías: se fechaban con la cola simulada → orden más duración (la especificación omitió la decisión de la fase 1).
+3. Oráculo de H12: la referencia informa el edificio por edad (10, 86, 30) y el comando el base (87, 101, 104).
+
+| Id | Hipótesis | Antes de corregir | Final | Veredicto |
+|---|---|---|---|---|
+| H11 | Las cancelaciones decodificadas son reales | precisión 33/33 (18 no verificables), recall 13/14 | igual | **Pasa** |
+| H12 | `building_type` es el productor | 1431/1630 | 1630/1630 | **Pasa** (oráculo corregido) |
+| H13 | Más enlaces que la fase 1 | 301/301, cobertura 0,223 | igual | **Falla:** precisión intacta, ningún enlace más |
+| H14 | Cota inferior por orden de IDs | 0/408 violaciones | igual | **Pasa** |
+| H15 | v2 mejora a v1 | aldeanos 1,35 frente a 1,38; militares 0,38 frente a 0,78 | aldeanos 1,20; militares 0,38 | Militares **pasa**. Aldeanos: **falló como se registró** (0,98·v1, pedía ≤ 0,90) y pasa solo tras la corrección 1 |
+| H16 | Regla de duplicados (< 500 ms = rechazado) | aldeanos 1,58, militares 0,57 (peor) | 1,62 / 0,57 | **Falla**; desactivada |
+| H17 | Calibración α | militares 2,06 | 2,06 | **Falla**; no se usa |
+| H18 | Blackwood produce dos | MAE militar 0,37 frente a 1,11 | igual | **Pasa** (una partida de evaluación, ya conocida) |
+| H19 | `ordered_max` es cota superior | 0/408 | igual | **Pasa** |
+| H20 | Modificadores candidatos | n = 0 | n = 0 | **Sin datos**; no se aplican |
+| H21 | Constructores dinámicos | MAE 10,6 s frente a 6,9 s | igual | **Falla**; desactivados |
+| H22 | Construcción cancelada | 5/5 | igual | **Pasa** |
+| H23 | Investigación cancelada no termina | 1/1; MAE de fin 18,5 s frente a 6,1 s | 1/1; 5,9 s | n = 1, y en desarrollo 0/2: **evidencia insuficiente** |
+| H24 | Capacidad estimada | mediana 0, 90 % a ≤ 10 | igual | **Pasa** (en desarrollo falló: 73 %) |
+| H25 | `total_res` son las existencias | tercios 96 / 89 / 84 % | igual | **Falla**; señal experimental |
+| H26 | Idle TC experimental | MAE 55,9 s frente a 60,2 s | igual | **Falla**; Idle TC v2 no se toca |
+
+Error de la producción estimada por tramo de 10 min en evaluación (MAE, fase 1 → fase 2):
+
+| Grupo | 0–10 | 10–20 | 20+ |
+|---|---|---|---|
+| Aldeanos | 0,33 → 0,28 | 1,87 → 1,67 | 3,11 → 2,61 |
+| Militares | 0,02 → 0,01 | 0,75 → 0,29 | 3,08 → 1,71 |
+
+El sesgo sigue siendo positivo y creciente: quedan las órdenes que el juego no aceptó, que la grabación no marca.
+
+**Ablación (MAE aldeanos / militares, evaluación):** completo 1,20 / 0,38; sin cancelaciones 1,36 / 0,70; sin modificadores 1,20 / 0,47. Cómputo: unas décimas de segundo por partida.
+
+## Resultados de la fase 1 (baseline)
+Mismas partidas y catálogo; criterios en [tasks/game_state_1.md](tasks/game_state_1.md). Las hipótesis con resolución de 1 s usan 2 partidas.
 
 | Id | Hipótesis | Evaluación | Veredicto |
 |---|---|---|---|
-| H1 | Enlace por posición | 274/274 correctos (9 partidas) | **Pasa** |
-| H2 | Enlace por tipo y orden | 27/27 | **Pasa**; L2 activa |
-| H3 | Uso funcional ⇒ terminado | 41/41 (2 partidas) | **Pasa** |
-| H4 | Cotas inferiores | 0 violaciones de 408; unidades 85 % y aldeanos 48 % de la verdad (medianas) | **Pasa** |
-| H5 | `ordered` como cota superior | Aldeanos 0/408; militares 7/408 | **Falla en militares** |
-| H6 | Cola mejor que los baselines | Aldeanos MAE 1,38 frente a 4,73; militares 0,78 frente a 1,21; mejor en 9/9 | **Pasa** |
-| H7 | Fin de construcción | Mediana 4,2 s, 84 % a ≤ 20 s (n 223, 2 partidas) | **Pasa** |
-| H8 | Fin de tecnología con cola | Mediana 3,4 s pero MAE 38 s, 71 % a ≤ 15 s | **Falla** |
-| H8b | Fin de tecnología: orden + duración | Mediana 0,8 s, 91 % a ≤ 15 s, sesgo −2,7 s (n 45) | **Pasa** (añadida tras desarrollo, antes de evaluar) |
-| H9 | Sucesor ordenado ⇒ requisito terminado | 12/12 (2 partidas) | **Pasa** |
-| H10 | `obj_count` y `total_res` como estado | Último tercio: `obj_count` 30 % a ≤ 5 (mediana 10); `total_res` 68 %; en el primero 99 % y 93 % | **Falla** |
+| H1 / H2 | Enlace por posición / por tipo y orden | 274/274 y 27/27 | **Pasan** |
+| H3 | Uso funcional ⇒ terminado | 41/41 | **Pasa** |
+| H4 | Cotas inferiores | 0/408; unidades 85 % y aldeanos 48 % de la verdad | **Pasa** |
+| H5 | `ordered` como cota superior | aldeanos 0/408; militares 7/408 (Blackwood, resuelto en la fase 2) | **Falla en militares** |
+| H6 | Cola mejor que los baselines | aldeanos MAE 1,38 frente a 4,73; militares 0,78 frente a 1,21 | **Pasa** |
+| H7 | Fin de construcción | mediana 4,2 s, 84 % a ≤ 20 s (n 223) | **Pasa** |
+| H8 / H8b | Fin de tecnología: con cola / orden + duración | mediana 3,4 s pero MAE 38 s / mediana 0,8 s, 91 % a ≤ 15 s | **Falla / Pasa** |
+| H9 | Sucesor ordenado ⇒ requisito terminado | 12/12 | **Pasa** |
+| H10 | `obj_count` y `total_res` como estado | último tercio: 30 % a ≤ 5; 68 % | **Falla** |
 
-Error de la producción estimada (MAE de unidades creadas, por tramo de 10 min; aldeanos / militares): 0,3 / 0,0 · 1,9 / 0,8 · 3,1 / 3,1. **El error se acumula** y el sesgo es siempre positivo (+1,4 aldeanos, +0,6 militares).
-
-### Lo que enseñan los negativos
-- **Órdenes que no se producen.** La cola acumula pedidos rechazados o cancelados: retrasa investigaciones (H8, hasta 196 s en desarrollo) y es la misma causa de que Idle TC subestime. El TC ocioso implícito en estas colas también subestima en 6/6 (MAE 92 s frente a 114 s de Idle TC v2, ambos **sin** llegadas de edad; no comparable con las 76,6 s publicadas). Comparación informativa; Idle TC no se cambia.
-- **Unidades que salen de más.** Las 7 violaciones de H5 son de una partida: 24 Blackwood Archer con 13 órdenes, compatible con una unidad que se entrena en parejas. No está en el catálogo y no se verificó.
-- **`SYNC`.** Coincide con el estado al principio y diverge al final, sin causa conocida. Los otros campos que `mgz` descarta crecen con la población (correlación hasta 0,99 en desarrollo) pero son sumas sin unidad interpretable. No se usa para corregir nada y una bajada no se interpreta como baja.
+H10 y H25 no son comparables: H25 usa una tolerancia y una ventana distintas, fijadas tras entender el desfase de la muestra.
 
 ## Límites
-- Validado solo en 175278 / 67.2 con ELO alto y un mapa. **En 68.9 / 188329 no está verificado**, incluida la lectura de objetos iniciales; el informe lo avisa.
-- Cobertura de enlaces baja: 301 de 1349 entidades de edificio creadas (el denominador incluye murallas y piezas auxiliares). Sin un comando sobre el edificio no hay enlace. Una partida tuvo 18 conflictos de orden y enlazó 14.
-- Tiempos nominales: sin bonificaciones de civilización ni tecnologías que los cambien (una unidad única midió 13,7 s frente a 18). El catálogo de esquema 4 **no** se activa para el producto.
-- Las cotas y los enlaces usan los comandos de toda la partida: es reconstrucción posterior, no sirve en directo.
+- Validado solo en 175278 / 67.2 con ELO alto y un mapa. **En 68.9 / 188329 no está verificado** el formato de las cancelaciones ni la lectura de objetos iniciales. El informe avisa; el diagnóstico P1 cuenta las acciones que no encajan.
+- Alrededor de un tercio de las unidades pedidas (partida de desarrollo) no llegó a encolarse, sin registro alguno.
+- Ambigüedad de huecos: afecta sobre todo a aldeanos; el informe cuenta las cancelaciones ambiguas y sin ítem pendiente.
+- Blackwood ×2 se midió en una partida de desarrollo y una de evaluación; el aldeano gratis de Wei, **solo en la de desarrollo**.
+- Sin civilización declarada no se aplica el bono de Wei. Las demás bonificaciones de civ, equipo y tecnología no se aplican. Un Blackwood Archer midió 13,7 s frente a 18 nominales, sin explicación.
+- Las muestras SAGE no traen mensajes de llegada de edad: en ellas el Idle TC experimental no separa por edad.
+- Cotas y enlaces usan los comandos de toda la partida: es reconstrucción posterior, no sirve en directo.
 - La cota inferior cuenta unidades **creadas**, no vivas; no hay bajas.
 - Una duración desconocida deja sin estimar esa cola y las siguientes órdenes del grupo.
 
@@ -67,19 +116,18 @@ Desde la raíz del repositorio. La grabación solo se lee y la salida debe ser u
 ```powershell
 .\.venv\Scripts\python.exe -X utf8 scripts\game_state_report.py "<ruta de la grabación>" `
   --catalog data\knowledge\_staging\188329\aoe2techtree-e56728e76b7d-s4-6a4e18228e02 `
-  --html data\reports\estado.html
+  --html data\reports\estado2.html
 ```
+Opcional: `--civ 1=Wei` (repetible), `--until m:ss`, `--json ruta`.
 
 Qué mirar, contrastando con el replay dentro del juego:
-1. Si aparece el aviso de guardado sin verificar, revisar primero que las «Instancias enlazadas» no sean absurdas.
-2. A los 10, 20 y 30 minutos: aldeanos y militares estimados frente a los creados (la pantalla del replay da los vivos, que pueden ser menos).
-3. Dos o tres casas o cuarteles: hora de «Fin estimado» frente a la real.
-4. Una investigación: su finalización estimada frente a la real.
-
-`--until m:ss` corta en un instante y `--json` guarda el estado completo.
+1. En «Resumen y cobertura», que no haya formatos no reconocidos y que las «Instancias enlazadas» no sean absurdas.
+2. En el Gantt y su tabla: ¿las cancelaciones son las que hiciste, a esa hora y sobre ese ítem?
+3. A los 10, 20 y 30 minutos: aldeanos y militares estimados frente a los creados.
+4. La capacidad estimada frente a la que marca el juego.
 
 ## Siguientes pasos
-1. Comprobación del Product Owner en 68.9 (lo anterior).
-2. Unidades en parejas y bonificaciones de tiempo: verificar una a una en el catálogo antes de aplicarlas.
-3. Cancelaciones y rechazos: sigue pendiente P1; es lo que limita la cola y el Idle TC.
-4. Más enlaces (órdenes de recolección sobre granjas y campamentos, `DELETE`) y capacidad de población desde casas terminadas (P8), si se verifica la capacidad.
+1. P1 en 68.9 (cancelaciones, rechazos, housed): [p1_protocolo.md](p1_protocolo.md).
+2. Órdenes rechazadas: necesitan una señal nueva; los duplicados rápidos no bastan.
+3. Enlaces: órdenes de recolección sobre granjas y campamentos.
+4. Modificadores candidatos: partidas que los ejerciten (Conscription, bonos de equipo, Elite Blackwood).
