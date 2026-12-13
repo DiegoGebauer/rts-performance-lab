@@ -14,7 +14,7 @@ Lee `README.md` y `ARCHITECTURE.md` antes de tocar código. No dupliques su cont
 No leas ni imprimas `config.local.toml`, `data/`, `research/_local/`, `.env`, credenciales. No incluyas SteamID, profile IDs, nombres de jugadores ni rutas personales en código, docs, tests ni mensajes.
 
 ## Flujo con agentes
-Se trabaja por bloques funcionales: la autorización del usuario aprueba el plan y lo que nombre (incluidos, si constan, commit e integración local). Claude orquesta y audita; Codex implementa en un worktree, sin commits. Ver `docs/agent_workflow.md`.
+Se trabaja por bloques funcionales: la autorización del usuario aprueba el plan y lo que nombre (incluidos, si constan, commit e integración local). Claude orquesta y audita; Codex implementa en un worktree, sin commits. La calidad y la fiabilidad van antes que el ahorro de cuota: modelos, escalado y prioridades en `docs/agent_workflow.md`.
 
 ## Skills de dominio AoE2
 `.claude/skills/aoe2-*/SKILL.md` es la fuente única de procedimientos de dominio para Claude y Codex. Claude las carga bajo demanda. Codex lee el `SKILL.md` que cite su encargo, y de sus referencias solo las que necesite. Son guías de desarrollo: no forman parte del producto, del Knowledge Engine ni del recomendador, y no guardan datos del juego.
