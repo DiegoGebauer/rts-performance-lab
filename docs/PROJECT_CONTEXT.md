@@ -75,7 +75,7 @@ Nunca se atribuye la victoria o la derrota a una causa a partir de correlaciones
 ## Restricciones legales, de privacidad y propiedad intelectual
 Análisis completo en [licensing.md](../research/licensing.md) (no es asesoría legal).
 - Las Game Content Usage Rules permiten uso personal no comercial; cobrar con contenido del juego exige un permiso que hoy no consta. **Bloquea la comercialización.**
-- Catálogo (aoe2techtree) e iconos: solo uso local y personal, nunca en Git ni distribuidos. `aocref` no declara licencia y debe sustituirse antes de comercializar.
+- Catálogo (aoe2techtree y HALFON) e iconos: solo uso local y personal, nunca en Git ni distribuidos. `aocref` no declara licencia y debe sustituirse antes de comercializar.
 - Sin acceso a memoria, inyección, capturas obligatorias, monitorización, credenciales de Steam/Microsoft, scraping no autorizado ni asistencia en vivo.
 - gRPC descartado; CaptureAge no es fuente automatizada; sin código AGPL ni GPL incorporado.
 - Las grabaciones originales solo se leen. Las subidas son entradas no confiables y el archivo subido se borra al terminar el análisis.
@@ -95,7 +95,8 @@ Análisis completo en [licensing.md](../research/licensing.md) (no es asesoría 
 ## Decisiones pendientes
 - Cómo validar S1 y el Coach con partidas reales etiquetadas.
 - Alcance y prioridad de Spatial y Tactical Intelligence: la viabilidad espacial ya tiene [estudio](../research/spatial_intelligence_feasibility.md), sin implementación; la táctica sigue sin estudio propio.
-- Fuente de las bonificaciones de civ (K2) y licencia de los datos del juego.
+- Licencia de los datos del juego para uso comercial. Las bonificaciones ya se describen en el esquema 4, sin aplicarse.
+- Activar el catálogo de esquema 4 como vigente.
 - Viabilidad y permisos de la adquisición automática de partidas (V-R2).
 - Presentación y retención del rating del rival; política de privacidad para la beta.
 - Cuentas, persistencia en servidor y despliegue: sin definir para la beta.

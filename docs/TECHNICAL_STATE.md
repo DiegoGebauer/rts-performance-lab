@@ -70,11 +70,17 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 | Mercado | Observado | Comandos de compra y venta |
 | Comandos por minuto | Observado | No es eAPM |
 
-## Knowledge Engine K1
+## Knowledge Engine
 - Catálogo local, inmutable por build, **esquema 3**; fuente `aoe2techtree` fijada por commit en `knowledge/builds.json`; datos fuera de Git.
 - Aporta por civ: disponibilidad, edad de desbloqueo, edificio, requisitos, líneas de mejora y sustituciones; costes y tiempos base.
-- Sin bonificaciones de civ ni de equipo (**K2**, pendiente de fuente y licencia). Solo 3 tiempos verificados (backlog #3).
-- `catalog_id` no identifica los hechos verificados localmente (#18): afecta a la reproducibilidad.
+- **Vigente: esquema 3.** Solo 3 tiempos verificados (backlog #3). No incluye bonificaciones.
+- **Esquema 4 integrado y sin activar** (`c3fc248`, 2026-12-13): candidato en `staging` para el build 188329. Entra en vigor solo con `scripts/knowledge.py activate --build 188329 --yes`.
+  - Nombres completos (255 unidades, 40 edificios, 308 tecnologías); registro de 2693 objetos con categoría; estadísticas base (alcance, alcance mínimo, visión, HP, ataque, armaduras, recarga, guarnición).
+  - 281 frases de bonificación: 99 interpretadas y 34 con objetivos resueltos, todas `executable: false`. Ningún motor las aplica.
+  - 11 controles de calidad: 0 errores; 2 avisos de coste sin declarar y 2786 campos desconocidos.
+  - Al activarlo cambian, frente al 3: 117 nombres que faltaban, 440 prerrequisitos (el 3 lee como edificio nodos que son tecnología o unidad), 7 raíces de línea (Petard, Temple Guard y líneas Mapuche) y el ID 71 pasa a contar como Town Center en Strategy. Costes y tiempos, idénticos.
+- `catalog_id` identifica también los hechos verificados locales (#18, resuelto para cualquier esquema).
+- Actualización por parche: `scripts/knowledge.py` (`check`, `stage`, `diff`, `activate`, `deactivate`, `status`), manual y con activación explícita.
 
 ## Idle TC v2
 - `metrics/metrics.py`, versión 2: cola nominal por centro; `amount` como total repartido al TC cuya cola termina antes.
@@ -102,7 +108,7 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 - **No se estiman ni se confirman tecnologías completadas.** El contrato y la interfaz no tienen ese estado.
 - Se calcula en cada lectura: **no requiere reprocesar partidas existentes** (formato almacenado `3`, sin cambios de firma).
 - **«Not ordered» solo dice que no hay una orden registrada.** No implica que la tecnología no esté disponible ni que el jugador haya cometido un error.
-- Tecnologías gratuitas y bonificaciones de civ o de equipo requieren K2.
+- Tecnologías gratuitas y bonificaciones de civ o de equipo no se aplican: el esquema 4 solo las describe.
 - Civilización o árbol fuera del catálogo: estado desconocido, nunca «sin mejoras».
 - **Validación funcional inicial (2026-12-12):** en las capturas de una partida real (Teutons contra Spanish) revisadas por el Product Owner, la progresión de la línea de Militia y la orden de Man-at-Arms a las 09:56 se muestran correctamente. Una partida y una línea: **no es validación general de precisión**. Según el PO, es la partida reservada del jugador de unos 1700 ELO (1755); ahora es un caso de diagnóstico y desarrollo, **no una muestra independiente** para medir precisión estratégica.
 - **Pendiente:** otras líneas, civilizaciones y partidas.
@@ -143,14 +149,14 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 Sin demostrar: equivalencia entre los builds 175278 y 188329, validez para 800–1600 de ELO, precisión de S1 y del Coach. SAGE es referencia experimental y vive fuera de Git en `data/external/`.
 
 ## Estado de las pruebas
-Resultados de Spatial Intelligence fase 2 (2026-12-13), sobre el árbol de `eab46f5`:
+Resultados del bloque Game Knowledge Engine (2026-12-13), sobre el árbol de `c3fc248`:
 
 | Suite | Resultado | Registro |
 |---|---|---|
-| Núcleo | 278 ejecutadas, 5 omitidas, sin fallos | SI fase 2 |
-| API | 59 ejecutadas, 4 omitidas, sin fallos | SI fase 2 |
+| Núcleo | 291 ejecutadas, 5 omitidas, sin fallos | Knowledge Engine |
+| API | 59 ejecutadas, 4 omitidas, sin fallos | Knowledge Engine |
 | Web | Sin cambios web ni nueva ejecución. Unitarias 28 pasan (#27); typecheck, lint y e2e: último resultado en GS-T nivel 2 (e2e 36 pasan, 1 omitida) | #27 y GS-T nivel 2 |
-| Pyright | `src`, `tests` y `scripts`: 109 en la base y 109 ahora, 0 nuevos. `api` no cambió (3 preexistentes, #27) | SI fase 2 |
+| Pyright | `src`, `tests` y `scripts`: 109 en la base y 109 ahora, 0 nuevos. `api` no cambió (3 preexistentes, #27) | Knowledge Engine |
 
 - El núcleo se ejecuta en el worktree o en una copia limpia, nunca en el repositorio principal. Las pruebas con partidas reales se omiten salvo `RTSLAB_ALLOW_PRIVATE_RECORDINGS=1`, que solo define el usuario.
 - Dos pruebas de Streamlit fallan en el entorno local con assets y datos reales (decisión 43).
@@ -162,7 +168,7 @@ Resultados de Spatial Intelligence fase 2 (2026-12-13), sobre el árbol de `eab4
 - Persistencia duplicada entre web y laboratorio. Sin CI ni `pyproject.toml`.
 - `aocref` sin licencia: sustituir antes de distribuir o comercializar.
 - Defectos abiertos de las pruebas reales ([backlog C2b.5](tasks/c2b_5_estabilizacion_backlog.md)): #15–#26 y #28–#36. El #27 está corregido, pendiente de validación funcional.
-- Calidad de datos del Knowledge Engine (mejoras sin nombre, unidades sin nombre, comparaciones por nombre): deuda registrada en el backlog. Quality Gates y actualización controlada por parche son **objetivos futuros** ([knowledge_architecture.md](knowledge_architecture.md#calidad-de-datos-y-actualización-por-parche-dirección-futura)), relacionados con K1, K2, E2 y E5.
+- Calidad de datos del Knowledge Engine: resuelta en el esquema 4, pendiente de activar. Sigue: huella de edificios desconocida, efectos de tecnologías y bonificaciones sin ejecutar, y fuentes que derivan del mismo DAT (no hay validación independiente en 188329).
 - Pendientes tras C2b.5b: precisión estratégica sin validar con partidas etiquetadas; refuerzos con Skirmishers sin Spearmen sin clasificar; sin aviso de final temprano si la partida acaba antes de Feudal; la ausencia de recomendaciones se explica solo en general; cobertura visual parcial de los mensajes nuevos.
 - Pendientes tras GS-T nivel 2: ver «Progression Engine».
 - Dos errores de Pyright preexistentes en `api/tests/coach_fixtures.py:298` (`str | None` pasado donde se espera una ruta; uno por `__new__` y otro por `__init__`). Solo afectan a fixtures.
@@ -173,7 +179,7 @@ Matriz y pruebas P1–P9, todas sin aprobar o sin ejecutar: [game_state_engine.m
 
 | Componente futuro | Qué necesita |
 |---|---|
-| Technology State Engine | Nivel 2 (órdenes) integrado. Falta estado estimado → confirmado; depende de K2 y de cancelaciones/rechazos ([estudio](technology_progression.md)) |
+| Technology State Engine | Nivel 2 (órdenes) integrado. Falta estado estimado → confirmado; depende de bonificaciones verificadas y de cancelaciones/rechazos ([estudio](technology_progression.md)) |
 | Población y housed | Edificios terminados y capacidad (P8); hoy no reconstruible ([estudio](../research/housed_time.md)) |
 | Recursos | Solo una cota inferior débil, por medir (P6) |
 | Aldeanos y producción real | Modelo o fuente de estado (P5, P7); ML solo tras agotar lo determinista |
@@ -181,10 +187,10 @@ Matriz y pruebas P1–P9, todas sin aprobar o sin ejecutar: [game_state_engine.m
 
 ## Análisis espacial
 **Experimental, integrado y sin conectar** a la API, la web, Strategy ni el Coach: PoC (`85272fa`) y reconstrucción de recursos (`eab46f5`, algoritmo 2; 2026-12-13). Contrato: [spatial_engine.md](spatial_engine.md). Resultados y límites: [estudio](../research/spatial_intelligence_feasibility.md), §12–§16.
-- `analysis/spatial.py`: zonas de órdenes BUILD en un 1v1, señal de tower rush y geometría de amenaza (oro, piedra y campamentos más cercanos; presión territorial como hipótesis). Sin alcances: el catálogo no los tiene.
+- `analysis/spatial.py`: zonas de órdenes BUILD en un 1v1, señal de tower rush y geometría de amenaza (oro, piedra y campamentos más cercanos; presión territorial como hipótesis). Con un catálogo de esquema 4 del mismo build añade el alcance base como referencia.
 - `ingest/initial_objects.py` y `analysis/resources.py`: objetos iniciales desde la cabecera, depósitos, lado geométrico y relación con campamentos. Solo estado inicial.
 - `ingest/start_positions.py`: TC inicial; respaldo del anterior.
-- Validado en 175278 / 67.2: oro, piedra, reliquias, aldeanos y TC con precisión y recall 1,0 en 9 partidas. **Incompletos:** bayas 0,76, madera 0,84, pastoreo 0,38, caza 0,22 de recall (faltan IDs).
+- Validado en 175278 / 67.2: oro, piedra, reliquias, aldeanos y TC con precisión y recall 1,0 en 9 partidas. Sin catálogo, **incompletos:** bayas 0,76, madera 0,84, pastoreo 0,38, caza 0,22 de recall. Con las categorías del esquema 4 (regresión descriptiva, no independiente): bayas, madera y pastoreo 1,0; caza 0,96 de recall y 0,88 de precisión.
 - Órdenes: `forward` 23/23 y 0 falsos entre 748 `home`; responder siempre `home` ya daba 97 %.
 - **68.9 / 188329 sin verificar.** Pendiente la comprobación del Product Owner con `scripts/spatial_report.py` (mapa HTML con deslizador; `--diagnose`).
 - Sin obtener: posiciones a lo largo del tiempo, alcance, daño y bajas. `SYNC`: §13, sin ampliar.
@@ -198,10 +204,11 @@ Matriz y pruebas P1–P9, todas sin aprobar o sin ejecutar: [game_state_engine.m
 | E2 / E5: versionado y compatibilidad por build | Antes de R2a y de la beta |
 | R2a historial local | C2b.5 y E2 |
 | R3 Coach v0 ampliado → R4 beta privada | Datos validados, privacidad y retención |
-| K2 bonificaciones | Fuente y licencia (K-P2, K-P3) |
+| Activar el catálogo de esquema 4 | Decisión del Product Owner |
+| Aplicar bonificaciones a cálculos | Verificación una a una y un encargo nuevo |
 | Comprobar lo espacial en 188329 | Product Owner: partida de referencia y otra |
-| Completar la tabla de IDs de bayas, madera y animales | IDs de esas partidas (`--diagnose`) y una muestra de validación no usada |
-| Alcance de torres, castillos y Town Center | Knowledge Engine: fuente verificable por build |
+| Validar las categorías de recursos fuera de la muestra conocida | Partidas no usadas y, para la caza, separar la fauna sin comida |
+| Geometría de alcance y territorio | Bloque Spatial Intelligence fase 3 (en curso) |
 | Conectar lo espacial a Strategy y Coach | Esa comprobación y un encargo nuevo |
 | GS-P | Aprobación |
 

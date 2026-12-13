@@ -35,7 +35,7 @@ La limitación principal ya no es la interfaz, sino la calidad y profundidad de 
 | 4c | **C2b** | Interfaz unificada con S1 e inversión (absorbe I1.4): motor de revisión, contrato 4, armazón Obsidian y cinco pestañas | decisión 75; `docs/tasks/c2b_*.md` | **C2b.1–C2b.4 integrados (2026-12-11)**; probado por el usuario con una partida real (aprueba Obsidian, distribución, ancho y navegación) |
 | 4d | **C2b.5** | Estabilización tras la prueba real: presentación y mensajes (**5a**), motores S1 y de revisión (**5b**), estudios (5c) | `docs/tasks/c2b_5_estabilizacion_backlog.md`, `docs/tasks/c2b_5a_presentacion.md`, `docs/tasks/c2b_5b_motores.md` | **5a integrada (2026-12-11, `1b40afc`); 5b integrada (2026-12-12, `c4a3730`)**; 5c sin autorizar |
 | 4e | **GS-T** | **Technology State Engine**: progresión de las líneas militares (órdenes, estado estimado, estado confirmado). Prioridad elevada por el usuario; el nivel 2 (progresión de órdenes) se representa primero (#13, #14) | `docs/technology_progression.md`, `docs/tasks/gs_t2_progresion.md`, `docs/tasks/gs_t2_correccion.md`; componente del Game State Engine (`research/game_state_engine.md`) | **nivel 2 integrado (2026-12-12, `8632dfc`; contrato 5, Progression Engine 1)**; validación funcional inicial con una partida real (2026-12-12), no de precisión; estados estimado y confirmado sin implementar |
-| — | **K2** | Bonificaciones de civ | `docs/knowledge_engine_v2.md` | pendiente de K-P2/K-P3; incluye la reproducibilidad de `catalog_id` (#18) |
+| — | **K2** | Entidades, estadísticas, bonificaciones descriptivas, controles de calidad y actualización por parche | `docs/knowledge_architecture.md`, `docs/tasks/knowledge_entities.md` | **integrado (2026-12-13, `c3fc248`; esquema 4 sin activar)**; bonificaciones sin ejecutar |
 | 5 | **R2** | Historial; división R2a–R2d y V-R2 | «Dirección futura: automatización de partidas» | tras C2b.5; **división aprobada como dirección (2026-12-11); implementación sin autorizar** |
 
 Auditoría de métricas: `docs/metrics_history_audit.md` (sin regresiones de cálculo; tres capacidades no expuestas en la web).
@@ -106,7 +106,7 @@ Propuesta técnica y plan incremental: `docs/knowledge_architecture.md`. Cobertu
 3. Efectos de tecnologías, clases de armadura y bonos de ataque; counters (juicio estratégico, separado de los hechos).
 Reglas: id o build desconocido → `None`, nunca 0 ni otro parche.
 
-Objetivos futuros, sin implementar: **Quality Gates** del catálogo y **actualización controlada por parche**, relacionados con K1, K2, E2 y E5 (`docs/knowledge_architecture.md`, «Calidad de datos y actualización por parche»).
+Los **Quality Gates** del catálogo y la **actualización controlada por parche** existen desde el esquema 4 (`scripts/knowledge.py`; `docs/knowledge_architecture.md`, «Esquema 4 local»).
 
 ## Visualización militar 1v1
 | Elemento | Fuente |
