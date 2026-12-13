@@ -126,3 +126,7 @@ Añade una sección que liste cada acción de comando no reconocida (reloj, juga
 Skills: aoe2-replay-analytics, aoe2-data-validation, aoe2-domain-expert, aoe2-strategy-analyst.
 Prohibido: commits, instalar dependencias, subagentes, red, leer `data/` o grabaciones.
 Informa: cambios por archivo, decisiones de diseño, pruebas y resultados, lo no verificado y desviaciones.
+
+## Criterios de aceptación y autorizaciones
+Criterios de aceptación del encargo: los requisitos A–F con sus pruebas sintéticas, la suite completa sin fallos y Pyright sin diagnósticos nuevos. Las hipótesis T1–T14 las evalúa Claude con los datos; que una falle no es un fallo del encargo, ajustar para que pase sí lo sería.
+Autorizaciones: escribir solo en los archivos listados del worktree. Sin commits, red, dependencias ni datos privados.
