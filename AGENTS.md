@@ -8,7 +8,7 @@ Lee `README.md` y `ARCHITECTURE.md` antes de tocar código. No dupliques su cont
 - Las grabaciones originales solo se leen (`rb`); nunca se modifican ni se suben.
 - No cambies algoritmos de `metrics/` ni `events/` sin validación documentada y aprobación.
 - Sin gRPC, certificados/claves de terceros, código AGPL, ni uso de CaptureAge como fuente automatizada. Solo partidas terminadas.
-- No agregues licencia al repositorio ni dependencias sin aprobación; no hagas commit, push ni tags sin autorización humana (la de un bloque vale solo para lo que nombra).
+- No agregues licencia al repositorio ni dependencias sin aprobación; no hagas commit, push ni tags sin autorización humana (la de un bloque vale solo para lo que nombra). Excepción permanente y acotada para Claude: publicar la rama de la fase al cerrar un bloque auditado, según `docs/agent_workflow.md` «Sincronización». Codex no hace operaciones remotas.
 
 ## Privacidad
 No leas ni imprimas `config.local.toml`, `data/`, `research/_local/`, `.env`, credenciales. No incluyas SteamID, profile IDs, nombres de jugadores ni rutas personales en código, docs, tests ni mensajes.

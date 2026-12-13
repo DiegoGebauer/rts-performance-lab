@@ -6,7 +6,7 @@ Se trabaja por **bloques funcionales completos** (decisión del usuario, 2026-12
 
 | Quién | Qué |
 |---|---|
-| ChatGPT | Arquitectura estratégica, dirección de producto, investigación externa, Ciencia de Datos y diseño de incrementos |
+| ChatGPT | Arquitectura estratégica, dirección de producto, investigación externa, Ciencia de Datos y diseño de incrementos. Consulta el repositorio privado en GitHub |
 | Claude Code | Arquitectura técnica, orquestación, correcciones menores, auditoría e integración |
 | Codex | Implementación, pruebas y diagnóstico, con el modelo y esfuerzo de la sección siguiente |
 
@@ -38,8 +38,22 @@ Se elige por la **dificultad real del problema**, no por el número de archivos.
 Un bloque funcional autorizado puede incluir diagnóstico, diseño técnico, implementación, delegación a Codex, pruebas, auditoría, corrección de defectos, documentación, commit e integración local. Cubre **solo lo que nombra**.
 
 - Dentro del alcance no se piden aprobaciones intermedias. Los detalles de implementación quedan a criterio de Claude y Codex, respetando requisitos y criterios de aceptación.
-- Si el bloque autoriza la integración local y cumple sus criterios, se integra sin preguntar de nuevo. El push, `main` y los PR no van incluidos salvo que se nombren.
+- Si el bloque autoriza la integración local y cumple sus criterios, se integra sin preguntar de nuevo. `main`, el merge y los PR no van incluidos salvo que se nombren; el push solo en los términos de «Sincronización».
 - Se pide autorización adicional **solo** ante: cambio relevante de alcance; decisión arquitectónica irreversible o no contemplada; dependencia nueva; cambio de privacidad, seguridad o permisos; acceso a datos privados; riesgo legal; necesidad de cambiar algoritmos ajenos al bloque; incumplimiento significativo de los criterios; modelo o esfuerzo no autorizado (el escalado a Sol `high` de «Modelos y esfuerzo» ya lo está).
+
+## Sincronización
+
+Decisión del usuario, 2026-12-13.
+
+**Contexto entre Claude Code, Codex y ChatGPT.** `docs/TECHNICAL_STATE.md` es el documento principal del estado vigente y el punto de entrada de ChatGPT, que consulta los demás en GitHub según necesidad. Al cerrar cada bloque funcional se actualizan en él estado técnico, capacidades, versiones, validaciones, limitaciones, commits y próximos pasos, y los demás documentos solo cuando cambian arquitectura, metodología, prioridades o producto. No se duplica documentación ni se recorta información técnica para acortarla. Sin acceso remoto, al Product Owner se le indican solo los archivos que deba reemplazar (por norma, `TECHNICAL_STATE.md`).
+
+**GitHub.** Al cerrar un bloque auditado y autorizado, Claude puede publicar con push normal la rama `feature/alpha-03-p0` en `origin` (repositorio privado `DiegoGebauer/rts-performance-lab`). Antes de cada push:
+
+1. `origin` es ese repositorio y sigue privado (`gh repo view --json visibility`).
+2. Se revisan los commits que se van a transmitir (`git log HEAD --not --remotes=origin`), no solo el árbol final: sin grabaciones, datasets, catálogos restringidos, iconos del juego, credenciales, configuración privada ni datos personales de jugadores; las capturas, solo sintéticas.
+3. Las exclusiones de Git siguen cubriendo esas categorías.
+
+Si algo falla se detiene **solo** la sincronización y se informa; el historial no se reescribe sin autorización. Nunca: push o merge a `main`, force push, cambios de visibilidad, cambios en el PR #1, publicar datos restringidos ni usar credenciales fuera de los mecanismos habituales de Git. Otra rama requiere autorización. Codex no tiene red ni hace operaciones remotas.
 
 ## Cuota y contexto
 
@@ -68,7 +82,7 @@ Reglas comunes:
 - Una tarea pequeña con el alcance ya aprobado no necesita planificación adicional. Un encargo delegado ya es un plan aprobado: la especificación lo declara y Codex implementa sin volver a pedirlo.
 - Claude resuelve directamente las correcciones menores que el usuario haya autorizado (típicamente, defectos con causa conocida detectados en la auditoría). Delegar una ronda más cuesta más cuota que corregirlas.
 - Una sola ronda automática de corrección entre agentes; otra requiere autorización.
-- Sin autorización del usuario (la del bloque vale) no hay commit en la rama de la fase, merge ni push.
+- Sin autorización del usuario (la del bloque vale) no hay commit en la rama de la fase ni merge. El push sigue «Sincronización».
 - Modelos y esfuerzos admitidos por el lanzador: `gpt-6-luna` (`low`, `medium`) y `gpt-6.2-sol` (`medium`, `high`). Cualquier otro (por ejemplo `gpt-6.2-astra`) requiere autorización y un cambio del lanzador. Registrar modelo y esfuerzo de cada delegación.
 
 Claude investiga, dirige lo visual y valida con sus herramientas; esas herramientas no pasan a Codex: lo que necesite saber va escrito en la especificación.

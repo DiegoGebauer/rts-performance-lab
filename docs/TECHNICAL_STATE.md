@@ -5,7 +5,7 @@ Actualizado: 2026-12-13. Contrastado con el repositorio local; los resultados de
 ## Rama e integración
 | Elemento | Estado |
 |---|---|
-| Rama activa | `feature/alpha-03-p0`, solo local (sin upstream); con los commits de la fase 0.3 por delante de `main` |
+| Rama activa | `feature/alpha-03-p0`, con los commits de la fase 0.3 por delante de `main`; se publica en `origin` (repositorio privado) al cerrar cada bloque auditado |
 | Último commit de código | `d908cfd` (geometría de amenaza y territorio, experimental y sin conectar al producto); último cambio visible en el producto: `8e26ae4` (#27) |
 | Integraciones recientes | C2b.5a en `1b40afc`, C2b.5b en `c4a3730`, GS-T nivel 2 en `8632dfc`, #27 en `8e26ae4`, PoC espacial en `85272fa`, recursos y mapa en `eab46f5`, Knowledge esquema 4 en `c3fc248`, espacial fase 3 en `d908cfd` |
 | `main` | `f8a6503`, baseline de Alpha 0.1, igual que `origin/main` |
