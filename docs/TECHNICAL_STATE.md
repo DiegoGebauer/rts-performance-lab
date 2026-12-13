@@ -1,13 +1,13 @@
 # RTS Performance Lab: estado técnico
 
-Actualizado: 2026-12-13. Contrastado con el repositorio local; no se ejecutaron pruebas ni se abrieron grabaciones para redactarlo. Producto: [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md). Plan: [ROADMAP.md](../ROADMAP.md). Agentes: [agent_workflow.md](agent_workflow.md).
+Actualizado: 2026-12-13. Contrastado con el repositorio local; los resultados de pruebas y validaciones son los del último bloque funcional (ver «Estado de las pruebas»). No se abrieron grabaciones privadas. Producto: [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md). Plan: [ROADMAP.md](../ROADMAP.md). Agentes: [agent_workflow.md](agent_workflow.md).
 
 ## Rama e integración
 | Elemento | Estado |
 |---|---|
 | Rama activa | `feature/alpha-03-p0`, solo local (sin upstream); con los commits de la fase 0.3 por delante de `main` |
-| Último commit de producto | `eab46f5` (recursos y mapa experimentales, sin conectar al producto); último cambio visible: `8e26ae4` (#27) |
-| Integraciones recientes | C2b.5a en `1b40afc`, C2b.5b en `c4a3730`, GS-T nivel 2 en `8632dfc`, #27 en `8e26ae4`, PoC espacial en `85272fa`, recursos y mapa en `eab46f5` |
+| Último commit de código | `d908cfd` (geometría de amenaza y territorio, experimental y sin conectar al producto); último cambio visible en el producto: `8e26ae4` (#27) |
+| Integraciones recientes | C2b.5a en `1b40afc`, C2b.5b en `c4a3730`, GS-T nivel 2 en `8632dfc`, #27 en `8e26ae4`, PoC espacial en `85272fa`, recursos y mapa en `eab46f5`, Knowledge esquema 4 en `c3fc248`, espacial fase 3 en `d908cfd` |
 | `main` | `f8a6503`, baseline de Alpha 0.1, igual que `origin/main` |
 | Alpha 0.2 | `feature/alpha-02-ui` (`611b8e9`, publicada). PR #1 abierto según ROADMAP; no se consultó GitHub |
 | Dependencia | La fase 0.3 nace de 0.2: no puede integrarse antes que el PR #1 |
@@ -75,6 +75,7 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 - Aporta por civ: disponibilidad, edad de desbloqueo, edificio, requisitos, líneas de mejora y sustituciones; costes y tiempos base.
 - **Vigente: esquema 3.** Solo 3 tiempos verificados (backlog #3). No incluye bonificaciones.
 - **Esquema 4 integrado y sin activar** (`c3fc248`, 2026-12-13): candidato en `staging` para el build 188329. Entra en vigor solo con `scripts/knowledge.py activate --build 188329 --yes`.
+  - Candidato actual: `188329/aoe2techtree@e56728e76b7d/s4:6a4e1822+v48f030cf` (importador 1).
   - Nombres completos (255 unidades, 40 edificios, 308 tecnologías); registro de 2693 objetos con categoría; estadísticas base (alcance, alcance mínimo, visión, HP, ataque, armaduras, recarga, guarnición).
   - 281 frases de bonificación: 99 interpretadas y 34 con objetivos resueltos, todas `executable: false`. Ningún motor las aplica.
   - 11 controles de calidad: 0 errores; 2 avisos de coste sin declarar y 2786 campos desconocidos.
@@ -172,7 +173,7 @@ Resultados de Spatial Intelligence fase 3 (2026-12-13), sobre el árbol de `d908
 - Pendientes tras C2b.5b: precisión estratégica sin validar con partidas etiquetadas; refuerzos con Skirmishers sin Spearmen sin clasificar; sin aviso de final temprano si la partida acaba antes de Feudal; la ausencia de recomendaciones se explica solo en general; cobertura visual parcial de los mensajes nuevos.
 - Pendientes tras GS-T nivel 2: ver «Progression Engine».
 - Dos errores de Pyright preexistentes en `api/tests/coach_fixtures.py:298` (`str | None` pasado donde se espera una ruta; uno por `__new__` y otro por `__init__`). Solo afectan a fixtures.
-- El análisis no consume aún tributos, murallas, bengalas ni patrones de actividad militar.
+- El análisis del producto no consume aún tributos, murallas, bengalas ni patrones de actividad militar. El laboratorio espacial sí usa las órdenes de muralla.
 
 ## Game State Engine (no implementado)
 Matriz y pruebas P1–P9, todas sin aprobar o sin ejecutar: [game_state_engine.md](../research/game_state_engine.md).
@@ -190,6 +191,7 @@ Matriz y pruebas P1–P9, todas sin aprobar o sin ejecutar: [game_state_engine.m
 - `analysis/spatial.py`: zonas de órdenes BUILD en un 1v1, señal de tower rush y geometría de amenaza (oro, piedra y campamentos más cercanos; presión territorial como hipótesis). Con un catálogo de esquema 4 del mismo build añade el alcance base como referencia.
 - `ingest/initial_objects.py` y `analysis/resources.py`: objetos iniciales desde la cabecera, depósitos, lado geométrico y relación con campamentos. Solo estado inicial.
 - `ingest/start_positions.py`: TC inicial; respaldo del anterior.
+- Versiones: `spatial.ALGORITHM_VERSION = 2`; modelo del mapa (`spatial_view`) 3; tabla de efectos de alcance y huella en `knowledge/overrides/range_effects.json` (build 188329).
 - Validado en 175278 / 67.2: oro, piedra, reliquias, aldeanos y TC con precisión y recall 1,0 en 9 partidas. Sin catálogo, **incompletos:** bayas 0,76, madera 0,84, pastoreo 0,38, caza 0,22 de recall. Con las categorías del esquema 4 (regresión descriptiva, no independiente): bayas, madera y pastoreo 1,0; caza 0,96 de recall y 0,88 de precisión.
 - Órdenes: `forward` 23/23 y 0 falsos entre 748 `home`; responder siempre `home` ya daba 97 %.
 - **68.9 / 188329 sin verificar.** Pendiente la comprobación del Product Owner con `scripts/spatial_report.py` (mapa HTML con deslizador; `--diagnose`).
