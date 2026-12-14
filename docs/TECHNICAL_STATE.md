@@ -217,6 +217,8 @@ El MAE de aldeanos **no superaba su criterio tal como se registró** (1,35; ped�
 
 **Desconocido:** órdenes no aceptadas, población viva, bloqueo, existencias por recurso, recolección, bajas, daño, combates y posiciones.
 
+**Pista sin validar (2026-12-14):** `SYNC` trae 11 valores por jugador y leemos 2. Una sonda exploratoria en 3 partidas expuestas (67.2) indica que la suma de IDs de instancia identifica qué objeto nace o desaparece cuando solo cambia uno (94 % y 76 %; cobertura 19 % y 12 %). Nada lo usa. Detalle y plan de validación: [revisión externa](research/external_technology_review.md).
+
 **Sin verificar:** 68.9 / 188329 (incluido el formato de cancelación), ELO fuera de 2100–2300 y mapas distintos de Arabia.
 
 | Componente futuro | Qué necesita |
@@ -267,7 +269,9 @@ El MAE de aldeanos **no superaba su criterio tal como se registró** (1,35; ped�
 | R2a historial local | C2b.5 y E2 |
 | R3 Coach v0 ampliado → R4 beta privada | Datos validados, privacidad y retención |
 | Activar el catálogo de esquema 4 | Decisión del Product Owner; ensayado en PI-1.1 |
-| Decidir cómo se miden las sugerencias de revisión con catálogo activo | Antes de PI-2 |
+| Decidir cómo se miden las sugerencias de revisión con catálogo activo (recomendado: Tactical sin catálogo) | Antes de activar el esquema 4 y de PI-2 |
+| Validar el estado observado por `SYNC` en laboratorio ([revisión externa](research/external_technology_review.md), §8) | Autorización del Product Owner |
+| Efectos verificados por civ desde el DAT (`genieutils-py`) | Autorización de dependencia y de lectura de la instalación |
 | Aplicar bonificaciones a cálculos | Verificación una a una y un encargo nuevo |
 | Comprobar lo espacial en 188329 | Product Owner: partida de referencia y otra |
 | Comprobar el informe de estado temporal v2 en 68.9 | Product Owner: una partida propia ([cómo](game_state_engine.md)). El informe v1 ya se ejecutó sin errores en una partida de 35:18 (comprobación funcional, no de precisión) |

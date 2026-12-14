@@ -33,6 +33,10 @@ Se elige por la **dificultad real del problema**, no por el número de archivos.
 - Si la mejor solución necesita dependencias, fuentes, permisos o infraestructura nuevos, se **presenta con su justificación**; no se descarta en silencio ni se incorpora sin autorización.
 - Siempre: referencias independientes, desarrollo separado de evaluación, baselines, métricas adecuadas, sensibilidad e incertidumbre, sin data leakage, reproducibilidad, compatibilidad por build y distinción entre observado, reconstruido, estimado e hipótesis. Un modelo más potente no sustituye la evidencia.
 
+## Reuse Before Build
+
+Antes de desarrollar un motor o componente significativo se comprueba si hay implementaciones públicas relevantes y se decide: adoptar, adaptar, reutilizar el algoritmo, usar de referencia, validar contra ellas, desarrollar o descartar. La comprobación es proporcional a la complejidad: no se exige en correcciones menores ni para lo ya estudiado (`research/` y [docs/research/](research/external_technology_review.md)). Se decide con lo que hace el código, no con el README, y se valoran la evidencia, la compatibilidad por build, la licencia del código y de los datos, la seguridad y el mantenimiento. Consultar código público no autoriza a ejecutarlo, instalarlo ni copiarlo.
+
 ## Autorización de bloque
 
 Un bloque funcional autorizado puede incluir diagnóstico, diseño técnico, implementación, delegación a Codex, pruebas, auditoría, corrección de defectos, documentación, commit e integración local. Cubre **solo lo que nombra**.
