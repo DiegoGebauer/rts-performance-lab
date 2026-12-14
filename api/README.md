@@ -90,7 +90,8 @@ de 8 MiB sin comprimir y usa el catálogo de producto de esquema 4 cuando coinci
 grabación. Una grabación incompleta queda en `unsupported` con motivo `incomplete_match`.
 
 La publicación requiere evidencia independiente y las comprobaciones registradas para el build y la
-versión de guardado. El registro empieza vacío. Con `RTSLAB_WEB_EXPERIMENTAL=1` las capacidades pendientes
+versión de guardado, y el mismo uso de catálogo con el que se evaluó la capacidad (las sugerencias de
+revisión sin él; la producción con él). El registro empieza vacío. Con `RTSLAB_WEB_EXPERIMENTAL=1` las capacidades pendientes
 se pueden consultar como `experimental`. El servidor aplica este filtro al leer.
 
 Una proyección ausente u obsoleta devuelve `not_computed`. Reenviar la grabación recalcula únicamente

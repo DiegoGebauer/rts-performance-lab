@@ -10,6 +10,16 @@ Check = Literal["E1", "E2", "P1-B", "P1-C", "P1-D"]
 Checks = Mapping[tuple[int, float], Set[Check]]
 CHECKS: Checks = {}
 
+# Configuración de catálogo con la que se evaluó cada capacidad. En la otra, la salida cambia (medido en PI-0)
+# y la evidencia no se traslada. Las capacidades ausentes dan la misma salida con y sin catálogo.
+EVALUATED_WITH_CATALOG: Mapping[CapabilityId, bool] = {
+    "tactical.review_suggestions": False,
+    "production.producers": True,
+    "production.ordered": True,
+    "production.estimates": True,
+    "production.population_capacity": True,
+}
+
 ORIGIN: Mapping[CapabilityId, tuple[Origin, tuple[Check, ...]]] = {
     "map.terrain": ("independent_sample", ("E1",)),
     "map.town_centers": ("independent_sample", ("E1",)),
@@ -29,7 +39,7 @@ ORIGIN: Mapping[CapabilityId, tuple[Origin, tuple[Check, ...]]] = {
 
 
 def capabilities(engine: Engine, build: int | None, save_version: float | None, start: Start | None,
-                 *, experimental: bool, checks: Checks | None = None) -> list[EngineCapability]:
+                 *, catalog: bool, experimental: bool, checks: Checks | None = None) -> list[EngineCapability]:
     registry = CHECKS if checks is None else checks
     confirmed = registry.get((build, save_version), frozenset()) if build is not None and save_version is not None else ()
     prefix = "map" if engine == "spatial" else engine
@@ -39,7 +49,8 @@ def capabilities(engine: Engine, build: int | None, save_version: float | None, 
             continue
         if start == "nomad" and engine in ("spatial", "tactical"):
             origin = "regression"
-        enabled = origin == "independent_sample" and all(check in confirmed for check in required)
+        enabled = (origin == "independent_sample" and EVALUATED_WITH_CATALOG.get(ident, catalog) == catalog
+                   and all(check in confirmed for check in required))
         result.append(EngineCapability(id=ident, state="enabled" if enabled else
                                        "experimental" if experimental else "gated"))
     return result

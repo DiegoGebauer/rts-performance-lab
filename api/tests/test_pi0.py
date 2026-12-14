@@ -383,18 +383,33 @@ class ProjectionTests(TestCase):
     def test_check_registry_and_nomad(self):
         for engine in ROUTES:
             with self.subTest(engine=engine):
-                default = capabilities(engine, BUILD, 68.9, None, experimental=False)
+                catalog = engine == "production"
+                default = capabilities(engine, BUILD, 68.9, None, catalog=catalog, experimental=False)
                 self.assertEqual({gate.state for gate in default}, {"gated"})
-                registered = capabilities(engine, BUILD, 68.9, None, experimental=True, checks=CHECKS)
+                registered = capabilities(engine, BUILD, 68.9, None, catalog=catalog, experimental=True,
+                                          checks=CHECKS)
                 self.assertIn("enabled", {gate.state for gate in registered})
                 self.assertIn("experimental", {gate.state for gate in registered})
-                unknown = capabilities(engine, None, 67.2, None, experimental=False, checks=CHECKS)
+                unknown = capabilities(engine, None, 67.2, None, catalog=catalog, experimental=False, checks=CHECKS)
                 self.assertEqual({gate.state for gate in unknown}, {"gated"})
-                nomad = capabilities(engine, BUILD, 68.9, "nomad", experimental=False, checks=CHECKS)
+                nomad = capabilities(engine, BUILD, 68.9, "nomad", catalog=catalog, experimental=False,
+                                     checks=CHECKS)
                 self.assertEqual("enabled" in {gate.state for gate in nomad}, engine == "production")
-        gates = capabilities("tactical", BUILD, 68.9, None, experimental=False, checks={(BUILD, 68.9): {"E1"}})
+        gates = capabilities("tactical", BUILD, 68.9, None, catalog=False, experimental=False,
+                             checks={(BUILD, 68.9): {"E1"}})
         self.assertEqual({gate.id for gate in gates if gate.state == "enabled"},
                          {"tactical.destinations", "tactical.contact"})
+
+    def test_evidence_does_not_transfer_to_another_catalog_configuration(self):
+        def enabled(engine, catalog):
+            gates = capabilities(engine, BUILD, 68.9, None, catalog=catalog, experimental=False, checks=CHECKS)
+            return {gate.id for gate in gates if gate.state == "enabled"}
+
+        self.assertEqual(enabled("tactical", False) - enabled("tactical", True), {"tactical.review_suggestions"})
+        self.assertEqual(enabled("production", False), set())
+        self.assertEqual(enabled("production", True),
+                         {"production.producers", "production.ordered", "production.population_capacity"})
+        self.assertEqual(enabled("spatial", False), enabled("spatial", True))
 
     def test_unidentified_producers_are_null_and_not_an_empty_list(self):
         replay = dict(engine_replay("complete"), events=[])

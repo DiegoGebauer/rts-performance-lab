@@ -32,7 +32,7 @@ def engine_view(repo: Repository, match_id: str, engine: Engine, config: Setting
         stored = None
 
     gates = capabilities(engine, build, save, stored.start if stored is not None else None,
-                         experimental=config.experimental)
+                         catalog=catalog_id is not None, experimental=config.experimental)
     if stored is not None and stored.status == "ok":
         try:
             if stored.payload is None or not 0 < stored.payload_bytes <= MAX_ENGINE_PAYLOAD:
