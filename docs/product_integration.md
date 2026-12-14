@@ -1,6 +1,6 @@
 # Integración de los motores en el producto
 
-2026-12-13; actualizado con PI-0 el 2026-12-14. Cómo llevar al frontend Next.js las capacidades que pasaron el [benchmark](benchmark_results.md). **PI-0 está implementado** ([encargo](tasks/pi_0.md)); la web y el Coach no han cambiado. PI-1 a PI-4 siguen siendo diseño.
+2026-12-13; actualizado con PI-0 y PI-1 el 2026-12-14. Cómo llevar al frontend Next.js las capacidades que pasaron el [benchmark](benchmark_results.md). **PI-0 y PI-1 están implementados** ([PI-0](tasks/pi_0.md), [PI-1](tasks/pi_1.md)); el Coach no ha cambiado. PI-2 a PI-4 siguen siendo diseño.
 
 ## Lo que condiciona el diseño
 | Hecho | Consecuencia |
@@ -100,6 +100,8 @@ Pasa a la interfaz normal con **1 en el formato de origen y 2 en el build del ju
 El mapa es lo único sin equivalente hoy. El laboratorio HTML (`tactical_map.html`) es referencia de interacción, no código a portar tal cual.
 
 Las sugerencias se redactan como «Review this moment», nunca como error ni como causa del resultado.
+
+**Como quedó PI-1:** el mapa es el último panel de Match Review y solo existe si alguna de sus capacidades es `experimental` o `enabled`; el modo se decide en la API, sin interruptor en la web. Data & Methodology añade «Map engines» con la misma condición. Los edificios se rotulan por número. La capa de contacto queda para PI-2.
 
 ## Orden incremental
 | Paso | Entrega | Criterio de aceptación | Necesita |

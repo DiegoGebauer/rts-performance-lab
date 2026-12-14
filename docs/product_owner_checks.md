@@ -35,6 +35,14 @@ Anota sí o no, fijado antes de mirar:
 | E1.5 | Tres producciones del Gantt: ¿ese edificio? | las 3 |
 | E1.6 | Capacidad estimada a los 10 y 20 min frente al juego | difiere 10 como mucho |
 
+Desde PI-1, E1.3 puede mirarse también en la web: arranca la API con `RTSLAB_WEB_EXPERIMENTAL=1`, sube la partida y abre «Match map» en Match Review, con el deslizador en 00:00.
+
+```powershell
+$env:RTSLAB_WEB_EXPERIMENTAL = "1"; .\run_web.bat
+```
+
+Si la API ya estaba abierta, cierra antes su ventana: el modo se lee al arrancar. Una partida subida antes de los motores pide volver a subirla.
+
 E1 es una **comprobación funcional**: una partida no mide precisión. Si E1.4 falla, no se activa nada y se investiga.
 
 ## E2
