@@ -93,6 +93,8 @@ La **carga manual se mantiene** como alternativa para partidas privadas o no dis
 | **R2d** | **Procesamiento automático**: cola de análisis de las partidas nuevas, con reanálisis versionado y sin duplicados | R2a; R2c (o carga manual) | Reutiliza el worker de la API; sin procesos en el equipo del jugador |
 | **V-R2** | **Investigación de viabilidad técnica y permisos de acceso** (separada de la implementación): fuentes, términos de uso, permisos escritos necesarios, límites de uso, privacidad y retención | — | Usa `research/official_sources_matrix.md` y `research/proposal_world_edge.md`. Su resultado decide si R2b y R2c existen y cómo; se registra como decisión |
 
+**V-R2 investigada el 2026-12-14** ([informe](research/online_sources_vr2.md)): metadatos y enlaces de grabación accesibles en la API comunitaria sin permiso de producto; ninguna fuente da estado de partida. Los cambios propuestos (informe, §12) **esperan tu decisión**.
+
 R2a no depende de V-R2 y puede avanzar sola. R2b y R2c no empiezan sin un resultado favorable de V-R2 y la autorización correspondiente (W5).
 
 ## P0: antes de ampliar

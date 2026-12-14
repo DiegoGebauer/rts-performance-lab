@@ -1,5 +1,7 @@
 # Fuentes oficiales y autorizadas: matriz de acceso (2026-12-09)
 
+> **Actualizado el 2026-12-14 por [V-R2](online_sources_vr2.md)**, que sí consultó la API comunitaria: cambia la fila 4 y matiza la conclusión 1.
+
 **No es asesoría legal.** Pregunta: qué datos de AoE2 podemos obtener oficialmente y bajo qué condiciones se pueden automatizar y usar en un **producto comercial** (micro-SaaS web). Complementa `research/licensing.md` y `research/future_state_reconstruction.md` (no se repiten). Decisión de producto del 2026-12-09: sin instalación, sin memoria del juego, sin inyección, sin capturas, sin monitorización del equipo, sin credenciales de Steam/Microsoft, sin asistencia en vivo, respeto a la privacidad de los jugadores, solo fuentes y métodos autorizados, análisis posterior a la partida.
 
 ## 1. Cómo se leyó y qué grado tiene cada afirmación
@@ -42,7 +44,7 @@ No se usó ningún identificador personal, credencial ni acceso con sesión inic
 | 1 | **Carga manual** de un `.aoe2record` que el jugador ya tiene (su carpeta de replays) | sí: es su archivo | sí, ya funciona | **No aclarado.** No hallé una cláusula que lo prohíba ni una que lo autorice. [H] El riesgo principal no es el archivo sino los **datos personales de los rivales** que contiene y el contenido del juego que mostramos | **MVP.** Con diseño de privacidad (§6) y revisión legal antes de cobrar |
 | 2 | **Descarga manual desde Stats** por el propio jugador (botón oficial) y posterior carga a nuestra web | sí, con su sesión | sí | Es el flujo oficial del jugador; subirlo a un tercero cae en el caso 1 | Se **documenta** como forma de obtener el archivo, sin automatizar |
 | 3 | **Automatizar** la descarga desde Stats (scraping o sesión del usuario) | no: requiere inicio de sesión | sí, con credenciales | **No**: choca con 3.a.vi y con el principio de no pedir credenciales | **Descartada** |
-| 4 | API comunitaria de World's Edge (listado de partidas y clasificaciones, documentada por LibreMatch; su propio README declara que el endpoint de partidas en curso exige Steam) | sin autenticación en parte de los endpoints [C] | sí [C] | **Sin autorización documentada.** [C] no equivale a permiso | **No usar** hasta tener autorización escrita. Candidata si Microsoft/World's Edge la concede |
+| 4 | API comunitaria de World's Edge (listado de partidas y clasificaciones, documentada por LibreMatch; su propio README declara que el endpoint de partidas en curso exige Steam) | sin autenticación en parte de los endpoints [C] | sí [C] | **Sin licencia ni condiciones para terceros.** Una nota oficial de 2023 retira el inicio de sesión de `/community/` | **2026-12-14:** investigación sí; beta gratuita condicionada a tu decisión; producto de pago no sin permiso escrito ([V-R2](online_sources_vr2.md) §10) |
 | 5 | gRPC / API privada del juego | no | sí, por ingeniería inversa | no | **Descartada** (ya decidido) |
 | 6 | Sitios de terceros (AoE2 Insights, aoestats, AoEBuddy…) | sí | sí | sus propios términos, no leídos en esta sesión; no son fuente autorizada para nosotros | **No integrar** sin acuerdo escrito con cada uno |
 | 7 | CaptureAge / `.caderec` | cliente propio | solo desde su cliente | sus términos prohíben ingeniería inversa y uso comercial no previsto (leídos antes) | **Fuera** del producto. SAGE usó `.caderec` con permiso escrito de CaptureAge: **no se extiende a nosotros** |
@@ -67,7 +69,7 @@ No se usó ningún identificador personal, credencial ni acceso con sesión inic
 - **Esto cambia el modelo actual**, que guarda nombres reales de los jugadores en el JSON local. Es trabajo previo a cualquier beta con terceros (ver `docs/web_architecture.md`, W2).
 
 ## 7. Conclusión
-1. **No existe, que yo haya encontrado, acceso oficial automatizable ni programa para desarrolladores.** Lo oficial es: el jugador descarga su replay a mano desde Stats (con su cuenta) o usa su carpeta local.
+1. **No existe, que yo haya encontrado, programa para desarrolladores ni permiso de uso** (la API comunitaria responde sin autenticación, sin condiciones publicadas). Lo oficial es: el jugador descarga su replay a mano desde Stats (con su cuenta) o usa su carpeta local.
 2. **La carga manual es la única vía hoy sin autorización adicional pendiente**, y aun así su uso comercial no está aclarado por escrito: necesita revisión legal.
 3. **El bloqueo comercial real es de contenido, no técnico:** las reglas de Microsoft exigen permiso para un negocio comercial que use Game Content y dicen que no se ha concedido a nadie. Hasta que se aclare, el producto de pago debe llevar texto propio, arte propio y cifras validadas, y **la beta privada debe ser gratuita**.
 4. Ninguna integración automática se implementa. La propuesta de contacto está preparada y sin enviar.
