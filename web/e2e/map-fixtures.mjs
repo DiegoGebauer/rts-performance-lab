@@ -71,7 +71,7 @@ const destination = (seq, seconds, player, action, point) =>
 const tactical = {
   ...gatedTactical, status: "ok",
   capabilities: tacticalIds.map((id) => ({ id, state: "experimental" })),
-  limitations: ["ordered_destinations_only"],
+  limitations: ["catalog_unavailable", "ordered_destinations_only"],
   data: {
     destinations: [
       destination(10, 842, 1, "ATTACK_GROUND", [17, 14]),

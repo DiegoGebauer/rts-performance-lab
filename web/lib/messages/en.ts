@@ -455,7 +455,7 @@ export const mapText = {
   end: "End tile",
   version: "Engine version",
   configuration: "Configuration",
-  noCatalog: "Unavailable",
+  noCatalog: "Unavailable", noCatalogByDesign: "Not used by design",
   status: "Status",
   layer: {
     "map.terrain": "Terrain",
@@ -529,5 +529,10 @@ const mapLimits = {
 
 export const mapReasonMessage = (code: string | null) =>
   lookup(mapReasons, code ?? "", "The reason is unknown.");
-export const mapLimitationMessage = (code: string) =>
-  lookup(mapLimits, code, "The engine reports an additional limitation.");
+// Tactical se calcula siempre sin catálogo: para él no es una carencia.
+const tacticalLimits = {
+  ...mapLimits,
+  catalog_unavailable: "Tactical destinations run without a game catalog by design.",
+};
+export const mapLimitationMessage = (code: string, engine: "spatial" | "tactical" = "spatial") =>
+  lookup(engine === "tactical" ? tacticalLimits : mapLimits, code, "The engine reports an additional limitation.");

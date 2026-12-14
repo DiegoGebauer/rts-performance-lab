@@ -210,6 +210,10 @@ test("Data & Methodology shows provenance, visible gates and translated limitati
   await engines.getByText("Spatial map · Limitations").click();
   await expect(engines.getByText("Effective range is unknown.")).toBeVisible();
   await expect(engines.getByText("effective_range_unknown")).toHaveCount(0);
+  await expect(engines.getByText("Not used by design")).toBeVisible();
+  await engines.getByText("Tactical destinations · Limitations").click();
+  await expect(engines.getByText("Tactical destinations run without a game catalog by design.")).toBeVisible();
+  await expect(engines.getByText("A compatible catalog is unavailable.")).toHaveCount(0);
 });
 
 for (const width of [390, 1366, 1920]) {

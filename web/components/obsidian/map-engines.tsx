@@ -80,7 +80,7 @@ export function EngineLimitations({ response }: { response: EngineResponse }) {
   const visible = new Set(visibleCapabilities(response).map(({ id }) => id));
   const limits = new Set(response.limitations.flatMap((code) => {
     const layer = layerLimit[code];
-    return !layer || visible.has(layer) ? [mapLimitationMessage(code)] : [];
+    return !layer || visible.has(layer) ? [mapLimitationMessage(code, response.engine)] : [];
   }));
   return limits.size > 0 && <details className="method">
     <summary>{response.engine === "spatial" ? t.spatial : t.tactical} · {t.limitations}</summary>
@@ -95,7 +95,7 @@ export function EngineFacts({ response }: { response: EngineResponse }) {
       <div><dt>{en.engine}</dt><dd>{response.engine}</dd></div>
       <div><dt>{t.version}</dt><dd>{response.engine_version}</dd></div>
       <div><dt>{t.configuration}</dt><dd>{response.configuration}</dd></div>
-      <div><dt>{en.catalog}</dt><dd>{response.catalog_id ?? t.noCatalog}</dd></div>
+      <div><dt>{en.catalog}</dt><dd>{response.catalog_id ?? (response.engine === "tactical" ? t.noCatalogByDesign : t.noCatalog)}</dd></div>
       <div><dt>{t.status}</dt><dd>{t.result[response.status]}</dd></div>
       {visibleCapabilities(response).map(({ id, state }) => <div key={id}>
         <dt>{t.layer[id]}</dt><dd>{t.state[state]}</dd>

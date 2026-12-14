@@ -91,3 +91,10 @@ test("unknown reason and limitation codes have generic copy", () => {
   assert.equal(mapLimitationMessage("unknown_limitation"), "The engine reports an additional limitation.");
 });
 
+test("a missing catalog reads as a gap for the map and as design for tactical", () => {
+  assert.equal(mapLimitationMessage("catalog_unavailable", "spatial"), "A compatible catalog is unavailable.");
+  assert.equal(mapLimitationMessage("catalog_unavailable", "tactical"),
+    "Tactical destinations run without a game catalog by design.");
+  assert.equal(mapLimitationMessage("ordered_destinations_only", "tactical"), "Destinations come from recorded orders.");
+});
+
