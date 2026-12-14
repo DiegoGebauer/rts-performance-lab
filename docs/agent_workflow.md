@@ -6,7 +6,7 @@ Se trabaja por **bloques funcionales completos** (decisión del usuario, 2026-12
 
 | Quién | Qué |
 |---|---|
-| ChatGPT | Arquitectura estratégica, dirección de producto, investigación externa, Ciencia de Datos y diseño de incrementos. Consulta el repositorio privado en GitHub |
+| ChatGPT | Arquitectura estratégica, dirección de producto, investigación externa, Ciencia de Datos y diseño de incrementos. Consulta el repositorio en GitHub |
 | Claude Code | Arquitectura técnica, orquestación, correcciones menores, auditoría e integración |
 | Codex | Implementación, pruebas y diagnóstico, con el modelo y esfuerzo de la sección siguiente |
 
@@ -51,10 +51,10 @@ Decisión del usuario, 2026-12-13.
 
 **Contexto entre Claude Code, Codex y ChatGPT.** `docs/TECHNICAL_STATE.md` es el documento principal del estado vigente y el punto de entrada de ChatGPT, que consulta los demás en GitHub según necesidad. Al cerrar cada bloque funcional se actualizan en él estado técnico, capacidades, versiones, validaciones, limitaciones, commits y próximos pasos, y los demás documentos solo cuando cambian arquitectura, metodología, prioridades o producto. No se duplica documentación ni se recorta información técnica para acortarla. Sin acceso remoto, al Product Owner se le indican solo los archivos que deba reemplazar (por norma, `TECHNICAL_STATE.md`).
 
-**GitHub.** Al cerrar un bloque auditado y autorizado, Claude puede publicar con push normal la rama `feature/alpha-03-p0` en `origin` (repositorio privado `DiegoGebauer/rts-performance-lab`). Antes de cada push:
+**GitHub.** Al cerrar un bloque auditado y autorizado, Claude puede publicar con push normal la rama `feature/alpha-03-p0` en `origin` (repositorio `DiegoGebauer/rts-performance-lab`, **público** desde el 2026-12-14 por decisión del usuario). Lo publicado queda visible al instante y no se puede retirar con seguridad, así que la revisión es previa al push:
 
-1. `origin` es ese repositorio y sigue privado (`gh repo view --json visibility`).
-2. Se revisan los commits que se van a transmitir (`git log HEAD --not --remotes=origin`), no solo el árbol final: sin grabaciones, datasets, catálogos restringidos, iconos del juego, credenciales, configuración privada ni datos personales de jugadores; las capturas, solo sintéticas.
+1. `origin` es ese repositorio.
+2. Se revisan los commits que se van a transmitir (`git log HEAD --not --remotes=origin`), no solo el árbol final: sin grabaciones, datasets, catálogos restringidos, iconos del juego, credenciales, configuración privada, datos personales (tampoco nicks, identificadores de partida ni rutas de usuario) ni texto o código de terceros sin licencia compatible; las capturas, solo sintéticas.
 3. Las exclusiones de Git siguen cubriendo esas categorías.
 
 Si algo falla se detiene **solo** la sincronización y se informa; el historial no se reescribe sin autorización. Nunca: push o merge a `main`, force push, cambios de visibilidad, cambios en el PR #1, publicar datos restringidos ni usar credenciales fuera de los mecanismos habituales de Git. Otra rama requiere autorización. Codex no tiene red ni hace operaciones remotas.

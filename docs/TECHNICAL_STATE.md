@@ -5,7 +5,7 @@ Actualizado: 2026-12-14. Contrastado con el repositorio local; los resultados de
 ## Rama e integración
 | Elemento | Estado |
 |---|---|
-| Rama activa | `feature/alpha-03-p0`, con los commits de la fase 0.3 por delante de `main`; se publica en `origin` (repositorio privado) al cerrar cada bloque auditado |
+| Rama activa | `feature/alpha-03-p0`, con los commits de la fase 0.3 por delante de `main`; se publica en `origin` (repositorio público desde el 2026-12-14, sin licencia) al cerrar cada bloque auditado |
 | Último commit de código | PI-1.1 (`f987b54`): mapa semántico, nombres, líneas de mejora, Strategy 4, Coach 4 e invalidación por catálogo; antes, PI-1 (`87c9b39`) y PI-0 (`dd5fb7c`, `a453488`) |
 | Integraciones recientes | C2b.5a en `1b40afc`, C2b.5b en `c4a3730`, GS-T nivel 2 en `8632dfc`, #27 en `8e26ae4`, PoC espacial en `85272fa`, recursos y mapa en `eab46f5`, Knowledge esquema 4 en `c3fc248`, espacial fase 3 en `d908cfd`, Game State fase 1 en `ee7522f` |
 | `main` | `f8a6503`, baseline de Alpha 0.1, igual que `origin/main` |

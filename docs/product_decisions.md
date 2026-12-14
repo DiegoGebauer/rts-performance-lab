@@ -9,7 +9,7 @@
 7. gRPC descartado como dependencia por ahora. Visión computacional: línea experimental.
 8. Objetivo futuro: RAG y coaching multiagente (sin implementar).
 9. Alpha 0.2 está aprobada pero **no implementada**; se arranca tras consolidar el repositorio.
-10. El repositorio es privado; no tiene licencia abierta.
+10. El repositorio es público desde el 2026-12-14 para compartir el desarrollo (antes privado); no tiene licencia abierta.
 
 ## Añadidas el 2026-12-08
 11. Se mantiene la iconografía actual de Age II **solo** para el prototipo local, con las restricciones de `research/licensing.md`.

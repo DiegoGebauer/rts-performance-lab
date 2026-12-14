@@ -81,7 +81,7 @@ Análisis completo en [licensing.md](../research/licensing.md) (no es asesoría 
 - Las grabaciones originales solo se leen. Las subidas son entradas no confiables y el archivo subido se borra al terminar el análisis.
 - Los nombres de jugadores se ven solo en localhost y se guardan solo en la base local (decisión 59); fuera de Git, logs, fixtures y servicios externos.
 - Los agentes no abren grabaciones privadas sin autorización expresa para cada caso.
-- El repositorio es privado y sin licencia declarada.
+- El repositorio es público desde el 2026-12-14 y sigue sin licencia declarada.
 
 ## Validación de producto más reciente
 **Evaluación cualitativa aportada por el usuario; no verificada automáticamente.** No se accedió a la grabación.

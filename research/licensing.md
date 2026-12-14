@@ -28,7 +28,7 @@ Las reglas de Xbox incluyen restricciones sobre ingeniería inversa de assets y 
 ## Actualización Fase 2C (2026-12-06; metadatos instalados en `.venv`, no asesoría legal)
 - Dependencias directas: mgz 1.8.51 y construct 2.8.16 MIT · tabulate 0.10.0 **MIT** (los metadatos instalados ya lo declaran) · streamlit 1.68.0 Apache-2.0 · pandas, numpy, altair: BSD · **aocref 2.0.42: sin licencia declarada** (se instala vía pip; no se redistribuye; aclararlo antes de empaquetar o publicar).
 - Transitivas destacables: certifi 2026.11.20 (MPL-2.0, sin modificar); pillow, protobuf y otras con licencias permisivas. Ninguna AGPL/GPL detectada en la lista instalada (revisión de metadatos, no de texto de licencia).
-- Repositorio: privado y **sin licencia**; no se añade ninguna sin aprobación. Sin licencia, compartir con un colaborador requiere acuerdo expreso entre las partes.
+- Repositorio: **público desde el 2026-12-14 y sin licencia**; no se añade ninguna sin aprobación. GitHub permite verlo y bifurcarlo, sin conceder otros derechos; para colaborar sigue haciendo falta un acuerdo expreso entre las partes. No incluye grabaciones, catálogos ni assets del juego.
 - Datos del juego (nombres, costes, tiempos, iconos): las reglas de contenido de Microsoft siguen sin leerse íntegras. No se versionan imágenes ni iconos del juego. La futura KB (`aoe2techtree` candidata) exige verificar licencia, procedencia y build.
 - No se incorpora código de terceros copiado (Squire MIT: solo ideas; AOE2TCIdleTime sin licencia: no copiar; delta-play-replay AGPL: no usar).
 - Información personal: los inventarios con rutas/IDs quedaron en `research/_local/` (ignorado); `research/replay_inventory.md` es versión sanitizada.
