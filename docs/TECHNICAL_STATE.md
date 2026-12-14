@@ -1,12 +1,12 @@
 # RTS Performance Lab: estado técnico
 
-Actualizado: 2026-12-13. Contrastado con el repositorio local; los resultados de pruebas y validaciones son los del último bloque funcional (ver «Estado de las pruebas»). No se abrieron grabaciones privadas. Producto: [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md). Plan: [ROADMAP.md](../ROADMAP.md). Agentes: [agent_workflow.md](agent_workflow.md).
+Actualizado: 2026-12-14. Contrastado con el repositorio local; los resultados de pruebas y validaciones son los del último bloque funcional (ver «Estado de las pruebas»). No se abrieron grabaciones privadas. Producto: [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md). Plan: [ROADMAP.md](../ROADMAP.md). Agentes: [agent_workflow.md](agent_workflow.md).
 
 ## Rama e integración
 | Elemento | Estado |
 |---|---|
 | Rama activa | `feature/alpha-03-p0`, con los commits de la fase 0.3 por delante de `main`; se publica en `origin` (repositorio privado) al cerrar cada bloque auditado |
-| Último commit de código | Correcciones tras el benchmark (`5aae8a6`): motores experimentales, sin conectar; último cambio visible en el producto: `8e26ae4` (#27) |
+| Último commit de código | PI-0 (`dd5fb7c`, `a453488`): motores en la API tras puertas, sin interfaz; último cambio visible en la web: `8e26ae4` (#27) |
 | Integraciones recientes | C2b.5a en `1b40afc`, C2b.5b en `c4a3730`, GS-T nivel 2 en `8632dfc`, #27 en `8e26ae4`, PoC espacial en `85272fa`, recursos y mapa en `eab46f5`, Knowledge esquema 4 en `c3fc248`, espacial fase 3 en `d908cfd`, Game State fase 1 en `ee7522f` |
 | `main` | `f8a6503`, baseline de Alpha 0.1, igual que `origin/main` |
 | Alpha 0.2 | `feature/alpha-02-ui` (`611b8e9`, publicada). PR #1 abierto según ROADMAP; no se consultó GitHub |
@@ -126,10 +126,13 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 - Versiones: API `1`, **contrato `5`** (añade la sección `progression`), formato almacenado `3`, esquema de resultado `4`, motor `alpha-0.2` (etiqueta sin actualizar).
 - Endpoints: `POST /api/uploads`, `GET /api/jobs/{id}`, `GET /api/matches/{id}` y `/build-order`, identidad y perfil, iconos locales (solo loopback), `health`, `version`.
 - `investment`, `review`, `strategy` y `progression` se calculan en cada lectura. Análisis con firma antigua: `409 outdated_analysis` (hay que volver a subir).
-- SQLite en `data/web/`: partidas, trabajos, ajustes, participantes, identidad, build order y órdenes de inversión.
+- SQLite en `data/web/`: partidas, trabajos, ajustes, participantes, identidad, build order, órdenes de inversión y `engine_results` (tabla nueva, no destructiva).
 - Límites por defecto: 25 MiB por archivo, 60 s y 1 GiB por análisis, cabecera descomprimida de 64 MiB.
 - Identidad: perspectiva de la grabación o selección manual; el perfil se recuerda como HMAC.
-- Contrato en `api/openapi.json`; tipos web generados. Guía: [api/README.md](../api/README.md).
+- **Motores (PI-0):** Spatial, Tactical y Game State se ejecutan al subir, cada uno en su subproceso aislado (30 s y 1 GiB), después de guardar el análisis principal. `GET /api/matches/{id}/map`, `/tactical` y `/production` sirven sus proyecciones. Un fallo deja solo esa sección en `failed`. `RTSLAB_WEB_ENGINES=0` los desactiva.
+- **Puertas:** ninguna capacidad está habilitada (el registro de comprobaciones está vacío); `RTSLAB_WEB_EXPERIMENTAL=1` las muestra marcadas. Cada una solo puede habilitarse con el mismo uso de catálogo con el que se evaluó.
+- Volver a subir una grabación ya analizada ejecuta solo los motores ausentes, obsoletos o fallidos.
+- Contrato en `api/openapi.json` (PI-0 solo añade rutas y componentes); los tipos web aún no incluyen las rutas nuevas (`npm run gen:api`, PI-1). Guía: [api/README.md](../api/README.md).
 - El laboratorio usa otra persistencia: JSON en `data/app/results/` y CSV en `data/processed/`.
 
 ## Frontend
@@ -153,14 +156,15 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 Sin demostrar: equivalencia entre los builds 175278 y 188329, validez para 800–1600 de ELO, precisión de S1 y del Coach. SAGE es referencia experimental y vive fuera de Git en `data/external/`.
 
 ## Estado de las pruebas
-Resultados del bloque de correcciones tras el benchmark (2026-12-13):
+Resultados de PI-0 (2026-12-14):
 
 | Suite | Resultado | Registro |
 |---|---|---|
-| Núcleo | 390 ejecutadas, 5 omitidas, sin fallos (en el worktree) | Correcciones tras el benchmark |
-| API | 59 ejecutadas, 4 omitidas, sin fallos (sin cambios ni nueva ejecución; no importa los módulos modificados) | Tactical algoritmo 2 |
-| Web | Sin cambios web ni nueva ejecución. Unitarias 28 pasan (#27); typecheck, lint y e2e: último resultado en GS-T nivel 2 (e2e 36 pasan, 1 omitida) | #27 y GS-T nivel 2 |
-| Pyright | `src`, `tests` y `scripts`: 109 en la base y 109 ahora, 0 nuevos. `api` no cambió (3 preexistentes, #27) | Correcciones tras el benchmark |
+| Núcleo | 390 ejecutadas, 5 omitidas, sin fallos (en el worktree) | PI-0 |
+| API | 71 ejecutadas en `.venv-web`, 4 de paridad omitidas que pasan en `.venv`; sin fallos | PI-0 |
+| Web | Sin cambios web ni nueva ejecución. Unitarias 28 pasan (#27); typecheck, lint y e2e: último resultado en GS-T nivel 2 (e2e 36 pasan, 1 omitida; usa una API simulada) | #27 y GS-T nivel 2 |
+| Pyright | `src`, `tests` y `scripts`: 109, igual que la base. `api`: 3 preexistentes, 0 nuevos | PI-0 |
+| Motores en la API, 30 muestras públicas | Subproceso aislado: máximo 3,1 s y 110 MB por motor; 91 KB comprimidos por partida; respuesta máxima 870 KB; 0 fallos; 29 `ok` y 1 `incomplete_match`; Tactical y Game State iguales al motor directo | PI-0 |
 
 - El núcleo se ejecuta en el worktree o en una copia limpia, nunca en el repositorio principal. Las pruebas con partidas reales se omiten salvo `RTSLAB_ALLOW_PRIVATE_RECORDINGS=1`, que solo define el usuario.
 - Dos pruebas de Streamlit fallan en el entorno local con assets y datos reales (decisión 43).
@@ -170,6 +174,7 @@ Resultados del bloque de correcciones tras el benchmark (2026-12-13):
 - Cabecera propia atada a 68.9: un parche puede degradar el análisis (E5, compatibilidad por build, pendiente).
 - Versionado y reanálisis parcial (E2): hay firmas en la web, pero el catálogo no entra en ellas.
 - Persistencia duplicada entre web y laboratorio. Sin CI ni `pyproject.toml`.
+- PI-0: el catálogo no forma parte de la identidad de una proyección (activarlo no recalcula lo guardado); sin catálogo de esquema 4 la producción no estima tipos en parte de los edificios ni capacidad; los límites por `rlimit` (no Windows) no se han ejecutado; el análisis de una subida puede alargarse hasta 90 s si los tres motores agotan su plazo.
 - `aocref` sin licencia: sustituir antes de distribuir o comercializar.
 - Defectos abiertos de las pruebas reales ([backlog C2b.5](tasks/c2b_5_estabilizacion_backlog.md)): #15–#26 y #28–#36. El #27 está corregido, pendiente de validación funcional.
 - Calidad de datos del Knowledge Engine: resuelta en el esquema 4, pendiente de activar. Sigue: huella de edificios desconocida, efectos de tecnologías y bonificaciones sin ejecutar, y fuentes que derivan del mismo DAT (no hay validación independiente en 188329).
@@ -178,8 +183,8 @@ Resultados del bloque de correcciones tras el benchmark (2026-12-13):
 - Dos errores de Pyright preexistentes en `api/tests/coach_fixtures.py:298` (`str | None` pasado donde se espera una ruta; uno por `__new__` y otro por `__init__`). Solo afectan a fixtures.
 - El análisis del producto no consume aún tributos, murallas, bengalas ni patrones de actividad militar. El laboratorio espacial sí usa las órdenes de muralla.
 
-## Game State Engine (experimental y sin conectar)
-`analysis/game_state_v3.py`, **algoritmo 3** (cotas inferiores; el informe de laboratorio lo usa por defecto) sobre las colas de `game_state_v2.py`; los algoritmos 1 y 2 se conservan como baseline. Contrato, resultados y límites: [game_state_engine.md](game_state_engine.md). No lo consume la API, la web, Strategy, Investment, Idle TC ni el Coach.
+## Game State Engine (experimental; en la API tras puertas, sin interfaz)
+`analysis/game_state_v3.py`, **algoritmo 3** (cotas inferiores; el informe de laboratorio lo usa por defecto) sobre las colas de `game_state_v2.py`; los algoritmos 1 y 2 se conservan como baseline. Contrato, resultados y límites: [game_state_engine.md](game_state_engine.md). La API guarda una proyección (`/production`); no lo consume la web, Strategy, Investment, Idle TC ni el Coach.
 
 | Capacidad | Evidencia | Evaluación (9 partidas SAGE 175278) |
 |---|---|---|
@@ -209,8 +214,8 @@ El MAE de aldeanos **no superaba su criterio tal como se registró** (1,35; ped�
 | Recursos | Solo una cota inferior débil, por medir (P6) |
 | Bajas, daño, combates | Fuente autorizada o simulación; sin vía actual |
 
-## Tactical Intelligence (experimental y sin conectar)
-`analysis/tactical.py`, `tactical_review.py` y `military.py` (**algoritmo 2**; reglas de entidad 2 opcionales como algoritmo 3), `ingest/unit_commands.py`, laboratorio `scripts/tactical_report.py`. Contrato `tactical.experimental/1`, resultados y límites: [tactical_engine.md](tactical_engine.md). No lo consume la API, la web ni el Coach.
+## Tactical Intelligence (experimental; en la API tras puertas, sin interfaz)
+`analysis/tactical.py`, `tactical_review.py` y `military.py` (**algoritmo 2**; reglas de entidad 2 opcionales como algoritmo 3), `ingest/unit_commands.py`, laboratorio `scripts/tactical_report.py`. Contrato `tactical.experimental/1`, resultados y límites: [tactical_engine.md](tactical_engine.md). La API guarda una proyección (`/tactical`); no lo consume la web ni el Coach.
 
 | Capacidad | Evaluación (9 partidas SAGE 175278) | Veredicto |
 |---|---|---|
@@ -228,7 +233,7 @@ El MAE de aldeanos **no superaba su criterio tal como se registró** (1,35; ped�
 **Sin verificar:** 68.9 / 188329. Admitidos `SPECIAL` con byte 26 = 1 (significado desconocido) y el inicio Nomad, medidos solo en partidas expuestas.
 
 ## Análisis espacial
-**Experimental, integrado y sin conectar** a la API, la web, Strategy ni el Coach: PoC (`85272fa`), reconstrucción de recursos (`eab46f5`) y fase 3 (`d908cfd`; 2026-12-13). Contrato: [spatial_engine.md](spatial_engine.md). Resultados y límites del PoC y los recursos: [estudio](../research/spatial_intelligence_feasibility.md), §12–§16; de la fase 3: `spatial_engine.md`.
+**Experimental**; la API guarda una proyección (`/map`) y no lo consume la web, Strategy ni el Coach: PoC (`85272fa`), reconstrucción de recursos (`eab46f5`) y fase 3 (`d908cfd`; 2026-12-13). Contrato: [spatial_engine.md](spatial_engine.md). Resultados y límites del PoC y los recursos: [estudio](../research/spatial_intelligence_feasibility.md), §12–§16; de la fase 3: `spatial_engine.md`.
 - `analysis/spatial.py`: zonas de órdenes BUILD en un 1v1, señal de tower rush y geometría de amenaza (oro, piedra y campamentos más cercanos; presión territorial como hipótesis). Con un catálogo de esquema 4 del mismo build añade el alcance base como referencia.
 - `ingest/initial_objects.py` y `analysis/resources.py`: objetos iniciales desde la cabecera, depósitos, lado geométrico y relación con campamentos. Solo estado inicial.
 - `ingest/start_positions.py`: TC inicial; respaldo del anterior.
@@ -253,7 +258,8 @@ El MAE de aldeanos **no superaba su criterio tal como se registró** (1,35; ped�
 | Aplicar bonificaciones a cálculos | Verificación una a una y un encargo nuevo |
 | Comprobar lo espacial en 188329 | Product Owner: partida de referencia y otra |
 | Comprobar el informe de estado temporal v2 en 68.9 | Product Owner: una partida propia ([cómo](game_state_engine.md)). El informe v1 ya se ejecutó sin errores en una partida de 35:18 (comprobación funcional, no de precisión) |
-| Integrar en el producto ([diseño](product_integration.md)): PI-0 y PI-1 | Autorización (cambia API y contrato) |
+| PI-1: mapa y destinos tras la puerta experimental ([diseño](product_integration.md)) | Autorización. Incluye regenerar `web/lib/api-types.ts` |
+| Invalidar proyecciones al activar o cambiar el catálogo | Antes de habilitar capacidades de producción |
 | Comprobaciones del Product Owner, en orden | [product_owner_checks.md](product_owner_checks.md) |
 | Muestra independiente nueva para cotas v3, reglas de entidad 2, Nomad y revisión sobre `hostile_target/1` | Autorización de descarga y criterios fijados antes |
 | Tactical: etiquetado de momentos | Product Owner ([protocolo](tactical_labeling.md)) |

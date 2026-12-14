@@ -1,6 +1,6 @@
-# Integración de los motores en el producto (diseño, sin implementar)
+# Integración de los motores en el producto
 
-2026-12-13. Cómo llevar al frontend Next.js las capacidades que pasaron el [benchmark](benchmark_results.md). No cambia la API, la web ni el Coach: es el plan para un encargo posterior.
+2026-12-13; actualizado con PI-0 el 2026-12-14. Cómo llevar al frontend Next.js las capacidades que pasaron el [benchmark](benchmark_results.md). **PI-0 está implementado** ([encargo](tasks/pi_0.md)); la web y el Coach no han cambiado. PI-1 a PI-4 siguen siendo diseño.
 
 ## Lo que condiciona el diseño
 | Hecho | Consecuencia |
@@ -13,9 +13,9 @@
 
 ## Flujo
 ```
-upload → subproceso: análisis actual ──→ matches (como hoy)
-                    └→ por cada motor, aislado: spatial · tactical · production
-                                                └→ engine_results
+upload → subproceso: análisis actual ──→ matches (se guarda antes que nada)
+         └→ un subproceso por motor: spatial · tactical · production
+                                      └→ engine_results
 GET /api/matches/{id}            contrato 5, sin cambios
 GET /api/matches/{id}/map        terreno, TC, recursos iniciales, construcciones ordenadas
 GET /api/matches/{id}/tactical   sugerencias, contacto, destinos, grupos
@@ -30,29 +30,30 @@ Tabla nueva `engine_results`:
 
 | Columna | Contenido |
 |---|---|
-| `match_id`, `engine` | Clave, junto con `engine_version` |
-| `engine_version`, `configuration` | p. ej. `tactical` `2`, `hostile_target/1+review/1` |
-| `build`, `save_version`, `catalog_id` | Con qué se calculó |
+| `match_id`, `engine` | Clave |
+| `engine_version`, `configuration`, `payload_version` | Identidad; p. ej. `tactical` `2`, `hostile_target/1+review/1`, `1` |
+| `build`, `save_version`, `catalog_id`, `start` | Con qué se calculó |
 | `status`, `reason` | Ver estados |
 | `payload` | JSON comprimido; `NULL` si no hay resultado |
 
-- Se escribe en la misma transacción que la partida y se borra con ella.
-- Si el motor vigente es posterior al guardado, se responde `not_computed` con `reason="reupload_required"`: sin la grabación no se puede recalcular.
+- Se escribe después de confirmar la partida, para que un motor no pueda impedir guardarla, y se borra con ella.
+- Si la identidad guardada no es la vigente, se responde `not_computed` con `reason="reupload_required"`: sin la grabación no se puede recalcular. Volver a subirla ejecuta solo los motores ausentes, obsoletos o fallidos.
+- El catálogo no forma parte de la identidad: activarlo no recalcula lo guardado. Pendiente antes de habilitar capacidades que dependen de él.
 - El resultado es determinista, así que la fila **es** la caché; no hace falta otra.
-- El tamaño del contrato táctico se mide en PI-0 antes de fijar límites de transporte (hoy 5 MiB comprimidos y 32 MiB expandidos).
+- Medido en PI-0 (30 muestras públicas): proyección máxima 899 KB sin comprimir y 91 KB comprimidos por partida, con un tope de 8 MiB por motor.
 
 ## Contrato de cada sección
 ```json
 {"engine": "tactical", "engine_version": 2, "configuration": "hostile_target/1+review/1",
  "build": 188329, "save_version": 68.9, "catalog_id": null,
- "status": "ok", "reason": null, "capability": "unverified_build",
+ "status": "ok", "reason": null, "capabilities": [{"id": "tactical.contact", "state": "experimental"}],
  "limitations": ["ordered_destinations_only"], "data": {}}
 ```
 | `status` | Significado | La web muestra |
 |---|---|---|
 | `ok` | Calculado | Datos, con su evidencia |
 | `unsupported` | El formato, modo o mapa no está soportado (`not_duel`, `base_unknown`) | El motivo |
-| `failed` | El motor falló | «No disponible para esta partida» |
+| `failed` | El motor falló (`engine_timeout`, `engine_memory`, `engine_output`, `engine_error`) | «No disponible para esta partida» |
 | `not_computed` | Anterior al motor o a su versión | Invitación a volver a subirla |
 | `gated` | Calculado, pero la capacidad no está habilitada para este build | Nada, salvo en modo experimental |
 
@@ -62,18 +63,19 @@ Ausente nunca es 0 ni lista vacía con sentido de «no hubo».
 Cada elemento conserva `evidence` (`observed`, `reconstructed`, `estimated`, `unknown`) y los `seq` y `t_ms` de las órdenes que lo originan, para que la interfaz pueda decir «según las órdenes de 14:02». Los textos visibles salen de catálogos de mensajes en inglés; el motor emite identificadores.
 
 ## Gates de activación
-Registro en el código (p. ej. `api/capabilities.py`): capacidad → versión del motor, evidencia por `(build, save_version)` y nivel. Niveles:
+Registro en `api/capabilities.py`: capacidad → evidencia en origen y comprobaciones exigidas por `(build, save_version)`; el servidor filtra al leer. Estados servidos: `enabled`, `experimental` y `gated`. Criterio de evidencia:
 
 1. `independent_sample`: criterio fijado antes, partidas no usadas, en ese build.
 2. `functional_check`: el Product Owner la comprobó en una partida propia de ese build ([cómo](product_owner_checks.md)).
 3. `unverified_build`: solo detrás de `RTSLAB_WEB_EXPERIMENTAL=1`, con etiqueta visible.
 4. `rejected`: no se muestra.
 
-Pasa a la interfaz normal con **1 en el formato de origen y 2 en el build del jugador**.
+Pasa a la interfaz normal con **1 en el formato de origen y 2 en el build del jugador**, y con el mismo uso de catálogo con el que se evaluó: las sugerencias de revisión se midieron sin catálogo y la producción con él; en la otra configuración la salida cambia.
 
 | Capacidad | 175278 / 67.2 | 188329 / 68.9 hoy | Para activarla |
 |---|---|---|---|
-| Terreno, TC, fortificaciones | muestra independiente | sin verificar | Comprobación E1 |
+| Terreno, TC, construcciones, fortificaciones | muestra independiente | sin verificar | Comprobación E1 |
+| Recursos iniciales | no pasan | sin verificar | Muestra nueva |
 | Destinos de órdenes | decodificación medida | sin verificar | E1: cero formatos no reconocidos |
 | Contacto `hostile_target/1` | muestra independiente (0,92 / 0,88) | sin verificar | E1 |
 | 5 sugerencias de revisión | muestra independiente (0,89 con daño) | sin verificar | E1 **y** etiquetado E2 (utilidad) |
