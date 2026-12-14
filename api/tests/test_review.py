@@ -90,7 +90,7 @@ class ReviewRoutesTests(TestCase):
         partial = self.client.get(self.match("investPartial", me=2)).raise_for_status().json()
         self.assertIn("investment_partial_coverage", partial["strategy"]["limits"])
 
-    def test_contract_five_reads_existing_signature_without_rewriting(self):
+    def test_contract_six_reads_existing_signature_without_rewriting(self):
         path = self.match("strategyComparable")
         match_id = path.rsplit("/", 1)[1]
         info = versions()
@@ -104,11 +104,11 @@ class ReviewRoutesTests(TestCase):
         self.assertNotIn('"strategy"', stored)
         self.assertNotIn('"progression"', stored)
         response = self.client.get(path).raise_for_status().json()
-        self.assertEqual(response["contract_version"], "5")
+        self.assertEqual(response["contract_version"], "6")
         self.assertIn("review", response)
         self.assertIn("strategy", response)
         self.assertEqual(response["progression"]["status"], "ready")
-        self.assertEqual(self.client.get("/api/version").json()["contract"], "5")
+        self.assertEqual(self.client.get("/api/version").json()["contract"], "6")
         with self.repo.connect() as db:
             self.assertEqual(db.execute("SELECT result_json FROM matches WHERE match_id = ?",
                                         (match_id,)).fetchone()[0], stored)

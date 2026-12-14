@@ -3,8 +3,9 @@
 import { useId, useMemo, useState } from "react";
 import type { components } from "../../lib/api-types";
 import {
-  actions, initialViewport, locateRows, orderInView, probableWater, project, visibleCapabilities,
-  type Action, type MapCapability, type Marker, type OrderMarker, type OrderWindow,
+  actions, buildingGlyphs, buildingShapes, initialViewport, locateRows, orderDensity, orderInView, probableWater, project, visibleCapabilities,
+  type Action, type Building, type BuildingCategory, type CellSize, type MapCapability, type Marker,
+  type OrderMarker, type OrderWindow, type Orientation,
 } from "../../lib/map";
 import { formatTime, mapText as t, playerMessage } from "../../lib/messages/en";
 import { useMatch, type Participant } from "../match";
@@ -46,9 +47,9 @@ function markerTitle(marker: Marker) {
   }
 }
 
-function markerDetail(marker: OrderMarker) {
+function markerDetail(marker: OrderMarker, building?: Building) {
   if (marker.layer === "tactical.destinations") return t.action[marker.action];
-  return marker.building_id === null ? t.unknownBuilding : t.building(marker.building_id);
+  return t.ordered(building?.name ?? t.building(marker.building_id));
 }
 
 function toggle<T>(previous: ReadonlySet<T>, value: T) {
@@ -107,14 +108,22 @@ function MapLegend({ layers, water }: { layers: Layers; water: boolean }) {
   </details>;
 }
 
-function MapSelection({ marker, name }: { marker: Marker | undefined; name: (player: number) => string }) {
+function MapSelection({ marker, name, building, clear }: {
+  marker: Marker | undefined; name: (player: number) => string; building?: Building; clear: () => void;
+}) {
   return <div className="map-selection" aria-live="polite">
     {marker && <section aria-label={t.selection}>
-      <h3>{markerTitle(marker)} <EvidenceTag evidence={marker.evidence} /></h3>
-      <p>{"player" in marker && <>{name(marker.player)} · </>}
+      <div className="map-selection-heading">
+        <h3>{"building_id" in marker ? markerDetail(marker, building) : markerTitle(marker)} <EvidenceTag evidence={marker.evidence} /></h3>
+        <button type="button" className="button" onClick={clear}>{t.clear}</button>
+      </div>
+      <p>{"player" in marker && <>{"seq" in marker ? t.orderedBy(name(marker.player)) : name(marker.player)} · </>}
         {t.tile} {t.atTile(marker.point[0], marker.point[1])}
-        {"seq" in marker ? <> · {t.accordingTo(marker.t_ms)} · {t.sequence} {marker.seq} · {markerDetail(marker)}</> : <> · {t.initial}</>}
+        {"end" in marker && marker.end && <> · {t.end} {t.atTile(...marker.end)}</>}
+        {"seq" in marker ? <> · {t.accordingTo(marker.t_ms)} · {t.sequence} {marker.seq}
+          {marker.layer === "tactical.destinations" && <> · {t.action[marker.action]}</>}</> : <> · {t.initial}</>}
       </p>
+      {"building_id" in marker && <p>{t.nameSource} · {t.source[building?.name_source ?? "unknown"]}</p>}
       {marker.layer === "map.fortifications" && marker.nominal && <p>
         {t.range} {marker.nominal.range} {t.rangeUnit}
         {marker.nominal.min_range > 0 && <> · {t.minimumRange} {marker.nominal.min_range} {t.rangeUnit}</>}
@@ -144,11 +153,17 @@ function geometry(layers: Layers) {
   return { markers, latest, dimension: terrain?.dimension ?? Math.ceil(extent) };
 }
 
-function MapInteractive({ layers, players, duration }: { layers: Layers; players: Participant[]; duration: number | null }) {
+function MapInteractive({ layers, players, duration, buildings }: {
+  layers: Layers; players: Participant[]; duration: number | null; buildings: readonly Building[];
+}) {
   const { markers, latest, dimension } = useMemo(() => geometry(layers), [layers]);
   const [hiddenLayers, setHiddenLayers] = useState<ReadonlySet<MapCapability>>(new Set());
   const [hiddenPlayers, setHiddenPlayers] = useState<ReadonlySet<number>>(new Set());
   const [hiddenActions, setHiddenActions] = useState<ReadonlySet<Action>>(new Set());
+  const [hiddenCategories, setHiddenCategories] = useState<ReadonlySet<BuildingCategory>>(new Set());
+  const [orientation, setOrientation] = useState<Orientation>("isometric");
+  const [showDensity, setShowDensity] = useState(false);
+  const [cellSize, setCellSize] = useState<CellSize>(8);
   const [showWater, setShowWater] = useState(true);
   const [time, setTime] = useState<number | null>(null);
   const [window, setWindow] = useState<OrderWindow>(60_000);
@@ -166,15 +181,41 @@ function MapInteractive({ layers, players, duration }: { layers: Layers; players
   const waterShown = !!water && showWater && terrainShown && !hiddenLayers.has("map.initial_resources");
   const hasTime = layers["map.constructions"] != null || layers["map.fortifications"] != null || layers["tactical.destinations"] != null;
   const hasPlayers = hasTime || layers["map.town_centers"] != null;
-  const screenMarkers = useMemo(() => markers.flatMap((marker) => {
-    if (hiddenLayers.has(marker.layer) || ("player" in marker && hiddenPlayers.has(marker.player))) return [];
-    if (marker.layer === "tactical.destinations" &&
-      (hiddenActions.has(marker.action) || !orderInView(marker.t_ms, instant, window))) return [];
-    if ("seq" in marker && !orderInView(marker.t_ms, instant)) return [];
-    const screen = project(marker.point, dimension, view);
-    return screen.every((value) => value >= 0 && value <= 1) ? [{ marker, screen }] : [];
-  }), [markers, hiddenLayers, hiddenPlayers, hiddenActions, instant, window, dimension, view]);
-  const active = selected ? screenMarkers.find(({ marker }) => marker.key === selected)?.marker : undefined;
+  const semantics = useMemo(() => new Map(buildings.map((building) => [building.building_id, building])), [buildings]);
+  const categories = useMemo(() => {
+    const present = new Set(markers.flatMap((marker) => "building_id" in marker
+      ? [semantics.get(marker.building_id ?? -1)?.category ?? "unknown"] : []));
+    return (Object.keys(buildingGlyphs) as BuildingCategory[]).filter((category) => present.has(category));
+  }, [markers, semantics]);
+  const filtered = useMemo(() => markers.filter((marker) => {
+    if (hiddenLayers.has(marker.layer) || ("player" in marker && hiddenPlayers.has(marker.player))) return false;
+    if ("building_id" in marker && hiddenCategories.has(semantics.get(marker.building_id ?? -1)?.category ?? "unknown")) return false;
+    if (marker.layer === "tactical.destinations") {
+      return !hiddenActions.has(marker.action) && orderInView(marker.t_ms, instant, window);
+    }
+    return !("seq" in marker) || orderInView(marker.t_ms, instant);
+  }), [markers, hiddenLayers, hiddenPlayers, hiddenActions, hiddenCategories, instant, window, semantics]);
+  // Ocultar la capa de destinos quita los marcadores, no la densidad.
+  const density = useMemo(() => showDensity ? {
+    ...orderDensity(markers.filter((marker): marker is Extract<Marker, { layer: "tactical.destinations" }> =>
+      marker.layer === "tactical.destinations" &&
+      !hiddenPlayers.has(marker.player) && !hiddenActions.has(marker.action) && orderInView(marker.t_ms, instant, window)),
+      cellSize), size: cellSize,
+  } : null, [showDensity, cellSize, markers, hiddenPlayers, hiddenActions, instant, window]);
+  const screenMarkers = useMemo(() => {
+    const fortificationSeqs = new Set(filtered.flatMap((marker) => marker.layer === "map.fortifications"
+      ? [marker.seq, ...marker.repeat_seqs] : []));
+    return filtered.flatMap((marker) => {
+      if (marker.layer === "map.constructions" && fortificationSeqs.has(marker.seq)) return [];
+      const screen = project(marker.point, dimension, view, orientation);
+      const screenEnd = "end" in marker && marker.end ? project(marker.end, dimension, view, orientation) : undefined;
+      const visible = screen.every((value) => value >= 0 && value <= 1) || (screenEnd &&
+        screen.every((value, index) => Math.min(value, screenEnd[index]) <= 1 && Math.max(value, screenEnd[index]) >= 0));
+      const building = "building_id" in marker ? semantics.get(marker.building_id ?? -1) : undefined;
+      return visible ? [{ marker, screen, screenEnd, building }] : [];
+    });
+  }, [filtered, dimension, view, orientation, semantics]);
+  const active = selected ? screenMarkers.find(({ marker }) => marker.key === selected) : undefined;
   if (selected && !active) select(null);
   const orders = useMemo(() => screenMarkers.map(({ marker }) => marker)
     .filter((marker): marker is OrderMarker => "seq" in marker)
@@ -183,17 +224,32 @@ function MapInteractive({ layers, players, duration }: { layers: Layers; players
   const name = (id: number) => players.find(({ number }) => id === number)?.label ?? playerMessage(id);
   const hasLayer = Object.values(layers).some((layer) => layer != null);
 
-  return <div className="map-layout" data-canvas={hasLayer || undefined}>
+  return <div className="map-layout" data-canvas={hasLayer || undefined}
+    onKeyDown={(event) => { if (event.key === "Escape") select(null); }}>
     {hasLayer && <div className="map-primary">
       <MapCanvas terrain={terrain} terrainShown={terrainShown} water={water} waterShown={waterShown} dimension={dimension}
-        markers={screenMarkers} players={players} view={view} setView={setView} selected={active?.key ?? null} select={select} />
-      <MapSelection marker={active} name={name} />
+        markers={screenMarkers} players={players} orientation={orientation} density={density}
+        view={view} setView={setView} selected={active?.marker.key ?? null} select={select} />
+      <MapSelection marker={active?.marker} building={active?.building} name={name} clear={() => select(null)} />
       <MapLegend layers={layers} water={water !== null} />
     </div>}
     <div className="map-controls">
+      {hasLayer && <label className="map-window">{t.orientation}
+        <select value={orientation} onChange={(event) => setOrientation(event.currentTarget.value as Orientation)}>
+          <option value="isometric">{t.isometric}</option>
+          <option value="top_down">{t.topDown}</option>
+        </select>
+      </label>}
       <LayerControls layers={layers} hidden={hiddenLayers} toggleLayer={(id) => setHiddenLayers(toggle(hiddenLayers, id))}
         water={water !== null} showWater={waterShown} toggleWater={() => setShowWater(!showWater)}
         waterDisabled={!terrainShown || hiddenLayers.has("map.initial_resources")} />
+      {categories.length > 0 && <fieldset className="map-category-controls"><legend>{t.categories}</legend>
+        {categories.map((category) => <label key={category}>
+          <input type="checkbox" checked={!hiddenCategories.has(category)}
+            onChange={() => setHiddenCategories(toggle(hiddenCategories, category))} />
+          <span aria-hidden="true" className="map-category-symbol">{buildingShapes[category]} {buildingGlyphs[category]}</span> {t.category[category]}
+        </label>)}
+      </fieldset>}
       {hasPlayers && <fieldset><legend>{t.players}</legend><div className="map-player-buttons">{players.map((player) =>
         <button type="button" className="button" key={player.number} aria-pressed={!hiddenPlayers.has(player.number)}
           onClick={() => setHiddenPlayers(toggle(hiddenPlayers, player.number))}>
@@ -220,12 +276,22 @@ function MapInteractive({ layers, players, duration }: { layers: Layers; players
           <input type="checkbox" checked={!hiddenActions.has(action)} onChange={() => setHiddenActions(toggle(hiddenActions, action))} />
           <span aria-hidden="true">{actionGlyph[action]}</span> {t.action[action]}
         </label>)}</fieldset>
+        <fieldset className="map-density-controls"><legend>{t.density}</legend>
+          <label><input type="checkbox" checked={showDensity} onChange={(event) => setShowDensity(event.currentTarget.checked)} />
+            {t.showDensity}</label>
+          {showDensity && <><label className="map-window">{t.cellSize}
+            <select value={cellSize} onChange={(event) => setCellSize(Number(event.currentTarget.value) as CellSize)}>
+              {([4, 8, 16] as const).map((size) => <option key={size} value={size}>{t.densityTiles(size)}</option>)}
+            </select>
+          </label><p className="caption">{t.densityNote}</p></>}
+        </fieldset>
       </>}
       {hasTime && <details className="method map-order-list"><summary>{t.orders} · {orders.length}</summary>
         {listed.length ? <><p className="caption">{t.orderCount(listed.length, orders.length)}</p>
           <ul>{listed.map((marker) => <li key={marker.key}>
             <button type="button" className="button" aria-pressed={marker.key === selected} onClick={() => select(marker.key)}>
-              {formatTime(marker.t_ms / 1000)} · {name(marker.player)} · {markerDetail(marker)} · {t.sequence} {marker.seq}
+              {formatTime(marker.t_ms / 1000)} · {name(marker.player)} · {markerDetail(marker,
+                "building_id" in marker ? semantics.get(marker.building_id ?? -1) : undefined)} · {t.sequence} {marker.seq}
               {" "}<EvidenceTag evidence={marker.evidence} />
             </button>
           </li>)}</ul></> : <p className="caption">{t.noOrders}</p>}
@@ -247,7 +313,8 @@ export function MatchMap() {
     <div className="match-map">
       <EngineNotices model={model} />
       {Object.values(layers).some((layer) => layer !== undefined) &&
-        <MapInteractive key={id} layers={layers} players={players} duration={numeric(match.header.duration_s)} />}
+        <MapInteractive key={id} layers={layers} players={players} buildings={spatial.response?.buildings ?? []}
+          duration={numeric(match.header.duration_s)} />}
       {model.responses.map((response) => <EngineLimitations key={response.engine} response={response} />)}
     </div>
   </Panel>;

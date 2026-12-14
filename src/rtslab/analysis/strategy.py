@@ -7,6 +7,8 @@ from math import isfinite
 from operator import eq, ge, lt
 from typing import TYPE_CHECKING, NamedTuple
 
+from rtslab.knowledge.names import resolve
+
 from .investment import ECONOMIC_UNITS, SUPPORT_UNITS, summarize
 from .strategy_rules import (
     DEFAULT_THRESHOLDS,
@@ -24,7 +26,7 @@ if TYPE_CHECKING:
     from rtslab.knowledge.catalog import Catalog
 
 
-ALGORITHM_VERSION = 3
+ALGORITHM_VERSION = 4
 _TOWERS = frozenset({"Watch Tower", "Guard Tower", "Keep"})
 _MAP_BY_NAME = {name.casefold(): kind for name, kind in MAP_CLASSES.items()}
 _OPERATORS = {"eq": eq, "ge": ge, "lt": lt, "ge_if_known": ge}
@@ -32,7 +34,8 @@ _EVALUATED = frozenset({"classified", "mixed", "ambiguous"})
 _COUNT_WINDOWS = ("dark", "feudal", "castle", "plan")
 _TIMING_KEYS = ("feudal_arrival_s", "castle_click_s", "castle_arrival_s")
 _TRUNCATION_KEYS = ("opening_window_truncated", "transition_window_truncated")
-_NON_AGGRESSIVE_OPENINGS = {"opening.fast_castle", "opening.drush", "opening.drush_fc"}
+# other_military solo avisa de órdenes sin regla (navales, únicas): no prueba agresión.
+_NON_AGGRESSIVE_OPENINGS = {"opening.fast_castle", "opening.drush", "opening.drush_fc", "opening.other_military"}
 # Señal -> (unidad mejorada, raíz de su línea). El catálogo no nombra estas tecnologías: se llega por la unidad.
 _UPGRADES = {"man_at_arms": ("Man-at-Arms", "Militia"), "crossbowman": ("Crossbowman", "Archer")}
 
@@ -88,18 +91,18 @@ def _resolve_orders(rows: Sequence[Mapping], catalog: "Catalog", civ: str,
             continue
         key = (kind, ident)
         if key not in identities:
-            name = catalog.fact(kind, ident, "name").value
+            name = resolve(catalog, kind, ident).name
             military_class = None
             castle_unit = False
             if kind == "unit" and name:
                 root = catalog.line_root(civ, ident)
-                root_name = catalog.fact("unit", root, "name").value
-                military_class = LINE_CLASSES.get(root_name)
+                root_name = resolve(catalog, "unit", root).name
+                military_class = LINE_CLASSES.get(root_name) if root_name is not None else None
                 if military_class is None and name not in ECONOMIC_UNITS | SUPPORT_UNITS:
                     military_class = "other_military"
                     limits.add("unclassified_military_line")
                 building = catalog.building(civ, "unit", ident)
-                castle_unit = catalog.fact("building", building, "name").value == "Castle"
+                castle_unit = resolve(catalog, "building", building).name == "Castle"
             identities[key] = name, military_class, castle_unit
         name, military_class, castle_unit = identities[key]
         if kind == "unit" and not name:
@@ -115,11 +118,11 @@ def _upgrade_techs(catalog: "Catalog", civ: str, unit_name: str, root_name: str)
     Vacío: la civ no tiene la mejora. None: el catálogo no permite saberlo.
     """
     units = [int(ident) for ident in catalog.data["entities"]["unit"]
-             if catalog.fact("unit", ident, "name").value == unit_name]
+             if resolve(catalog, "unit", int(ident)).name == unit_name]
     techs = set()
     for unit_id in units:
         root = catalog.line_root(civ, unit_id)
-        if root is not None and catalog.fact("unit", root, "name").value == root_name:
+        if root is not None and resolve(catalog, "unit", root).name == root_name:
             tech_id = catalog.upgrade_tech(unit_id)
             if tech_id is not None:
                 techs.add(tech_id)
@@ -316,6 +319,15 @@ def _evaluate(level: str, window: dict | None, signals: dict[str, Signal],
         labels[:] = [label for label in labels if label["id"] not in superseded]
         contradictions.difference_update(superseded)
 
+    if level == "opening" and "opening.drush" in signals:
+        militia = next((label["id"] for label in labels
+                        if label["id"] in ("opening.maa", "opening.militia_line")), None)
+        if militia is not None:
+            labels[:] = [label for label in labels if label["id"] != "opening.drush"]
+            for item in evidence:
+                if item["rule_id"] == "opening.drush":
+                    item["rule_id"] = militia
+
     label_ids = {label["id"] for label in labels}
     if contradictions:
         result["status"] = "ambiguous"
@@ -337,10 +349,10 @@ def _opening(orders: Sequence[Order], feudal: int | None, castle: int | None, cl
     _line_counts(_select(orders, (0, feudal)), "dark", signals)
     feudal_orders = _select(orders, (feudal, end))
     _line_counts(feudal_orders, "feudal", signals)
+    opening_end = round(duration_s * 1000) if truncated and duration_s is not None else end
+    _line_counts(_select(orders, (0, opening_end)), "opening", signals)
     signals.update(
         opening_window_truncated=Signal(truncated),
-        opening_militia=_count(order for order in _select(orders, (0, end))
-                               if order.military_class == "militia"),
         feudal_to_castle_click_s=Signal(_seconds(click - feudal), click) if click is not None else Signal(),
         feudal_fc_military=_count(order for order in feudal_orders
                                   if order.military_class in ("militia", "archer", "scout")),
@@ -374,8 +386,12 @@ def _transition(orders: Sequence[Order], castle: int | None, signals: dict[str, 
         if order.castle_unit:
             unique[order.id].append(order)
     window = dict(from_s=castle / 1000, to_s=duration_s if truncated else end / 1000)
-    return _evaluate("transition", window, signals, thresholds,
-                     unique_units={unit_id: _count(group) for unit_id, group in unique.items()})
+    result = _evaluate("transition", window, signals, thresholds,
+                       unique_units={unit_id: _count(group) for unit_id, group in unique.items()})
+    for label in result["labels"]:
+        if "unit_id" in label:
+            label["unit_name"] = unique[label["unit_id"]][0].name
+    return result
 
 
 def _participant(orders: Sequence[Order], arrivals: Mapping[str, int], end_s: float | None,

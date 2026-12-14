@@ -50,9 +50,11 @@ def build_facts(analysis: StoredAnalysis, identity: Identity, orders: list[Row],
         if row.kind == "age" and row.evidence == "observed" and row.what in AGES:
             ages[row.player].setdefault(row.what, dict(click_s=row.t_s, arrival_s=None))
 
-    idle_tc: dict[int, dict[str, int | float | None]] = defaultdict(dict)
+    idle_tc: dict[int, dict[str, Row]] = defaultdict(dict)
     for entry in analysis.idle_tc:
-        idle_tc[entry.player][entry.age] = _number(entry.idle_s, "estimated")
+        idle_tc[entry.player][entry.age] = dict(idle_s=_number(entry.idle_s, "estimated"),
+                                               comparable=entry.comparable, issues=entry.issues,
+                                               n_tcs=_number(entry.n_tcs))
 
     return dict(
         players=_players(analysis), me=identity.me if identity.state in ("manual", "profile") else None,

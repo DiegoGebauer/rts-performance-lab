@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { presentMetric, type MetricData } from "../lib/evidence";
 import { ageNames, amountText, clock, secondDifference, secondsText } from "../lib/match-events";
+import { eventNameMessage } from "../lib/messages/en";
 import { Bar, ChartBlock, OrderChart, SeriesChart } from "./charts";
 import { Detail, OrderIcon } from "./events";
 import { IdleTC, IdleTCVersion } from "./idle-tc";
@@ -136,7 +137,7 @@ function UnitComposition() {
           <h3><PlayerKey player={player} /></h3>
           {rows.length ? <ul>{rows.map((row) => <li key={row.unit ?? ""} className="unit-row"
             title={`Reconstruido · Primera orden ${clock(row.first_order_s)} · total: ${row.ordered_total} · por edificio: ${row.ordered_per_building}`}>
-            <div><span className="unit-label"><UnitIcon name={row.unit} />{row.unit ?? "— unidad sin identificar"}</span>
+            <div><span className="unit-label"><UnitIcon name={row.unit} />{row.unit ? eventNameMessage(row.unit) : "— unidad sin identificar"}</span>
               <strong>{amountText(row.ordered_total, row.ordered_per_building)}</strong></div>
             <Bar value={row.ordered_total} maximum={maximum} alternate={row.ordered_per_building} color={player.color} />
           </li>)}</ul> : <Empty reason="Sin órdenes militares registradas para este participante." />}
@@ -157,7 +158,7 @@ function TechMilestones() {
       <h3><PlayerKey player={p} /></h3>
       {rows.length ? <ol style={{ borderColor: p.color }}>
         {rows.map((row, i) => <li key={i} title="Observado · Instante de la orden de investigación">
-          <OrderIcon kind="research" name={row.tech} /><time>{clock(row.t_s)}</time><span>{row.tech}</span>
+          <OrderIcon kind="research" name={row.tech} /><time>{clock(row.t_s)}</time><span>{eventNameMessage(row.tech)}</span>
         </li>)}
       </ol> : <Empty reason="Sin órdenes de este tipo para el participante." />}
     </div>;

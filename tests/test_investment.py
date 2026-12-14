@@ -370,7 +370,7 @@ class SummarizeTests(unittest.TestCase):
                          ("ok", None, "nominal_base_ordered", "estimated"))
         provenance = result["provenance"]
         self.assertEqual({key: value for key, value in provenance.items() if key != "notes"}, dict(
-            catalog_id="7/synthetic@abc123abc123/s3", modifiers_applied=False, principal_scenario="amount_total",
+            catalog_id="7/synthetic@abc123abc123/s3+l2", modifiers_applied=False, principal_scenario="amount_total",
             alternative_scenario="amount_per_building", amount_rule_evidence="sage_build_175278",
             algorithm_version=1, classification_version=1,
         ))

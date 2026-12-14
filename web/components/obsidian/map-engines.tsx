@@ -58,7 +58,8 @@ export function EngineNotices({ model }: { model: MapEngines }) {
         <p><strong>{label}</strong> · {response.status === "gated" ? t.gated : <>
           {response.status === "failed" && <>{t.failed}. </>}{mapReasonMessage(response.reason)}
         </>}</p>
-        {response.status === "not_computed" && response.reason === "reupload_required" && <Link href="/">{t.reupload}</Link>}
+        {response.status === "not_computed" && (response.reason === "reupload_required" || response.reason === "catalog_changed")
+          && <Link href="/">{t.reupload}</Link>}
       </div>;
     })}
   </>;

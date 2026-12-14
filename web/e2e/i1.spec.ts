@@ -51,6 +51,19 @@ test("partial coverage keeps missing costs and differences unavailable", async (
   await expect(page.locator(".obsidian-detail summary").filter({ hasText: "Partial coverage" }).first()).toBeVisible();
 });
 
+test("At a glance shows the known investment subtotal without a participant difference", async ({ page }) => {
+  await page.goto(`/matches/${coachIds.investPartial}`);
+  const table = page.locator("section.obsidian-panel").filter({
+    has: page.getByRole("heading", { name: "At a glance" }),
+  });
+  const row = table.getByRole("row").filter({ hasText: "Nominal investment" });
+  const partial = snapshots.investPartial.investment.participants.find(({ coverage }) => coverage.partial)!;
+  const subtotal = resources.reduce((sum, resource) => sum + partial.views!.principal.total[resource], 0);
+  await expect(row.getByRole("cell").filter({ hasText: "Known subtotal" })).toContainText(format.format(subtotal));
+  await expect(row.getByRole("cell").last()).toHaveText("—");
+  await expect(table.getByText("Values cover the orders with known costs.")).toBeVisible();
+});
+
 for (const [scenario, message] of [
   ["investNoCatalog", "No catalog is available for this game build."],
   ["investUnavailable", "Nominal investment is unavailable for this replay."],

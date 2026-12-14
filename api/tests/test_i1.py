@@ -145,7 +145,7 @@ class InvestmentAPITests(unittest.TestCase):
                     payload = client.get(path).raise_for_status().json()
                     result = payload["investment"]
                     self.assertEqual(payload["progression"], dict(
-                        status="no_catalog", reason=reason, algorithm_version=1, catalog_id=None, participants=[]))
+                        status="no_catalog", reason=reason, algorithm_version=2, catalog_id=None, participants=[]))
                     self.assertEqual((result["status"], result["reason"]), ("no_catalog", reason))
                     self.assertIsNone(result["provenance"]["catalog_id"])
                     for participant in result["participants"]:
@@ -184,10 +184,12 @@ class InvestmentAPITests(unittest.TestCase):
             path = save_investment_fixture(self.app.state.repo, PROGRESSION_CASE)
             payload = client.get(path).raise_for_status().json()
             report = payload["progression"]
-            self.assertEqual(payload["contract_version"], "5")
-            self.assertEqual((report["status"], report["algorithm_version"]), ("ready", 1))
+            self.assertEqual(payload["contract_version"], "6")
+            self.assertEqual((report["status"], report["algorithm_version"]), ("ready", 2))
             militia, = report["participants"][0]["lines"]
             self.assertEqual(militia["units_ordered"], 5)
+            self.assertEqual(militia["variant_breakdown"], "not_estimated")
+            self.assertEqual([span["units_ordered"] for span in militia["segments"]], [3, 0, 2, 0])
             self.assertEqual(militia["steps"][0]["ordered_s"], [640.0, 680.0])
             self.assertEqual(militia["steps"][1], dict(position=2, unit_id=77, unit="Long Swordsman",
                                                       tech_id=207, tech="Long Swordsman", age="Castle Age",
@@ -197,7 +199,55 @@ class InvestmentAPITests(unittest.TestCase):
                 old = client.get(path).raise_for_status().json()
             self.assertEqual(old["investment"]["status"], "ready")
             self.assertEqual(old["progression"], dict(
-                status="no_catalog", reason="invalid", algorithm_version=1, catalog_id=None, participants=[]))
+                status="no_catalog", reason="invalid", algorithm_version=2, catalog_id=None, participants=[]))
+
+    def test_names_are_projected_from_legacy_markers_without_rewriting(self):
+        from api.tests.test_pi0 import activate_catalog
+        from rtslab.knowledge.names import resolve
+
+        self.install_catalog()
+        result = analyse_synthetic()
+        for row in [*result.build_order, *result.analysis.timeline]:
+            if row.kind == "train":
+                row.what = "unit_7 x2 (acum. 3)"
+            elif row.kind == "build":
+                row.what = "unit_10"
+            elif row.kind == "research":
+                row.what = "tech_9401"
+        result.analysis.military.units[0].unit = "unit_7"
+        result.analysis.military.techs[0].tech = "tech_9401"
+        result.analysis.military.techs[0].is_military = False
+        with self.client() as client:
+            path = self.save(result)
+            before = client.get(path).raise_for_status().json()
+            self.assertEqual(before["military"]["units"][0]["unit"], "Synthetic Unit")
+            self.assertEqual(before["military"]["techs"][0]["tech"], "tech_9401")
+            active = activate_catalog(self.catalog_dir, "n")
+            folder = active.parent / "named"
+            entities = dict(unit={"7": {"name": "Regional Scout"}, "8": {"name": "Regional Warrior"}},
+                            tech={"9401": dict(name=None, upgrades_units=[8])}, building={})
+            catalog.publish(folder, dict(schema=4, build=BUILD, entities=entities, civs={}, objects={"10": {"name": "Settlement"}},
+                                         stats={}, modifiers={}, civ_texts={}), dict(source="synthetic", commit="a" * 40))
+            catalog.atomic_json(active, catalog.pointer(folder))
+            knowledge, _ = catalog.load(BUILD, self.catalog_dir)
+            self.assertEqual(resolve(knowledge, "unit", 7), ("Regional Scout", "catalog"))
+            self.assertEqual(resolve(knowledge, "tech", 9401), ("Regional Warrior", "upgraded_unit"))
+            self.assertEqual(resolve(knowledge, "building", 10), ("Settlement", "objects"))
+            self.assertEqual(resolve(knowledge, "unit", 83), ("Villager", "refdata"))
+            self.assertEqual(resolve(knowledge, "unit", 990001), (None, "unknown"))
+            response = client.get(path).raise_for_status().json()
+            tech = response["military"]["techs"][0]
+            self.assertEqual((tech["tech"], tech["is_military"]), ("Regional Warrior", True))
+            self.assertEqual(response["military"]["units"][0]["unit"], "Regional Scout")
+            for rows in (response["timeline"], client.get(path + "/build-order").raise_for_status().json()["rows"]):
+                self.assertTrue(any(row["what"].startswith("Regional Scout x") for row in rows))
+                self.assertIn("Settlement", {row["what"] for row in rows})
+                self.assertIn("Regional Warrior", {row["what"] for row in rows})
+            repo = self.app.state.repo
+            saved, _, builds, _ = repo.get_report_data(path.rsplit("/", 1)[1], signature())
+            self.assertEqual(saved.military.units[0].unit, "unit_7")
+            self.assertEqual(saved.military.techs[0].tech, "tech_9401")
+            self.assertTrue(any(row.what == "unit_7 x2 (acum. 3)" for row in builds))
 
     def test_investment_is_independent_of_identity(self):
         self.install_catalog()
@@ -234,7 +284,7 @@ class InvestmentAPITests(unittest.TestCase):
                     break
                 time.sleep(.025)
             self.assertEqual((job["status"], job["match_id"]), ("done", match_id))
-            self.assertEqual(client.get(path).raise_for_status().json()["contract_version"], "5")
+            self.assertEqual(client.get(path).raise_for_status().json()["contract_version"], "6")
             with repo.connect() as db:
                 stored = dict(db.execute("SELECT signature, result_json FROM matches WHERE match_id = ?", (match_id,)))
         self.assertEqual(set(stored), {old_signature, signature()})
@@ -256,7 +306,7 @@ class InvestmentAPITests(unittest.TestCase):
                     self.assertIsNone(block["provenance"])
                     self.assertEqual(block["participants"], [])
                     self.assertEqual(payload["progression"], dict(
-                        status="unavailable", reason=reason, algorithm_version=1, catalog_id=None, participants=[]))
+                        status="unavailable", reason=reason, algorithm_version=2, catalog_id=None, participants=[]))
             load.assert_called_once_with(BUILD, self.catalog_dir)
             with self.app.state.repo.connect() as db:
                 self.assertEqual(db.execute("SELECT count(*) FROM investment_orders").fetchone()[0], 0)

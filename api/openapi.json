@@ -1520,6 +1520,60 @@
         "title": "LowerBoundPoint",
         "type": "object"
       },
+      "MapBuilding": {
+        "additionalProperties": false,
+        "properties": {
+          "building_id": {
+            "title": "Building Id",
+            "type": "integer"
+          },
+          "category": {
+            "enum": [
+              "town_center",
+              "economic",
+              "military",
+              "fortification",
+              "wall",
+              "gate",
+              "farm",
+              "house",
+              "other",
+              "unknown"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "name_source": {
+            "enum": [
+              "catalog",
+              "objects",
+              "refdata",
+              "unknown"
+            ],
+            "title": "Name Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "building_id",
+          "name",
+          "category",
+          "name_source"
+        ],
+        "title": "MapBuilding",
+        "type": "object"
+      },
       "MapConstruction": {
         "additionalProperties": false,
         "properties": {
@@ -1859,6 +1913,13 @@
             ],
             "title": "Build"
           },
+          "buildings": {
+            "items": {
+              "$ref": "#/components/schemas/MapBuilding"
+            },
+            "title": "Buildings",
+            "type": "array"
+          },
           "capabilities": {
             "items": {
               "$ref": "#/components/schemas/EngineCapability"
@@ -1942,7 +2003,8 @@
               {
                 "enum": [
                   "reupload_required",
-                  "engines_disabled"
+                  "engines_disabled",
+                  "catalog_changed"
                 ],
                 "type": "string"
               },
@@ -1995,7 +2057,8 @@
           "reason",
           "capabilities",
           "limitations",
-          "data"
+          "data",
+          "buildings"
         ],
         "title": "MapResponse",
         "type": "object"
@@ -2191,7 +2254,7 @@
             "$ref": "#/components/schemas/Completeness"
           },
           "contract_version": {
-            "const": "5",
+            "const": "6",
             "title": "Contract Version",
             "type": "string"
           },
@@ -3077,7 +3140,8 @@
               {
                 "enum": [
                   "reupload_required",
-                  "engines_disabled"
+                  "engines_disabled",
+                  "catalog_changed"
                 ],
                 "type": "string"
               },
@@ -3364,6 +3428,13 @@
             "title": "Root Unit Id",
             "type": "integer"
           },
+          "segments": {
+            "items": {
+              "$ref": "#/components/schemas/ProgressionSegment"
+            },
+            "title": "Segments",
+            "type": "array"
+          },
           "steps": {
             "items": {
               "$ref": "#/components/schemas/ProgressionStep"
@@ -3374,6 +3445,11 @@
           "units_ordered": {
             "title": "Units Ordered",
             "type": "integer"
+          },
+          "variant_breakdown": {
+            "const": "not_estimated",
+            "title": "Variant Breakdown",
+            "type": "string"
           }
         },
         "required": [
@@ -3382,7 +3458,9 @@
           "evidence",
           "units_ordered",
           "ordered_units",
-          "steps"
+          "steps",
+          "segments",
+          "variant_breakdown"
         ],
         "title": "ProgressionLine",
         "type": "object"
@@ -3428,6 +3506,61 @@
           "lines"
         ],
         "title": "ProgressionParticipant",
+        "type": "object"
+      },
+      "ProgressionSegment": {
+        "additionalProperties": false,
+        "properties": {
+          "after_tech": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After Tech"
+          },
+          "after_tech_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After Tech Id"
+          },
+          "from_s": {
+            "title": "From S",
+            "type": "number"
+          },
+          "to_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To S"
+          },
+          "units_ordered": {
+            "title": "Units Ordered",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "from_s",
+          "to_s",
+          "after_tech_id",
+          "after_tech",
+          "units_ordered"
+        ],
+        "title": "ProgressionSegment",
         "type": "object"
       },
       "ProgressionStep": {
@@ -4080,6 +4213,17 @@
           "unit_id": {
             "title": "Unit Id",
             "type": "integer"
+          },
+          "unit_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Name"
           }
         },
         "required": [
@@ -4718,7 +4862,8 @@
               {
                 "enum": [
                   "reupload_required",
-                  "engines_disabled"
+                  "engines_disabled",
+                  "catalog_changed"
                 ],
                 "type": "string"
               },

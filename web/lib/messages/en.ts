@@ -45,6 +45,7 @@ const limits = {
   civ_specific_rules_not_modelled: "Civilization-specific bonuses are outside this model.",
   investment_partial_coverage: "Only orders with known costs contribute to the nominal investment.",
   strategy_unavailable: "Strategy signals are unavailable for this replay.",
+  idle_tc_not_comparable: "Some Idle TC estimates lack the context needed for a comparison.",
   investment_unavailable: "Nominal investment is unavailable for this replay.",
   catalog_unavailable: "The game build has no available catalog for this analysis.",
   invalid_order_amount: "Some recorded orders have an unreadable quantity.",
@@ -61,8 +62,10 @@ const labels = {
   "opening.drush_fc": "Militia ordered in Dark Age + Fast Castle",
   "opening.maa": "Men-at-Arms", "opening.militia_line": "Militia line", "opening.archers": "Archers",
   "opening.scouts": "Scouts", "opening.skirms_spears": "Skirms + Spears", "opening.trush": "Tower rush",
+  "opening.champi": "Champi", "opening.eagles": "Eagles", "opening.other_military": "Other military orders",
   "transition.knights": "Knights", "transition.crossbows": "Crossbows", "transition.camels": "Camels",
   "transition.cavalry_archers": "Cavalry Archers", "transition.eagles": "Eagles",
+  "transition.champi": "Champi",
   "transition.elephants": "Elephants", "transition.monks": "Monks", "transition.siege": "Siege",
   "transition.unique_unit": "Unique unit", "transition.boom": "Boom",
   "plan.early_aggression": "Early aggression", "plan.boom": "Boom",
@@ -108,6 +111,7 @@ export const en = {
   time: "Time", empty: "No values available.", catalogMissing: "No catalog is available for this game build.",
   investUnavailable: "Nominal investment is unavailable for this replay.",
   investPartial: "Partial coverage", valuedSubtotal: "Values cover the orders with known costs.",
+  knownSubtotal: "Known subtotal",
   raw: "Raw orders", deduplicated: "Orders after duplicate removal", repeatedTech: "Repeated technologies",
   repeatedBuilding: "Repeated buildings", multiBuilding: "Orders sent to multiple buildings",
   valued: "Valued orders", excluded: "Exclusions", unknownIds: "Unknown identifiers",
@@ -194,8 +198,13 @@ export const recorderMessage = (name: string) => `This replay was recorded from 
 export const identifyMessage = (name: string) => `I’m ${name}`;
 export const versusMessage = (a: string, b: string) => `${a} vs ${b}`;
 export const orderCountMessage = (loaded: number, total: number) => `${loaded} of ${total} orders`;
-export const militaryLineMessage = (name: string | null, id: number) => name ? `${name} line` : `Unit line #${id}`;
+export const militaryLineMessage = (name: string | null, id: number) => name ? `${name} line` : unknownName("unit", id);
 export const orderedUpgradeMessage = (name: string) => `${name} ordered`;
+export const orderSegmentMessage = (techName: string | null, id: number | null) => id === null
+  ? "Ordered before the first upgrade order" : `Ordered after the ${techName ? eventNameMessage(techName) : unknownName("technology", id)} order`;
+export const orderSegmentTime = (start: number, end: number | null) => end === null
+  ? `From ${formatTime(start)}` : `${formatTime(start)}–${formatTime(end)}`;
+export const orderSegmentLimit = "These counts group unit orders by when they were issued relative to upgrade orders. The unit variant produced is unknown.";
 export const unorderedUpgradesMessage = (names: string[]) => `Not ordered: ${names.join(", ")}`;
 export const upgradeOrderCountMessage = (count: number) => `${formatNumber(count)} orders`;
 const progressionReasons: Record<NonNullable<components["schemas"]["Progression"]["reason"]> | "unknown_civ", string> = {
@@ -220,7 +229,11 @@ const counterNames: Record<string, string> = {
 };
 export const counterNameMessage = (id: unknown) => typeof id === "string"
   ? lookup(counterNames, id, "Unknown counter option") : "Unknown counter option";
-export const signalMessage = (signal: string) => lookup(labels, signal, signal.replaceAll("_", " "));
+const signals: Record<string, string> = {
+  opening_champi: "Champi orders in the opening", opening_eagle: "Eagle orders in the opening",
+  opening_other_military: "Other military orders in the opening", castle_champi: "Champi orders in Castle Age",
+};
+export const signalMessage = (signal: string) => lookup(labels, signal, lookup(signals, signal, signal.replaceAll("_", " ")));
 export const unitLineMessage = (name: string, grouped: boolean) => grouped ? `${name} line` : name;
 export const ageEventMessage = (age: string, kind: "click" | "arrival") => `${age} ${kind === "click" ? "click" : "arrival"}`;
 export const clickGapMessage = (age: string, seconds: number) => `${age} click gap · ${formatTime(seconds)}`;
@@ -232,7 +245,12 @@ const eventNames: Record<string, string> = {
   "Rendición": en.resigned, "Compra en el mercado": "Market buy", "Venta en el mercado": "Market sell",
   "Borrado": "Deletion", "Campana": "Town Bell",
 };
-export const eventNameMessage = (name: string) => lookup(eventNames, name, name
+type NameKind = "unit" | "technology" | "building";
+export const unknownName = (kind: NameKind, id: number | string | null) =>
+  `Unknown ${kind}${id === null ? "" : ` (ID ${id})`}`;
+export const eventNameMessage = (name: string, kind?: string) => lookup(eventNames, name, name
+  .replace(/\b(unit|tech)_(\d+|None)\b/g, (_, prefix: string, id: string) =>
+    unknownName(prefix === "tech" ? "technology" : kind === "build" ? "building" : "unit", id === "None" ? null : id))
   .replace(/^Llegada a (?:Oscura|Feudal|Castillos|Imperial)$/, en.ageArrival)
   .replace(/ \(acum\. (\d+)\)$/, " ($1 cumulative)").replace(/\b o (?=\d)/g, " or "));
 export const limitCodes: Record<string, string> = {
@@ -274,14 +292,16 @@ export function levelMessage(read: Read | undefined, truncated = false) {
   if (read.status === "insufficient_signals" && truncated) {
     return "Insufficient signals · recording ended before the window closed";
   }
-  const names = read.labels.map((item) => strategyLabelMessage(item.id)).join(" + ");
+  const names = read.labels.map((item) => strategyLabelMessage(item.id, item.unit_name ??
+    (item.unit_id === undefined ? undefined : unknownName("unit", item.unit_id)))).join(" + ");
   const state = strategyStatusMessage(read.status);
   return read.status === "classified" && names ? names : [state, names].filter(Boolean).join(" · ");
 }
 
 export function strategyMessage(read: Read | undefined, unitName?: MessageContext["unitName"]) {
   const names = read?.labels.map((label) =>
-    strategyLabelMessage(label.id, label.unit_id === undefined ? undefined : unitName?.(label.unit_id))).join(" + ");
+    strategyLabelMessage(label.id, label.unit_name ?? (label.unit_id === undefined ? undefined
+      : unitName?.(label.unit_id) ?? unknownName("unit", label.unit_id)))).join(" + ");
   const state = strategyStatusMessage(read?.status ?? "");
   return `Experimental · ${read?.status === "classified" && names ? names : [state, names].filter(Boolean).join(" · ")}`;
 }
@@ -298,12 +318,12 @@ const time = (value: unknown) => typeof value === "number" ? formatTime(value) :
 const percent = (value: unknown) => typeof value === "number" ? formatNumber(100 * value) + "%" : "—";
 const line = (value: unknown) => lookup(lineNames, text(value, ""), "the recorded unit line");
 export function tech(value: unknown, context: MessageContext = {}) {
-  return typeof value === "number" ? context.techName?.(value) ?? upgradeNames[value] ?? "the upgrade" : "the upgrade";
+  return typeof value === "number" ? context.techName?.(value) ?? upgradeNames[value] ?? unknownName("technology", value) : "the upgrade";
 }
 
 export function habitMessage(id: string, params: Params = {}, context: MessageContext = {}) {
   if (id === "keep_tc_queue") return "Practise keeping your Town Center queue active through the age-up.";
-  if (id === "match_upgrade_with_line") return `Review where ${tech(params.tech_id, context)} fits into your ${line(params.line)} plan.`;
+  if (id === "match_upgrade_with_line") return `Review where ${text(params.tech_name, tech(params.tech_id, context))} fits into your ${line(params.line)} plan.`;
   return "Review the orders behind this finding.";
 }
 
@@ -333,9 +353,10 @@ const messages: Record<string, Render> = {
     return `Nominal Feudal military investment was ${count(a)} for ${first} and ${count(b)} for ${second}${share}.`;
   },
   "finding.line_upgrade_not_ordered": (p, [name], context) =>
-    `For ${name}, no ${tech(p.tech_id, context)} order was recorded alongside ${count(p.line_units)} ${line(p.line)} ordered in ${text(p.age, "this age")} (worth reviewing).`,
+    `For ${name}, no ${text(p.tech_name, tech(p.tech_id, context))} order was recorded alongside ${count(p.line_units)} ${line(p.line)} ordered in ${text(p.age, "this age")} (worth reviewing).`,
   "finding.counter_check": (p, [first, second], context, finding) => {
-    const ordered = typeof p.ordered_root_id === "number" ? context.unitName?.(p.ordered_root_id) : undefined;
+    const ordered = typeof p.ordered_root_name === "string" ? p.ordered_root_name
+      : typeof p.ordered_root_id === "number" ? context.unitName?.(p.ordered_root_id) : undefined;
     const rival = second === "You" ? "your" : `${second}’s`;
     const ages = Array.isArray(p.ages) ? p.ages.filter((age): age is string => typeof age === "string" && !!age) : [];
     const when = finding.t_s == null ? "" : ` at ${time(finding.t_s)}`;
@@ -346,9 +367,10 @@ const messages: Record<string, Render> = {
     return `${first} ordered ${ordered ?? line(p.ordered_line)}${when} during ${rival} ${line(p.opposing_line)} window in ${ages[0] ?? text(p.age, "this age")}.`;
   },
   "finding.villager_production_gap": (p, [name, rival]) => {
+    const unit = p.per_tc === true ? "seconds per Town Center" : "TC-seconds";
     const gap = typeof p.gap_s === "number"
-      ? ` (${formatNumber(Math.abs(p.gap_s))} TC-seconds ${p.gap_s < 0 ? "less" : "more"} than ${rival === "Opponent" ? "your opponent" : rival})` : "";
-    return `Estimated Idle TC for ${name} in ${text(p.age, "this age")} was ${count(p.idle_tc_s)} TC-seconds${gap}.`;
+      ? ` (${formatNumber(Math.abs(p.gap_s))} ${unit} ${p.gap_s < 0 ? "less" : "more"} than ${rival === "Opponent" ? "your opponent" : rival})` : "";
+    return `Estimated Idle TC for ${name} in ${text(p.age, "this age")} was ${count(p.idle_tc_s)} ${unit}${gap}.`;
   },
   "finding.investment_overview": (p, [first, second]) => {
     const [a, b] = Array.isArray(p.amount) ? p.amount : [];
@@ -391,6 +413,18 @@ export const mapText = {
   reupload: "Upload the recording again",
   limitations: "Limitations",
   layers: "Layers",
+  orientation: "Orientation",
+  isometric: "Isometric",
+  topDown: "Top-down",
+  categories: "Construction categories",
+  category: { town_center: "Ordered Town Centers", economic: "Economic", military: "Military",
+    fortification: "Fortifications", wall: "Walls", gate: "Gates", farm: "Farms", house: "Houses",
+    other: "Other", unknown: "Unknown" },
+  density: "Order density",
+  showDensity: "Show order density",
+  cellSize: "Cell size",
+  densityTiles: (size: number) => `${size} × ${size} tiles`,
+  densityNote: "Brighter cells have more ordered destinations. Split cells show orders from multiple players. Turn off the Ordered destinations layer to see density alone.",
   players: "Players",
   actions: "Destination actions",
   legend: "Map legend",
@@ -403,11 +437,14 @@ export const mapText = {
   zoomIn: "Zoom in",
   zoomOut: "Zoom out",
   zoomReset: "Reset zoom",
-  canvasHelp: "Focus the map to use +, −, 0 and the arrow keys. Hold Ctrl or Command and scroll to zoom. Drag to pan when zoomed in.",
+  canvasHelp: "Focus the map to use +, −, 0 and the arrow keys. Hold Ctrl or Command and scroll to zoom. Drag to pan when zoomed in. Press Escape to clear selection.",
   initial: "Initial position",
   water: "Probable water",
   waterNote: "Estimated from terrain under initial fish.",
   selection: "Selected map element",
+  clear: "Clear selection",
+  nameSource: "Name source",
+  source: { catalog: "Game catalog", objects: "Catalog object data", refdata: "Reference data", unknown: "Unknown" },
   orders: "Visible orders",
   noOrders: "No orders with a recorded location are visible.",
   range: "Nominal range",
@@ -415,7 +452,7 @@ export const mapText = {
   minimumRange: "Nominal minimum range",
   sequence: "Sequence",
   tile: "Tile",
-  unknownBuilding: "Building unknown",
+  end: "End tile",
   version: "Engine version",
   configuration: "Configuration",
   noCatalog: "Unavailable",
@@ -431,14 +468,14 @@ export const mapText = {
   layerNote: {
     "map.terrain": "Colors separate terrain types. Shading represents elevation.",
     "map.town_centers": "Reconstructed starting positions.",
-    "map.constructions": "Build orders. A line shows the recorded endpoint when available.",
+    "map.constructions": "Ordered buildings use category symbols. Palisade walls use a thin dashed stroke and other walls use a heavier stroke. Lines trace ordered endpoints.",
     "map.fortifications": "Fortification orders. Dashed rings show nominal catalog range. Effective range is unknown.",
     "map.initial_resources": "Starting positions. Resource depletion is not recorded.",
     "tactical.destinations": "The recorded destination of each order.",
   },
   action: { MOVE: "Move", ORDER: "Order", PATROL: "Patrol", DE_ATTACK_MOVE: "Attack move", ATTACK_GROUND: "Attack ground" },
   resource: { gold: "Gold", stone: "Stone", berries: "Berries", wood: "Wood", herdable: "Herdable",
-    huntable: "Huntable", fish: "Fish", relic: "Relic" },
+    huntable: "Huntable", fish: "Fish", relic: "Relic (initial position)" },
   food: "Food",
   townCenter: "Starting Town Center",
   construction: "Construction order",
@@ -447,14 +484,17 @@ export const mapText = {
   state: { enabled: "Enabled", experimental: "Experimental", gated: "Unavailable" },
   result: { ok: "Available", not_computed: "Not computed", unsupported: "Unsupported", failed: "Failed", gated: "Unavailable" },
   zoom: (value: number) => `×${value}`,
-  building: (id: number) => `Building #${id}`,
+  building: (id: number | null) => unknownName("building", id),
+  ordered: (name: string) => `Ordered ${name}`,
+  orderedBy: (name: string) => `Ordered by ${name}`,
   accordingTo: (ms: number) => `According to the order at ${formatTime(ms / 1000)}`,
-  atTile: (x: number, y: number) => `${Math.floor(x)}, ${Math.floor(y)}`,
+  atTile: (x: number, y: number) => `${formatNumber(x)}, ${formatNumber(y)}`,
   unlocated: (total: number) => total === 1 ? "1 order has no recorded location." : `${total} orders have no recorded location.`,
   orderCount: (shown: number, total: number) => `Showing ${shown} of ${total} visible orders`,
 };
 
 const mapReasons = {
+  catalog_changed: "The game catalog has changed since these layers were computed.",
   reupload_required: "These layers have not been computed for this match.",
   engines_disabled: "The map engines are disabled in the local API.",
   incomplete_match: "The recording does not contain a confirmed match ending.",

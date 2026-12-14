@@ -134,8 +134,7 @@ test("click inspection, zoom shortcuts, wheel and panning operate on the canvas"
   await expect(selection).not.toContainText("Sequence");
   await expect(selection.locator('[data-evidence="reconstructed"]')).toBeVisible();
   await clickTile([17, 11]);
-  await expect(selection).toContainText("Fortification order");
-  await expect(selection).toContainText("Building #79");
+  await expect(selection).toContainText("Ordered Watch Tower");
   await expect(selection).toContainText("Nominal minimum range 1");
   await map.getByRole("button", { name: "Zoom in" }).click();
   await expect(stage).toHaveAttribute("data-zoom", "2");
@@ -163,6 +162,7 @@ test("click inspection, zoom shortcuts, wheel and panning operate on the canvas"
 
 for (const { id, message, otherLayer, link } of [
   { id: mapIds.reupload, message: "These layers have not been computed for this match.", link: true },
+  { id: mapIds.catalogChanged, message: "The game catalog has changed since these layers were computed.", link: true },
   { id: mapIds.disabled, message: "The map engines are disabled in the local API." },
   { id: mapIds.gatedStatus, message: "This layer is unavailable for this build or match." },
   { id: mapIds.unsupported, message: "The starting base could not be identified.", otherLayer: "data-destinations" },
@@ -218,7 +218,93 @@ for (const width of [390, 1366, 1920]) {
     await page.goto(review(mapIds.complete));
     await expect(canvas(page)).toHaveAttribute("data-destinations", "2");
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
-    await panel(page).screenshot({ path: testInfo.outputPath("match-map-" + width + ".png") });
+    if (process.env.RTSLAB_SHOTS !== "none") await panel(page).screenshot({ path: testInfo.outputPath("match-map-" + width + ".png") });
   });
 }
+
+test("semantic map selects wall segments and ordered buildings in both orientations", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); });
+  await page.setViewportSize({ width: 390, height: 1000 });
+  await page.goto(review(mapIds.semantic));
+  const map = panel(page);
+  const stage = canvas(page);
+  const selection = map.getByRole("region", { name: "Selected map element" });
+  const click = async (point: [number, number], orientation: "isometric" | "top_down") => {
+    const [x, y] = project(point, 32, undefined, orientation);
+    const box = (await stage.boundingBox())!;
+    await stage.click({ position: { x: x * box.width, y: y * box.height } });
+  };
+  await expect(stage).toHaveAttribute("data-constructions", "6");
+  await expect(stage).toHaveAttribute("data-fortifications", "1");
+  await click([9, 22], "isometric");
+  await expect(selection).toContainText("Ordered Town Center");
+  await expect(selection).toContainText("Ordered by You");
+  await expect(selection).toContainText("Catalog object data");
+  await selection.getByRole("button", { name: "Clear selection" }).click();
+  await expect(selection).toHaveCount(0);
+  await map.getByRole("combobox", { name: "Orientation" }).selectOption({ label: "Top-down" });
+  await expect(stage).toHaveAttribute("data-orientation", "top_down");
+  const { width, height } = (await stage.boundingBox())!;
+  expect(Math.abs(width - height)).toBeLessThan(2);
+  await click([12, 8], "top_down");
+  await expect(selection).toContainText("Ordered Palisade Wall");
+  await expect(selection).toContainText("Tile 2, 8");
+  await expect(selection).toContainText("End tile 16, 8");
+  await expect(selection).toContainText("Sequence 6");
+  await stage.press("Escape");
+  await expect(selection).toHaveCount(0);
+  await click([29, 23], "top_down");
+  await expect(selection).toContainText("Unknown building (ID 9999)");
+  await map.getByRole("checkbox", { name: "Unknown", exact: true }).uncheck();
+  await expect(stage).toHaveAttribute("data-constructions", "5");
+  await expect(selection).toHaveCount(0);
+  await click([10, 12], "top_down");
+  await expect(selection).toContainText("Starting Town Center");
+  await click([0, 0], "top_down");
+  await expect(selection).toHaveCount(0);
+  await expect(stage).toHaveAttribute("data-density", "0");
+  await map.getByRole("checkbox", { name: "Show order density" }).check();
+  await expect(stage).toHaveAttribute("data-density", "1");
+  await map.getByRole("combobox", { name: "Cell size" }).selectOption("4");
+  await expect(stage).toHaveAttribute("data-density", "2");
+  await map.getByRole("checkbox", { name: "Move", exact: true }).uncheck();
+  await expect(stage).toHaveAttribute("data-density", "1");
+  await map.getByRole("checkbox", { name: /Ordered destinations/ }).uncheck();
+  await expect(stage).toHaveAttribute("data-destinations", "0");
+  await expect(stage).toHaveAttribute("data-density", "1");
+  await stage.press("+");
+  await expect(stage).toHaveAttribute("data-zoom", "2");
+  await stage.press("ArrowRight");
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  expect(errors).toEqual([]);
+});
+
+test("slider redraw median stays below 100 ms with 5000 destinations and 500 constructions", async ({ page }) => {
+  await page.goto(review(mapIds.stress));
+  const map = panel(page);
+  const stage = canvas(page);
+  await map.getByRole("combobox", { name: "Destination window" }).selectOption({ label: "So far" });
+  await map.getByRole("checkbox", { name: "Show order density" }).check();
+  await expect(stage).toHaveAttribute("data-destinations", "5000");
+  await expect(stage).toHaveAttribute("data-constructions", "500");
+  const median = await map.getByRole("slider").evaluate(async (slider: HTMLInputElement) => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    const times = [];
+    for (let i = 0; i < 25; i++) {
+      await nextFrame();
+      const start = performance.now();
+      set.call(slider, String(990000 + i * 400));
+      slider.dispatchEvent(new Event("input", { bubbles: true }));
+      await nextFrame();
+      await nextFrame();
+      if (i >= 4) times.push(performance.now() - start);
+    }
+    return times.sort((a, b) => a - b)[10];
+  });
+  console.log(`Slider redraw median with density: ${median.toFixed(1)} ms`);
+  expect(median).toBeLessThan(100);
+});
 

@@ -14,10 +14,12 @@ from rtslab.analysis.review import review
 from rtslab.knowledge.catalog import load as load_catalog
 
 from . import icons
+from .catalogs import name_build
 from .engine_schemas import MapResponse, ProductionResponse, TacticalResponse
 from .engine_views import engine_view
 from .errors import ApiError
 from .investment import project_investment, summarize_investment
+from .names import named_event, named_military, named_review
 from .progression import build_progression
 from .repo import Repository, SQLiteRepository
 from .review import build_facts, build_strategy
@@ -46,7 +48,7 @@ def create_app(settings: Settings | None = None, *, runner: AnalysisRunner = run
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         with exclusive_instance(config.data_dir):
-            repo = SQLiteRepository(config.data_dir / "web.sqlite3")
+            repo = SQLiteRepository(config.data_dir / "web.sqlite3", catalog_dir=config.catalog_dir)
             sweep(config, repo)
             worker = Worker(config, repo, runner, engine_runner)
             app.state.repo = repo
@@ -129,9 +131,9 @@ def create_app(settings: Settings | None = None, *, runner: AnalysisRunner = run
         if match is None:
             raise ApiError("not_found")
         analysis, identity, build_rows, investment_orders = match
-        build = analysis.header.game_build.value
+        build = name_build(analysis)
         catalog, catalog_state = None, "no_build"
-        if type(build) is int and analysis.header.header_validated and analysis.completeness.state == "complete":
+        if build is not None:
             catalog, catalog_state = load_catalog(build, config.catalog_dir)
         orders = [order.model_dump() for order in investment_orders]
         investment = summarize_investment(analysis, orders, catalog, catalog_state)
@@ -139,10 +141,12 @@ def create_app(settings: Settings | None = None, *, runner: AnalysisRunner = run
         facts = build_facts(analysis, identity, orders, investment, strategy, catalog, catalog_state,
                             build_rows=build_rows)
         payload = {field: getattr(analysis, field) for field in AnalysisFields.model_fields}
+        payload.update(military=named_military(analysis.military, catalog, orders),
+                       timeline=[named_event(event, catalog) for event in analysis.timeline])
         return MatchAnalysis(**payload, contract_version=CONTRACT_VERSION, identity=identity,
                              investment=Investment.model_validate(project_investment(investment)),
                              progression=build_progression(analysis, orders, catalog, investment),
-                             review=Review.model_validate(review(facts)),
+                             review=named_review(Review.model_validate(review(facts)), catalog),
                              strategy=Strategy.model_validate(dict(strategy, experimental=True)))
 
     @app.get("/api/matches/{match_id}/map", responses={404: ERROR, 409: ERROR, 422: ERROR, 500: ERROR})

@@ -15,6 +15,11 @@ test("Military shows observed upgrade orders within reconstructed lines", async 
   await expect(militia.getByText("Upgrade ordered", { exact: true })).toBeVisible();
   await expect(militia.getByText("40:00", { exact: true })).toBeVisible();
   await expect(militia.getByText("Not ordered: Two-Handed Swordsman", { exact: true })).toBeVisible();
+  await expect(militia.getByText("Ordered before the first upgrade order")).toBeVisible();
+  const segments = militia.locator(".order-segments li");
+  await expect(segments.filter({ hasText: "Ordered after the Man-at-Arms order" })).toHaveCount(1);
+  await expect(segments.filter({ hasText: "10:40–40:00" })).toHaveCount(1);
+  await expect(composition.getByText(/The unit variant produced is unknown/)).toBeVisible();
   await expect(composition.locator(".composition-list").getByText("Militia", { exact: true })).toHaveCount(0);
   await expect(composition.getByText("Archer", { exact: true }).first()).toBeVisible();
   await expect(composition.getByText("No upgrade ordered", { exact: true })).toBeVisible();
@@ -31,7 +36,9 @@ test("Military shows observed upgrade orders within reconstructed lines", async 
   await expect(militia.getByText("10:40, 11:20", { exact: true })).toBeVisible();
   await repeated.click();
   await page.evaluate(() => { window.scrollTo(0, 0); });
-  await page.screenshot({ path: resolve("../docs/design/c2b/screens/military-progression-1920.png"), animations: "disabled" });
+  if (process.env.RTSLAB_SHOTS !== "none") {
+    await page.screenshot({ path: resolve("../docs/design/c2b/screens/military-progression-1920.png"), animations: "disabled" });
+  }
 });
 
 test("Military preserves the existing panels when the catalog is missing", async ({ page }) => {

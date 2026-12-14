@@ -3,7 +3,7 @@
 from typing import NamedTuple, TypedDict
 
 
-RULES_VERSION = 3
+RULES_VERSION = 4
 DEFAULT_THRESHOLDS: dict[str, int | float] = {
     "opening_feudal_window_s": 600,
     "transition_window_s": 420,
@@ -13,6 +13,9 @@ DEFAULT_THRESHOLDS: dict[str, int | float] = {
     "fc_ambiguity_military_min": 1,
     "maa_min": 2,
     "archers_min": 2,
+    "champi_min": 2,
+    "eagles_min": 2,
+    "other_military_min": 2,
     "scouts_min": 2,
     "skirms_min": 2,
     "spears_min": 2,
@@ -38,6 +41,7 @@ LINE_CLASSES = {
     "Camel Rider": "camel",
     "Cavalry Archer": "cavalry_archer",
     "Eagle Scout": "eagle",
+    "Champi Scout": "champi",
     "Battle Elephant": "elephant",
     "Monk": "monk",
     "Mangonel": "siege",
@@ -107,6 +111,9 @@ RULES = (
     _rule("opening", "militia_line", GLOSSARY,
           Condition("feudal_militia", "ge", "maa_min"),
           Condition("man_at_arms", "eq", False)),
+    _rule("opening", "champi", GLOSSARY, Condition("opening_champi", "ge", "champi_min")),
+    _rule("opening", "eagles", GLOSSARY, Condition("opening_eagle", "ge", "eagles_min")),
+    _rule("opening", "other_military", "PI-1.1", Condition("opening_other_military", "ge", "other_military_min")),
     _rule("opening", "archers", f"{OPENINGS}: archer_rush_light",
           Condition("feudal_archer", "ge", "archers_min"),
           Condition("archery_range", "eq", True)),
@@ -128,6 +135,7 @@ RULES = (
             ("camels", "camel", "transition_unit_min", ()),
             ("cavalry_archers", "cavalry_archer", "transition_unit_min", ()),
             ("eagles", "eagle", "transition_unit_min", ()),
+            ("champi", "champi", "transition_unit_min", ()),
             ("elephants", "elephant", "transition_unit_min", ()),
             ("monks", "monk", "transition_unit_min", ()),
             ("siege", "siege", "transition_siege_min", ()),

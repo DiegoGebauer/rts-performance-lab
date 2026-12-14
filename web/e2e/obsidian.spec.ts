@@ -51,10 +51,11 @@ test("the team participant pair is direct and remains selected across tabs", asy
   await expect(second).toHaveValue("8");
 });
 
-test("the comparison table distinguishes a missing value from zero and shows evidence with text", async ({ page }) => {
+test("the comparison table shows the known subtotal and omits the difference with partial coverage", async ({ page }) => {
   await page.goto(`/matches/${coachIds.investPartial}`);
   const row = page.getByRole("table", { name: "Metric", exact: true }).getByRole("row").filter({ hasText: "Nominal investment" });
   await expect(row.getByRole("rowheader")).toContainText("◌ Estimated");
-  await expect(row.getByRole("cell").first()).toHaveText("—");
+  await expect(row.getByRole("cell").first()).toContainText(/\d.*Known subtotal/);
   await expect(row.getByRole("cell").last()).toHaveText("—");
+  await expect(page.getByText("Values cover the orders with known costs.")).toBeVisible();
 });

@@ -10,6 +10,7 @@ from tempfile import TemporaryDirectory
 from typing import Any
 import unittest
 
+from rtslab.analysis.progression import summarize
 from rtslab.analysis.strategy import classify
 from rtslab.knowledge import aoe2techtree
 from rtslab.knowledge.catalog import Catalog
@@ -49,12 +50,12 @@ TREES = {
 }
 
 
-def imported_catalog(root):
+def imported_catalog(root, trees_by_civ=TREES, upgrades=UPGRADES):
     trees = root / "data" / "trees"
     trees.mkdir(parents=True)
     entities = {"Unit": {}, "Building": {}, "Tech": {}}
     civs = {}
-    for civ, nodes in TREES.items():
+    for civ, nodes in trees_by_civ.items():
         listed = civs[civ] = {kind: [] for kind in entities}
         for item in nodes:
             kind, ident = item["use_type"], item["node_id"]
@@ -62,9 +63,9 @@ def imported_catalog(root):
             if item["node_status"] != "NotAvailable":
                 listed[kind].append(ident)
         (trees / f"{civ}.json").write_text(json.dumps(dict(units_techs=nodes, buildings=[])), encoding="utf8")
-    for tech in UPGRADES.values():
+    for tech in upgrades.values():
         entities["Tech"][str(tech)] = {"Cost": {"Food": 1}, "internal_name": f"internal {tech}"}
-    entities["unit_upgrades"] = {str(unit): dict(ID=tech, Cost={"Food": 1}) for unit, tech in UPGRADES.items()}
+    entities["unit_upgrades"] = {str(unit): dict(ID=tech, Cost={"Food": 1}) for unit, tech in upgrades.items()}
     (root / "data" / "data.json").write_text(json.dumps(dict(data=entities, civs=civs)), encoding="utf8")
     data, _ = aoe2techtree.build(root, 7)
     return Catalog(data, dict(source="aoe2techtree", commit="abc123abc123", schema=data["schema"]), {})
@@ -107,8 +108,10 @@ class ImportedUpgradeTests(unittest.TestCase):
 
     def test_dark_age_militia_followed_by_man_at_arms(self):
         opening = self.read([unit(MILITIA, 500, 3), tech(MAA_TECH, 610), unit(MILITIA, 650, 2)])
-        self.assertEqual(opening["status"], "mixed")
-        self.assertEqual({item["id"] for item in opening["labels"]}, {"opening.drush", "opening.maa"})
+        self.assertEqual(opening["status"], "classified")
+        self.assertEqual({item["id"] for item in opening["labels"]}, {"opening.maa"})
+        self.assertTrue(any(item["signal"] == "dark_militia" and item["rule_id"] == "opening.maa"
+                            for item in opening["evidence"]))
         # Consta la orden, no que la mejora terminara.
         self.assertEqual(opening["execution"], "not_evaluated")
         self.assertIn(dict(rule_id="opening.maa", signal="man_at_arms", value=True, threshold=True, t_s=610,
@@ -148,6 +151,60 @@ class ImportedUpgradeTests(unittest.TestCase):
             opening = self.read(orders, "Broken")
             self.assertEqual((opening["status"], opening["labels"]), ("insufficient_signals", []))
         self.assertEqual(self.labels([tech(CROSSBOW_TECH, 1220)], "Broken", "transition"), set())
+
+    def test_regional_and_unique_steps_from_the_importer(self):
+        first, second, third, unique, elite, variant, variant_elite, unrelated = range(9200, 9208)
+        eagle, eagle_warrior = 9208, 9209
+        champi = node("Unit", first, "Champi Scout", link=None, relation="Unit")
+        regional = node("Unit", second, "Champi Warrior", link=first, relation="RegionalUnit")
+        elite_regional = node("Unit", third, "Elite Champi Warrior", link=second, relation="RegionalUnit")
+        uniques = [
+            node("Unit", unique, "Synthetic Guard", link=None, relation="Unit"),
+            node("Unit", elite, "Elite Synthetic Guard", link=unique, relation="UniqueUnit"),
+            node("Unit", variant, "Synthetic Guard", link=None, relation="Unit"),
+            dict(node("Unit", variant_elite, "Elite Synthetic Guard", link=variant, relation="UniqueUnit"), building_id=82),
+        ]
+        ordinary = [militia, upgraded(MAN_AT_ARMS, "Man-at-Arms", MILITIA),
+                    node("Unit", 77, "Long Swordsman", link=MAN_AT_ARMS, relation="UnitUpgrade")]
+        archery = [archer, node("Building", 87, "Archery Range", link=None, relation=None)]
+        eagles = [node("Unit", eagle, "Eagle Scout", link=None, relation="Unit"),
+                  node("Unit", eagle_warrior, "Eagle Warrior", link=eagle, relation="RegionalUnit")]
+        trees = {"Full": [*ordinary, *archery, champi, regional, dict(regional, building_id=82), elite_regional,
+                          *uniques, *eagles, node("Unit", unrelated, "Synthetic Rider", link=first, relation="RegionalUnit")],
+                 "Lacks": [champi, dict(regional, node_status="NotAvailable"), elite_regional]}
+        upgrades = {second: 9300, third: 9301, elite: 9302, variant_elite: 9302, eagle_warrior: 9303,
+                    MAN_AT_ARMS: MAA_TECH, 77: 207}
+        with TemporaryDirectory() as directory:
+            self.catalog = imported_catalog(Path(directory), trees, upgrades)
+        cat = self.catalog
+        self.assertIsNone(cat.requires("Full", "unit", second))
+        self.assertEqual(cat.line_root("Full", third), first)
+        self.assertIsNone(cat.line_root("Full", unrelated))
+        self.assertIsNone(cat.line_root("Lacks", third))
+        self.assertEqual(cat.lines("Full"), {
+            first: [(1, second), (2, third)], unique: [(1, elite)], variant: [(1, variant_elite)],
+            MILITIA: [(1, MAN_AT_ARMS), (2, 77)], eagle: [(1, eagle_warrior)],
+        })
+        self.assertEqual(cat.lines("Lacks"), {})
+
+        champi_orders = [unit(first, 510, 2)]
+        self.assertEqual(self.labels(champi_orders), {"champi"})
+        mixed = self.read([*champi_orders, unit(ARCHER, 650, 2),
+                           dict(kind="building", id=87, player=1, t_ms=615000, seq=615)])
+        self.assertEqual(mixed["status"], "mixed")
+        self.assertEqual({label["id"] for label in mixed["labels"]}, {"opening.champi", "opening.archers"})
+        self.assertEqual(self.labels([unit(eagle_warrior, 650, 2)]), {"eagles"})
+        self.assertEqual(self.labels([unit(unrelated, 650, 2)]), {"other_military"})
+
+        orders = [unit(first, 500, 3), tech(9300, 610), unit(second, 610, 4) | {"seq": 611},
+                  tech(9301, 1400), unit(first, 1410, 5),
+                  unit(unique, 1300), unit(variant, 1301, 2), tech(9302, 1350)]
+        champi_line, guard_line = summarize(orders, cat, {1: "Full"}, 1800)[0]["lines"]
+        self.assertEqual([s["units_ordered"] for s in champi_line["segments"]], [3, 4, 5])
+        self.assertEqual(champi_line["units_ordered"], 12)
+        self.assertEqual(champi_line["variant_breakdown"], "not_estimated")
+        self.assertEqual(guard_line["units_ordered"], 3)
+        self.assertEqual(guard_line["segments"][1]["after_tech"], "Elite Synthetic Guard")
 
 
 if __name__ == "__main__":

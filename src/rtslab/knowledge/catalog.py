@@ -203,6 +203,8 @@ class Catalog:
         if self._verified:
             facts = sorted(self._verified.values(), key=lambda f: (f["kind"], f["id"], f["field"]))
             self.id += "+v" + sha256(catalog_bytes(facts))[:8]
+        self.id += "+l2"
+        self._derived_lines = {}
         self._civ_names = verified.get("civ_names", {})
 
     def category(self, object_id):
@@ -268,22 +270,56 @@ class Catalog:
     def requires(self, civ, kind, ident):
         return self._rule(civ, kind, ident).get("requires")
 
-    def line_root(self, civ, unit_id):
-        if self.schema < 3:
-            return None
+    def _derived_steps(self, civ, units):
+        if civ not in self._derived_lines:
+            steps = {}
+            for ident, rule in units.items():
+                unit_id = int(ident)
+                if rule.get("upgrade_step") or rule.get("requires") is not None or self.upgrade_tech(unit_id) is None:
+                    continue
+                sources = rule.get("source")
+                if isinstance(sources, dict):
+                    sources = [sources]
+                if not isinstance(sources, list) or not sources or any(
+                    not isinstance(node, dict) or node.get("link_node_type") not in ("UniqueUnit", "RegionalUnit")
+                    for node in sources
+                ):
+                    continue
+                prior = sources[0].get("link_id")
+                if (type(prior) is int and prior > 0 and prior != unit_id and str(prior) in units
+                        and all(type(node.get("link_id")) is int and node["link_id"] == prior for node in sources)):
+                    steps[unit_id] = prior
+            self._derived_lines[civ] = steps, set(steps.values())
+        return self._derived_lines[civ]
+
+    @staticmethod
+    def _predecessor(unit_id, rule, derived):
+        if rule.get("upgrade_step") and (requirement := rule.get("requires")) is not None:
+            return requirement["id"]
+        return derived.get(unit_id)
+
+    def _line_path(self, unit_id, units, derived, roots):
         seen = set()
         while unit_id not in seen:
             seen.add(unit_id)
-            rule = self._rule(civ, "unit", unit_id)
+            rule = units.get(str(unit_id), {})
             if rule.get("status") not in ("available", "requires_research"):
                 return None
-            requirement = rule.get("requires")
-            if requirement is None:
+            prior = self._predecessor(unit_id, rule, derived)
+            if prior is None:
+                if rule.get("requires") is not None or unit_id in roots:
+                    return unit_id, len(seen) - 1
                 return None
-            if not rule.get("upgrade_step"):
-                return unit_id
-            unit_id = requirement["id"]
+            unit_id = prior
         return None
+
+    def line_root(self, civ, unit_id):
+        if self.schema < 3:
+            return None
+        name = self._civ_names.get(civ, civ)
+        units = self.data.get("rules", {}).get(name, {}).get("unit", {})
+        path = self._line_path(unit_id, units, *self._derived_steps(name, units))
+        return path[0] if path is not None else None
 
     def lines(self, civ):
         """Devuelve pasos por raíz, o None si el esquema o la civ no permiten consultar líneas."""
@@ -293,21 +329,17 @@ class Catalog:
         tree = self.data.get("rules", {}).get(name)
         if tree is None:
             return None
+        units = tree.get("unit", {})
+        derived, roots = self._derived_steps(name, units)
         lines = {}
-        for ident, rule in tree.get("unit", {}).items():
-            if not rule.get("upgrade_step"):
-                continue
+        for ident, rule in units.items():
             unit_id = int(ident)
-            root = self.line_root(civ, unit_id)
-            if root is None:
+            if self._predecessor(unit_id, rule, derived) is None:
                 continue
-            position, prior = 0, unit_id
-            while prior != root:
-                requirement = self.requires(civ, "unit", prior)
-                assert requirement is not None  # line_root ya validó la cadena.
-                prior = requirement["id"]
-                position += 1
-            lines.setdefault(root, []).append((position, unit_id))
+            path = self._line_path(unit_id, units, derived, roots)
+            if path is not None:
+                root, position = path
+                lines.setdefault(root, []).append((position, unit_id))
         for steps in lines.values():
             steps.sort()
         return lines

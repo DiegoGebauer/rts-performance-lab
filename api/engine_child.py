@@ -9,6 +9,7 @@ from rtslab.ingest import initial_objects
 from rtslab.ingest.completeness import assess
 from rtslab.knowledge import catalog as knowledge
 
+from .catalogs import engine_catalog
 from .engine_schemas import (
     ENGINE_OUTPUTS, Engine, EngineOutput, MapData, ProductionData, TacticalData,
 )
@@ -190,9 +191,7 @@ def compute_engine(engine: Engine, replay: Row, path: Path, catalog_dir: Path,
         return model.model_validate(dict(status="unsupported", reason="incomplete_match", start=None,
                                          catalog_id=None, limitations=[], data=None))
     build = meta.get("game_build")
-    catalog, _ = knowledge.load(build, catalog_dir) if type(build) is int else (None, "unsupported_build")
-    if catalog is not None and (catalog.schema != 4 or catalog.data["build"] != build):
-        catalog = None
+    catalog = engine_catalog(build, catalog_dir)
     categories = catalog.spatial_categories() if catalog is not None and engine == "spatial" else None
     initial = initial_objects.read(path, categories)
     start = initial.get("start") if initial["status"] == "ok" else None

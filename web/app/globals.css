@@ -390,6 +390,8 @@ time { color:var(--ink); white-space:nowrap; }
 .composition-list li { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:10px; padding:5px 0; }
 .composition-list .composition-line { row-gap:4px; }
 .line-progression { grid-column:2 / -1; font-size:.85rem; }
+.order-segments { list-style:none; padding:0; margin-block:.5rem; }
+.composition-list .order-segments li { display:flex; justify-content:space-between; gap:.6rem; padding-block:.2rem; }
 .line-step { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; }
 .line-step .local-icon:empty { display:none; }
 .line-step time { font-variant-numeric:tabular-nums; }
@@ -418,6 +420,7 @@ time { color:var(--ink); white-space:nowrap; }
   touch-action:auto;
 }
 .match-map-canvas[data-zoom]:not([data-zoom="1"]) { cursor:grab; touch-action:none; }
+.match-map-canvas[data-orientation="top_down"] { aspect-ratio:1; }
 .match-map-canvas[data-zoom]:not([data-zoom="1"]):active { cursor:grabbing; }
 .match-map :focus-visible { outline:2px solid var(--select); outline-offset:2px; }
 .map-zoom, .map-player-buttons, .map-engine-notice { display:flex; align-items:center; flex-wrap:wrap; gap:.4rem; }
@@ -434,6 +437,10 @@ time { color:var(--ink); white-space:nowrap; }
 .map-controls input[type="checkbox"] { align-self:start; margin-top:.3rem; }
 .map-controls :disabled, .map-zoom :disabled { cursor:default; opacity:.65; }
 .map-action-controls label { display:inline-flex; align-items:center; gap:.3rem; margin-right:.65rem; }
+.map-category-controls { display:flex; flex-wrap:wrap; gap:.25rem .65rem; }
+.map-category-controls label, .map-density-controls > label:first-of-type { display:inline-flex; align-items:center; gap:.35rem; }
+.map-category-symbol { border:1px solid var(--rule); min-width:1.2rem; text-align:center; font-size:.8rem; }
+.map-density-controls .map-window { margin-block:.35rem; }
 .map-player-buttons i { display:inline-block; width:.6rem; height:.6rem; margin-right:.4rem; border-radius:50%; }
 .map-player-buttons button[aria-pressed="true"], .map-order-list button[aria-pressed="true"] {
   border-color:var(--select); background:var(--raised);
@@ -444,6 +451,7 @@ time { color:var(--ink); white-space:nowrap; }
 .map-window select { background:var(--raised); border:1px solid var(--rule); border-radius:var(--radius); padding:.2rem .35rem; }
 .map-selection section { border:1px solid var(--rule); border-radius:var(--radius); padding:.55rem; margin-top:.5rem; }
 .map-selection h3 { font-size:1rem; }
+.map-selection-heading { display:flex; flex-wrap:wrap; gap:.35rem .75rem; align-items:center; justify-content:space-between; }
 .map-selection p { overflow-wrap:anywhere; }
 .map-water-key {
   display:inline-block; width:.8rem; height:.65rem; background:color-mix(in srgb, var(--player-blue) 50%, var(--surface));

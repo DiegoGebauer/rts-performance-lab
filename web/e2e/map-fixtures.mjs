@@ -12,7 +12,7 @@ const origin = { engine_version: 1, build: 188329, save_version: 68.9, catalog_i
 /** @type {MapResponse} */
 const gatedMap = {
   ...origin, engine: "spatial", configuration: "synthetic-spatial/1", status: "gated", reason: null,
-  capabilities: spatialIds.map((id) => ({ id, state: "gated" })), limitations: [], data: {},
+  capabilities: spatialIds.map((id) => ({ id, state: "gated" })), limitations: [], data: {}, buildings: [],
 };
 /** @type {TacticalResponse} */
 const gatedTactical = {
@@ -25,6 +25,11 @@ const spatial = {
   ...gatedMap, status: "ok", catalog_id: "synthetic-catalog",
   capabilities: spatialIds.map((id) => ({ id, state: "experimental" })),
   limitations: ["effective_range_unknown", "initial_resources_only"],
+  buildings: [
+    { building_id: 70, name: "House", category: "house", name_source: "catalog" },
+    { building_id: 117, name: "Stone Wall", category: "wall", name_source: "refdata" },
+    { building_id: 79, name: "Watch Tower", category: "fortification", name_source: "refdata" },
+  ],
   data: {
     terrain: { dimension, evidence: "reconstructed",
       terrain: Array.from({ length: dimension ** 2 }, (_, index) => index % dimension < 7 ? 4 : Math.floor(index / 80) % 4),
@@ -96,6 +101,28 @@ export const mapIds = {
   failed: "c3000000000000000000000000000006",
   requestError: "c3000000000000000000000000000007",
   gatedStatus: "c3000000000000000000000000000008",
+  catalogChanged: "c3000000000000000000000000000009",
+  semantic: "c3000000000000000000000000000010",
+  stress: "c3000000000000000000000000000011",
+};
+
+/** @type {MapResponse} */
+const semantic = {
+  ...spatial,
+  buildings: [...spatial.buildings,
+    { building_id: 109, name: "Town Center", category: "town_center", name_source: "objects" },
+    { building_id: 72, name: "Palisade Wall", category: "wall", name_source: "catalog" },
+    { building_id: 64, name: "Gate (up.)", category: "gate", name_source: "catalog" },
+    { building_id: 9999, name: null, category: "unknown", name_source: "unknown" },
+  ],
+  data: { ...spatial.data, constructions: [
+    ...(spatial.data.constructions ?? []),
+    { seq: 4, t_ms: 842_000, player: 1, building_id: 79, point: [17, 11], end: null, evidence: "observed" },
+    { seq: 5, t_ms: 800_000, player: 1, building_id: 109, point: [9, 22], end: null, evidence: "observed" },
+    { seq: 6, t_ms: 800_000, player: 1, building_id: 72, point: [2, 8], end: [16, 8], evidence: "observed" },
+    { seq: 7, t_ms: 800_000, player: 1, building_id: 64, point: [19, 8], end: null, evidence: "observed" },
+    { seq: 8, t_ms: 800_000, player: 2, building_id: 9999, point: [29, 23], end: null, evidence: "observed" },
+  ] },
 };
 
 /** @type {Record<string, { map: MapResponse | null; tactical: TacticalResponse | null }>} */
@@ -127,6 +154,18 @@ const cases = {
   },
   [mapIds.requestError]: { map: spatial, tactical: null },
   [mapIds.gatedStatus]: { map: { ...spatial, status: "gated", data: {} }, tactical: gatedTactical },
+  [mapIds.catalogChanged]: {
+    map: { ...spatial, status: "not_computed", reason: "catalog_changed", data: {}, buildings: [], limitations: [] },
+    tactical: gatedTactical,
+  },
+  [mapIds.semantic]: { map: semantic, tactical },
+  [mapIds.stress]: {
+    map: { ...spatial, data: { ...spatial.data, fortifications: [], constructions: Array.from({ length: 500 }, (_, i) =>
+      ({ seq: i + 1, t_ms: i * 7, player: 1 + i % 2, building_id: 70, point: [i % 32, i * 7 % 31],
+        end: null, evidence: "observed" })) } },
+    tactical: { ...tactical, data: { destinations: Array.from({ length: 5000 }, (_, i) =>
+      destination(1000 + i, i / 5, 1 + i % 2, i % 2 ? "MOVE" : "ORDER", [i % 32, i * 13 % 31])) } },
+  },
 };
 
 /** @param {string} id @param {"map" | "tactical"} endpoint */

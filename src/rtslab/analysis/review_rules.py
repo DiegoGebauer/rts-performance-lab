@@ -3,7 +3,7 @@
 from typing import Literal, NamedTuple
 
 
-REVIEW_RULES_VERSION = 3
+REVIEW_RULES_VERSION = 4
 DEFAULT_THRESHOLDS: dict[str, int | float] = {
     "age_gap_min_s": 30,
     "feudal_military_share_gap_min": 0.20,
@@ -12,6 +12,7 @@ DEFAULT_THRESHOLDS: dict[str, int | float] = {
     "line_upgrade_age_min_s": 180,
     "idle_tc_high_s": 90,
     "idle_tc_gap_min_s": 45,
+    "review_window_max_s": 600,
     "investment_gap_min": 200,
 }
 MAX_FINDING_SIZE = 3
@@ -26,6 +27,8 @@ OPENING_FAMILIES = {
     "opening.scouts": "feudal_scouts",
     "opening.skirms_spears": "feudal_trash",
     "opening.trush": "feudal_towers",
+    "opening.champi": "champi",
+    "opening.eagles": "eagles",
 }
 
 
@@ -61,12 +64,12 @@ RULES = {rule.id: rule for rule in (
          ("duel", "known_dominant_opposing_line", "compatible_line_ordered_in_window", "catalog_unlock"),
          headline=True),
     Rule("finding.villager_production_gap", "estimate", "estimated", ("metrics",), "performance",
-         ("identified_user", "age_reached", "idle_tc_high_s_or_duel_idle_tc_gap_min_s"),
+         ("identified_user", "age_reached", "comparable_idle_tc", "idle_tc_high_s_or_duel_idle_tc_gap_min_s"),
          headline=True, review_window="known_window", practice_habit="keep_tc_queue"),
     Rule("finding.investment_overview", "estimate", "estimated", ("i1",), "economy",
          ("duel", "both_principal_totals_full_coverage", "largest_resource_gap", "investment_gap_min"), headline=False),
     Rule("recommendation.review_window", "recommendation", None, (), None,
-         ("identified_user", "eligible_source_rule", "known_time_window"), headline=False),
+         ("identified_user", "eligible_source_rule", "known_time_window", "review_window_max_s"), headline=False),
     Rule("recommendation.practice_habit", "recommendation", None, (), None,
          ("identified_user", "eligible_source_rule", "concrete_habit"), headline=False),
 )}

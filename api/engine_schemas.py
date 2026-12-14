@@ -8,7 +8,7 @@ Engine = Literal["spatial", "tactical", "production"]
 Start = Literal["town_center", "nomad"]
 Failure = Literal["engine_timeout", "engine_memory", "engine_output", "engine_error"]
 Unsupported = Literal["incomplete_match", "not_duel", "base_unknown", "command_stream_unavailable", "map_unavailable"]
-Reason = Failure | Unsupported | Literal["reupload_required", "engines_disabled"]
+Reason = Failure | Unsupported | Literal["reupload_required", "engines_disabled", "catalog_changed"]
 ResultStatus = Literal["ok", "unsupported", "failed"]
 CapabilityState = Literal["enabled", "experimental", "gated"]
 Limitation = Literal[
@@ -268,8 +268,20 @@ class EngineResponse(ContractModel, Generic[EngineLabel, Data]):
     data: Data
 
 
+BuildingCategory = Literal[
+    "town_center", "economic", "military", "fortification", "wall", "gate", "farm", "house", "other", "unknown",
+]
+
+
+class MapBuilding(ContractModel):
+    building_id: int
+    name: str | None
+    category: BuildingCategory
+    name_source: Literal["catalog", "objects", "refdata", "unknown"]
+
+
 class MapResponse(EngineResponse[Literal["spatial"], MapData]):
-    pass
+    buildings: list[MapBuilding]
 
 
 class TacticalResponse(EngineResponse[Literal["tactical"], TacticalData]):

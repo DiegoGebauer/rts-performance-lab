@@ -187,7 +187,7 @@ export function Economy() {
     <DetailPanel title={en.econOrders}>
       <ComparisonTable label={en.otherTech} players={all} pair={pair} duelConfirmed={duel}
         rows={techNames.map((tech) => ({
-          id: tech, label: tech, evidence: "observed", format: "time",
+          id: tech, label: eventNameMessage(tech), evidence: "observed", format: "time",
           values: Object.fromEntries(all.map(({ id }) => [id, techs.find((row) => row.player === id && row.tech === tech)?.t_s
             ?? (match.completeness.state === "complete" && match.header.header_validated ? en.notOrdered : null)])),
         }))} />

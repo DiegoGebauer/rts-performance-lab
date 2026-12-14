@@ -9,10 +9,13 @@ from pathlib import Path
 from typing import Protocol
 
 from pydantic import ValidationError
+from rtslab.knowledge.catalog import load as load_catalog
 
+from .catalogs import checks_catalog, engine_catalog, name_build
 from .engine_schemas import Engine, EngineOutput, Failure, Reason as EngineReason, ResultStatus, Start
 from .errors import ApiError
 from .identity import participant_hash, profile_view, resolve_identity
+from .names import named_event
 from .schemas import (
     BuildEvent, BuildPage, ChildAnalysis, Error, Identity, INVESTMENT_ORDER, InvestmentOrder, JobStatus, Profile, StoredAnalysis,
     UploadResult,
@@ -170,8 +173,9 @@ def utc_now() -> str:
 
 
 class SQLiteRepository:
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, *, catalog_dir: Path | None = None):
         self.path = path
+        self.catalog_dir = catalog_dir
         with self.connect() as db:
             db.executescript(SCHEMA)
             db.execute("BEGIN IMMEDIATE")
@@ -272,13 +276,26 @@ class SQLiteRepository:
                           for i, row in enumerate(result.investment_orders)))
         return match_id
 
-    @staticmethod
-    def _pending_engines(db: sqlite3.Connection, match_id: str) -> list[Engine]:
-        current = {row["engine"]: EngineIdentity(row["engine_version"], row["configuration"], row["payload_version"])
-                   for row in db.execute("""SELECT engine, engine_version, configuration, payload_version
+    def _pending_engines(self, db: sqlite3.Connection, match_id: str) -> list[Engine]:
+        current = {row["engine"]: row
+                   for row in db.execute("""SELECT engine, engine_version, configuration, payload_version,
+                                                   build, catalog_id, status, reason
                                             FROM engine_results WHERE match_id = ? AND status <> 'failed'""",
                                          (match_id,))}
-        return [engine for engine, identity in engine_identities().items() if current.get(engine) != identity]
+        pending = []
+        catalogs: dict[int | None, str | None] = {}
+        for engine, identity in engine_identities().items():
+            row = current.get(engine)
+            if row is None or EngineIdentity(row["engine_version"], row["configuration"], row["payload_version"]) != identity:
+                pending.append(engine)
+            elif checks_catalog(row["status"], row["reason"]):
+                build = row["build"]
+                if build not in catalogs:
+                    catalog = engine_catalog(build, self.catalog_dir)
+                    catalogs[build] = catalog.id if catalog is not None else None
+                if row["catalog_id"] != catalogs[build]:
+                    pending.append(engine)
+        return pending
 
     def pending_engines(self, match_id: str) -> list[Engine]:
         with self.connect() as db:
@@ -405,8 +422,10 @@ class SQLiteRepository:
                     SELECT row_json FROM build_order WHERE match_id = ? AND signature = ? AND player = ?
                     ORDER BY position LIMIT ? OFFSET ?
                     """, (match_id, match["signature"], player, limit, offset)).fetchall()
+        build = name_build(analysis)
+        catalog, _ = load_catalog(build, self.catalog_dir) if build is not None and self.catalog_dir else (None, None)
         return BuildPage(total=total, offset=offset, limit=limit,
-                         rows=[BuildEvent.model_validate_json(row["row_json"]) for row in rows])
+                         rows=[named_event(BuildEvent.model_validate_json(row["row_json"]), catalog) for row in rows])
 
     @staticmethod
     def _setting(db: sqlite3.Connection, key: str) -> str | None:

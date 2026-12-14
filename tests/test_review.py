@@ -71,6 +71,10 @@ def recalculated(facts: dict[str, Any]) -> dict[str, Any]:
     return facts
 
 
+def idle_row(seconds, *, comparable=True, n_tcs: int | None = 1):
+    return dict(idle_s=seconds, comparable=comparable, issues=[], n_tcs=n_tcs)
+
+
 def synthetic_facts() -> dict[str, Any]:
     def timing(click, arrival):
         return {"click_s": click, "arrival_s": arrival}
@@ -85,7 +89,7 @@ def synthetic_facts() -> dict[str, Any]:
                 order("tech", FLETCHING, 820000, seq=820, player=1), unit(KNIGHT, 1400, 8),
                 order("building", 87, 700000, seq=700, player=2),
                 unit(ARCHER, 720, 4, player=2), unit(VILLAGER, 730, 10, player=2)],
-        idle_tc={1: {FEUDAL: 110}, 2: {FEUDAL: 20}},
+        idle_tc={1: {FEUDAL: idle_row(110)}, 2: {FEUDAL: idle_row(20)}},
         catalog=synthetic_catalog(), catalog_state="ok",
     ))
 
@@ -337,18 +341,18 @@ class ReviewTests(unittest.TestCase):
         item, = entries(review(self.facts), id_)
         self.assertEqual(item["evidence"], "estimated")
         self.assertEqual(item["params"]["gap_s"], 90)
-        self.facts["idle_tc"][1][FEUDAL] = 65
+        self.facts["idle_tc"][1][FEUDAL]["idle_s"] = 65
         self.check(id_, 1)
-        self.facts["idle_tc"][1][FEUDAL] = 64
+        self.facts["idle_tc"][1][FEUDAL]["idle_s"] = 64
         self.check(id_, 0)
-        self.facts["idle_tc"] = {1: {FEUDAL: 90}}
+        self.facts["idle_tc"] = {1: {FEUDAL: idle_row(90)}}
         self.check(id_, 0)
-        self.facts["idle_tc"][1][FEUDAL] = 91
+        self.facts["idle_tc"][1][FEUDAL]["idle_s"] = 91
         self.check(id_, 1)
         self.facts["me"] = None
         self.check(id_, 0)
         self.facts["me"] = 1
-        self.facts["idle_tc"] = {1: {FEUDAL: None}, 2: {FEUDAL: 0}}
+        self.facts["idle_tc"] = {1: {FEUDAL: idle_row(None)}, 2: {FEUDAL: idle_row(0)}}
         self.check(id_, 0)
 
     def test_investment_overview_needs_two_totals_with_full_coverage(self):
@@ -367,9 +371,43 @@ class ReviewTests(unittest.TestCase):
         self.facts["investment"] = None
         self.check(id_, 0)
 
+    def test_idle_comparability_and_castle_per_tc_threshold(self):
+        finding = "finding.villager_production_gap"
+        self.facts["idle_tc"] = {
+            1: {FEUDAL: idle_row(65), CASTLE: idle_row(180, n_tcs=2)},
+            2: {FEUDAL: idle_row(20, comparable=False), CASTLE: idle_row(100, n_tcs=1)},
+        }
+        report = review(self.facts)
+        self.assertEqual(entries(report, finding), [])
+        self.assertIn("idle_tc_not_comparable", report["limits"])
+        self.facts["idle_tc"][1][CASTLE]["idle_s"] = 182
+        castle, = entries(review(self.facts), finding)
+        self.assertEqual((castle["params"]["age"], castle["params"]["idle_tc_s"]), (CASTLE, 91))
+        self.assertTrue(castle["params"]["per_tc"])
+        self.assertFalse(any(item["params"].get("habit") == "keep_tc_queue" for item in review(self.facts)["findings"]))
+        for unavailable in (idle_row(500, n_tcs=None), {"idle_s": 500}, 500):
+            self.facts["idle_tc"] = {1: {CASTLE: unavailable}}
+            self.check(finding, 0)
+
+    def test_long_windows_and_imperial_do_not_prompt_practice(self):
+        self.facts["ages"][1]["Imperial Age"] = dict(click_s=1500, arrival_s=1690)
+        self.facts["ages"][2]["Imperial Age"] = dict(click_s=1400, arrival_s=1590)
+        self.facts["idle_tc"][1]["Imperial Age"] = idle_row(500)
+        report = review(self.facts)
+        imperial = next(item for item in entries(report, "finding.age_click_gap")
+                        if item["params"]["age"] == "Imperial Age")
+        self.assertEqual(imperial["type"], "fact")
+        self.assertNotIn(imperial["priority"], report["headline"])
+        self.assertFalse(any(item["type"] == "recommendation" and item["params"].get("age") == "Imperial Age"
+                             for item in report["findings"]))
+        idle, = entries(report, "finding.villager_production_gap")
+        self.assertEqual(idle["params"]["age"], FEUDAL)
+        self.assertFalse(any(item["params"]["finding_id"] == idle["id"]
+                             for item in entries(report, "recommendation.review_window")))
+
     def test_large_size_is_capped_and_evidence_precedes_size(self):
         self.facts["investment"]["players"][1]["views"]["principal"]["total"]["gold"] = 1_000_000
-        self.facts["idle_tc"][1][FEUDAL] = 155
+        self.facts["idle_tc"][1][FEUDAL]["idle_s"] = 155
         report = review(self.facts)
         investment, = entries(report, "finding.investment_overview")
         idle, = entries(report, "finding.villager_production_gap")
@@ -381,6 +419,7 @@ class ReviewTests(unittest.TestCase):
 
     def test_review_windows_are_linked_to_facts_and_valid_bounds(self):
         id_ = "recommendation.review_window"
+        self.facts["ages"][1][CASTLE]["arrival_s"] = 1200
         report = review(self.facts)
         self.assertEqual({entry["params"]["finding_id"] for entry in entries(report, id_)},
                          {"finding.feudal_military_investment_gap", "finding.villager_production_gap"})
@@ -388,9 +427,9 @@ class ReviewTests(unittest.TestCase):
             self.assertLess(item["params"]["t_start"], item["params"]["t_end"])
             self.assertTrue(entries(report, item["params"]["finding_id"]))
         self.facts.update(strategy=None, investment=None, ages={1: {FEUDAL: dict(arrival_s=600)}}, duration_s=1000)
-        self.facts["idle_tc"][1][FEUDAL] = 90
+        self.facts["idle_tc"][1][FEUDAL]["idle_s"] = 90
         self.check(id_, 0)
-        self.facts["idle_tc"][1][FEUDAL] = 91
+        self.facts["idle_tc"][1][FEUDAL]["idle_s"] = 91
         self.check(id_, 1)
         self.facts["duration_s"] = None
         self.check(id_, 0)
@@ -408,7 +447,7 @@ class ReviewTests(unittest.TestCase):
                 self.assertTrue(entries(report, item["params"]["finding_id"]))
                 self.assertFalse(any("target" in key for key in item["params"]))
                 self.assertNotIn("reference", item["params"])
-        self.facts["idle_tc"][1][FEUDAL] = 64
+        self.facts["idle_tc"][1][FEUDAL]["idle_s"] = 64
         self.check(id_, 1)
         self.facts["me"] = None
         self.check(id_, 0)
@@ -474,6 +513,7 @@ class ReviewTests(unittest.TestCase):
         self.assertFalse(any(item["params"].get("finding_players") == [2] for item in report["findings"]))
 
     def test_practice_selects_first_recommendation_per_source_finding_id(self):
+        self.facts["ages"][2][CASTLE]["arrival_s"] = 1260
         report = review(dict(self.facts, me=2))
         windows = entries(report, "recommendation.review_window")
         self.assertEqual([item["params"]["finding_id"] for item in windows],
@@ -485,7 +525,7 @@ class ReviewTests(unittest.TestCase):
         expected = review(self.facts)
         self.assertEqual(expected["review_algorithm_version"], REVIEW_ALGORITHM_VERSION)
         self.assertEqual(expected["review_rules_version"], REVIEW_RULES_VERSION)
-        self.assertEqual((REVIEW_ALGORITHM_VERSION, REVIEW_RULES_VERSION), (3, 3))
+        self.assertEqual((REVIEW_ALGORITHM_VERSION, REVIEW_RULES_VERSION), (4, 4))
         self.assertEqual(expected["thresholds"], DEFAULT_THRESHOLDS)
         self.assertEqual(self.facts["catalog"].data, initial["catalog"].data)
         self.assertEqual({k: v for k, v in self.facts.items() if k != "catalog"},
@@ -508,6 +548,7 @@ class ReviewTests(unittest.TestCase):
         self.facts["winner"] = 1
         self.facts["cause"] = "synthetic"
         self.facts["strategy"]["participants"][0]["opening"]["labels"][0]["cause"] = "synthetic"
+        self.facts["ages"][1][CASTLE]["arrival_s"] = 1200
         report = review(self.facts)
 
         def check(value):

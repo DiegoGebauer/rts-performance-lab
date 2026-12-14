@@ -22,7 +22,7 @@ UNITS = {
     "Scout Cavalry": 13, "Skirmisher": 14, "Spearman": 15, "Camel Rider": 16,
     "Cavalry Archer": 17, "Eagle Scout": 18, "Battle Elephant": 19,
     "Mangonel": 20, "Synthetic Guard": 21, "Crossbowman": 22, "Synthetic Rider": 23,
-    "Man-at-Arms": 24,
+    "Man-at-Arms": 24, "Champi Scout": 25,
 }
 BUILDINGS = {
     "Archery Range": 31, "Stable": 32, "Watch Tower": 33, "Town Center": 34,
@@ -112,6 +112,9 @@ class StrategyTests(unittest.TestCase):
             "opening.maa": ([militia, maa], [militia]),
             "opening.militia_line": ([militia], [militia, maa]),
             "opening.archers": (archers, [archers[0]]),
+            "opening.champi": ([unit("Champi Scout", 0, 2)], [unit("Champi Scout", 1200, 2)]),
+            "opening.eagles": ([unit("Eagle Scout", 650, 2)], [unit("Eagle Scout", 650)]),
+            "opening.other_military": ([unit("Synthetic Guard", 650, 2)], [unit("Synthetic Guard", 650)]),
             "opening.scouts": ([unit("Scout Cavalry", 650, 2), building("Stable", 640)],
                                [unit("Scout Cavalry", 650), building("Stable", 640)]),
             "opening.skirms_spears": ([unit("Skirmisher", 601, 2), unit("Spearman", 602, 2)],
@@ -129,7 +132,7 @@ class StrategyTests(unittest.TestCase):
             ("knights", "Knight", 4), ("crossbows", "Crossbowman", 4), ("camels", "Camel Rider", 4),
             ("cavalry_archers", "Cavalry Archer", 4), ("eagles", "Eagle Scout", 4),
             ("elephants", "Battle Elephant", 4), ("monks", "Monk", 4), ("siege", "Mangonel", 2),
-            ("unique_unit", "Synthetic Guard", 4),
+            ("unique_unit", "Synthetic Guard", 4), ("champi", "Champi Scout", 4),
         ):
             cases[f"transition.{label}"] = ([unit(name, 1201, minimum)], [unit(name, 1201, minimum - 1)])
         self.assertEqual(set(cases), {label for labels in TAXONOMY.values() for label in labels})
@@ -282,7 +285,7 @@ class StrategyTests(unittest.TestCase):
         cases = (
             ([unit("Militia", 580, 2)], {"opening.maa"}, "classified"),
             ([unit("Militia", 580), unit("Militia", 620)], {"opening.maa"}, "classified"),
-            ([unit("Militia", 580, 3)], {"opening.maa", "opening.drush"}, "mixed"),
+            ([unit("Militia", 580, 3)], {"opening.maa"}, "classified"),
             ([unit("Militia", 580, 3), tech("Castle Age", 800)],
              {"opening.maa", "opening.drush_fc"}, "mixed"),
             ([], set(), "insufficient_signals"),
@@ -316,6 +319,11 @@ class StrategyTests(unittest.TestCase):
         self.assertIn("map_class_unknown", result["limits"])
         self.assertTrue(features(result, 1)["opening_drush"])
 
+    def test_unclassified_opening_is_no_evidence_of_early_aggression(self):
+        result = self.report([unit("Synthetic Guard", 650, 2)])["participants"][0]
+        self.assertEqual([item["id"] for item in result["opening"]["labels"]], ["opening.other_military"])
+        self.assertNotIn("plan.early_aggression", [item["id"] for item in result["plan"]["labels"]])
+
     def test_castle_unique_id_grouped_by_type_and_other_military(self):
         rows = [unit("Synthetic Guard", 1210, 5), unit("Synthetic Rider", 1220, 3),
                 order("unit", 999, 1230_000, amount=1)]
@@ -323,7 +331,7 @@ class StrategyTests(unittest.TestCase):
         transition = result["participants"][0]["transition"]
         self.assertEqual(transition["labels"], [{
             "id": "transition.unique_unit", "rule_id": "transition.unique_unit",
-            "unit_id": UNITS["Synthetic Guard"],
+            "unit_id": UNITS["Synthetic Guard"], "unit_name": "Synthetic Guard",
         }])
         self.assertIn("unique_unit_by_castle_building", result["limits"])
         self.assertIn("unclassified_military_line", result["limits"])
@@ -407,7 +415,7 @@ class StrategyTests(unittest.TestCase):
         self.assertTrue(features(self.report(rows), 1)["opening_scouts"])
         self.assertEqual(result["thresholds"], DEFAULT_THRESHOLDS | overrides)
         self.assertEqual((result["algorithm_version"], result["rules_version"], result["catalog_id"]),
-                         (3, 3, self.catalog.id))
+                         (4, 4, self.catalog.id))
         self.assertEqual(result["limits"], sorted(result["limits"]))
         with self.assertRaises(ValueError):
             self.report(rows, thresholds={"unknown": 10})

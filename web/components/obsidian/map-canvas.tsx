@@ -3,11 +3,15 @@
 import { useEffect, useId, useMemo, useRef, type Dispatch, type PointerEvent, type SetStateAction } from "react";
 import type { Participant } from "../match";
 import type { components } from "../../lib/api-types";
-import { actions, initialViewport, moveViewport, nearestMarker, project, type Marker, type Point, type Viewport } from "../../lib/map";
+import {
+  actions, buildingGlyphs, initialViewport, moveViewport, nearestMarker, project,
+  type Building, type BuildingCategory, type CellSize, type Marker, type Orientation, type Point,
+  type Viewport, type orderDensity,
+} from "../../lib/map";
 import { mapText as t } from "../../lib/messages/en";
 
 type Terrain = components["schemas"]["MapTerrain"];
-export type ScreenMarker = { marker: Marker; screen: Point };
+export type ScreenMarker = { marker: Marker; screen: Point; screenEnd?: Point; building?: Building };
 const terrainColors = ["--wood", "--player-green", "--gold-res", "--stone", "--player-gray", "--player-orange"];
 export const resourceColors = {
   wood: "--wood", gold: "--gold-res", stone: "--stone", relic: "--special",
@@ -46,15 +50,60 @@ function tileBitmap(terrain: Terrain, water: ReadonlySet<number> | null, style: 
   return bitmap;
 }
 
-function drawTiles(ctx: CanvasRenderingContext2D, bitmap: HTMLCanvasElement, view: Viewport, width: number, height: number) {
-  const [x, y] = project([0, 0], 1, view);
-  const [right, top] = project([1, 0], 1, view);
-  const a = (right - x) * width / bitmap.width;
-  const b = (y - top) * height / bitmap.height;
+function drawTiles(ctx: CanvasRenderingContext2D, bitmap: HTMLCanvasElement, dimension: number, position: Position) {
+  const [x, y] = position([0, 0]);
+  const [right, top] = position([dimension, 0]);
+  const [left, bottom] = position([0, dimension]);
+  const size = bitmap.width;
   ctx.save();
-  ctx.transform(a, -b, a, b, x * width, y * height);
+  ctx.transform((right - x) / size, (top - y) / size, (left - x) / size, (bottom - y) / size, x, y);
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(bitmap, 0, 0);
+  ctx.restore();
+}
+
+type Position = (point: Point) => Point;
+type Density = ReturnType<typeof orderDensity> & { size: CellSize };
+
+function drawDensity(ctx: CanvasRenderingContext2D, density: Density, position: Position, dimension: number,
+  color: (player: number) => string) {
+  const { size, cells, peak } = density;
+  for (const { x, y, orders } of cells) {
+    const width = (Math.min(x + size, dimension) - x) / orders.size;
+    const bottom = Math.min(y + size, dimension);
+    let left = x;
+    for (const [player, count] of [...orders].sort(([a], [b]) => a - b)) {
+      const right = left + width;
+      ctx.globalAlpha = 0.65 * Math.sqrt(count / peak);
+      ctx.fillStyle = color(player);
+      ctx.beginPath();
+      ctx.moveTo(...position([left, y]));
+      ctx.lineTo(...position([right, y]));
+      ctx.lineTo(...position([right, bottom]));
+      ctx.lineTo(...position([left, bottom]));
+      ctx.closePath();
+      ctx.fill();
+      left = right;
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawRange(ctx: CanvasRenderingContext2D, marker: Extract<Marker, { layer: "map.fortifications" }>,
+  x: number, y: number, position: Position) {
+  if (!marker.nominal) return;
+  ctx.save();
+  ctx.lineWidth = 1;
+  ctx.globalAlpha = 0.72;
+  ctx.setLineDash([4, 5]);
+  for (const range of new Set([marker.nominal.range, marker.nominal.min_range])) {
+    if (range <= 0) continue;
+    const [rx, ry] = position([marker.point[0] + range, marker.point[1]]);
+    const [yx, yy] = position([marker.point[0], marker.point[1] + range]);
+    ctx.beginPath();
+    ctx.ellipse(x, y, Math.hypot(rx - x, yx - x), Math.hypot(ry - y, yy - y), 0, 0, 2 * Math.PI);
+    ctx.stroke();
+  }
   ctx.restore();
 }
 
@@ -101,8 +150,36 @@ function symbol(path: Path2D, x: number, y: number, shape: string) {
       path.moveTo(x, y - 5);
       path.lineTo(x, y + 5);
       break;
-    case "construction":
-      path.rect(x - 5, y - 5, 10, 10);
+    case "town_center":
+      path.rect(x - 7, y - 7, 14, 14);
+      path.rect(x - 2, y - 2, 4, 4);
+      break;
+    case "economic":
+      symbol(path, x, y, "ORDER");
+      break;
+    case "military":
+      symbol(path, x, y, "PATROL");
+      break;
+    case "gate":
+      path.moveTo(x - 6, y + 5);
+      path.lineTo(x - 6, y - 5);
+      path.lineTo(x + 6, y - 5);
+      path.lineTo(x + 6, y + 5);
+      break;
+    case "farm":
+      symbol(path, x, y, "ATTACK_GROUND");
+      break;
+    case "house":
+      path.rect(x - 2, y - 2, 4, 4);
+      break;
+    case "wall":
+      path.rect(x - 3, y - 3, 6, 6);
+      break;
+    case "other":
+      path.rect(x - 4, y - 4, 8, 8);
+      break;
+    case "unknown":
+      symbol(path, x, y, "DE_ATTACK_MOVE");
       break;
     case "fortification":
       path.moveTo(x - 6, y - 5);
@@ -118,8 +195,43 @@ function symbol(path: Path2D, x: number, y: number, shape: string) {
   }
 }
 
-function drawMarkers(ctx: CanvasRenderingContext2D, markers: ScreenMarker[], position: (point: Point) => Point,
-  colorOf: (marker: Marker) => string, width: number, height: number, ink: string, bg: string, font: string) {
+function drawBuilding(ctx: CanvasRenderingContext2D, category: BuildingCategory, name: string | null, x: number, y: number,
+  end: Point | undefined, zoom: number, bg: string, font: string) {
+  const path = new Path2D();
+  if (end) {
+    const palisade = /palisade/i.test(name ?? "");
+    ctx.lineWidth = category === "wall" ? (palisade ? 2 : 4) : 1.5;
+    if (category === "wall" && palisade) ctx.setLineDash([4, 3]);
+    path.moveTo(x, y);
+    path.lineTo(...end);
+    ctx.stroke(path);
+    ctx.setLineDash([]);
+    if (category === "wall" && zoom < 2) return;
+  }
+  const quiet = category === "farm" || category === "house";
+  ctx.lineWidth = quiet && zoom < 2 ? 1 : 1.7;
+  if (quiet && zoom < 2) ctx.globalAlpha = 0.62;
+  if (zoom >= 2) {
+    const color = ctx.fillStyle;
+    ctx.fillStyle = bg;
+    ctx.fillRect(x - 7, y - 7, 14, 14);
+    ctx.strokeRect(x - 7, y - 7, 14, 14);
+    ctx.fillStyle = color;
+    ctx.font = `bold 10px ${font}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(buildingGlyphs[category], x, y);
+  } else {
+    const icon = new Path2D();
+    symbol(icon, x, y, category);
+    ctx.stroke(icon);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawMarkers(ctx: CanvasRenderingContext2D, markers: ScreenMarker[], position: Position,
+  colorOf: (marker: Marker) => string, width: number, height: number, ink: string, bg: string, font: string, zoom: number,
+  dimDestinations: boolean) {
   const destinations = new Map<string, { path: Path2D; color: string; fill: boolean }>();
   for (const { marker, screen } of markers) {
     const [x, y] = [screen[0] * width, screen[1] * height];
@@ -136,13 +248,15 @@ function drawMarkers(ctx: CanvasRenderingContext2D, markers: ScreenMarker[], pos
   }
 
   ctx.lineWidth = 1.5;
+  ctx.globalAlpha = dimDestinations ? 0.3 : 1;
   for (const { path, color, fill } of destinations.values()) {
     ctx.strokeStyle = ctx.fillStyle = color;
     if (fill) ctx.fill(path);
     else ctx.stroke(path);
   }
+  ctx.globalAlpha = 1;
 
-  for (const { marker, screen } of markers) {
+  for (const { marker, screen, screenEnd, building } of markers) {
     if (marker.layer === "tactical.destinations") continue;
     const [x, y] = [screen[0] * width, screen[1] * height];
     const path = new Path2D();
@@ -165,33 +279,35 @@ function drawMarkers(ctx: CanvasRenderingContext2D, markers: ScreenMarker[], pos
         ctx.fill(path);
         break;
       case "map.constructions":
-        if (marker.end) {
-          path.moveTo(x, y);
-          path.lineTo(...position(marker.end));
-        }
-        symbol(path, x, y, "construction");
-        ctx.stroke(path);
+        drawBuilding(ctx, building?.category ?? "unknown", building?.name ?? null, x, y,
+          screenEnd && [screenEnd[0] * width, screenEnd[1] * height], zoom, bg, font);
         break;
       case "map.fortifications":
-        if (marker.nominal) {
-          ctx.setLineDash([4, 4]);
-          for (const range of new Set([marker.nominal.range, marker.nominal.min_range])) {
-            if (range <= 0) continue;
-            const [rx, ry] = position([marker.point[0] + range, marker.point[1]]);
-            ctx.beginPath();
-            ctx.ellipse(x, y, Math.abs(rx - x) * Math.SQRT2, Math.abs(ry - y) * Math.SQRT2, 0, 0, 2 * Math.PI);
-            ctx.stroke();
-          }
-          ctx.setLineDash([]);
-        }
-        symbol(path, x, y, "fortification");
-        ctx.stroke(path);
+        drawRange(ctx, marker, x, y, position);
+        drawBuilding(ctx, "fortification", building?.name ?? null, x, y, undefined, zoom, bg, font);
         break;
     }
   }
 }
 
-export function MapCanvas({ terrain, terrainShown, water, waterShown, dimension, markers, players, view, setView, selected, select }: {
+function drawSelection(ctx: CanvasRenderingContext2D, target: ScreenMarker, width: number, height: number, ink: string) {
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (const screen of [target.screen, target.screenEnd]) {
+    if (!screen) continue;
+    const [x, y] = [screen[0] * width, screen[1] * height];
+    for (const dx of [-1, 1]) for (const dy of [-1, 1]) {
+      ctx.moveTo(x + dx * 7, y + dy * 13);
+      ctx.lineTo(x + dx * 13, y + dy * 13);
+      ctx.lineTo(x + dx * 13, y + dy * 7);
+    }
+  }
+  ctx.stroke();
+}
+
+export function MapCanvas({ terrain, terrainShown, water, waterShown, dimension, markers, players, orientation,
+  density, view, setView, selected, select }: {
   terrain: Terrain | null;
   terrainShown: boolean;
   water: ReadonlySet<number> | null;
@@ -199,6 +315,8 @@ export function MapCanvas({ terrain, terrainShown, water, waterShown, dimension,
   dimension: number;
   markers: ScreenMarker[];
   players: Participant[];
+  orientation: Orientation;
+  density: Density | null;
   view: Viewport;
   setView: Dispatch<SetStateAction<Viewport>>;
   selected: string | null;
@@ -227,8 +345,9 @@ export function MapCanvas({ terrain, terrainShown, water, waterShown, dimension,
     const colors = new Map(players.map(({ number, color }) => [number, token(color.slice(4, -1))]));
     const resources = Object.fromEntries(Object.entries(resourceColors).map(([id, name]) => [id, token(name)]));
     const ink = token("--ink"), bg = token("--bg");
-    const colorOf = (marker: Marker) => "player" in marker ? colors.get(marker.player) || token("--player-gray")
-      : resources[marker.type];
+    const fallback = token("--player-gray");
+    const playerColor = (id: number) => colors.get(id) || fallback;
+    const colorOf = (marker: Marker) => "player" in marker ? playerColor(marker.player) : resources[marker.type];
     const draw = () => {
       const { width, height } = element.getBoundingClientRect();
       if (!width || !height) return;
@@ -240,12 +359,13 @@ export function MapCanvas({ terrain, terrainShown, water, waterShown, dimension,
       }
       ctx.setTransform(pixelsX / width, 0, 0, pixelsY / height, 0, 0);
       ctx.clearRect(0, 0, width, height);
-      if (terrainShown && bitmap.current) drawTiles(ctx, bitmap.current, view, width, height);
-      if (waterShown && waterBitmap.current) drawTiles(ctx, waterBitmap.current, view, width, height);
-      const position = (point: Point): Point => {
-        const [x, y] = project(point, dimension, view);
+      const position: Position = (point) => {
+        const [x, y] = project(point, dimension, view, orientation);
         return [x * width, y * height];
       };
+      if (terrainShown && bitmap.current) drawTiles(ctx, bitmap.current, dimension, position);
+      if (waterShown && waterBitmap.current) drawTiles(ctx, waterBitmap.current, dimension, position);
+      if (density) drawDensity(ctx, density, position, dimension, playerColor);
       if (!terrainShown || !bitmap.current) {
         ctx.strokeStyle = token("--rule");
         ctx.lineWidth = 1;
@@ -257,22 +377,15 @@ export function MapCanvas({ terrain, terrainShown, water, waterShown, dimension,
         ctx.closePath();
         ctx.stroke();
       }
-      drawMarkers(ctx, markers, position, colorOf, width, height, ink, bg, token("--font-ui"));
+      drawMarkers(ctx, markers, position, colorOf, width, height, ink, bg, token("--font-ui"), view.zoom, density !== null);
       const highlighted = selected && markers.find(({ marker }) => marker.key === selected);
-      if (highlighted) {
-        const [x, y] = highlighted.screen;
-        ctx.strokeStyle = ink;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(x * width, y * height, 14, 0, Math.PI * 2);
-        ctx.stroke();
-      }
+      if (highlighted) drawSelection(ctx, highlighted, width, height, ink);
     };
     draw();
     const observer = new ResizeObserver(draw);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [dimension, markers, players, selected, terrain, terrainShown, view, water, waterShown]);
+  }, [density, dimension, markers, orientation, players, selected, terrain, terrainShown, view, water, waterShown]);
 
   useEffect(() => {
     const element = canvas.current!;
@@ -308,6 +421,7 @@ export function MapCanvas({ terrain, terrainShown, water, waterShown, dimension,
     </div>
     <canvas className="match-map-canvas" ref={canvas} tabIndex={0} aria-label={t.title} aria-describedby={help}
       data-zoom={view.zoom} data-terrain={terrainShown ? terrain?.terrain.length ?? 0 : 0}
+      data-orientation={orientation} data-density={density?.cells.length ?? 0}
       data-water={waterShown ? waterCount : 0}
       data-town-centers={counts["map.town_centers"]} data-resources={counts["map.initial_resources"]}
       data-constructions={counts["map.constructions"]} data-fortifications={counts["map.fortifications"]}

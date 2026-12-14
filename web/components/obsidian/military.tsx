@@ -3,10 +3,10 @@
 import { resourceValue } from "../../lib/investment";
 import {
   availabilityMessage, counterNameMessage, en, eventNameMessage, findingMessage, formatNumber, formatTime,
-  keyUpgradeNames, militaryLineMessage, orderedUpgradeMessage, progressionUnavailableMessage, signalMessage,
+  keyUpgradeNames, militaryLineMessage, orderedUpgradeMessage, orderSegmentLimit, orderSegmentMessage, orderSegmentTime, progressionUnavailableMessage, signalMessage,
   tech, unorderedUpgradesMessage, upgradeOrderCountMessage,
 } from "../../lib/messages/en";
-import { groupComposition, otherUpgrades } from "../../lib/progression";
+import { groupComposition, otherUpgrades, visibleSegments } from "../../lib/progression";
 import { EvidenceTag, Panel, PlayerKey, UnitIcon, playerColor } from "./index";
 import { LocalIcon } from "../local-icon";
 import { ComparisonTable, type ComparisonRow } from "./comparisons";
@@ -24,6 +24,7 @@ export function Military() {
     return { player, units, ready, ...groupComposition(units, lines) };
   });
   const hasLines = composition.some(({ lines }) => lines.length > 0);
+  const hasSegments = composition.some(({ lines }) => lines.some((line) => visibleSegments(line).length > 0));
   const scale = Math.max(1, ...composition.flatMap(({ standalone, lines }) => [
     ...standalone.map((unit) => unit.ordered_total), ...lines.map((line) => line.units_ordered),
   ]));
@@ -55,7 +56,7 @@ export function Military() {
     ageTime("Feudal Age", "arrival_s", en.feudalReached),
     { id: "first", label: en.firstMilitary, evidence: "observed", format: "time",
       values: Object.fromEntries(firstMilitary.map(({ id, reported, first }) => [id, numeric(reported) ?? first?.first_order_s])),
-      annotations: Object.fromEntries(firstMilitary.map(({ id, first }) => [id, first?.unit ?? undefined])) },
+      annotations: Object.fromEntries(firstMilitary.map(({ id, first }) => [id, first?.unit ? eventNameMessage(first.unit) : undefined])) },
     ...upgrades.filter((row) => row.id === "Fletching"),
     ageTime("Castle Age", "arrival_s", en.castleReached),
     { id: "castle-unit", label: en.firstCastle, evidence: firstMilitary.some(({ castle }) => castle) ? "reconstructed" : "unknown", format: "time",
@@ -88,20 +89,26 @@ export function Military() {
                 <p>{ordered.length ? en.upgradeOrdered : en.noUpgradeOrdered}</p>
                 {ordered.map((step) => <div className="line-step" key={step.unit_id}>
                   <LocalIcon category="techs" name={step.tech} fallback={null} />
-                  <span>{orderedUpgradeMessage(step.unit ?? step.tech)}</span>
+                  <span>{orderedUpgradeMessage(eventNameMessage(step.tech))}</span>
                   <time>{formatTime(step.ordered_s[0])}</time> <EvidenceTag evidence={step.evidence} />
                   {step.ordered_s.length > 1 && <details className="line-order-times">
                     <summary>{upgradeOrderCountMessage(step.ordered_s.length)}</summary>
                     <p>{step.ordered_s.map(formatTime).join(", ")}</p>
                   </details>}
                 </div>)}
-                {unordered.length > 0 && <p className="caption">{unorderedUpgradesMessage(unordered.map((step) => step.unit ?? step.tech))}</p>}
+                {unordered.length > 0 && <p className="caption">{unorderedUpgradesMessage(unordered.map((step) => eventNameMessage(step.tech)))}</p>}
+                {visibleSegments(line).length > 0 && <ul className="order-segments">{visibleSegments(line).map((segment, index) => <li key={index}>
+                  <span>{orderSegmentMessage(segment.after_tech, segment.after_tech_id)}
+                    <small className="comparison-note">{orderSegmentTime(segment.from_s, segment.to_s)}</small>
+                  </span>
+                  <strong>{formatNumber(segment.units_ordered)}</strong>
+                </li>)}</ul>}
               </div>
             </li>;
           })}
           {standalone.map(({ unit, ordered_total: total }, index) => <li key={`unit-${index}`}>
             <UnitIcon name={unit} /><div>
-              <span>{unit ?? en.unknownOrder}</span>
+              <span>{unit ? eventNameMessage(unit) : en.unknownOrder}</span>
               <div className="bar-track" aria-hidden="true"><i style={{ width: `${total / scale * 100}%`, backgroundColor: playerColor(player) }} /></div>
             </div>
             <strong>{formatNumber(total)}</strong>
@@ -110,13 +117,14 @@ export function Military() {
         {progression.status === "ready" && !ready && <p className="caption composition-note">{progressionUnavailableMessage("unknown_civ")}</p>}
         {units.length > 0 && <details className="method"><summary>{en.firstUnit}</summary>
           <DataTable label={en.firstUnit} headings={[en.unit, en.firstOrder, en.amountTotal, en.byBuilding]}
-            rows={units.map(({ unit, first_order_s, ordered_total, ordered_per_building, evidence }) => [unit ?? en.unknownOrder,
+            rows={units.map(({ unit, first_order_s, ordered_total, ordered_per_building, evidence }) => [unit ? eventNameMessage(unit) : en.unknownOrder,
               <Datum key="time" value={first_order_s} evidence={evidence} time />,
               <Datum key="total" value={ordered_total} evidence={evidence} />, <Datum key="alternative" value={ordered_per_building} evidence={evidence} />])} />
         </details>}
       </section>)}</div>
       <p className="caption composition-note">{en.armyLimit}</p>
       {hasLines && <p className="caption composition-note">{en.progressionNote}</p>}
+      {hasSegments && <p className="caption composition-note">{orderSegmentLimit}</p>}
       {progression.status !== "ready" && <p className="caption composition-note">{progressionUnavailableMessage(progression.reason)}</p>}
     </Panel>
     {/* When did the key military orders and age-ups happen? */}
@@ -130,7 +138,7 @@ export function Military() {
         return <section key={player.id}>
           <h3><PlayerKey player={player} /></h3>
           {upgrades.length ? <ul className="upgrade-chips">{upgrades.map((row, index) => <li key={index}>
-            <LocalIcon category="techs" name={row.tech} fallback={<span aria-hidden="true">◇</span>} /> <strong>{row.tech}</strong> <Datum value={row.t_s} evidence={row.evidence} time />
+            <LocalIcon category="techs" name={row.tech} fallback={<span aria-hidden="true">◇</span>} /> <strong>{eventNameMessage(row.tech)}</strong> <Datum value={row.t_s} evidence={row.evidence} time />
           </li>)}</ul> : <p className="empty">{en.empty}</p>}
         </section>;
       })}</div>
@@ -143,7 +151,8 @@ export function Military() {
           if (!option || typeof option !== "object" || Array.isArray(option) || typeof option.unit_id !== "number") return [];
           const techId = typeof option.required_tech_id === "number" ? option.required_tech_id : null;
           const label = counterNameMessage(row.params.counter);
-          const techName = techId === null ? undefined : tech(techId, context);
+          const techName = typeof option.required_tech_name === "string" ? option.required_tech_name
+            : techId === null ? undefined : tech(techId, context);
           return [<li key={index}>{availabilityMessage(option.unit_id, techId, label, techName)}
             {techName && techName !== "the upgrade" && <LocalIcon category="techs" name={techName} fallback={null} />}
             <span className="caption"> (#{option.unit_id})</span></li>];

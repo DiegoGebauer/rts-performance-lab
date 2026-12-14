@@ -17,4 +17,5 @@ def build_progression(analysis, orders, catalog, investment) -> Progression:
     civs = {player.number: value if isinstance(value := player.civ.value, str) else None
             for player in analysis.players}
     return Progression(status="ready", reason=None, algorithm_version=PROGRESSION_ALGORITHM_VERSION,
-                       catalog_id=catalog.id, participants=summarize(orders, catalog, civs))
+                       catalog_id=catalog.id,
+                       participants=summarize(orders, catalog, civs, analysis.header.duration_s.value))

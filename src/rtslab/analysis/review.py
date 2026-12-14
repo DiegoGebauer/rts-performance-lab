@@ -6,6 +6,7 @@ from math import isfinite
 from typing import Any, NamedTuple
 
 from rtslab.knowledge.catalog import Catalog
+from rtslab.knowledge.names import resolve
 
 from .counters import COUNTERS, LINE_BY_NAME, LINE_UPGRADES, Matchup
 from .investment import AGES, ECONOMIC_UNITS, RESOURCES, SUPPORT_UNITS
@@ -13,8 +14,8 @@ from .review_rules import DEFAULT_THRESHOLDS, MAX_FINDING_SIZE, OPENING_FAMILIES
 from .strategy_rules import LEVELS
 
 
-REVIEW_ALGORITHM_VERSION = 3
-_FEUDAL = "Feudal Age"
+REVIEW_ALGORITHM_VERSION = 4
+_DARK, _FEUDAL, _CASTLE, _IMPERIAL = AGES
 _AVAILABLE = {"available", "requires_research"}
 Row = Mapping[str, Any]
 Window = tuple[float, float]
@@ -84,7 +85,7 @@ def _strategy(report: Row, participants: set[int]) -> list[dict]:
     return [
         dict(player=item["player"], experimental=True, **{
             level: dict(status=item[level]["status"], labels=[
-                {key: label[key] for key in ("id", "rule_id", "unit_id") if key in label}
+                {key: label[key] for key in ("id", "rule_id", "unit_id", "unit_name") if key in label}
                 for label in item[level]["labels"]
             ]) for level in LEVELS
         }) for item in sorted(report.get("participants", ()), key=lambda row: row["player"])
@@ -131,10 +132,13 @@ def _click_gaps(pair: Sequence[Participant], reads: Mapping[int, Row], minimum: 
             earlier, later = sorted((first, second))
             own_click = first if me == a.player else second if me == b.player else None
             user_side = None if own_click is None else ("earlier" if own_click == earlier else "later")
-            yield _finding("finding.age_click_gap", (a.player, b.player),
+            candidate = _finding("finding.age_click_gap", (a.player, b.player),
                            dict(age=age, click_s=[first, second], gap_s=gap, user_side=user_side,
                                 civ_bonuses_unmodelled=True),
                            t_s=earlier, size=gap / minimum, window=(earlier, later))
+            if age == _IMPERIAL:
+                candidate.finding["type"] = "fact"
+            yield candidate
 
 
 def _resources(values: Row | None) -> list[int] | None:
@@ -204,9 +208,9 @@ def _line_orders(rows: Sequence[Row], civ: str | None, catalog: Catalog) -> tupl
         kind, ident = row["kind"], row["id"]
         if kind not in ("unit", "building"):
             continue
-        name = catalog.fact(kind, ident, "name").value
+        name = resolve(catalog, kind, ident).name
         if kind == "building":
-            if LINE_BY_NAME.get(name) == "tower":
+            if name is not None and LINE_BY_NAME.get(name) == "tower":
                 orders.append(LineOrder(ident, "tower", row["t_ms"] / 1000, 1))
             continue
         if name in ECONOMIC_UNITS or (name in SUPPORT_UNITS and name != "Monk"):
@@ -216,8 +220,8 @@ def _line_orders(rows: Sequence[Row], civ: str | None, catalog: Catalog) -> tupl
         if root is None or type(amount) is not int or amount < 1 or not name:
             known = False
             continue
-        root_name = catalog.fact("unit", root, "name").value
-        line = LINE_BY_NAME.get(root_name, f"unit:{root}")
+        root_name = resolve(catalog, "unit", root).name
+        line = LINE_BY_NAME.get(root_name or "", f"unit:{root}")
         orders.append(LineOrder(root, line, row["t_ms"] / 1000, amount))
     return orders, known
 
@@ -248,7 +252,7 @@ def _upgrade(p: Participant, age: str, span: Window, line: str, amount: int, cat
     unlock = _unlock(catalog, p.civ, "tech", rule.tech_id)
     if unlock is None or AGES.index(unlock) > AGES.index(age):
         return None
-    if catalog.fact("tech", rule.tech_id, "name").value != rule.name:
+    if resolve(catalog, "tech", rule.tech_id).name != rule.name:
         return None
     techs = {row["id"] for row in p.orders if row["kind"] == "tech"}
     if rule.tech_id in techs or None in techs:
@@ -344,14 +348,33 @@ def _military(p: Participant, responder: Participant | None, catalog: Catalog,
     yield from counter_checks.values()
 
 
-def _idle(p: Participant, rival: Participant | None, idle_tc: Mapping, thresholds: Row) -> Iterable[Candidate]:
+def _comparable_idle(row, age: str) -> float | None:
+    if not isinstance(row, Mapping) or row.get("comparable") is not True:
+        return None
+    idle = row.get("idle_s")
+    if idle is None or age != _CASTLE:
+        return idle
+    count = row.get("n_tcs")
+    return idle / max(count, 1) if count is not None else None
+
+
+def _idle(p: Participant, rival: Participant | None, idle_tc: Mapping, thresholds: Row,
+          limits: set[str]) -> Iterable[Candidate]:
     own = idle_tc.get(p.player) or {}
     opposing = (idle_tc.get(rival.player) or {}) if rival is not None else {}
-    for age in AGES:
-        idle, start = own.get(age), p.start(age)
-        if idle is None or start is None:
+    for age in AGES[:-1]:
+        start = p.start(age)
+        if start is None:
             continue
-        other = opposing.get(age) if rival is not None and rival.start(age) is not None else None
+        idle = _comparable_idle(own.get(age), age)
+        if idle is None:
+            limits.add("idle_tc_not_comparable")
+            continue
+        other = None
+        if rival is not None and rival.start(age) is not None:
+            other = _comparable_idle(opposing.get(age), age)
+            if other is None:
+                limits.add("idle_tc_not_comparable")
         gap = round(idle - other, 3) if other is not None else None
         high = idle > thresholds["idle_tc_high_s"]
         larger = gap is not None and gap >= thresholds["idle_tc_gap_min_s"]
@@ -359,27 +382,31 @@ def _idle(p: Participant, rival: Participant | None, idle_tc: Mapping, threshold
             players = (p.player, rival.player) if larger and rival is not None else (p.player,)
             yield _finding("finding.villager_production_gap", players,
                            dict(age=age, idle_tc_s=idle, opponent_idle_tc_s=other if larger else None,
-                                gap_s=gap if larger else None),
+                                gap_s=gap if larger else None, per_tc=age == _CASTLE),
                            t_s=start, size=max(idle / thresholds["idle_tc_high_s"] if high else 0,
                                                gap / thresholds["idle_tc_gap_min_s"] if larger else 0),
                            window=p.window(age))
 
 
-def _recommend(candidate: Candidate, me: int) -> Iterable[Candidate]:
+def _recommend(candidate: Candidate, me: int, max_window: float) -> Iterable[Candidate]:
     finding = candidate.finding
     rule = RULES[finding["id"]]
     context = dict(finding_id=finding["id"], finding_players=finding["players"], **{
         key: finding["params"][key] for key in ("age", "line", "tech_id", "user_side")
         if key in finding["params"]
     })
+    if finding["id"] == "finding.age_click_gap" and context.get("age") == _IMPERIAL:
+        return
     items = []
-    if candidate.window is not None and (
+    if candidate.window is not None and candidate.window[1] - candidate.window[0] <= max_window and (
         rule.review_window == "known_window"
         or (rule.review_window == "later_click" and context.get("user_side") == "later")
     ):
         start, end = candidate.window
         items.append(("recommendation.review_window", dict(context, t_start=start, t_end=end), start))
-    if rule.practice_habit is not None:
+    if rule.practice_habit is not None and (
+        rule.practice_habit != "keep_tc_queue" or context.get("age") in (_DARK, _FEUDAL)
+    ):
         items.append(("recommendation.practice_habit", dict(context, habit=rule.practice_habit), finding["t_s"]))
     for id_, params, t_s in items:
         yield Candidate(dict(finding, id=id_, type=RULES[id_].type, players=[me], params=params, t_s=t_s),
@@ -459,10 +486,12 @@ def review(facts: Mapping, *, thresholds: Mapping[str, float] | None = None) -> 
             responder = others.get(p.player) if me != p.player else None
             candidates.extend(_military(p, responder, catalog, effective))
     if own is not None:
-        candidates.extend(_idle(own, others.get(own.player), facts.get("idle_tc") or {}, effective))
+        candidates.extend(_idle(own, others.get(own.player), facts.get("idle_tc") or {}, effective, limits))
         recommendations = []
         for index, candidate in enumerate(candidates):
-            if own.player in candidate.finding["players"] and (actions := list(_recommend(candidate, own.player))):
+            if own.player not in candidate.finding["players"]:
+                continue
+            if actions := list(_recommend(candidate, own.player, effective["review_window_max_s"])):
                 candidates[index] = candidate._replace(actionable=True)
                 recommendations.extend(actions)
         candidates.extend(recommendations)
@@ -470,7 +499,8 @@ def review(facts: Mapping, *, thresholds: Mapping[str, float] | None = None) -> 
     findings: list[dict[str, Any]] = [dict(item.finding, priority=index) for index, item in enumerate(
         sorted(candidates, key=lambda candidate: _priority(candidate, me)), 1
     )]
-    headline = [item["priority"] for item in findings if RULES[item["id"]].headline][:3]
+    headline = [item["priority"] for item in findings if RULES[item["id"]].headline
+                and not (item["id"] == "finding.age_click_gap" and item["params"]["age"] == _IMPERIAL)][:3]
     practice_by_source: dict[str, int] = {}
     for item in findings:
         if item["type"] == "recommendation":

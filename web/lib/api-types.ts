@@ -751,6 +751,23 @@ export interface components {
             units: components["schemas"]["LowerBoundCount"];
             villagers: components["schemas"]["LowerBoundCount"];
         };
+        /** MapBuilding */
+        MapBuilding: {
+            /** Building Id */
+            building_id: number;
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "town_center" | "economic" | "military" | "fortification" | "wall" | "gate" | "farm" | "house" | "other" | "unknown";
+            /** Name */
+            name: string | null;
+            /**
+             * Name Source
+             * @enum {string}
+             */
+            name_source: "catalog" | "objects" | "refdata" | "unknown";
+        };
         /** MapConstruction */
         MapConstruction: {
             /** Building Id */
@@ -844,6 +861,8 @@ export interface components {
         MapResponse: {
             /** Build */
             build: number | null;
+            /** Buildings */
+            buildings: components["schemas"]["MapBuilding"][];
             /** Capabilities */
             capabilities: components["schemas"]["EngineCapability"][];
             /** Catalog Id */
@@ -861,7 +880,7 @@ export interface components {
             /** Limitations */
             limitations: ("catalog_unavailable" | "effective_range_unknown" | "initial_resources_only" | "terrain_unavailable" | "town_centers_unavailable" | "constructions_unavailable" | "ordered_destinations_only" | "entity_labels_reconstructed" | "heuristic_association" | "initial_objects_unavailable" | "initial_objects_unverified_save" | "queue_commands_unavailable" | "queue_action_count_mismatch" | "queue_layout_mismatch" | "production_modifiers_verified_on_other_build" | "retrospective_bounds")[];
             /** Reason */
-            reason: ("engine_timeout" | "engine_memory" | "engine_output" | "engine_error") | ("incomplete_match" | "not_duel" | "base_unknown" | "command_stream_unavailable" | "map_unavailable") | ("reupload_required" | "engines_disabled") | null;
+            reason: ("engine_timeout" | "engine_memory" | "engine_output" | "engine_error") | ("incomplete_match" | "not_duel" | "base_unknown" | "command_stream_unavailable" | "map_unavailable") | ("reupload_required" | "engines_disabled" | "catalog_changed") | null;
             /** Save Version */
             save_version: number | null;
             /** Status */
@@ -941,7 +960,7 @@ export interface components {
              * Contract Version
              * @constant
              */
-            contract_version: "5";
+            contract_version: "6";
             economy: components["schemas"]["Economy"];
             header: components["schemas"]["Header"];
             identity: components["schemas"]["Identity"];
@@ -1191,7 +1210,7 @@ export interface components {
             /** Limitations */
             limitations: ("catalog_unavailable" | "effective_range_unknown" | "initial_resources_only" | "terrain_unavailable" | "town_centers_unavailable" | "constructions_unavailable" | "ordered_destinations_only" | "entity_labels_reconstructed" | "heuristic_association" | "initial_objects_unavailable" | "initial_objects_unverified_save" | "queue_commands_unavailable" | "queue_action_count_mismatch" | "queue_layout_mismatch" | "production_modifiers_verified_on_other_build" | "retrospective_bounds")[];
             /** Reason */
-            reason: ("engine_timeout" | "engine_memory" | "engine_output" | "engine_error") | ("incomplete_match" | "not_duel" | "base_unknown" | "command_stream_unavailable" | "map_unavailable") | ("reupload_required" | "engines_disabled") | null;
+            reason: ("engine_timeout" | "engine_memory" | "engine_output" | "engine_error") | ("incomplete_match" | "not_duel" | "base_unknown" | "command_stream_unavailable" | "map_unavailable") | ("reupload_required" | "engines_disabled" | "catalog_changed") | null;
             /** Save Version */
             save_version: number | null;
             /** Status */
@@ -1271,10 +1290,17 @@ export interface components {
             ordered_units: string[];
             /** Root Unit Id */
             root_unit_id: number;
+            /** Segments */
+            segments: components["schemas"]["ProgressionSegment"][];
             /** Steps */
             steps: components["schemas"]["ProgressionStep"][];
             /** Units Ordered */
             units_ordered: number;
+            /**
+             * Variant Breakdown
+             * @constant
+             */
+            variant_breakdown: "not_estimated";
         };
         /** ProgressionParticipant */
         ProgressionParticipant: {
@@ -1289,6 +1315,19 @@ export interface components {
              * @enum {string}
              */
             status: "ready" | "unknown_civ";
+        };
+        /** ProgressionSegment */
+        ProgressionSegment: {
+            /** After Tech */
+            after_tech: string | null;
+            /** After Tech Id */
+            after_tech_id: number | null;
+            /** From S */
+            from_s: number;
+            /** To S */
+            to_s: number | null;
+            /** Units Ordered */
+            units_ordered: number;
         };
         /** ProgressionStep */
         ProgressionStep: {
@@ -1500,6 +1539,8 @@ export interface components {
             rule_id: string;
             /** Unit Id */
             unit_id?: number;
+            /** Unit Name */
+            unit_name?: string | null;
         };
         /** StrategyLevel */
         StrategyLevel: {
@@ -1695,7 +1736,7 @@ export interface components {
             /** Limitations */
             limitations: ("catalog_unavailable" | "effective_range_unknown" | "initial_resources_only" | "terrain_unavailable" | "town_centers_unavailable" | "constructions_unavailable" | "ordered_destinations_only" | "entity_labels_reconstructed" | "heuristic_association" | "initial_objects_unavailable" | "initial_objects_unverified_save" | "queue_commands_unavailable" | "queue_action_count_mismatch" | "queue_layout_mismatch" | "production_modifiers_verified_on_other_build" | "retrospective_bounds")[];
             /** Reason */
-            reason: ("engine_timeout" | "engine_memory" | "engine_output" | "engine_error") | ("incomplete_match" | "not_duel" | "base_unknown" | "command_stream_unavailable" | "map_unavailable") | ("reupload_required" | "engines_disabled") | null;
+            reason: ("engine_timeout" | "engine_memory" | "engine_output" | "engine_error") | ("incomplete_match" | "not_duel" | "base_unknown" | "command_stream_unavailable" | "map_unavailable") | ("reupload_required" | "engines_disabled" | "catalog_changed") | null;
             /** Save Version */
             save_version: number | null;
             /** Status */

@@ -170,7 +170,7 @@ class CatalogV3Tests(unittest.TestCase):
         old, state = self.load()
         self.assertEqual(state, "ok")
         assert old
-        self.assertTrue(old.id.endswith("/s1"))
+        self.assertTrue(old.id.endswith("/s1+l2"))
         self.assertIsNone(old.age("Franks", "unit", 77))
         self.assertIsNone(old.upgrade_tech(77))
         legacy_rules = {"Franks": {"unit": {"77": dict(age="Castle Age", status="available",
@@ -179,12 +179,12 @@ class CatalogV3Tests(unittest.TestCase):
         second, state = self.load()
         self.assertEqual(state, "ok")
         assert second
-        self.assertTrue(second.id.endswith("/s2"))
+        self.assertTrue(second.id.endswith("/s2+l2"))
         self.assertEqual(second.age("Franks", "unit", 77), "Castle Age")
         self.assertIsNone(second.line_root("Franks", 77))
         bodies = {path: path.read_bytes() for path in (path_one / "catalog.json", path_two / "catalog.json")}
         new = self.get_catalog()
-        self.assertTrue(new.id.endswith("/s3"))
+        self.assertTrue(new.id.endswith("/s3+l2"))
         for path, body in bodies.items():
             self.assertEqual(path.read_bytes(), body)
         self.assertTrue(all(not ids for changes in catalog.diff(old.data, new.data).values() for ids in changes.values()))

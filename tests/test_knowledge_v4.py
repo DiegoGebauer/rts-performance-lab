@@ -127,13 +127,13 @@ class ExtendedCatalogTests(unittest.TestCase):
             baseline = self.cat(data).id
             one = self.cat(data, {"facts": facts})
             two = self.cat(data, {"facts": list(reversed(facts)), "civ_names": {"Alias": CIV}})
-            self.assertRegex(one.id, "^" + baseline + r"\+v[0-9a-f]{8}$")
+            self.assertRegex(one.id, "^" + baseline.removesuffix("+l2") + r"\+v[0-9a-f]{8}\+l2$")
             self.assertEqual(one.id, two.id)
             changed = [dict(facts[0], value=12), facts[1]]
             self.assertNotEqual(one.id, self.cat(data, {"facts": changed}).id)
             self.assertEqual(one.fact("unit", WIDGET, "time_s"), catalog.Fact(11, "verified_game", 9))
-        self.assertEqual(self.cat(self.old).id, f"{BUILD}/aoe2techtree@{'a' * 12}/s3")
-        self.assertRegex(self.cat().id, r"/s4:[0-9a-f]{8}$")
+        self.assertEqual(self.cat(self.old).id, f"{BUILD}/aoe2techtree@{'a' * 12}/s3+l2")
+        self.assertRegex(self.cat().id, r"/s4:[0-9a-f]{8}\+l2$")
 
     def test_bonus_sections_coverage_and_exact_targets(self):
         rows = self.cat().modifiers(CIV)

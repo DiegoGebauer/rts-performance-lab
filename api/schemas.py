@@ -9,7 +9,7 @@ from .views import Age
 
 API_VERSION = "1"
 STORED_FORMAT_VERSION = "3"
-CONTRACT_VERSION = "5"
+CONTRACT_VERSION = "6"
 ID_PATTERN = r"^[0-9a-f]{32}$"
 PROFILE_PATTERN = r"^[0-9]{1,12}$"
 Evidence = Literal["observed", "reconstructed", "estimated", "unknown"]
@@ -464,6 +464,7 @@ class StrategyLabel(TypedDict):
     id: str
     rule_id: str
     unit_id: NotRequired[int]
+    unit_name: NotRequired[str | None]
 
 
 class StrategyRead(ContractModel):
@@ -561,6 +562,14 @@ class ProgressionStep(ContractModel):
     evidence: Literal["observed", "unknown"]
 
 
+class ProgressionSegment(ContractModel):
+    from_s: float
+    to_s: float | None
+    after_tech_id: int | None
+    after_tech: str | None
+    units_ordered: int
+
+
 class ProgressionLine(ContractModel):
     root_unit_id: int
     name: str | None
@@ -568,6 +577,8 @@ class ProgressionLine(ContractModel):
     units_ordered: int
     ordered_units: list[str]
     steps: list[ProgressionStep]
+    segments: list[ProgressionSegment]
+    variant_breakdown: Literal["not_estimated"]
 
 
 class ProgressionParticipant(ContractModel):
@@ -586,7 +597,7 @@ class Progression(ContractModel):
 
 
 class MatchAnalysis(AnalysisFields):
-    contract_version: Literal["5"]
+    contract_version: Literal["6"]
     identity: Identity
     investment: Investment
     progression: Progression

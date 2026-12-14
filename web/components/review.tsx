@@ -1,8 +1,9 @@
 ﻿"use client";
 
 import Link from "next/link";
-import { ageEventMessage, clickGapMessage, en, findingMessage, headlineEmptyMessage, levelMessage,
+import { ageEventMessage, clickGapMessage, en, eventNameMessage, findingMessage, headlineEmptyMessage, levelMessage,
   practiceEmptyMessage, typeMessage } from "../lib/messages/en";
+import { resourceValue } from "../lib/investment";
 import { detailPath } from "./match";
 import { EvidenceTag, Panel, PlayerKey } from "./obsidian";
 import { ComparisonTable, type ComparisonRow } from "./obsidian/comparisons";
@@ -41,7 +42,7 @@ export function Review() {
         return seconds === null ? [] : [{ seconds, label: ageEventMessage(age.age, kind), kind, evidence: data.evidence }];
       }));
     for (const first of match.military.units.filter((item) => item.player === player.id)) {
-      if (first.unit) events.push({ seconds: first.first_order_s, label: first.unit, kind: "order", evidence: first.evidence });
+      if (first.unit) events.push({ seconds: first.first_order_s, label: eventNameMessage(first.unit), kind: "order", evidence: first.evidence });
     }
     if (duration !== null && match.completeness.state === "complete") {
       const resignation = match.timeline.find((event) => event.player === player.id && event.what === "Rendición");
@@ -51,12 +52,14 @@ export function Review() {
     return { player, events };
   });
   const idle = currentIdle(match.idle_tc);
+  const partialInvestment = match.investment.participants.filter(({ coverage }) => coverage.partial);
+  const visiblePartial = partialInvestment.some(({ player }) => visible.some(({ id }) => id === player));
   const rows: ComparisonRow[] = [{
     id: "villager_orders", label: en.villagers,
     evidence: match.production.find((row) => metricValue(row.villager_orders) !== null)?.villager_orders.evidence ?? "unknown",
     values: Object.fromEntries(match.production.map((row) => [row.player, metricValue(row.villager_orders)])),
   }, {
-    id: "idle", label: en.idle, evidence: idle.length ? "estimated" : "unknown", format: "time",
+    id: "idle", label: en.idle, evidence: idle.length ? "estimated" : "unknown", format: "duration",
     comparable: idle.filter((row) => visible.some((p) => p.id === row.player)).every((row) => row.comparable),
     values: Object.fromEntries(all.map((player) => {
       const ages = idle.filter((row) => row.player === player.id && (row.age === "Dark Age" || match.age_ups.some(
@@ -68,8 +71,10 @@ export function Review() {
   }, {
     id: "investment", label: en.nominal,
     evidence: match.investment.status === "ready" ? match.investment.evidence : "unknown",
+    comparable: !visiblePartial,
+    annotations: Object.fromEntries(partialInvestment.filter(({ views }) => views).map(({ player }) => [player, en.knownSubtotal])),
     values: Object.fromEntries(match.investment.participants.map((entry) => [
-      entry.player, entry.views && !entry.coverage.partial ? totalResources(entry.views.principal.total) : null,
+      entry.player, resourceValue(entry.views ? totalResources(entry.views.principal.total) : undefined, entry.coverage.partial),
     ])),
   }];
 
@@ -109,6 +114,7 @@ export function Review() {
     {/* How do the three headline macro quantities compare? */}
     <Panel title={en.glance}>
       <ComparisonTable players={all} rows={rows} pair={duel ? null : pair} duelConfirmed={duel} label={en.metric} />
+      {visiblePartial && <p className="caption">{en.valuedSubtotal}</p>}
     </Panel>
     <MatchMap />
   </div>;

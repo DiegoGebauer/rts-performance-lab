@@ -47,7 +47,7 @@ class ProgressionTests(unittest.TestCase):
             order("unit", 74, 300_000, amount=3), order("tech", 222, 680_000),
             order("unit", 448, 300_000, seq=0, amount=2), order("unit", 74, 310_000, amount=1),
         ], self.catalog, {1: "Demo Alias"})
-        self.assertEqual(PROGRESSION_ALGORITHM_VERSION, 1)
+        self.assertEqual(PROGRESSION_ALGORITHM_VERSION, 2)
         self.assertEqual(self.catalog.lines("Demo Alias"), {74: [(1, 75), (2, 77), (3, 473)], 448: [(1, 546)]})
         self.assertEqual(result[0]["status"], "ready")
         scout, militia = result[0]["lines"]
@@ -71,7 +71,7 @@ class ProgressionTests(unittest.TestCase):
         final = variant["lines"][0]["steps"][-1]
         self.assertEqual((final["position"], final["unit_id"], final["ordered_s"]), (3, 567, [400.0]))
         self.assertIsNone(final["age"])
-        self.assertIsNone(final["unit"])
+        self.assertEqual(final["unit"], obj(567))
 
     def test_missing_rules_or_technology_and_legacy_schema(self):
         self.rules["Demo"]["unit"]["546"].pop("requires")

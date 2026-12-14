@@ -17,7 +17,7 @@ function individual(event: BuildEvent): BuildRow {
     const count = " x" + amountText(qty_total, qty_per_building);
     label = quantity.test(label) ? label.replace(quantity, count) : label + count;
   }
-  return { ...event, label: eventNameMessage(label), evidence: qty_total === null || event.evidence === "unknown" ? event.evidence : "reconstructed" };
+  return { ...event, label: eventNameMessage(label, event.kind), evidence: qty_total === null || event.evidence === "unknown" ? event.evidence : "reconstructed" };
 }
 
 export function buildRows(events: BuildEvent[], groupVillagers: boolean, groupHouses: boolean): BuildRow[] {

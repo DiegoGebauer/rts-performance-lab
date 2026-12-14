@@ -69,7 +69,7 @@ export function Timeline({ interactive = false }: { interactive?: boolean }) {
       if (!player || event.kind === "age" && event.what?.startsWith(arrivalText)) continue;
       if (!farms && event.kind === "build" && /farm|wall|granja|muro/i.test(event.what ?? "")) continue;
       items.push({ player, time: event.t_s, age: event.age, kind: event.kind,
-        title: event.what ? eventNameMessage(event.what) : en.unknownOrder, evidence: event.evidence, house: event.kind === "build" && event.what === "House" });
+        title: event.what ? eventNameMessage(event.what, event.kind) : en.unknownOrder, evidence: event.evidence, house: event.kind === "build" && event.what === "House" });
     }
     return items.filter((m) => (!age || age === m.age) && (!kind || kind === m.kind))
       .sort((a, b) => a.time - b.time || players.indexOf(a.player) - players.indexOf(b.player));

@@ -14,6 +14,19 @@ export type Action = Schema["TacticalDestination"]["action"];
 export const actions: readonly Action[] = ["MOVE", "ORDER", "PATROL", "DE_ATTACK_MOVE", "ATTACK_GROUND"];
 export type OrderWindow = 60_000 | 300_000 | 0;
 export type Viewport = { zoom: number; x: number; y: number };
+export type Orientation = "isometric" | "top_down";
+export type CellSize = 4 | 8 | 16;
+export type Building = Schema["MapBuilding"];
+export type BuildingCategory = Building["category"];
+export const buildingGlyphs: Record<BuildingCategory, string> = {
+  town_center: "T", economic: "E", military: "M", fortification: "F", wall: "W",
+  gate: "G", farm: "+", house: "H", other: "•", unknown: "?",
+};
+// Formas que dibuja el lienzo antes de ×2; la clave de categorías las muestra junto a la letra.
+export const buildingShapes: Record<BuildingCategory, string> = {
+  town_center: "▣", economic: "◇", military: "△", fortification: "⛨", wall: "━",
+  gate: "⊓", farm: "+", house: "▫", other: "□", unknown: "×",
+};
 export const initialViewport: Viewport = { zoom: 1, x: 0, y: 0 };
 
 type Located<Row extends { point: Point | null }> = Row & { point: Point; key: string };
@@ -39,15 +52,17 @@ export function orderInView(t: number, instant: number, window: OrderWindow = 0)
 const padding = 0.04;
 const span = 1 - 2 * padding;
 
-export function project([x, y]: Point, dimension: number, view: Viewport = initialViewport): Point {
-  return [0.5 + view.x + ((x + y) / (2 * dimension) - 0.5) * span * view.zoom,
-    0.5 + view.y + (y - x) / (2 * dimension) * span * view.zoom];
+export function project([x, y]: Point, dimension: number, view = initialViewport, orientation: Orientation = "isometric"): Point {
+  const u = orientation === "top_down" ? x / dimension - 0.5 : (x + y) / (2 * dimension) - 0.5;
+  const v = orientation === "top_down" ? y / dimension - 0.5 : (y - x) / (2 * dimension);
+  return [0.5 + view.x + u * span * view.zoom, 0.5 + view.y + v * span * view.zoom];
 }
 
-export function unproject([x, y]: Point, dimension: number, view: Viewport = initialViewport): Point {
-  const sum = dimension * (1 + 2 * (x - 0.5 - view.x) / (span * view.zoom));
-  const difference = 2 * dimension * (y - 0.5 - view.y) / (span * view.zoom);
-  return [(sum - difference) / 2, (sum + difference) / 2];
+export function unproject([x, y]: Point, dimension: number, view = initialViewport, orientation: Orientation = "isometric"): Point {
+  const u = dimension * (x - 0.5 - view.x) / (span * view.zoom);
+  const v = dimension * (y - 0.5 - view.y) / (span * view.zoom);
+  return orientation === "top_down" ? [dimension / 2 + u, dimension / 2 + v]
+    : [dimension / 2 + u - v, dimension / 2 + u + v];
 }
 
 export function moveViewport(view: Viewport, zoom: number, dx = 0, dy = 0): Viewport {
@@ -58,19 +73,47 @@ export function moveViewport(view: Viewport, zoom: number, dx = 0, dy = 0): View
   return { zoom: scale, x: bound(view.x * scale / view.zoom + dx), y: bound(view.y * scale / view.zoom + dy) };
 }
 
-export function nearestMarker<T extends { screen: Point }>(
+export function nearestMarker<T extends { screen: Point; screenEnd?: Point }>(
   markers: readonly T[], [x, y]: Point, width: number, height: number, radius = 10,
 ): T | undefined {
   let nearest: T | undefined;
   let distance = radius * radius;
   for (const marker of markers) {
-    const d = ((marker.screen[0] - x) * width) ** 2 + ((marker.screen[1] - y) * height) ** 2;
-    if (d <= distance) {
+    const dx = (x - marker.screen[0]) * width, dy = (y - marker.screen[1]) * height;
+    let d = dx ** 2 + dy ** 2;
+    if (marker.screenEnd) {
+      const sx = (marker.screenEnd[0] - marker.screen[0]) * width;
+      const sy = (marker.screenEnd[1] - marker.screen[1]) * height;
+      const length = sx ** 2 + sy ** 2;
+      if (length > 0) {
+        const along = Math.max(0, Math.min(1, (dx * sx + dy * sy) / length));
+        d = (dx - along * sx) ** 2 + (dy - along * sy) ** 2;
+      }
+    }
+    if (d < distance || (d === distance && (!nearest || !marker.screenEnd))) {
       nearest = marker;
       distance = d;
     }
   }
   return nearest;
+}
+
+export function orderDensity(destinations: readonly { point: Point; player: number }[], size: CellSize) {
+  const cells = new Map<string, { x: number; y: number; orders: Map<number, number> }>();
+  let peak = 0;
+  for (const { point, player } of destinations) {
+    const x = Math.floor(point[0] / size) * size, y = Math.floor(point[1] / size) * size;
+    const key = `${x},${y}`;
+    let cell = cells.get(key);
+    if (!cell) {
+      cell = { x, y, orders: new Map() };
+      cells.set(key, cell);
+    }
+    const count = (cell.orders.get(player) ?? 0) + 1;
+    cell.orders.set(player, count);
+    peak = Math.max(peak, count);
+  }
+  return { cells: [...cells.values()], peak };
 }
 
 export function probableWater(terrain: Schema["MapTerrain"], resources: readonly Schema["MapResource"][]) {

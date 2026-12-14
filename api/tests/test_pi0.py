@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 from rtslab.analysis import game_state_v3, tactical, threat
+from rtslab.knowledge import catalog as knowledge
 from rtslab.knowledge.catalog import Catalog
 
 from api.adapter import adapt
@@ -39,6 +40,16 @@ def fake_engine(engine: Engine, *_args) -> EngineOutput:
     return ENGINE_OUTPUTS[engine].model_validate(dict(status="ok", reason=None, start="town_center",
                                                      catalog_id=None, limitations=["catalog_unavailable"],
                                                      data=data[engine]))
+
+
+def activate_catalog(root: Path, generation: str) -> Path:
+    folder = root / "knowledge" / str(BUILD) / generation
+    data = dict(schema=4, build=BUILD, entities={kind: {} for kind in knowledge.KINDS},
+                objects={}, stats={}, civ_texts={}, modifiers={})
+    knowledge.publish(folder, data, dict(source="synthetic", commit=generation * 40))
+    active = folder.parent / "active.json"
+    knowledge.atomic_json(active, knowledge.pointer(folder))
+    return active
 
 
 class EngineAPITests(TestCase):
@@ -255,6 +266,43 @@ class EngineAPITests(TestCase):
             config = Settings.from_env()
         self.assertEqual((config.engines, config.experimental, config.engine_timeout_s), (False, True, 12))
 
+    def test_active_catalog_activation_replacement_and_rollback_recompute_only_engines(self):
+        from api.catalogs import engine_catalog
+
+        def runner(engine, source, folder, settings):
+            result = self.engine(engine, source, folder, settings)
+            catalog = engine_catalog(BUILD, settings.catalog_dir)
+            return result.model_copy(update={"catalog_id": catalog.id if catalog else None})
+
+        app, client = self.setup_app(experimental=True, engine_runner=runner)
+        with client:
+            match = self.finish(app, client, self.upload(client))
+            repo = app.state.repo
+            with repo.connect() as db:
+                before = db.execute("SELECT signature, result_json FROM matches").fetchone()
+            self.assertEqual(client.get(match + "/map").json()["status"], "ok")
+            self.assertEqual(self.upload(client).status_code, 200)
+            root = self.root / "catalog"
+            active = root / "knowledge" / str(BUILD) / "active.json"
+            for generation in ("a", "b", None):
+                with self.subTest(generation=generation):
+                    if generation:
+                        active = activate_catalog(root, generation)
+                    else:
+                        active.rename(active.with_suffix(".inactive"))
+                    for route in ROUTES.values():
+                        stale = client.get(f"{match}/{route}").raise_for_status().json()
+                        self.assertEqual((stale["status"], stale["reason"]), ("not_computed", "catalog_changed"))
+                        self.assertTrue(all(value is None for value in stale["data"].values()))
+                    self.engine_calls.clear()
+                    self.assertEqual(self.finish(app, client, self.upload(client)), match)
+                    self.assertEqual(self.engine_calls, list(ROUTES))
+                    self.assertEqual(client.get(match + "/map").json()["status"], "ok")
+                    self.assertEqual(self.upload(client).status_code, 200)
+            with repo.connect() as db:
+                self.assertEqual(db.execute("SELECT signature, result_json FROM matches").fetchone(), before)
+            self.assertEqual(self.analysis_calls, [True])
+
     def test_projected_results_keep_evidence_and_exclude_private_and_rejected_fields(self):
         replay, unit, queue, initial, catalog = projection_fixture()
         towers = [dict(seq=1, t_ms=100, player=1, building_id=79, point=[75.0, 75.0], end=None,
@@ -262,6 +310,7 @@ class EngineAPITests(TestCase):
         base = adapt(replay, "complete", {})
         app, client = self.setup_app(runner=lambda *_: base, experimental=True, engine_runner=lambda engine, source,
                                      _folder, settings: compute_engine(engine, replay, source, settings.catalog_dir))
+        activate_catalog(self.root / "catalog", "a")
         with (client,
               patch("api.engine_child.knowledge.load", return_value=(catalog, "ok")) as load,
               patch("api.engine_child.initial_objects.read", return_value=initial),
@@ -290,6 +339,9 @@ class EngineAPITests(TestCase):
             self.assertEqual(section["catalog_id"], catalog.id)
             self.assertEqual({c["state"] for c in section["capabilities"]}, {"experimental"})
         spatial_data = public["map"]["data"]
+        self.assertEqual(public["map"]["buildings"], [
+            dict(building_id=79, name="Watch Tower", category="fortification", name_source="refdata"),
+        ])
         self.assertEqual(spatial_data["terrain"]["dimension"], 120)
         self.assertEqual([row["player"] for row in spatial_data["town_centers"]], [1, 2])
         self.assertEqual(spatial_data["constructions"], towers)
@@ -332,7 +384,8 @@ class EngineAPITests(TestCase):
         self.assertEqual({p.name for p in (self.root / "web").iterdir()},
                          {"tmp", "uploads", "worker.lock", "web.sqlite3"})
         _app, default = self.setup_app()
-        with default, patch("api.capabilities.CHECKS", CHECKS):
+        with (default, patch("api.capabilities.CHECKS", CHECKS),
+              patch("api.catalogs.knowledge.load", return_value=(catalog, "ok"))):
             allowed = default.get(match + "/map").raise_for_status().json()
             self.assertIsNotNone(allowed["data"]["terrain"])
             self.assertIsNone(allowed["data"]["initial_resources"])
@@ -421,12 +474,18 @@ class ProjectionTests(TestCase):
 
     def test_catalog_must_match_build_and_schema_and_incomplete_replay_skips_readers(self):
         replay, _unit, _queue, initial, catalog = projection_fixture()
-        path = Path("synthetic")
+        path = Path(self.enterContext(TemporaryDirectory()))
         with patch("api.engine_child.knowledge.load") as load, patch("api.engine_child.initial_objects.read") as read:
             result = compute_engine("spatial", engine_replay("awaiting_end"), path, path)
             self.assertEqual((result.status, result.reason), ("unsupported", "incomplete_match"))
             load.assert_not_called()
             read.assert_not_called()
+        with patch("api.engine_child.knowledge.load") as load, patch("api.engine_child.initial_objects.read"), (
+            patch("api.engine_child.spatial_projection", return_value=(None, "map_unavailable", []))
+        ):
+            self.assertIsNone(compute_engine("spatial", replay, path, path).catalog_id)
+            load.assert_not_called()
+        activate_catalog(path, "a")
         for build, schema in ((BUILD, 3), (BUILD - 1, 4)):
             with self.subTest(build=build, schema=schema):
                 catalog.data["build"] = build
