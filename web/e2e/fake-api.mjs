@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { fixtureBuildOrders, fixtures, fullBuild, ids } from "./fixtures.mjs";
+import { engineFixture } from "./map-fixtures.mjs";
 
 const completeId = ids.complete;
 const origin = "http://localhost:3000";
@@ -134,6 +135,11 @@ async function route(request, response) {
   if (id === ids.outdated) return error(response, 409, "outdated_analysis");
   const result = fixtures.get(id);
   if (!result) return error(response, 404, "not_found");
+
+  if (method === "GET" && (subroute === "map" || subroute === "tactical")) {
+    const payload = engineFixture(id, subroute);
+    return payload ? send(response, 200, payload) : error(response, 500, "analysis_failed");
+  }
 
   if ((subroute === "identity" || subroute === "profile") && method === "PUT") {
     const { player } = await readJson(request);

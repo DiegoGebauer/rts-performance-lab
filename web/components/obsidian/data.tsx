@@ -2,12 +2,24 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ageMessages, en, formatTime, limitCodes, limitMessage, messageCatalogVersion, signalMessage } from "../../lib/messages/en";
-import { EvidenceTag } from "./index";
+import { ageMessages, en, formatTime, limitCodes, limitMessage, mapText, messageCatalogVersion, signalMessage } from "../../lib/messages/en";
+import { EvidenceTag, Panel } from "./index";
 import { Coverage } from "./economy";
 import { DataTable, Datum, DetailPanel, MetricValue, idleVersion, metricValue, numeric, useReviewData, type Schema } from "./match-data";
 import { Timeline } from "../timeline";
 import { detailPath } from "../match";
+import { EngineFacts, EngineNotices, useMapEngines } from "./map-engines";
+
+function MapEnginesPanel({ id }: { id: string }) {
+  const model = useMapEngines(id);
+  if (!model.show) return null;
+  return <Panel title={mapText.engines}>
+    <div className="map-engines">
+      <EngineNotices model={model} />
+      {model.responses.map((response) => <EngineFacts key={response.engine} response={response} />)}
+    </div>
+  </Panel>;
+}
 
 function Facts({ items }: { items: [string, ReactNode][] }) {
   return <dl className="fact-list">{items.map(([label, value]) => <div key={label}><dt>{label}</dt>
@@ -92,6 +104,7 @@ export function MethodologyPage({ version }: { version: Schema["Version"] | null
         </details>)}
       </details>
     </DetailPanel></div>
+    <MapEnginesPanel id={id} />
     {/* Which conclusions are outside the scope of the replay or these engines? */}
     <DetailPanel title={en.limits}>
       {issueSet.size > 0 ? <ul>{[...issueSet].map((issue) => <li key={issue}>{issue}</li>)}</ul> : <p className="empty">{en.empty}</p>}

@@ -1,0 +1,224 @@
+import { expect, test, type Page } from "@playwright/test";
+import { ids } from "./fixtures.mjs";
+import { mapIds } from "./map-fixtures.mjs";
+import { project } from "../lib/map";
+
+const review = (id: string) => "/matches/" + id;
+const panel = (page: Page) => page.locator("section.obsidian-panel").filter({
+  has: page.getByRole("heading", { name: "Match map", exact: true }),
+});
+const canvas = (page: Page) => page.locator("canvas.match-map-canvas");
+const setTime = (page: Page, milliseconds: number) => page.getByRole("slider", { name: "Match time" })
+  .evaluate((element: HTMLInputElement, value) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(element, String(value));
+    element.dispatchEvent(new Event("input", { bubbles: true }));
+  }, milliseconds);
+
+test("existing matches show no map or engines while loading or with every gate closed", async ({ page }) => {
+  let release = () => {};
+  const waiting = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/api/matches/*/tactical", async (route) => {
+    await waiting;
+    await route.continue();
+  });
+  await page.goto(review(ids.complete));
+  await expect(page.getByRole("heading", { name: "At a glance" })).toBeVisible();
+  await expect(panel(page)).toHaveCount(0);
+  const gated = page.waitForResponse((response) => response.url().endsWith("/tactical"));
+  release();
+  await gated;
+  await expect(panel(page)).toHaveCount(0);
+  await expect(canvas(page)).toHaveCount(0);
+  await page.goto(review(ids.complete) + "/data");
+  await expect(page.getByText("Data & Methodology", { exact: true }).last()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Map engines" })).toHaveCount(0);
+});
+
+test("partial gates preserve disabled and empty layers and report orders missing a point", async ({ page }) => {
+  await page.goto(review(mapIds.partial));
+  await expect(panel(page)).toBeVisible();
+  await expect(panel(page).getByText("Experimental", { exact: true })).toHaveCount(0);
+  await expect(panel(page).getByRole("checkbox", { name: /Terrain|Probable water/ })).toHaveCount(0);
+  await expect(panel(page).getByRole("checkbox", { name: /Starting Town Centers/ })).toBeDisabled();
+  await expect(panel(page).getByText("Unavailable for this match")).toBeVisible();
+  await expect(panel(page).getByRole("checkbox", { name: /Fortification orders/ })).toBeEnabled();
+  await expect(panel(page).getByText("1 order has no recorded location.", { exact: false })).toHaveCount(2);
+  await expect(canvas(page)).toHaveAttribute("data-fortifications", "0");
+  await expect(canvas(page)).toHaveAttribute("data-constructions", "0");
+  await expect(canvas(page)).toHaveAttribute("data-destinations", "1");
+});
+
+test("even experimental matches render nothing while an engine response is pending", async ({ page }) => {
+  let release = () => {};
+  const waiting = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/api/matches/*/tactical", async (route) => {
+    await waiting;
+    await route.continue();
+  });
+  const spatial = page.waitForResponse((response) => response.url().endsWith("/map"));
+  try {
+    await page.goto(review(mapIds.complete));
+    await spatial;
+    await expect(panel(page)).toHaveCount(0);
+  } finally {
+    release();
+  }
+  await expect(panel(page)).toBeVisible();
+});
+
+test("experimental layers, time, player and action filters preserve order semantics", async ({ page }) => {
+  await page.goto(review(mapIds.complete));
+  const map = panel(page);
+  await expect(map.getByText("Experimental", { exact: true })).toBeVisible();
+  await expect(map.getByText(/have not been verified for this build/)).toBeVisible();
+  await expect(map.getByText(/contact candidate|review suggestion|synthetic-group/i)).toHaveCount(0);
+  await expect(canvas(page)).toHaveAttribute("data-terrain", "1024");
+  await expect(canvas(page)).toHaveAttribute("data-water", "224");
+  await expect(canvas(page)).toHaveAttribute("data-town-centers", "2");
+  await expect(canvas(page)).toHaveAttribute("data-resources", "4");
+  await expect(canvas(page)).toHaveAttribute("data-constructions", "2");
+  await expect(canvas(page)).toHaveAttribute("data-fortifications", "1");
+  await expect(canvas(page)).toHaveAttribute("data-destinations", "2");
+
+  const window = map.getByRole("combobox", { name: "Destination window" });
+  await expect(window).toHaveValue("60000");
+  await window.selectOption({ label: "Last 5 min" });
+  await expect(canvas(page)).toHaveAttribute("data-destinations", "3");
+  await window.selectOption({ label: "So far" });
+  await expect(canvas(page)).toHaveAttribute("data-destinations", "2053");
+  await map.locator("summary").filter({ hasText: "Visible orders · 2056" }).click();
+  await expect(map.getByText("Showing 50 of 2056 visible orders")).toBeVisible();
+
+  await map.getByRole("checkbox", { name: "Move", exact: true }).uncheck();
+  await expect(canvas(page)).toHaveAttribute("data-destinations", "4");
+  const opponent = map.getByRole("button", { name: "Opponent", exact: true });
+  await opponent.click();
+  await expect(opponent).toHaveAttribute("aria-pressed", "false");
+  await expect(canvas(page)).toHaveAttribute("data-destinations", "2");
+  await expect(canvas(page)).toHaveAttribute("data-town-centers", "1");
+  await expect(canvas(page)).toHaveAttribute("data-constructions", "1");
+  await expect(canvas(page)).toHaveAttribute("data-resources", "4");
+
+  await setTime(page, 842000);
+  await expect(map.getByRole("slider")).toHaveAttribute("aria-valuetext", "14:02");
+  await expect(canvas(page)).toHaveAttribute("data-destinations", "1");
+  await expect(canvas(page)).toHaveAttribute("data-fortifications", "1");
+  await map.getByRole("button", { name: /Attack ground.*Sequence 10/ }).press("Enter");
+  const selection = map.getByRole("region", { name: "Selected map element" });
+  await expect(selection).toContainText("According to the order at 14:02");
+  await expect(selection).toContainText("Attack ground");
+  await expect(selection.locator('[data-evidence="observed"]')).toBeVisible();
+  await map.getByRole("slider", { name: "Match time" }).press("Home");
+  await expect(selection).toHaveCount(0);
+  await expect(canvas(page)).toHaveAttribute("data-fortifications", "0");
+  await expect(canvas(page)).toHaveAttribute("data-constructions", "0");
+  await expect(canvas(page)).toHaveAttribute("data-town-centers", "1");
+  await map.getByRole("checkbox", { name: /Starting Town Centers/ }).uncheck();
+  await expect(canvas(page)).toHaveAttribute("data-town-centers", "0");
+});
+
+test("click inspection, zoom shortcuts, wheel and panning operate on the canvas", async ({ page }) => {
+  await page.goto(review(mapIds.complete));
+  const map = panel(page);
+  const stage = canvas(page);
+  await stage.scrollIntoViewIfNeeded();
+  const box = (await stage.boundingBox())!;
+  const clickTile = async (point: [number, number]) => {
+    const [x, y] = project(point, 32);
+    await stage.click({ position: { x: x * box.width, y: y * box.height } });
+  };
+  await clickTile([10, 12]);
+  const selection = map.getByRole("region", { name: "Selected map element" });
+  await expect(selection).toContainText("Starting Town Center");
+  await expect(selection).toContainText("Tile 10, 12");
+  await expect(selection).not.toContainText("Sequence");
+  await expect(selection.locator('[data-evidence="reconstructed"]')).toBeVisible();
+  await clickTile([17, 11]);
+  await expect(selection).toContainText("Fortification order");
+  await expect(selection).toContainText("Building #79");
+  await expect(selection).toContainText("Nominal minimum range 1");
+  await map.getByRole("button", { name: "Zoom in" }).click();
+  await expect(stage).toHaveAttribute("data-zoom", "2");
+  await stage.press("+");
+  await expect(stage).toHaveAttribute("data-zoom", "4");
+  await stage.press("ArrowLeft");
+  await stage.press("-");
+  await expect(stage).toHaveAttribute("data-zoom", "2");
+  await stage.press("0");
+  await expect(stage).toHaveAttribute("data-zoom", "1");
+  await stage.hover();
+  await page.keyboard.down("Control");
+  await page.mouse.wheel(0, -120);
+  await page.keyboard.up("Control");
+  await expect(stage).toHaveAttribute("data-zoom", "2");
+  await stage.hover();
+  const current = (await stage.boundingBox())!;
+  await page.mouse.down();
+  await page.mouse.move(current.x + current.width * 0.8, current.y + current.height / 2, { steps: 5 });
+  await page.mouse.up();
+  await expect(stage).toHaveAttribute("data-zoom", "2");
+  await map.getByRole("button", { name: "Reset zoom" }).click();
+  await expect(stage).toHaveAttribute("data-zoom", "1");
+});
+
+for (const { id, message, otherLayer, link } of [
+  { id: mapIds.reupload, message: "These layers have not been computed for this match.", link: true },
+  { id: mapIds.disabled, message: "The map engines are disabled in the local API." },
+  { id: mapIds.gatedStatus, message: "This layer is unavailable for this build or match." },
+  { id: mapIds.unsupported, message: "The starting base could not be identified.", otherLayer: "data-destinations" },
+  { id: mapIds.failed, message: "The engine exceeded its time limit.", otherLayer: "data-town-centers" },
+]) {
+  test("map state: " + message, async ({ page }) => {
+    await page.goto(review(id));
+    await expect(panel(page).getByText(message, { exact: false })).toBeVisible();
+    if (otherLayer) await expect(canvas(page)).toHaveAttribute(otherLayer, "2");
+    else await expect(canvas(page)).toHaveCount(0);
+    if (link) await expect(panel(page).getByRole("link", { name: "Upload the recording again" })).toHaveAttribute("href", "/");
+  });
+}
+
+test("request errors are hidden without visible capabilities and retry independently otherwise", async ({ page }) => {
+  await page.route("**/api/matches/" + ids.complete + "/tactical", (route) =>
+    route.fulfill({ status: 503, json: {}, headers: { "Access-Control-Allow-Origin": "*" } }));
+  await page.goto(review(ids.complete));
+  await expect(page.getByRole("heading", { name: "At a glance" })).toBeVisible();
+  await expect(panel(page)).toHaveCount(0);
+  await page.goto(review(mapIds.requestError));
+  const map = panel(page);
+  await expect(map.getByText("The local API could not load this response.", { exact: false })).toBeVisible();
+  await expect(canvas(page)).toHaveAttribute("data-town-centers", "2");
+  await page.route("**/api/matches/" + mapIds.requestError + "/tactical", async (route) => {
+    const response = await route.fetch({ url: route.request().url().replace(mapIds.requestError, mapIds.complete) });
+    await route.fulfill({ response });
+  });
+  await map.getByRole("button", { name: "Retry" }).click();
+  await expect(canvas(page)).toHaveAttribute("data-destinations", "2");
+  await expect(map.getByRole("button", { name: "Retry" })).toHaveCount(0);
+});
+
+test("Data & Methodology shows provenance, visible gates and translated limitations", async ({ page }) => {
+  await page.goto(review(mapIds.complete) + "/data");
+  const engines = page.locator("section.obsidian-panel").filter({ has: page.getByRole("heading", { name: "Map engines" }) });
+  await expect(engines.getByText("synthetic-spatial/1")).toBeVisible();
+  await expect(engines.getByText("synthetic-tactical/1")).toBeVisible();
+  await expect(engines.getByText("Engine version", { exact: true })).toHaveCount(2);
+  await expect(engines.getByText("synthetic-catalog")).toBeVisible();
+  await expect(engines.getByText("Available", { exact: true })).toHaveCount(2);
+  await expect(engines.getByText("Starting Town Centers")).toBeVisible();
+  await expect(engines.getByText("Ordered destinations")).toBeVisible();
+  await expect(engines.getByText(/contact|suggestion|groups/i)).toHaveCount(0);
+  await engines.getByText("Spatial map · Limitations").click();
+  await expect(engines.getByText("Effective range is unknown.")).toBeVisible();
+  await expect(engines.getByText("effective_range_unknown")).toHaveCount(0);
+});
+
+for (const width of [390, 1366, 1920]) {
+  test("map fits a viewport of " + width + " px", async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 1000 });
+    await page.goto(review(mapIds.complete));
+    await expect(canvas(page)).toHaveAttribute("data-destinations", "2");
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    await panel(page).screenshot({ path: testInfo.outputPath("match-map-" + width + ".png") });
+  });
+}
+

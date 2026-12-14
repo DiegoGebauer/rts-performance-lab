@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { mapIds } from "./map-fixtures.mjs";
 
 const ids = Object.fromEntries(Object.entries({
   complete: "a", awaiting: "b", unvalidated: "c", noAges: "d", unconfirmed: "e",
@@ -244,3 +245,5 @@ for (const [name, { build_order_rows, ...snapshot }] of Object.entries(coachCase
   fixtures.set(coachIds[name], { ...source, ...snapshot });
   if (build_order_rows) fixtureBuildOrders.set(coachIds[name], build_order_rows);
 }
+
+for (const id of Object.values(mapIds)) fixtures.set(id, complete);

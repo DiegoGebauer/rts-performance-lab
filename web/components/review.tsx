@@ -7,6 +7,7 @@ import { detailPath } from "./match";
 import { EvidenceTag, Panel, PlayerKey } from "./obsidian";
 import { ComparisonTable, type ComparisonRow } from "./obsidian/comparisons";
 import { Lanes, type LaneEvent } from "./obsidian/lanes";
+import { MatchMap } from "./obsidian/map";
 import { currentIdle, metricValue, numeric, totalResources, useReviewData } from "./obsidian/match-data";
 
 const levels = ["opening", "transition", "plan"] as const;
@@ -109,5 +110,6 @@ export function Review() {
     <Panel title={en.glance}>
       <ComparisonTable players={all} rows={rows} pair={duel ? null : pair} duelConfirmed={duel} label={en.metric} />
     </Panel>
+    <MatchMap />
   </div>;
 }

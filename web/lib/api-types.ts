@@ -123,6 +123,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/matches/{match_id}/map": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Map */
+        get: operations["get_map_api_matches__match_id__map_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/matches/{match_id}/production": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Production */
+        get: operations["get_production_api_matches__match_id__production_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/matches/{match_id}/profile": {
         parameters: {
             query?: never;
@@ -133,6 +167,23 @@ export interface paths {
         get?: never;
         /** Remember Profile */
         put: operations["remember_profile_api_matches__match_id__profile_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/matches/{match_id}/tactical": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Tactical */
+        get: operations["get_tactical_api_matches__match_id__tactical_get"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -286,6 +337,18 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** CapacityPoint */
+        CapacityPoint: {
+            /**
+             * Evidence
+             * @enum {string}
+             */
+            evidence: "observed" | "reconstructed" | "estimated" | "unknown";
+            /** T Ms */
+            t_ms: number;
+            /** Value */
+            value: number | null;
+        };
         /** Comparison */
         Comparison: {
             /**
@@ -333,6 +396,19 @@ export interface components {
             } | null;
             villager_series: components["schemas"]["OrdersSeries"];
         };
+        /** EngineCapability */
+        EngineCapability: {
+            /**
+             * Id
+             * @enum {string}
+             */
+            id: "map.terrain" | "map.town_centers" | "map.constructions" | "map.fortifications" | "map.initial_resources" | "tactical.destinations" | "tactical.contact" | "tactical.review_suggestions" | "tactical.groups" | "production.producers" | "production.ordered" | "production.estimates" | "production.lower_bounds" | "production.population_capacity";
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "enabled" | "experimental" | "gated";
+        };
         /** Error */
         Error: {
             /**
@@ -346,6 +422,14 @@ export interface components {
         /** ErrorResponse */
         ErrorResponse: {
             error: components["schemas"]["Error"];
+        };
+        /** EstimatePoint */
+        EstimatePoint: {
+            military: components["schemas"]["ProductionCount"];
+            reliability: components["schemas"]["Reliability"];
+            /** T Ms */
+            t_ms: number;
+            villager: components["schemas"]["ProductionCount"];
         };
         /** Header */
         Header: {
@@ -645,6 +729,173 @@ export interface components {
             /** Text */
             text: string;
         };
+        /** LowerBoundCount */
+        LowerBoundCount: {
+            /**
+             * Evidence
+             * @enum {string}
+             */
+            evidence: "observed" | "reconstructed" | "estimated" | "unknown";
+            /**
+             * Guaranteed
+             * @constant
+             */
+            guaranteed: false;
+            /** Value */
+            value: number | null;
+        };
+        /** LowerBoundPoint */
+        LowerBoundPoint: {
+            /** T Ms */
+            t_ms: number;
+            units: components["schemas"]["LowerBoundCount"];
+            villagers: components["schemas"]["LowerBoundCount"];
+        };
+        /** MapConstruction */
+        MapConstruction: {
+            /** Building Id */
+            building_id: number | null;
+            /** End */
+            end: [
+                number,
+                number
+            ] | null;
+            /**
+             * Evidence
+             * @enum {string}
+             */
+            evidence: "observed" | "reconstructed" | "estimated" | "unknown";
+            /** Player */
+            player: number;
+            /** Point */
+            point: [
+                number,
+                number
+            ] | null;
+            /** Seq */
+            seq: number;
+            /** T Ms */
+            t_ms: number;
+        };
+        /** MapData */
+        MapData: {
+            /** Constructions */
+            constructions?: components["schemas"]["MapConstruction"][] | null;
+            /** Fortifications */
+            fortifications?: components["schemas"]["MapFortification"][] | null;
+            /** Initial Resources */
+            initial_resources?: components["schemas"]["MapResource"][] | null;
+            terrain?: components["schemas"]["MapTerrain"] | null;
+            /** Town Centers */
+            town_centers?: components["schemas"]["MapTownCenter"][] | null;
+        };
+        /** MapFortification */
+        MapFortification: {
+            /** Building Id */
+            building_id: number;
+            /** Effective Range */
+            effective_range?: null;
+            /**
+             * Evidence
+             * @enum {string}
+             */
+            evidence: "observed" | "reconstructed" | "estimated" | "unknown";
+            nominal: components["schemas"]["NominalRange"] | null;
+            /** Player */
+            player: number;
+            /** Point */
+            point: [
+                number,
+                number
+            ] | null;
+            /** Repeat Seqs */
+            repeat_seqs: number[];
+            /** Seq */
+            seq: number;
+            /** T Ms */
+            t_ms: number;
+        };
+        /** MapResource */
+        MapResource: {
+            /**
+             * Evidence
+             * @enum {string}
+             */
+            evidence: "observed" | "reconstructed" | "estimated" | "unknown";
+            /** Point */
+            point: [
+                number,
+                number
+            ];
+            /** Side */
+            side: ("a" | "b" | "neutral") | null;
+            /**
+             * Side Evidence
+             * @enum {string}
+             */
+            side_evidence: "estimated" | "unknown";
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "gold" | "stone" | "berries" | "wood" | "herdable" | "huntable" | "fish" | "relic";
+        };
+        /** MapResponse */
+        MapResponse: {
+            /** Build */
+            build: number | null;
+            /** Capabilities */
+            capabilities: components["schemas"]["EngineCapability"][];
+            /** Catalog Id */
+            catalog_id: string | null;
+            /** Configuration */
+            configuration: string;
+            data: components["schemas"]["MapData"];
+            /**
+             * Engine
+             * @constant
+             */
+            engine: "spatial";
+            /** Engine Version */
+            engine_version: number;
+            /** Limitations */
+            limitations: ("catalog_unavailable" | "effective_range_unknown" | "initial_resources_only" | "terrain_unavailable" | "town_centers_unavailable" | "constructions_unavailable" | "ordered_destinations_only" | "entity_labels_reconstructed" | "heuristic_association" | "initial_objects_unavailable" | "initial_objects_unverified_save" | "queue_commands_unavailable" | "queue_action_count_mismatch" | "queue_layout_mismatch" | "production_modifiers_verified_on_other_build" | "retrospective_bounds")[];
+            /** Reason */
+            reason: ("engine_timeout" | "engine_memory" | "engine_output" | "engine_error") | ("incomplete_match" | "not_duel" | "base_unknown" | "command_stream_unavailable" | "map_unavailable") | ("reupload_required" | "engines_disabled") | null;
+            /** Save Version */
+            save_version: number | null;
+            /** Status */
+            status: ("ok" | "unsupported" | "failed") | ("not_computed" | "gated");
+        };
+        /** MapTerrain */
+        MapTerrain: {
+            /** Dimension */
+            dimension: number;
+            /** Elevation */
+            elevation: number[];
+            /**
+             * Evidence
+             * @enum {string}
+             */
+            evidence: "observed" | "reconstructed" | "estimated" | "unknown";
+            /** Terrain */
+            terrain: number[];
+        };
+        /** MapTownCenter */
+        MapTownCenter: {
+            /**
+             * Evidence
+             * @enum {string}
+             */
+            evidence: "observed" | "reconstructed" | "estimated" | "unknown";
+            /** Player */
+            player: number;
+            /** Point */
+            point: [
+                number,
+                number
+            ];
+        };
         /** Market */
         Market: {
             buys: components["schemas"]["Metric"];
@@ -784,6 +1035,30 @@ export interface components {
             /** Player */
             player: number;
         };
+        /** NominalRange */
+        NominalRange: {
+            /**
+             * Evidence
+             * @enum {string}
+             */
+            evidence: "observed" | "reconstructed" | "estimated" | "unknown";
+            /** Min Range */
+            min_range: number;
+            /** Range */
+            range: number;
+        };
+        /** OrderedCounts */
+        OrderedCounts: {
+            ordered: components["schemas"]["ProductionCount"];
+            ordered_max: components["schemas"]["ProductionCount"];
+        };
+        /** OrderedPoint */
+        OrderedPoint: {
+            military: components["schemas"]["OrderedCounts"];
+            /** T Ms */
+            t_ms: number;
+            villager: components["schemas"]["OrderedCounts"];
+        };
         /** OrdersPoint */
         OrdersPoint: {
             /** Minute */
@@ -824,6 +1099,45 @@ export interface components {
             /** Player */
             player: number;
         };
+        /** Producer */
+        Producer: {
+            /** Building Id */
+            building_id: number | null;
+            /**
+             * Evidence
+             * @enum {string}
+             */
+            evidence: "observed" | "reconstructed" | "estimated" | "unknown";
+            /** Instance Id */
+            instance_id: number;
+            /** Orders */
+            orders: components["schemas"]["ProducerOrder"][];
+            /** Player */
+            player: number | null;
+        };
+        /** ProducerOrder */
+        ProducerOrder: {
+            /** Amount */
+            amount: number | null;
+            /**
+             * Evidence
+             * @enum {string}
+             */
+            evidence: "observed" | "reconstructed" | "estimated" | "unknown";
+            /** Id */
+            id: number | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "unit" | "tech";
+            /** Ordered Id */
+            ordered_id: number | null;
+            /** Seq */
+            seq: number;
+            /** T Ms */
+            t_ms: number;
+        };
         /** Production */
         Production: {
             /** By Age */
@@ -832,6 +1146,84 @@ export interface components {
             /** Player */
             player: number;
             villager_orders: components["schemas"]["Metric"];
+        };
+        /** ProductionCount */
+        ProductionCount: {
+            /**
+             * Evidence
+             * @enum {string}
+             */
+            evidence: "observed" | "reconstructed" | "estimated" | "unknown";
+            /** Value */
+            value: number | null;
+        };
+        /** ProductionData */
+        ProductionData: {
+            /** Estimates */
+            estimates?: components["schemas"]["ProductionSeries_EstimatePoint_"][] | null;
+            /** Lower Bounds */
+            lower_bounds?: components["schemas"]["ProductionSeries_LowerBoundPoint_"][] | null;
+            /** Ordered */
+            ordered?: components["schemas"]["ProductionSeries_OrderedPoint_"][] | null;
+            /** Population Capacity */
+            population_capacity?: components["schemas"]["ProductionSeries_CapacityPoint_"][] | null;
+            /** Producers */
+            producers?: components["schemas"]["Producer"][] | null;
+        };
+        /** ProductionResponse */
+        ProductionResponse: {
+            /** Build */
+            build: number | null;
+            /** Capabilities */
+            capabilities: components["schemas"]["EngineCapability"][];
+            /** Catalog Id */
+            catalog_id: string | null;
+            /** Configuration */
+            configuration: string;
+            data: components["schemas"]["ProductionData"];
+            /**
+             * Engine
+             * @constant
+             */
+            engine: "production";
+            /** Engine Version */
+            engine_version: number;
+            /** Limitations */
+            limitations: ("catalog_unavailable" | "effective_range_unknown" | "initial_resources_only" | "terrain_unavailable" | "town_centers_unavailable" | "constructions_unavailable" | "ordered_destinations_only" | "entity_labels_reconstructed" | "heuristic_association" | "initial_objects_unavailable" | "initial_objects_unverified_save" | "queue_commands_unavailable" | "queue_action_count_mismatch" | "queue_layout_mismatch" | "production_modifiers_verified_on_other_build" | "retrospective_bounds")[];
+            /** Reason */
+            reason: ("engine_timeout" | "engine_memory" | "engine_output" | "engine_error") | ("incomplete_match" | "not_duel" | "base_unknown" | "command_stream_unavailable" | "map_unavailable") | ("reupload_required" | "engines_disabled") | null;
+            /** Save Version */
+            save_version: number | null;
+            /** Status */
+            status: ("ok" | "unsupported" | "failed") | ("not_computed" | "gated");
+        };
+        /** ProductionSeries[CapacityPoint] */
+        ProductionSeries_CapacityPoint_: {
+            /** Player */
+            player: number;
+            /** Points */
+            points: components["schemas"]["CapacityPoint"][];
+        };
+        /** ProductionSeries[EstimatePoint] */
+        ProductionSeries_EstimatePoint_: {
+            /** Player */
+            player: number;
+            /** Points */
+            points: components["schemas"]["EstimatePoint"][];
+        };
+        /** ProductionSeries[LowerBoundPoint] */
+        ProductionSeries_LowerBoundPoint_: {
+            /** Player */
+            player: number;
+            /** Points */
+            points: components["schemas"]["LowerBoundPoint"][];
+        };
+        /** ProductionSeries[OrderedPoint] */
+        ProductionSeries_OrderedPoint_: {
+            /** Player */
+            player: number;
+            /** Points */
+            points: components["schemas"]["OrderedPoint"][];
         };
         /** Profile */
         Profile: {
@@ -919,6 +1311,18 @@ export interface components {
             unit: string | null;
             /** Unit Id */
             unit_id: number;
+        };
+        /** Reliability */
+        Reliability: {
+            /**
+             * Horizon
+             * @enum {string}
+             */
+            horizon: "0-10" | "10-20" | "20+";
+            /** Unknown Orders */
+            unknown_orders: number;
+            /** Unmatched Cancellations */
+            unmatched_cancellations: number;
         };
         /** RememberProfileInput */
         RememberProfileInput: {
@@ -1152,6 +1556,186 @@ export interface components {
             field: string;
             /** Reason */
             reason: string;
+        };
+        /** TacticalContact */
+        TacticalContact: {
+            /**
+             * Claim
+             * @constant
+             */
+            claim: "order_pattern";
+            /** End Ms */
+            end_ms: number;
+            /**
+             * Evidence
+             * @enum {string}
+             */
+            evidence: "observed" | "reconstructed" | "estimated" | "unknown";
+            /** Id */
+            id: string;
+            /** Order Seqs */
+            order_seqs: number[];
+            /** Player */
+            player: number;
+            /** Point */
+            point: [
+                number,
+                number
+            ];
+            /** Seq */
+            seq: number;
+            /** Start Ms */
+            start_ms: number;
+            /** T Ms */
+            t_ms: number;
+            /**
+             * Type
+             * @constant
+             */
+            type: "contact_candidate";
+        };
+        /** TacticalData */
+        TacticalData: {
+            /** Contact */
+            contact?: components["schemas"]["TacticalContact"][] | null;
+            /** Destinations */
+            destinations?: components["schemas"]["TacticalDestination"][] | null;
+            /** Groups */
+            groups?: components["schemas"]["TacticalGroup"][] | null;
+            /** Review Suggestions */
+            review_suggestions?: components["schemas"]["TacticalSuggestion"][] | null;
+        };
+        /** TacticalDestination */
+        TacticalDestination: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "MOVE" | "ORDER" | "PATROL" | "DE_ATTACK_MOVE" | "ATTACK_GROUND";
+            /**
+             * Evidence
+             * @enum {string}
+             */
+            evidence: "observed" | "reconstructed" | "estimated" | "unknown";
+            /** Group */
+            group: string;
+            /** Player */
+            player: number;
+            /** Point */
+            point: [
+                number,
+                number
+            ] | null;
+            /** Seq */
+            seq: number;
+            /** T Ms */
+            t_ms: number;
+        };
+        /** TacticalGroup */
+        TacticalGroup: {
+            /**
+             * Evidence
+             * @enum {string}
+             */
+            evidence: "observed" | "reconstructed" | "estimated" | "unknown";
+            /** First Ms */
+            first_ms: number;
+            /** First Seq */
+            first_seq: number;
+            /** Id */
+            id: string;
+            /** Last Members */
+            last_members: number[];
+            /** Last Ms */
+            last_ms: number;
+            /** Last Seq */
+            last_seq: number;
+            /** Members */
+            members: components["schemas"]["TacticalGroupMember"][];
+            /** Player */
+            player: number;
+        };
+        /** TacticalGroupMember */
+        TacticalGroupMember: {
+            /**
+             * Evidence
+             * @enum {string}
+             */
+            evidence: "observed" | "reconstructed" | "estimated" | "unknown";
+            /**
+             * Family Evidence
+             * @enum {string}
+             */
+            family_evidence: "observed" | "reconstructed" | "estimated" | "unknown";
+            /** Family Id */
+            family_id: number | null;
+            /** Instance Id */
+            instance_id: number;
+            /** Selection Class */
+            selection_class: "military" | null;
+        };
+        /** TacticalResponse */
+        TacticalResponse: {
+            /** Build */
+            build: number | null;
+            /** Capabilities */
+            capabilities: components["schemas"]["EngineCapability"][];
+            /** Catalog Id */
+            catalog_id: string | null;
+            /** Configuration */
+            configuration: string;
+            data: components["schemas"]["TacticalData"];
+            /**
+             * Engine
+             * @constant
+             */
+            engine: "tactical";
+            /** Engine Version */
+            engine_version: number;
+            /** Limitations */
+            limitations: ("catalog_unavailable" | "effective_range_unknown" | "initial_resources_only" | "terrain_unavailable" | "town_centers_unavailable" | "constructions_unavailable" | "ordered_destinations_only" | "entity_labels_reconstructed" | "heuristic_association" | "initial_objects_unavailable" | "initial_objects_unverified_save" | "queue_commands_unavailable" | "queue_action_count_mismatch" | "queue_layout_mismatch" | "production_modifiers_verified_on_other_build" | "retrospective_bounds")[];
+            /** Reason */
+            reason: ("engine_timeout" | "engine_memory" | "engine_output" | "engine_error") | ("incomplete_match" | "not_duel" | "base_unknown" | "command_stream_unavailable" | "map_unavailable") | ("reupload_required" | "engines_disabled") | null;
+            /** Save Version */
+            save_version: number | null;
+            /** Status */
+            status: ("ok" | "unsupported" | "failed") | ("not_computed" | "gated");
+        };
+        /** TacticalSuggestion */
+        TacticalSuggestion: {
+            /**
+             * Claim
+             * @constant
+             */
+            claim: "review_suggestion";
+            /**
+             * Evidence
+             * @enum {string}
+             */
+            evidence: "observed" | "reconstructed" | "estimated" | "unknown";
+            /** From Ms */
+            from_ms: number;
+            /** Id */
+            id: string;
+            /** Order Seqs */
+            order_seqs: number[];
+            /** Players */
+            players: number[];
+            /** Point */
+            point: [
+                number,
+                number
+            ];
+            /** Rank */
+            rank: number;
+            /** Reasons */
+            reasons: ("first_identified_target" | "new_target_category" | "resumed_after_pause" | "target_area_shift" | "group_joined" | "approach_without_target" | "rival_orders_nearby" | "fortification_ordered" | "production_change_nearby")[];
+            /** Seq */
+            seq: number;
+            /** T Ms */
+            t_ms: number;
+            /** To Ms */
+            to_ms: number;
         };
         /** Technical */
         Technical: {
@@ -1581,6 +2165,122 @@ export interface operations {
             };
         };
     };
+    get_map_api_matches__match_id__map_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                match_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MapResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_production_api_matches__match_id__production_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                match_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductionResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     remember_profile_api_matches__match_id__profile_put: {
         parameters: {
             query?: never;
@@ -1612,6 +2312,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_tactical_api_matches__match_id__tactical_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                match_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TacticalResponse"];
                 };
             };
             /** @description Not Found */

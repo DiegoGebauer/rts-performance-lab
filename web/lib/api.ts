@@ -113,3 +113,13 @@ export function getBuildPage(id: string, offset: number, signal: AbortSignal, pl
 export function getVersion() {
   return request<components["schemas"]["Version"]>("/api/version", { signal: AbortSignal.timeout(1500) });
 }
+
+export function getMap(id: string, signal: AbortSignal) {
+  return request<components["schemas"]["MapResponse"]>(`/api${matchPath(id)}/map`,
+    { signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]) });
+}
+
+export function getTactical(id: string, signal: AbortSignal) {
+  return request<components["schemas"]["TacticalResponse"]>(`/api${matchPath(id)}/tactical`,
+    { signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]) });
+}
