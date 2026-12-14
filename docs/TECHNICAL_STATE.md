@@ -6,7 +6,7 @@ Actualizado: 2026-12-14. Contrastado con el repositorio local; los resultados de
 | Elemento | Estado |
 |---|---|
 | Rama activa | `feature/alpha-03-p0`, con los commits de la fase 0.3 por delante de `main`; se publica en `origin` (repositorio público desde el 2026-12-14, sin licencia) al cerrar cada bloque auditado |
-| Último commit de código | PI-1.1 (`f987b54`): mapa semántico, nombres, líneas de mejora, Strategy 4, Coach 4 e invalidación por catálogo; antes, PI-1 (`87c9b39`) y PI-0 (`dd5fb7c`, `a453488`) |
+| Último commit de código | Catálogo por motor (`263e93a`) y laboratorio SYNC, descartado (`4311642`). Antes, PI-1.1 (`f987b54`): mapa semántico, nombres, líneas de mejora, Strategy 4, Coach 4 e invalidación por catálogo; antes, PI-1 (`87c9b39`) y PI-0 (`dd5fb7c`, `a453488`) |
 | Integraciones recientes | C2b.5a en `1b40afc`, C2b.5b en `c4a3730`, GS-T nivel 2 en `8632dfc`, #27 en `8e26ae4`, PoC espacial en `85272fa`, recursos y mapa en `eab46f5`, Knowledge esquema 4 en `c3fc248`, espacial fase 3 en `d908cfd`, Game State fase 1 en `ee7522f` |
 | `main` | `f8a6503`, baseline de Alpha 0.1, igual que `origin/main` |
 | Alpha 0.2 | `feature/alpha-02-ui` (`611b8e9`, publicada). PR #1 abierto según ROADMAP; no se consultó GitHub |
@@ -138,6 +138,7 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 - **Motores (PI-0):** Spatial, Tactical y Game State se ejecutan al subir, cada uno en su subproceso aislado (30 s y 1 GiB), después de guardar el análisis principal. `GET /api/matches/{id}/map`, `/tactical` y `/production` sirven sus proyecciones. Un fallo deja solo esa sección en `failed`. `RTSLAB_WEB_ENGINES=0` los desactiva.
 - **Puertas:** ninguna capacidad está habilitada (el registro de comprobaciones está vacío); `RTSLAB_WEB_EXPERIMENTAL=1` las muestra marcadas. Cada una solo puede habilitarse con el mismo uso de catálogo con el que se evaluó.
 - Volver a subir una grabación ya analizada ejecuta solo los motores ausentes, obsoletos, fallidos o calculados con otro catálogo.
+- **Catálogo por motor:** con un esquema 4 activo lo usan Spatial y Game State; Tactical se calcula siempre sin catálogo, como en su benchmark. La vigencia y las puertas siguen la configuración efectiva de cada motor. El esquema 4 **no está activado**. Al activarlo, el aviso `catalog_unavailable` de Tactical sonará a carencia aunque sea por diseño (texto por ajustar).
 - Contrato en `api/openapi.json` (PI-0 solo añade rutas y componentes); los tipos web se regeneran con `npm run gen:api`. Guía: [api/README.md](../api/README.md).
 - El laboratorio usa otra persistencia: JSON en `data/app/results/` y CSV en `data/processed/`.
 
@@ -166,15 +167,15 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 Sin demostrar: equivalencia entre los builds 175278 y 188329, validez para 800–1600 de ELO, precisión de S1 y del Coach. SAGE es referencia experimental y vive fuera de Git en `data/external/`.
 
 ## Estado de las pruebas
-Resultados de PI-1.1 (2026-12-14); la fila de motores es la de PI-0:
+Núcleo, API y Pyright: bloque de SYNC y catálogo por motor (2026-12-14). Web: PI-1.1 (no cambió). La fila de motores es la de PI-0:
 
 | Suite | Resultado | Registro |
 |---|---|---|
-| Núcleo | 394 ejecutadas, 5 omitidas, sin fallos (en el worktree) | PI-1.1 |
-| API | 73 ejecutadas en `.venv-web`, 4 de paridad omitidas que pasan en `.venv`; sin fallos | PI-1.1 |
+| Núcleo | 406 ejecutadas, 5 omitidas, sin fallos (en el worktree) | SYNC |
+| API | 74 ejecutadas en `.venv-web`, 4 de paridad omitidas que pasan en `.venv`; sin fallos | Catálogo por motor |
 | Web | typecheck, lint y `build` sin errores; unitarias 36 pasan; e2e 55 pasan y 1 omitida (captura 4v4, excluida con `RTSLAB_SHOTS=none`). API simulada. Redibujado del mapa con 5 000 destinos, 500 construcciones y densidad: mediana 72–74 ms | PI-1.1 |
 | Web contra la API real, muestras públicas | Base temporal creada con el código anterior a PI-0: `not_computed` y, tras volver a subir, mapa completo. Sin modo experimental no aparece nada. Mover el deslizador tarda 22–46 ms con hasta 2 000 destinos (Edge, un equipo) | PI-1 |
-| Pyright | `src`, `tests` y `scripts`: 109, igual que la base. `api`: 3 preexistentes, 0 nuevos | PI-1.1 |
+| Pyright | `src`, `tests` y `scripts`: 109, igual que la base. `api`: 3 preexistentes, 0 nuevos | SYNC y catálogo |
 | Motores en la API, 30 muestras públicas | Subproceso aislado: máximo 3,1 s y 110 MB por motor; 91 KB comprimidos por partida; respuesta máxima 870 KB; 0 fallos; 29 `ok` y 1 `incomplete_match`; Tactical y Game State iguales al motor directo | PI-0 |
 
 - El núcleo se ejecuta en el worktree o en una copia limpia, nunca en el repositorio principal. Las pruebas con partidas reales se omiten salvo `RTSLAB_ALLOW_PRIVATE_RECORDINGS=1`, que solo define el usuario.
@@ -217,7 +218,7 @@ El MAE de aldeanos **no superaba su criterio tal como se registró** (1,35; ped�
 
 **Desconocido:** órdenes no aceptadas, población viva, bloqueo, existencias por recurso, recolección, bajas, daño, combates y posiciones.
 
-**Pista sin validar (2026-12-14):** `SYNC` trae 11 valores por jugador y leemos 2. Una sonda exploratoria en 3 partidas expuestas (67.2) indica que la suma de IDs de instancia identifica qué objeto nace o desaparece cuando solo cambia uno (94 % y 76 %; cobertura 19 % y 12 %). Nada lo usa. Detalle y plan de validación: [revisión externa](research/external_technology_review.md).
+**Altas y bajas por `SYNC`: descartadas (2026-12-14).** En 3 partidas expuestas (67.2) las altas dan precisión 0,931 y cobertura 0,282 (umbrales 0,95 y 0,50) y las bajas, precisión 0,755 (0,90). Ningún motor lo usa; se sigue con el estimador actual. `obj_count` **no es un recuento de unidades**: incluye proyectiles, efectos y restos. La coherencia interna da 1,0 aun con errores, así que no valida nada en 68.9. Detalle: [sync_intelligence.md](sync_intelligence.md).
 
 **Sin verificar:** 68.9 / 188329 (incluido el formato de cancelación), ELO fuera de 2100–2300 y mapas distintos de Arabia.
 
@@ -268,9 +269,7 @@ El MAE de aldeanos **no superaba su criterio tal como se registró** (1,35; ped�
 | E2 / E5: versionado y compatibilidad por build | Antes de R2a y de la beta |
 | R2a historial local | C2b.5 y E2 |
 | R3 Coach v0 ampliado → R4 beta privada | Datos validados, privacidad y retención |
-| Activar el catálogo de esquema 4 | Decisión del Product Owner; ensayado en PI-1.1 |
-| Decidir cómo se miden las sugerencias de revisión con catálogo activo (recomendado: Tactical sin catálogo) | Antes de activar el esquema 4 y de PI-2 |
-| Validar el estado observado por `SYNC` en laboratorio ([revisión externa](research/external_technology_review.md), §8) | Autorización del Product Owner |
+| Activar el catálogo de esquema 4 | Decisión del Product Owner; ensayado en PI-1.1 y con la configuración por motor ya implementada |
 | Efectos verificados por civ desde el DAT (`genieutils-py`) | Autorización de dependencia y de lectura de la instalación |
 | Aplicar bonificaciones a cálculos | Verificación una a una y un encargo nuevo |
 | Comprobar lo espacial en 188329 | Product Owner: partida de referencia y otra |

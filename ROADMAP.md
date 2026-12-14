@@ -152,7 +152,7 @@ Ninguna está disponible hoy; no se muestran como 0 ni se aproximan sin etiqueta
 | Housed time y frecuencia de houseo | [nueva fuente]; solo cotas débiles con órdenes (`research/housed_time.md`) |
 | Idle Eco e Idle TC real | [nueva fuente]; hoy solo idle TC **estimado** |
 | Recursos recolectados y acumulados | [nueva fuente] |
-| Unidades creadas, eliminadas y perdidas | [nueva fuente]; el replay solo tiene órdenes |
+| Unidades creadas, eliminadas y perdidas | [nueva fuente]; el replay solo tiene órdenes. Los agregados `SYNC` se midieron y **no bastan** (2026-12-14, `docs/sync_intelligence.md`) |
 | Daño infligido y recibido | [nueva fuente] |
 | Edificios destruidos y perdidos | [nueva fuente]; solo los borrados voluntarios son observables |
 | Valor del ejército vivo y eficiencia de intercambios | [nueva fuente] (depende de bajas y costes) |
