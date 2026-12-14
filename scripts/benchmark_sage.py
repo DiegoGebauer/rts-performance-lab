@@ -214,7 +214,7 @@ def _verdict(path, value):
     return NOT_A_VERDICT
 
 
-def bootstrap(items, summarize, *, resamples=RESAMPLES, seed=BOOTSTRAP_SEED):
+def bootstrap(items, summarize, *, resamples=RESAMPLES, seed=BOOTSTRAP_SEED) -> dict[str, Any]:
     """Remuestrea partidas enteras: sus eventos están correlacionados y no son observaciones independientes."""
     point = dict(_leaves(summarize(list(items))))
     rng, numbers, passes, failed = Random(seed), {}, {}, 0
