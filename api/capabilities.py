@@ -3,6 +3,7 @@
 from collections.abc import Mapping, Set
 from typing import Literal
 
+from .catalogs import uses_catalog
 from .engine_schemas import CapabilityId, Engine, EngineCapability, Start
 
 Origin = Literal["independent_sample", "not_passed", "development", "experimental", "regression"]
@@ -40,6 +41,7 @@ ORIGIN: Mapping[CapabilityId, tuple[Origin, tuple[Check, ...]]] = {
 
 def capabilities(engine: Engine, build: int | None, save_version: float | None, start: Start | None,
                  *, catalog: bool, experimental: bool, checks: Checks | None = None) -> list[EngineCapability]:
+    catalog = uses_catalog(engine) and catalog
     registry = CHECKS if checks is None else checks
     confirmed = registry.get((build, save_version), frozenset()) if build is not None and save_version is not None else ()
     prefix = "map" if engine == "spatial" else engine

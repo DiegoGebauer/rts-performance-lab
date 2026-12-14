@@ -86,8 +86,9 @@ Los motores se ejecutan por defecto. Con `RTSLAB_WEB_ENGINES=0` la subida vuelve
 por el análisis principal. Cada motor usa un subproceso sin red, con el límite de memoria del análisis y
 un timeout propio de 30 s (`RTSLAB_WEB_ENGINE_TIMEOUT_S`). La API confirma primero el análisis principal,
 finaliza el trabajo después de los motores y elimina el archivo temporal. Cada proyección tiene un tope
-de 8 MiB sin comprimir y usa el catálogo de producto de esquema 4 cuando coincide con el build de la
-grabación. Una grabación incompleta queda en `unsupported` con motivo `incomplete_match`.
+de 8 MiB sin comprimir. Spatial y Production usan el catálogo activo de esquema 4 si coincide con la
+build de la grabación. Tactical siempre se calcula sin catálogo y devuelve `catalog_id: null`.
+Una grabación incompleta queda en `unsupported` con motivo `incomplete_match`.
 
 La publicación requiere evidencia independiente y las comprobaciones registradas para el build y la
 versión de guardado, y el mismo uso de catálogo con el que se evaluó la capacidad (las sugerencias de
@@ -96,7 +97,10 @@ se pueden consultar como `experimental`. El servidor aplica este filtro al leer.
 
 Una proyección ausente u obsoleta devuelve `not_computed`. Reenviar la grabación recalcula únicamente
 los motores ausentes, obsoletos o con `failed` si el análisis principal sigue vigente. Un resultado
-`unsupported` se reutiliza mientras conserve su identidad. Los motores registran los fallos como
+`unsupported` se reutiliza mientras conserve su identidad. La vigencia depende del catálogo efectivo
+del motor. Si cambia el catálogo activo, solo quedan obsoletos los resultados de Spatial y Production
+calculados con otro identificador. Los resultados anteriores de Tactical con un identificador de
+catálogo también quedan obsoletos. Los motores registran los fallos como
 `engine_timeout`, `engine_memory`, `engine_output` o `engine_error`.
 
 `GET /api/icons/status` comunica la disponibilidad y la atribución. `GET /api/icons/{category}?name=…`

@@ -191,7 +191,7 @@ def compute_engine(engine: Engine, replay: Row, path: Path, catalog_dir: Path,
         return model.model_validate(dict(status="unsupported", reason="incomplete_match", start=None,
                                          catalog_id=None, limitations=[], data=None))
     build = meta.get("game_build")
-    catalog = engine_catalog(build, catalog_dir)
+    catalog = engine_catalog(engine, build, catalog_dir)
     categories = catalog.spatial_categories() if catalog is not None and engine == "spatial" else None
     initial = initial_objects.read(path, categories)
     start = initial.get("start") if initial["status"] == "ok" else None

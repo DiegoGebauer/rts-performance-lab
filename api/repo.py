@@ -11,7 +11,7 @@ from typing import Protocol
 from pydantic import ValidationError
 from rtslab.knowledge.catalog import load as load_catalog
 
-from .catalogs import checks_catalog, engine_catalog, name_build
+from .catalogs import checks_catalog, engine_catalog, name_build, uses_catalog
 from .engine_schemas import Engine, EngineOutput, Failure, Reason as EngineReason, ResultStatus, Start
 from .errors import ApiError
 from .identity import participant_hash, profile_view, resolve_identity
@@ -283,17 +283,18 @@ class SQLiteRepository:
                                             FROM engine_results WHERE match_id = ? AND status <> 'failed'""",
                                          (match_id,))}
         pending = []
-        catalogs: dict[int | None, str | None] = {}
+        catalogs: dict[tuple[bool, int | None], str | None] = {}
         for engine, identity in engine_identities().items():
             row = current.get(engine)
             if row is None or EngineIdentity(row["engine_version"], row["configuration"], row["payload_version"]) != identity:
                 pending.append(engine)
-            elif checks_catalog(row["status"], row["reason"]):
+            elif checks_catalog(engine, row["status"], row["reason"], row["catalog_id"]):
                 build = row["build"]
-                if build not in catalogs:
-                    catalog = engine_catalog(build, self.catalog_dir)
-                    catalogs[build] = catalog.id if catalog is not None else None
-                if row["catalog_id"] != catalogs[build]:
+                key = (uses_catalog(engine), build)
+                if key not in catalogs:
+                    catalog = engine_catalog(engine, build, self.catalog_dir)
+                    catalogs[key] = catalog.id if catalog is not None else None
+                if row["catalog_id"] != catalogs[key]:
                     pending.append(engine)
         return pending
 

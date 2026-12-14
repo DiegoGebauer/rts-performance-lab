@@ -33,8 +33,8 @@ def engine_view(repo: Repository, match_id: str, engine: Engine, config: Setting
         build, save, catalog_id = stored.build, stored.save_version, stored.catalog_id
         start = stored.start
         status, reason = stored.status, stored.reason
-        if checks_catalog(status, reason):
-            catalog = engine_catalog(build, config.catalog_dir)
+        if checks_catalog(engine, status, reason, catalog_id):
+            catalog = engine_catalog(engine, build, config.catalog_dir)
             current_id = catalog.id if catalog is not None else None
             if catalog_id != current_id:
                 status, reason, catalog_id, stored = "not_computed", "catalog_changed", current_id, None
@@ -44,7 +44,7 @@ def engine_view(repo: Repository, match_id: str, engine: Engine, config: Setting
         stored = None
 
     gates = capabilities(engine, build, save, start,
-                         catalog=catalog_id is not None, experimental=config.experimental)
+                         catalog=stored is not None and catalog_id is not None, experimental=config.experimental)
     if stored is not None and stored.status == "ok":
         try:
             if stored.payload is None or not 0 < stored.payload_bytes <= MAX_ENGINE_PAYLOAD:

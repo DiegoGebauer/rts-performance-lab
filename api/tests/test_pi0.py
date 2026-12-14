@@ -15,6 +15,7 @@ from rtslab.knowledge.catalog import Catalog
 
 from api.adapter import adapt
 from api.capabilities import Checks, capabilities
+from api.catalogs import engine_catalog
 from api.engine_child import compute_engine, production_projection
 from api.engine_schemas import ENGINE_OUTPUTS, Engine, EngineOutput
 from api.main import create_app
@@ -67,6 +68,11 @@ class EngineAPITests(TestCase):
     def engine(self, engine: Engine, *args) -> EngineOutput:
         self.engine_calls.append(engine)
         return fake_engine(engine, *args)
+
+    def engine_with_catalog(self, engine: Engine, source: Path, folder: Path, settings: Settings) -> EngineOutput:
+        result = self.engine(engine, source, folder, settings)
+        catalog = engine_catalog(engine, BUILD, settings.catalog_dir)
+        return result.model_copy(update={"catalog_id": catalog.id if catalog is not None else None})
 
     def setup_app(self, *, runner=None, engine_runner=None, folder="web", **config):
         settings = Settings(data_dir=self.root / folder, catalog_dir=self.root / "catalog",
@@ -267,21 +273,17 @@ class EngineAPITests(TestCase):
         self.assertEqual((config.engines, config.experimental, config.engine_timeout_s), (False, True, 12))
 
     def test_active_catalog_activation_replacement_and_rollback_recompute_only_engines(self):
-        from api.catalogs import engine_catalog
-
-        def runner(engine, source, folder, settings):
-            result = self.engine(engine, source, folder, settings)
-            catalog = engine_catalog(BUILD, settings.catalog_dir)
-            return result.model_copy(update={"catalog_id": catalog.id if catalog else None})
-
-        app, client = self.setup_app(experimental=True, engine_runner=runner)
+        app, client = self.setup_app(experimental=True, engine_runner=self.engine_with_catalog)
         with client:
             match = self.finish(app, client, self.upload(client))
+            match_id = match.rsplit("/", 1)[1]
             repo = app.state.repo
             with repo.connect() as db:
                 before = db.execute("SELECT signature, result_json FROM matches").fetchone()
             self.assertEqual(client.get(match + "/map").json()["status"], "ok")
             self.assertEqual(self.upload(client).status_code, 200)
+            tactical_before = client.get(match + "/tactical").raise_for_status().json()
+            self.assertIsNone(tactical_before["catalog_id"])
             root = self.root / "catalog"
             active = root / "knowledge" / str(BUILD) / "active.json"
             for generation in ("a", "b", None):
@@ -290,18 +292,45 @@ class EngineAPITests(TestCase):
                         active = activate_catalog(root, generation)
                     else:
                         active.rename(active.with_suffix(".inactive"))
-                    for route in ROUTES.values():
+                    self.assertEqual(repo.pending_engines(match_id), ["spatial", "production"])
+                    self.assertEqual(client.get(match + "/tactical").raise_for_status().json(), tactical_before)
+                    for route in ("map", "production"):
                         stale = client.get(f"{match}/{route}").raise_for_status().json()
                         self.assertEqual((stale["status"], stale["reason"]), ("not_computed", "catalog_changed"))
                         self.assertTrue(all(value is None for value in stale["data"].values()))
+                    with patch("api.capabilities.CHECKS", CHECKS):
+                        stale_production = client.get(match + "/production").raise_for_status().json()
+                        self.assertNotIn("enabled", {c["state"] for c in stale_production["capabilities"]})
                     self.engine_calls.clear()
                     self.assertEqual(self.finish(app, client, self.upload(client)), match)
-                    self.assertEqual(self.engine_calls, list(ROUTES))
+                    self.assertEqual(self.engine_calls, ["spatial", "production"])
                     self.assertEqual(client.get(match + "/map").json()["status"], "ok")
                     self.assertEqual(self.upload(client).status_code, 200)
             with repo.connect() as db:
                 self.assertEqual(db.execute("SELECT signature, result_json FROM matches").fetchone(), before)
             self.assertEqual(self.analysis_calls, [True])
+
+    def test_legacy_tactical_catalog_result_is_invalidated_and_recomputed(self):
+        app, client = self.setup_app(experimental=True, engine_runner=self.engine_with_catalog)
+        activate_catalog(self.root / "catalog", "a")
+        with client:
+            match = self.finish(app, client, self.upload(client))
+            match_id = match.rsplit("/", 1)[1]
+            repo = app.state.repo
+            catalog = engine_catalog("spatial", BUILD, self.root / "catalog")
+            assert catalog is not None
+            with repo.connect() as db:
+                db.execute("UPDATE engine_results SET catalog_id = ? WHERE engine = 'tactical'", (catalog.id,))
+            self.assertEqual(repo.pending_engines(match_id), ["tactical"])
+            stale = client.get(match + "/tactical").raise_for_status().json()
+            self.assertEqual((stale["status"], stale["reason"], stale["catalog_id"]),
+                             ("not_computed", "catalog_changed", None))
+            self.engine_calls.clear()
+            self.assertEqual(self.finish(app, client, self.upload(client)), match)
+            self.assertEqual(self.engine_calls, ["tactical"])
+            self.assertEqual(repo.pending_engines(match_id), [])
+            fresh = client.get(match + "/tactical").raise_for_status().json()
+            self.assertEqual((fresh["status"], fresh["reason"], fresh["catalog_id"]), ("ok", None, None))
 
     def test_projected_results_keep_evidence_and_exclude_private_and_rejected_fields(self):
         replay, unit, queue, initial, catalog = projection_fixture()
@@ -310,9 +339,7 @@ class EngineAPITests(TestCase):
         base = adapt(replay, "complete", {})
         app, client = self.setup_app(runner=lambda *_: base, experimental=True, engine_runner=lambda engine, source,
                                      _folder, settings: compute_engine(engine, replay, source, settings.catalog_dir))
-        activate_catalog(self.root / "catalog", "a")
         with (client,
-              patch("api.engine_child.knowledge.load", return_value=(catalog, "ok")) as load,
               patch("api.engine_child.initial_objects.read", return_value=initial),
               patch("rtslab.ingest.start_positions.read",
                     return_value=dict(status="ok", positions={1: (10, 10), 2: (90, 90)})),
@@ -320,13 +347,41 @@ class EngineAPITests(TestCase):
               patch("rtslab.ingest.queue_commands.read", return_value=queue),
               patch("rtslab.ingest.terrain.read", return_value=dict(status="ok", dimension=120, terrain=[1] * (120**2),
                                                                     elevation=[0] * (120**2), evidence="reconstructed"))):
-            match = self.finish(app, client, self.upload(client))
-            self.assertEqual(load.call_count, 3)
-            load.assert_called_with(BUILD, self.root / "catalog")
-            public = {route: client.get(f"{match}/{route}").raise_for_status().json() for route in ROUTES.values()}
-            with patch("api.capabilities.CHECKS", CHECKS):
-                enabled = client.get(match + "/map").raise_for_status().json()["capabilities"]
-                self.assertEqual({c["state"] for c in enabled if c["id"] != "map.initial_resources"}, {"enabled"})
+            root = self.root / "catalog"
+            without: dict[Engine, EngineOutput] = {
+                engine: compute_engine(engine, replay, self.root, root) for engine in ROUTES
+            }
+            for result in without.values():
+                self.assertEqual(result.status, "ok")
+                self.assertIsNone(result.catalog_id)
+                self.assertIn("catalog_unavailable", result.limitations)
+            knowledge.write(root, dict(schema=3, build=BUILD, entities={kind: {} for kind in knowledge.KINDS}),
+                            knowledge.registry()[str(BUILD)])
+            schema3, reason = knowledge.load(BUILD, root)
+            self.assertEqual(reason, "ok")
+            assert schema3 is not None
+            self.assertEqual(schema3.schema, 3)
+            for engine, baseline in without.items():
+                with self.subTest(engine=engine):
+                    self.assertEqual(compute_engine(engine, replay, self.root, root), baseline)
+
+            activate_catalog(root, "a")
+            with patch("api.engine_child.knowledge.load", return_value=(catalog, "ok")) as load:
+                self.assertEqual(compute_engine("tactical", replay, self.root, root), without["tactical"])
+                load.assert_not_called()
+                match = self.finish(app, client, self.upload(client))
+                self.assertEqual(load.call_count, 2)
+                load.assert_called_with(BUILD, root)
+                public = {route: client.get(f"{match}/{route}").raise_for_status().json() for route in ROUTES.values()}
+                with patch("api.capabilities.CHECKS", CHECKS):
+                    enabled = client.get(match + "/map").raise_for_status().json()["capabilities"]
+                    self.assertEqual({c["state"] for c in enabled if c["id"] != "map.initial_resources"}, {"enabled"})
+                    tactical_gates = client.get(match + "/tactical").raise_for_status().json()["capabilities"]
+                    self.assertEqual({c["id"] for c in tactical_gates if c["state"] == "enabled"},
+                                     {"tactical.destinations", "tactical.contact", "tactical.review_suggestions"})
+                    production_gates = client.get(match + "/production").raise_for_status().json()["capabilities"]
+                    self.assertEqual({c["id"] for c in production_gates if c["state"] == "enabled"},
+                                     {"production.producers", "production.ordered", "production.population_capacity"})
             with app.state.repo.connect() as db:
                 stored = [zlib.decompress(row["payload"]) for row in db.execute(
                     "SELECT payload FROM engine_results WHERE status = 'ok'")]
@@ -334,9 +389,9 @@ class EngineAPITests(TestCase):
                 self.assertEqual(db.execute("SELECT sum(payload_bytes) FROM engine_results").fetchone()[0],
                                  sum(map(len, stored)))
 
-        for section in public.values():
+        for route, section in public.items():
             self.assertEqual(section["status"], "ok")
-            self.assertEqual(section["catalog_id"], catalog.id)
+            self.assertEqual(section["catalog_id"], None if route == "tactical" else catalog.id)
             self.assertEqual({c["state"] for c in section["capabilities"]}, {"experimental"})
         spatial_data = public["map"]["data"]
         self.assertEqual(public["map"]["buildings"], [
@@ -351,7 +406,7 @@ class EngineAPITests(TestCase):
         self.assertEqual([(obj["type"], obj["side"]) for obj in spatial_data["initial_resources"]], [("gold", "b")])
 
         tactical_data = public["tactical"]["data"]
-        direct_t = tactical.build(replay, unit, initial, catalog, threat_table=threat.load_table())
+        direct_t = tactical.build(replay, unit, initial, None, threat_table=threat.load_table())
         self.assertTrue(tactical_data["destinations"])
         self.assertTrue(tactical_data["groups"])
         self.assertTrue(tactical_data["contact"])
@@ -458,7 +513,8 @@ class ProjectionTests(TestCase):
             gates = capabilities(engine, BUILD, 68.9, None, catalog=catalog, experimental=False, checks=CHECKS)
             return {gate.id for gate in gates if gate.state == "enabled"}
 
-        self.assertEqual(enabled("tactical", False) - enabled("tactical", True), {"tactical.review_suggestions"})
+        self.assertIn("tactical.review_suggestions", enabled("tactical", False))
+        self.assertEqual(enabled("tactical", False), enabled("tactical", True))
         self.assertEqual(enabled("production", False), set())
         self.assertEqual(enabled("production", True),
                          {"production.producers", "production.ordered", "production.population_capacity"})
