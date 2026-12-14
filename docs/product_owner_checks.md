@@ -42,7 +42,7 @@ Desde PI-1, E1.3 puede mirarse también en la web: arranca la API con `RTSLAB_WE
 $env:RTSLAB_WEB_EXPERIMENTAL = "1"; .\run_web.bat
 ```
 
-Si la API ya estaba abierta, cierra antes su ventana: el modo se lee al arrancar. Una partida subida antes de los motores pide volver a subirla.
+Si la API ya estaba abierta, cierra antes su ventana: el modo se lee al arrancar. Una partida subida antes de los motores, o antes de activar el catálogo de esquema 4 (2026-12-14), pide volver a subirla para ver el mapa.
 
 E1 es una **comprobación funcional**: una partida no mide precisión. Si E1.4 falla, no se activa nada y se investiga.
 

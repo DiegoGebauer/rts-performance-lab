@@ -1,6 +1,6 @@
 # SYNC Intelligence
 
-**Estado (2026-12-14): descartado como fuente de altas y bajas.** La cobertura fijada no se alcanza y la precisión tampoco. Se conserva como experimento reproducible; ningún motor lo importa. Resultados al final.
+**Estado (2026-12-14): descartado como fuente de altas y bajas; cierre aceptado por el Product Owner, sin más muestras ni rondas sobre este detector.** La cobertura fijada no se alcanza y la precisión tampoco. Se conserva como experimento reproducible, con sus resultados negativos; ningún motor lo importa. Resultados al final.
 
 Experimento local para reconstruir qué ID de instancia aparece, desaparece o cambia de jugador entre dos muestras SYNC. Los eventos llevan `evidence: reconstructed`, un intervalo `(a, b]` en milisegundos y el número de jugador. `object_transferred` usa `player` para el origen y `to_player` para el destino. `object_type` queda vacío en el detector. Una aparición puede ser una unidad, un edificio o un efecto y una desaparición puede ocurrir al terminar un efecto o al retirarse un resto.
 

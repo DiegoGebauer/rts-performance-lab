@@ -155,3 +155,8 @@
     - Se conservan el frontend Next.js, el diseño Obsidian, la navegación y la arquitectura de producto.
     - Los informes de `scripts/*_report.py` sirven para investigar, diagnosticar y validar. No son un frontend alternativo ni reemplazan al producto.
     - Los motores espaciales, temporales y tácticos se integran en FastAPI y en el frontend actual cuando sus capacidades superan su validación.
+
+79. **Catálogo de esquema 4 activo, SYNC cerrado y rama por defecto** (2026-12-14).
+    - El esquema 4 del build 188329 está activado en la instalación local. Spatial y Game State lo usan; Tactical se calcula sin catálogo por diseño y la web lo dice así.
+    - SYNC queda descartado como fuente de altas y bajas. Se conserva el experimento con sus resultados negativos y no se investiga más este detector.
+    - `feature/alpha-03-p0` es la rama por defecto en GitHub. `main` no se modifica ni se fusiona.

@@ -29,6 +29,7 @@ Best regards,
 [Name] · [contact email]
 
 ## Antes de enviar
+- **No enviar tal cual:** tres afirmaciones de privacidad del texto no coinciden con el código (comprobado el 2026-12-14). La web guarda en local los nombres de los participantes (los identificadores, como HMAC); el parser lee mensajes de chat para obtener las llegadas de edad; y no hay borrado de una partida a petición. Además, el formato de grabación se lee con un parser de la comunidad obtenido por ingeniería inversa (`mgz`), lo que conviene explicar junto a «no unofficial or reverse-engineered interfaces». Se corrige el texto o el producto antes de enviarlo.
 - Decidir el canal y la identidad que firma (no incluye datos personales hasta que tú los añadas).
 - Confirmar que no hay otro contacto previo (por ejemplo, el tuyo con CaptureAge: no se mezcla).
 - Registrar la fecha y la respuesta en `research/official_sources_matrix.md` (§8). **No cambia lo implementado hasta tener respuesta escrita.**

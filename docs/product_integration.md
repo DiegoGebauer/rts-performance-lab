@@ -108,7 +108,7 @@ Las sugerencias se redactan como «Review this moment», nunca como error ni com
 ## Requisitos para PI-2
 1. **E1** del Product Owner en 68.9, registrada en `api/capabilities.py` ([protocolo](product_owner_checks.md)).
 2. **E2**: etiquetado a ciegas de 3 partidas, para llamar útiles a las sugerencias.
-3. **Catálogo:** `tactical.review_suggestions` se midió sin catálogo y `engine_child` pasa el vigente a los tres motores. Si se activa el esquema 4, elegir antes: (a) ejecutar Tactical sin catálogo, o (b) medir las sugerencias con catálogo en una muestra independiente nueva. `tactical.contact` y `tactical.destinations` dan la misma salida en ambos casos.
+3. **Catálogo:** resuelto. Tactical se ejecuta siempre sin catálogo, como en su benchmark, aunque el esquema 4 esté activo (desde el 2026-12-14). Usarlo en Tactical exige medir las sugerencias en una muestra independiente nueva.
 4. Contrato: cada punto enlaza sus `seq` y tiempos, se redacta «Review this moment» y no atribuye causa ni resultado.
 5. Autorización del bloque.
 

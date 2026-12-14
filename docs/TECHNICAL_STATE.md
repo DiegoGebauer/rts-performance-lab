@@ -5,7 +5,7 @@ Actualizado: 2026-12-14. Contrastado con el repositorio local; los resultados de
 ## Rama e integración
 | Elemento | Estado |
 |---|---|
-| Rama activa | `feature/alpha-03-p0`, con los commits de la fase 0.3 por delante de `main`; se publica en `origin` (repositorio público desde el 2026-12-14, sin licencia) al cerrar cada bloque auditado |
+| Rama activa | `feature/alpha-03-p0`, con los commits de la fase 0.3 por delante de `main`; rama por defecto del repositorio desde el 2026-12-14 (público, sin licencia), así que la portada muestra su `README.md`. Se publica en `origin` al cerrar cada bloque auditado |
 | Último commit de código | Catálogo por motor (`263e93a`) y laboratorio SYNC, descartado (`4311642`). Antes, PI-1.1 (`f987b54`): mapa semántico, nombres, líneas de mejora, Strategy 4, Coach 4 e invalidación por catálogo; antes, PI-1 (`87c9b39`) y PI-0 (`dd5fb7c`, `a453488`) |
 | Integraciones recientes | C2b.5a en `1b40afc`, C2b.5b en `c4a3730`, GS-T nivel 2 en `8632dfc`, #27 en `8e26ae4`, PoC espacial en `85272fa`, recursos y mapa en `eab46f5`, Knowledge esquema 4 en `c3fc248`, espacial fase 3 en `d908cfd`, Game State fase 1 en `ee7522f` |
 | `main` | `f8a6503`, baseline de Alpha 0.1, igual que `origin/main` |
@@ -73,9 +73,9 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 ## Knowledge Engine
 - Catálogo local, inmutable por build, **esquema 3**; fuente `aoe2techtree` fijada por commit en `knowledge/builds.json`; datos fuera de Git.
 - Aporta por civ: disponibilidad, edad de desbloqueo, edificio, requisitos, líneas de mejora y sustituciones; costes y tiempos base.
-- **Vigente: esquema 3.** Solo 3 tiempos verificados (backlog #3). No incluye bonificaciones.
-- **Esquema 4 integrado y sin activar** (`c3fc248`, 2026-12-13): candidato en `staging` para el build 188329. Entra en vigor solo con `scripts/knowledge.py activate --build 188329 --yes`.
-  - Candidato actual: `188329/aoe2techtree@e56728e76b7d/s4:6a4e1822+v48f030cf` (importador 1).
+- **Vigente en la instalación local: esquema 4**, activado el 2026-12-14 para el build 188329 (`188329/aoe2techtree@e56728e76b7d/s4:6a4e1822+v48f030cf+l2`). Solo 3 tiempos verificados (backlog #3). `catalog.load` sin puntero sigue eligiendo como mucho el esquema 3, así que un clon nuevo no lo tiene. Rollback: `scripts/knowledge.py deactivate --build 188329`.
+- **Esquema 4** (`c3fc248`, 2026-12-13): datos fuera de Git.
+  - Generación activa importada con la versión 1 del importador.
   - Nombres completos (255 unidades, 40 edificios, 308 tecnologías); registro de 2693 objetos con categoría; estadísticas base (alcance, alcance mínimo, visión, HP, ataque, armaduras, recarga, guarnición).
   - 281 frases de bonificación: 99 interpretadas y 34 con objetivos resueltos, todas `executable: false`. Ningún motor las aplica.
   - 11 controles de calidad: 0 errores; 2 avisos de coste sin declarar y 2786 campos desconocidos.
@@ -83,7 +83,7 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 - `catalog_id` identifica también los hechos verificados locales (#18, resuelto para cualquier esquema) y la versión de las reglas de líneas (`+l2`).
 - **Líneas de unidades únicas y regionales (PI-1.1):** se derivan al consultar de los enlaces `UniqueUnit`/`RegionalUnit`, sin regenerar catálogos. 133 líneas nuevas (Champi, Eagle, Elite únicas…); ninguna de las anteriores cambia. `requires()` no cambia.
 - **Nombres al leer** (`knowledge/names.py`): catálogo, unidad que mejora la tecnología, objetos del esquema 4 y `refdata`; no modifica lo guardado. Los 8 identificadores de la prueba del 2026-12-14 (`tech_1351/1352/1364/1365/1366/1401/1402` y el edificio 2556, «Settlement») se resuelven con el esquema 3.
-- **Activación del esquema 4 (ensayada en PI-1.1 sobre una copia):** `activate` invalida solo las proyecciones de motores (`catalog_changed`; volver a subir), `deactivate` es el rollback. En 30 muestras públicas (otro build): Investment, Strategy y Progression idénticos salvo las líneas Mapuche de Skirmisher y Spearman; Spatial reconoce más recursos iniciales. **Las 5 sugerencias de revisión se midieron sin catálogo:** con el 4 activo su evidencia no se traslada.
+- **Activación y rollback comprobados (2026-12-14)** con el catálogo real copiado y una base temporal: `activate` y `deactivate` marcan como `catalog_changed` solo Spatial y Game State; Tactical y el análisis principal no cambian, y volver a subir la grabación recalcula. En 30 muestras públicas (otro build, PI-1.1): Investment, Strategy y Progression idénticos salvo las líneas Mapuche de Skirmisher y Spearman; Spatial reconoce más recursos iniciales. **Las 5 sugerencias de revisión se midieron sin catálogo** y Tactical sigue sin él.
 - Actualización por parche: `scripts/knowledge.py` (`check`, `stage`, `diff`, `activate`, `deactivate`, `status`), manual y con activación explícita.
 
 ## Idle TC v2
@@ -138,7 +138,7 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 - **Motores (PI-0):** Spatial, Tactical y Game State se ejecutan al subir, cada uno en su subproceso aislado (30 s y 1 GiB), después de guardar el análisis principal. `GET /api/matches/{id}/map`, `/tactical` y `/production` sirven sus proyecciones. Un fallo deja solo esa sección en `failed`. `RTSLAB_WEB_ENGINES=0` los desactiva.
 - **Puertas:** ninguna capacidad está habilitada (el registro de comprobaciones está vacío); `RTSLAB_WEB_EXPERIMENTAL=1` las muestra marcadas. Cada una solo puede habilitarse con el mismo uso de catálogo con el que se evaluó.
 - Volver a subir una grabación ya analizada ejecuta solo los motores ausentes, obsoletos, fallidos o calculados con otro catálogo.
-- **Catálogo por motor:** con un esquema 4 activo lo usan Spatial y Game State; Tactical se calcula siempre sin catálogo, como en su benchmark. La vigencia y las puertas siguen la configuración efectiva de cada motor. El esquema 4 **no está activado**. Al activarlo, el aviso `catalog_unavailable` de Tactical sonará a carencia aunque sea por diseño (texto por ajustar).
+- **Catálogo por motor:** con un esquema 4 activo lo usan Spatial y Game State; Tactical se calcula siempre sin catálogo, como en su benchmark. La vigencia y las puertas siguen la configuración efectiva de cada motor. La web distingue la ausencia de catálogo por diseño (Tactical) de una carencia (Spatial y Game State). Al activarlo, el aviso `catalog_unavailable` de Tactical sonará a carencia aunque sea por diseño (texto por ajustar).
 - Contrato en `api/openapi.json` (PI-0 solo añade rutas y componentes); los tipos web se regeneran con `npm run gen:api`. Guía: [api/README.md](../api/README.md).
 - El laboratorio usa otra persistencia: JSON en `data/app/results/` y CSV en `data/processed/`.
 
@@ -173,7 +173,7 @@ Núcleo, API y Pyright: bloque de SYNC y catálogo por motor (2026-12-14). Web: 
 |---|---|---|
 | Núcleo | 406 ejecutadas, 5 omitidas, sin fallos (en el worktree) | SYNC |
 | API | 74 ejecutadas en `.venv-web`, 4 de paridad omitidas que pasan en `.venv`; sin fallos | Catálogo por motor |
-| Web | typecheck, lint y `build` sin errores; unitarias 36 pasan; e2e 55 pasan y 1 omitida (captura 4v4, excluida con `RTSLAB_SHOTS=none`). API simulada. Redibujado del mapa con 5 000 destinos, 500 construcciones y densidad: mediana 72–74 ms | PI-1.1 |
+| Web | typecheck, lint y `build` sin errores; unitarias 37 pasan; e2e 55 pasan y 1 omitida (captura 4v4, excluida con `RTSLAB_SHOTS=none`). API simulada. Cifras de typecheck, unitarias y e2e repetidas el 2026-12-14 con el texto de Tactical. Redibujado del mapa con 5 000 destinos, 500 construcciones y densidad: mediana 72–74 ms | PI-1.1 |
 | Web contra la API real, muestras públicas | Base temporal creada con el código anterior a PI-0: `not_computed` y, tras volver a subir, mapa completo. Sin modo experimental no aparece nada. Mover el deslizador tarda 22–46 ms con hasta 2 000 destinos (Edge, un equipo) | PI-1 |
 | Pyright | `src`, `tests` y `scripts`: 109, igual que la base. `api`: 3 preexistentes, 0 nuevos | SYNC y catálogo |
 | Motores en la API, 30 muestras públicas | Subproceso aislado: máximo 3,1 s y 110 MB por motor; 91 KB comprimidos por partida; respuesta máxima 870 KB; 0 fallos; 29 `ok` y 1 `incomplete_match`; Tactical y Game State iguales al motor directo | PI-0 |
@@ -190,7 +190,7 @@ Núcleo, API y Pyright: bloque de SYNC y catálogo por motor (2026-12-14). Web: 
 - PI-1 y PI-1.1: el mapa no está comprobado en un dispositivo táctil y solo parcialmente con una grabación 68.9 (TC y recursos, por el Product Owner); con ×1 las casas, granjas y «otros» se distinguen poco; el color del terreno solo separa tipos; «Probable water» es una estimación a partir de los peces iniciales; sin catálogo de esquema 4 no hay alcances de fortificaciones.
 - `aocref` sin licencia: sustituir antes de distribuir o comercializar.
 - Defectos abiertos de las pruebas reales ([backlog C2b.5](tasks/c2b_5_estabilizacion_backlog.md)): #15–#26 y #28–#36. El #27 está corregido, pendiente de validación funcional.
-- Calidad de datos del Knowledge Engine: resuelta en el esquema 4, pendiente de activar. Sigue: huella de edificios desconocida, efectos de tecnologías y bonificaciones sin ejecutar, y fuentes que derivan del mismo DAT (no hay validación independiente en 188329).
+- Calidad de datos del Knowledge Engine: resuelta en el esquema 4, activo en local. Sigue: huella de edificios desconocida, efectos de tecnologías y bonificaciones sin ejecutar, y fuentes que derivan del mismo DAT (no hay validación independiente en 188329).
 - Pendientes tras C2b.5b: precisión estratégica sin validar con partidas etiquetadas; refuerzos con Skirmishers sin Spearmen sin clasificar; sin aviso de final temprano si la partida acaba antes de Feudal; la ausencia de recomendaciones se explica solo en general; cobertura visual parcial de los mensajes nuevos.
 - Pendientes tras GS-T nivel 2: ver «Progression Engine».
 - Dos errores de Pyright preexistentes en `api/tests/coach_fixtures.py:298` (`str | None` pasado donde se espera una ruta; uno por `__new__` y otro por `__init__`). Solo afectan a fixtures.
@@ -269,7 +269,6 @@ El MAE de aldeanos **no superaba su criterio tal como se registró** (1,35; ped�
 | E2 / E5: versionado y compatibilidad por build | Antes de R2a y de la beta |
 | R2a historial local | C2b.5 y E2 |
 | R3 Coach v0 ampliado → R4 beta privada | Datos validados, privacidad y retención |
-| Activar el catálogo de esquema 4 | Decisión del Product Owner; ensayado en PI-1.1 y con la configuración por motor ya implementada |
 | Efectos verificados por civ desde el DAT (`genieutils-py`) | Autorización de dependencia y de lectura de la instalación |
 | Aplicar bonificaciones a cálculos | Verificación una a una y un encargo nuevo |
 | Comprobar lo espacial en 188329 | Product Owner: partida de referencia y otra |
