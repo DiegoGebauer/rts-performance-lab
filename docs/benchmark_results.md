@@ -125,3 +125,39 @@ Antes de cualquiera: una comprobación funcional en 68.9 con partidas propias. A
 
 ## Límites
 Una sola fuente y un solo mes; 20 partidas; ELO 1350–2500, nada de 800–1600; estados a 60 s; sin verdad de campo para intenciones ni relevancia. Estas 20 **dejan de ser independientes** para cualquier cambio de algoritmo motivado por estos resultados.
+
+## Correcciones posteriores (regresión)
+2026-12-13, código `5aae8a6`, criterios fijados antes en [tasks/benchmark_fixes_1.md](tasks/benchmark_fixes_1.md). **Todo lo anterior de este documento se conserva tal como se midió.** Esta sección usa 30 partidas ya expuestas (las 20 y las 10 previas): es **regresión, no evaluación independiente**, y no cambia ningún veredicto. Se reproduce con `scripts/compare_fixes_sage.py` y `scripts/benchmark_sage.py run`.
+
+| Id | Criterio fijado | Resultado | Cumple |
+|---|---|---|---|
+| G1 | Cotas v3 con menos violaciones que v2; ≤ 0,5 % contando los trebuchet | 20 nuevas: unidades 26 → 0 y aldeanos 40 → 0 de 1 198; 10 previas: 0 → 0 | Sí |
+| G2 | Precisión por entidad ≥ 0,999 | 7 154 de 7 164 (0,9986). Los carros de mulas se restan del recuento, pero no se sabe cuál de los ID es el carro (9 de los 10 errores) | **No** |
+| G3 | Cota mediana / verdad ≥ 0,95 × v2 | Sube: unidades 0,94 → 0,96 y aldeanos 0,82 → 0,86 (20 nuevas) | Sí |
+| G4 | 0 violaciones del máximo ordenado; MAE estimado ≤ v2 + 0,05 | **3 violaciones**, en una partida Nomad antes excluida: una unidad que la grabación nunca pide. MAE de aldeanos 2,03 → 1,83 y 1,24 → 1,24; militares igual | **No** (máximo) / Sí (MAE) |
+| E1 | Reglas 2: aldeano ≥ 0,98 y no peor; recall, militar, edificio y desconocidas no peores | Aldeano 0,962 → 0,993, recall 0,894 → 0,903, militar 0,986 → 0,983, edificio 0,989 → 0,990, desconocidas 598 → 574 (20 nuevas); previas iguales o mejores | Sí |
+| E2 | Pesqueros ≥ 0,99 | 37/37 | Sí |
+| S1 | 0 `SPECIAL` sin reconocer; IDs exactos ≥ 0,999 | 35 → 0; 3 172 de 3 174 | Sí |
+| N1 | Objetos iniciales en las 30; las 28 sin Nomad, idénticas | 30/30; salidas espaciales, de estado y tácticas idénticas salvo lo que toca `SPECIAL` | Sí |
+| C1 | Contacto ± 0,01 y top-5 ± 0,02 en las 20 | 0,92 / 0,88 y 89/100, sin cambios | Sí |
+
+**Al repetir el benchmark**, las 2 partidas Nomad entran ahora en las medidas (1 110 → 1 198 puntos de control). Algunos veredictos compuestos que quedaban sin definir por exigir 20 partidas comparables ahora se calculan; no se presentan como `GO` nuevos.
+
+**Hipótesis rechazadas** (medidas antes de delegar):
+- «Ordenar contra un objetivo rival implica militar»: precisión 0,92 / 0,89; con 3 órdenes o más 0,95 / 0,84.
+- Ampliar la familia por orden de IDs: 8 entidades más de 1 420.
+- `SPECIAL` de orden 5 u 8, u `ORDER` sobre un animal, como prueba de aldeano: 0,68–0,86.
+- Quitar sin más la evidencia de `DELETE` o de recursos: el recall de edificios cae de 0,997 a 0,48.
+- Regla «fue objetivo antes de ser seleccionado» para conversiones: no añade nada a la del primer selector.
+
+**Degradación en partidas largas** (descriptivo, 30 partidas, error medio de las unidades estimadas):
+
+| Horizonte | Aldeanos: sin / con cancelaciones sin ítem | Militares: sin / con |
+|---|---|---|
+| 0–10 min | 0,28 / 0,60 (n = 5) | 0,03 / 0,40 (n = 5) |
+| 10–20 min | 1,24 / 1,99 | 0,29 / 1,18 |
+| 20+ min | 2,29 / 4,09 | 2,06 / 4,51 |
+
+Una cancelación sin ítem pendiente es un indicio interpretable de que la simulación ya se desvió. Puede estar mezclado con la actividad de la partida, y **no se aplica ninguna corrección numérica**. «Órdenes sin estimar» casi nunca aparece y no sirve de indicio.
+
+**Necesitan una muestra nueva:** cotas v3, reglas de entidad 2, Nomad, el `SPECIAL` admitido, el indicio anterior y la revisión sobre los episodios de `hostile_target/1`.

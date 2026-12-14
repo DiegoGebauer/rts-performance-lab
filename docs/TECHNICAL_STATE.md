@@ -6,7 +6,7 @@ Actualizado: 2026-12-13. Contrastado con el repositorio local; los resultados de
 | Elemento | Estado |
 |---|---|
 | Rama activa | `feature/alpha-03-p0`, con los commits de la fase 0.3 por delante de `main`; se publica en `origin` (repositorio privado) al cerrar cada bloque auditado |
-| Último commit de código | Script del benchmark (`scripts/benchmark_sage.py`); motores sin cambios desde Tactical algoritmo 2 (experimental, sin conectar); último cambio visible en el producto: `8e26ae4` (#27) |
+| Último commit de código | Correcciones tras el benchmark (`5aae8a6`): motores experimentales, sin conectar; último cambio visible en el producto: `8e26ae4` (#27) |
 | Integraciones recientes | C2b.5a en `1b40afc`, C2b.5b en `c4a3730`, GS-T nivel 2 en `8632dfc`, #27 en `8e26ae4`, PoC espacial en `85272fa`, recursos y mapa en `eab46f5`, Knowledge esquema 4 en `c3fc248`, espacial fase 3 en `d908cfd`, Game State fase 1 en `ee7522f` |
 | `main` | `f8a6503`, baseline de Alpha 0.1, igual que `origin/main` |
 | Alpha 0.2 | `feature/alpha-02-ui` (`611b8e9`, publicada). PR #1 abierto según ROADMAP; no se consultó GitHub |
@@ -144,7 +144,7 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 |---|---|---|
 | SAGE (CC0), 10 candidatas; 3 a 1 s | Build 175278, Arabia 1v1, ELO 2100–2300 | BUILD 900/900, colas 1 601/1 601, RESEARCH 251/251, edades 36/36, `amount` total; órdenes = 56–94 % de la producción real |
 | SAGE, desarrollo y regresión (1 + 9) | Build 175278; ya expuestas | T1–T14, RV1 y RV2 de [tactical_engine.md](tactical_engine.md) |
-| SAGE, evaluación independiente (20) | Build 175278, 8 mapas, ELO 1350–2500 | [Resultados](benchmark_results.md) y veredictos de producto, con [protocolo](benchmark_protocol.md) congelado |
+| SAGE, evaluación independiente (20) | Build 175278, 8 mapas, ELO 1350–2500 | [Resultados](benchmark_results.md) y veredictos de producto, con [protocolo](benchmark_protocol.md) congelado. Ya **expuestas**: para cambios posteriores solo sirven de regresión |
 | SAGE, Game State (1 de desarrollo, 9 de evaluación) | Ídem; catálogo de otro build | Hipótesis H1–H26 de [game_state_engine.md](game_state_engine.md) |
 | Observaciones manuales propias | 10 partidas de desarrollo y 1 independiente | Error de Idle TC v1 |
 | Pruebas del usuario con partidas reales | W1, R1, C1, I1.3, C2b.4, la partida Romans contra Lithuanians y GS-T nivel 2 | Utilidad percibida y defectos de presentación; no precisión |
@@ -153,14 +153,14 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 Sin demostrar: equivalencia entre los builds 175278 y 188329, validez para 800–1600 de ELO, precisión de S1 y del Coach. SAGE es referencia experimental y vive fuera de Git en `data/external/`.
 
 ## Estado de las pruebas
-Resultados del bloque del benchmark (2026-12-13):
+Resultados del bloque de correcciones tras el benchmark (2026-12-13):
 
 | Suite | Resultado | Registro |
 |---|---|---|
-| Núcleo | 376 ejecutadas, 5 omitidas, sin fallos | Benchmark |
-| API | 59 ejecutadas, 4 omitidas, sin fallos (sin cambios ni nueva ejecución) | Tactical algoritmo 2 |
+| Núcleo | 390 ejecutadas, 5 omitidas, sin fallos (en el worktree) | Correcciones tras el benchmark |
+| API | 59 ejecutadas, 4 omitidas, sin fallos (sin cambios ni nueva ejecución; no importa los módulos modificados) | Tactical algoritmo 2 |
 | Web | Sin cambios web ni nueva ejecución. Unitarias 28 pasan (#27); typecheck, lint y e2e: último resultado en GS-T nivel 2 (e2e 36 pasan, 1 omitida) | #27 y GS-T nivel 2 |
-| Pyright | `src`, `tests` y `scripts`: 109 en la base y 109 ahora, 0 nuevos. `api` no cambió (3 preexistentes, #27) | Benchmark |
+| Pyright | `src`, `tests` y `scripts`: 109 en la base y 109 ahora, 0 nuevos. `api` no cambió (3 preexistentes, #27) | Correcciones tras el benchmark |
 
 - El núcleo se ejecuta en el worktree o en una copia limpia, nunca en el repositorio principal. Las pruebas con partidas reales se omiten salvo `RTSLAB_ALLOW_PRIVATE_RECORDINGS=1`, que solo define el usuario.
 - Dos pruebas de Streamlit fallan en el entorno local con assets y datos reales (decisión 43).
@@ -179,14 +179,14 @@ Resultados del bloque del benchmark (2026-12-13):
 - El análisis del producto no consume aún tributos, murallas, bengalas ni patrones de actividad militar. El laboratorio espacial sí usa las órdenes de muralla.
 
 ## Game State Engine (experimental y sin conectar)
-`analysis/game_state_v2.py`, **algoritmo 2** (fase 2, 2026-12-13); `analysis/game_state.py` (algoritmo 1, `ee7522f`) se conserva como baseline. Contrato, resultados y límites: [game_state_engine.md](game_state_engine.md). No lo consume la API, la web, Strategy, Investment, Idle TC ni el Coach.
+`analysis/game_state_v3.py`, **algoritmo 3** (cotas inferiores; el informe de laboratorio lo usa por defecto) sobre las colas de `game_state_v2.py`; los algoritmos 1 y 2 se conservan como baseline. Contrato, resultados y límites: [game_state_engine.md](game_state_engine.md). No lo consume la API, la web, Strategy, Investment, Idle TC ni el Coach.
 
 | Capacidad | Evidencia | Evaluación (9 partidas SAGE 175278) |
 |---|---|---|
 | Cancelaciones de cola | observado (ítem afectado reconstruido) | Precisión 33/33 (18 no verificables), recall 13/14 |
 | Tipo de edificio productor | observado | 1630/1630 |
 | Enlace `BUILD` ↔ ID de instancia | reconstruido | 301/301; cubre 301 de 1349 entidades (sin mejora frente a la fase 1) |
-| Cotas inferiores de unidades y aldeanos | corroborado, **no garantizado** | 0/408 violaciones; **en las 20 independientes 26 y 40 de 1110** |
+| Cotas inferiores de unidades y aldeanos | reconstruido, **no garantizado** | Algoritmo 2: 26 y 40 violaciones de 1110 en las 20 independientes. Algoritmo 3: 0 en las 30, **regresión sobre datos expuestos** |
 | Unidades creadas | estimado | MAE aldeanos 1,18 (fase 1: 1,38), militares 0,38 (0,78); sesgo positivo creciente |
 | Máximo tras cancelaciones | estimado | 0/408 violaciones |
 | Construcción cancelada | reconstruido | 5/5 |
@@ -210,7 +210,7 @@ El MAE de aldeanos **no superaba su criterio tal como se registró** (1,35; ped�
 | Bajas, daño, combates | Fuente autorizada o simulación; sin vía actual |
 
 ## Tactical Intelligence (experimental y sin conectar)
-`analysis/tactical.py`, `tactical_review.py` y `military.py` (**algoritmo 2**), `ingest/unit_commands.py`, laboratorio `scripts/tactical_report.py`. Contrato `tactical.experimental/1`, resultados y límites: [tactical_engine.md](tactical_engine.md). No lo consume la API, la web ni el Coach.
+`analysis/tactical.py`, `tactical_review.py` y `military.py` (**algoritmo 2**; reglas de entidad 2 opcionales como algoritmo 3), `ingest/unit_commands.py`, laboratorio `scripts/tactical_report.py`. Contrato `tactical.experimental/1`, resultados y límites: [tactical_engine.md](tactical_engine.md). No lo consume la API, la web ni el Coach.
 
 | Capacidad | Evaluación (9 partidas SAGE 175278) | Veredicto |
 |---|---|---|
@@ -223,9 +223,9 @@ El MAE de aldeanos **no superaba su criterio tal como se registró** (1,35; ped�
 | Cinco primeros puntos de revisión (RV1) | 0,89 con daño en el instante; momentos 0,31, volumen 0,42 | pasa, **en datos ya expuestos** |
 | Todos los puntos de revisión (RV2) | 0,45; inicio de episodio 0,43 | **no pasa** |
 
-**Evaluación independiente (20 partidas):** `hostile_target/1` 0,92 / 0,88 y los 5 primeros puntos 0,89, **GO**; lista completa, presión, momentos amplios y clase del objetivo, **NO-GO**. La variante sigue sin activar. Detalle: [benchmark_results.md](benchmark_results.md).
+**Evaluación independiente (20 partidas):** `hostile_target/1` 0,92 / 0,88 y los 5 primeros puntos 0,89, **GO**; lista completa, presión, momentos amplios y clase del objetivo, **NO-GO**. **Adoptado** `hostile_target/1` como señal de contacto del laboratorio, con `review/1` sin cambios. Detalle: [benchmark_results.md](benchmark_results.md).
 **Desconocido:** posiciones, combates, bajas, daño, tipo de la mayoría de las unidades e intenciones.
-**Sin verificar:** 68.9 / 188329. `SPECIAL` con byte 26 = 1 no se reconoce (35 de 2239 en 5 de las 20), candidato sin confirmar para el caso de 68.9. **Nomad no está soportado.**
+**Sin verificar:** 68.9 / 188329. Admitidos `SPECIAL` con byte 26 = 1 (significado desconocido) y el inicio Nomad, medidos solo en partidas expuestas.
 
 ## Análisis espacial
 **Experimental, integrado y sin conectar** a la API, la web, Strategy ni el Coach: PoC (`85272fa`), reconstrucción de recursos (`eab46f5`) y fase 3 (`d908cfd`; 2026-12-13). Contrato: [spatial_engine.md](spatial_engine.md). Resultados y límites del PoC y los recursos: [estudio](../research/spatial_intelligence_feasibility.md), §12–§16; de la fase 3: `spatial_engine.md`.
@@ -253,9 +253,9 @@ El MAE de aldeanos **no superaba su criterio tal como se registró** (1,35; ped�
 | Aplicar bonificaciones a cálculos | Verificación una a una y un encargo nuevo |
 | Comprobar lo espacial en 188329 | Product Owner: partida de referencia y otra |
 | Comprobar el informe de estado temporal v2 en 68.9 | Product Owner: una partida propia ([cómo](game_state_engine.md)). El informe v1 ya se ejecutó sin errores en una partida de 35:18 (comprobación funcional, no de precisión) |
-| Adoptar `hostile_target/1` como señal de contacto y ocultar los puntos de solo proximidad | Decisión del Product Owner; la segunda regla necesitaría partidas nuevas |
-| Verificar en 68.9 las capacidades GO antes de integrarlas | Product Owner (partidas propias, P1) |
-| Soportar `nomad` y el `SPECIAL` con byte 26 = 1; diagnosticar las cotas violadas | Autorización (cambia motores; las 20 dejan de ser independientes para esos cambios) |
+| Integrar en el producto ([diseño](product_integration.md)): PI-0 y PI-1 | Autorización (cambia API y contrato) |
+| Comprobaciones del Product Owner, en orden | [product_owner_checks.md](product_owner_checks.md) |
+| Muestra independiente nueva para cotas v3, reglas de entidad 2, Nomad y revisión sobre `hostile_target/1` | Autorización de descarga y criterios fijados antes |
 | Tactical: etiquetado de momentos | Product Owner ([protocolo](tactical_labeling.md)) |
 | Tactical: identificar el `SPECIAL` no reconocido en 68.9 | Product Owner (`scripts/p1_diagnose.py`) |
 | P1: cancelaciones, rechazos y housed | Product Owner ([protocolo](p1_protocolo.md), con `scripts/p1_diagnose.py`) |

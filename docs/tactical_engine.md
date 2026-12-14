@@ -151,9 +151,18 @@ Mismas 10 partidas. **T1, T2 y T5–T14 son idénticos** a los del algoritmo 1; 
 **Cambios posteriores a la evaluación**, solo de presentación y sin tocar reglas ni umbrales: la celda de densidad solo se divide si ambos jugadores tienen destinos en ella, opacidad mínima, listas de IDs plegadas y el aviso sobre «Solo proximidad».
 
 ## Evaluación independiente (2026-12-13)
-20 partidas nuevas, con el código congelado: [protocolo](benchmark_protocol.md) y [resultados](benchmark_results.md). Los 5 primeros puntos de revisión aciertan 0,89 y `hostile_target/1` 0,92 / 0,88; la lista completa, la presión económica y sobre edificios, los momentos amplios y la clase del objetivo no pasan. La variante sigue **sin activar**: adoptarla es una decisión pendiente.
+20 partidas nuevas, con el código congelado: [protocolo](benchmark_protocol.md) y [resultados](benchmark_results.md). Los 5 primeros puntos de revisión aciertan 0,89 y `hostile_target/1` 0,92 / 0,88; la lista completa, la presión económica y sobre edificios, los momentos amplios y la clase del objetivo no pasan. Estas cifras son de la configuración congelada antes de los [cambios posteriores](#cambios-tras-el-benchmark-2026-12-13).
 
-`SPECIAL` con **byte 26 = 1** (35 de 2 239, en 5 partidas) se rechaza y su significado es desconocido.
+En aquella ejecución, `SPECIAL` con **byte 26 = 1** (35 de 2 239, en 5 partidas) se rechazaba.
+
+## Cambios tras el benchmark (2026-12-13)
+[Especificación y criterios](tasks/benchmark_fixes_1.md) · [resultados](benchmark_results.md#correcciones-posteriores-regresión).
+
+- **Contacto:** `hostile_target/1` es la señal principal del laboratorio (bloque `contact`); «Proximidad y objetivo» sigue seleccionable como baseline. Sus parámetros no cambian.
+- **Revisión:** `review/1` sigue construyéndose sobre los episodios del algoritmo 2 (bloque `review`); se presentan 5 «Sugerencias de revisión», nunca como errores. Construirla sobre los episodios de `hostile_target/1` cambiaría el top-5 en 18 de 20 partidas: en datos ya expuestos puntúa mejor (0,94 frente a 0,89 con daño), y queda como hipótesis para una muestra nueva.
+- **Estado de validación:** `independent_sample` solo en el build 175278, con las opciones por defecto, sin corte temporal y con contexto; en cualquier otro caso, `not_validated_for_this_configuration`.
+- **Reglas de entidad 2** (`--algorithm 3`, opcionales): pesqueros que construyen trampas, puestos y donjones no cuentan como aldeanos, `DELETE` de algo que se mueve no indica edificio y la orden sobre un recurso cede ante otra evidencia.
+- **`SPECIAL` con byte 26 = 1:** admitido solo en las tres combinaciones medidas; el significado del byte sigue sin conocerse (`flag26`).
 
 ## Limitaciones
 - **Los momentos amplios pueden durar varios minutos** (hasta 11): encadenan episodios sin duración máxima. Son el baseline; la lista principal son los puntos de revisión.

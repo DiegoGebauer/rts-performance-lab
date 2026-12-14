@@ -1,4 +1,4 @@
-# Game State Engine: reconstrucción temporal (experimental, algoritmo 2)
+# Game State Engine: reconstrucción temporal (experimental, algoritmos 2 y 3)
 
 Fase 1 integrada el 2026-12-13 (`ee7522f`, algoritmo 1) y fase 2 el mismo día (algoritmo 2). **No está conectado** a la API, la web, Strategy, Investment, Idle TC ni el Coach. Especificaciones y criterios, fijados antes de medir: [tasks/game_state_1.md](tasks/game_state_1.md) y [tasks/game_state_2.md](tasks/game_state_2.md). Antecedentes: [../research/game_state_engine.md](../research/game_state_engine.md).
 
@@ -35,12 +35,29 @@ Las colas simulan cada ítem (unidad o investigación) en su edificio:
 - **Capacidad de población:** centros iniciales más edificios con finalización estimada (casa 5, TC 5, castillo 20, tope 200). Estimada; población viva y housed siguen desconocidos.
 - **Tecnologías:** se fechan como en la fase 1 (orden más duración). Una cancelación de investigación queda como `possible_cancellation` y no niega la finalización.
 
+## Algoritmo 3: cotas inferiores (2026-12-13)
+`analysis/game_state_v3.py` reutiliza las colas del algoritmo 2 y solo cambia las cotas. Los algoritmos 1 y 2 conservan sus números.
+
+Causas medidas de las violaciones en el [benchmark](benchmark_results.md): pesqueros y exploradores que construyen contados como aldeanos, carros de mulas contados como unidades, unidades convertidas atribuidas al nuevo dueño y 2 casos de orden de IDs. La referencia marca además los trebuchet como edificios, lo que infla las violaciones de unidades.
+
+| Regla | Efecto |
+|---|---|
+| Cada ID cuenta solo para quien lo selecciona primero | Conversiones |
+| Construir una trampa de pesca, un puesto avanzado o un donjon no prueba que sea aldeano | Pesqueros y exploradores |
+| Un ID existía cuando se referenció él o cualquier ID posterior | Sustituye al ancla de edificios enlazados |
+| Cada `BUILD` de carro de mulas sin enlazar resta una unidad | Carros |
+
+**Ninguna cota es una garantía** (`guaranteed=false`, evidencia `reconstructed`, en todas las versiones). La atribución por entidad no es fiable cuando hay carros de mulas: el recuento los resta, pero no se sabe cuál de los IDs es el carro.
+
+Cada fila lleva además `reliability` (horizonte 0–10 / 10–20 / 20+ minutos, órdenes sin estimar y cancelaciones sin ítem). Es descriptiva: no hay corrección numérica. En las 30 partidas expuestas, las cancelaciones sin ítem acompañan a un error aproximadamente doble a partir de los 20 minutos ([cifras](benchmark_results.md#correcciones-posteriores-regresión)). El informe muestra el intervalo (cota – máximo ordenado) con la estimación dentro.
+
 ## Capacidades y evidencia
 | Dato | Evidencia |
 |---|---|
 | Órdenes de construcción, investigación, producción y cancelación | observado |
 | ID de instancia de parte de los edificios; ítem afectado por una cancelación | reconstruido |
-| Edificio terminado por su uso; edad alcanzada; cotas inferiores de unidades | corroborado |
+| Edificio terminado por su uso; edad alcanzada | corroborado |
+| Cotas inferiores de unidades y aldeanos (no garantizadas) | reconstruido |
 | Unidades creadas, fin de construcción y de tecnología, capacidad, `ordered_max` | estimado |
 | Órdenes rechazadas, población viva, bloqueo, existencias por recurso, bajas, daño, combates, posiciones | **desconocido** |
 

@@ -142,4 +142,5 @@ El informe lista, con el reloj de juego, cada pedido, cancelación, investigaci�
 - **Huecos de 30 s:** separan los pasos en el tiempo, de modo que cada orden de la grabación se empareja sin ambigüedad con un paso de la hoja.
 
 ## 9. Casos pendientes observados en 68.9
+**Actualizado tras el benchmark:** desde 2026-12-13 se admite la variante con byte 26 = 1. Si el `SPECIAL` de esta partida era ese, ya no aparecerá ([comprobación E1.2](product_owner_checks.md)); si aparece, sigue valiendo lo siguiente.
 - **`SPECIAL` no reconocido** (2026-12-13): en la partida propia de 35:18 aparece un `SPECIAL` que ningún lector reconoce. **No es la variante de byte 25** (orden encadenada): el lector táctico ya la aceptaba cuando se vio, y desde entonces también el del Game State. La causa sigue desconocida. Ejecuta `scripts/p1_diagnose.py` sobre esa partida y envía la sección «Comandos de juego con formato no reconocido» (solo contiene la acción, su reloj y sus bytes).
