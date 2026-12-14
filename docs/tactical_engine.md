@@ -150,27 +150,10 @@ Mismas 10 partidas. **T1, T2 y T5–T14 son idénticos** a los del algoritmo 1; 
 
 **Cambios posteriores a la evaluación**, solo de presentación y sin tocar reglas ni umbrales: la celda de densidad solo se divide si ambos jugadores tienen destinos en ella, opacidad mínima, listas de IDs plegadas y el aviso sobre «Solo proximidad».
 
-## Validación independiente: propuesta
+## Evaluación independiente (2026-12-13)
+20 partidas nuevas, con el código congelado: [protocolo](benchmark_protocol.md) y [resultados](benchmark_results.md). Los 5 primeros puntos de revisión aciertan 0,89 y `hostile_target/1` 0,92 / 0,88; la lista completa, la presión económica y sobre edificios, los momentos amplios y la clase del objetivo no pasan. La variante sigue **sin activar**: adoptarla es una decisión pendiente.
 
-Nada de esto está descargado. Requiere autorización.
-
-| Conjunto | Contenido | Volumen aprox. |
-|---|---|---|
-| Desarrollo | Las 10 actuales (ya expuestas); opcionalmente 10 nuevas | 50 MB las nuevas |
-| Evaluación reservada | 20 partidas nuevas de `may2026`, estratificadas por ELO y ≥ 4 mapas; grabación y export a 60 s | 100 MB |
-
-- **Procedencia:** [Siewart/sage](https://huggingface.co/datasets/Siewart/sage) (subconjunto `may2026`), ficha consultada el 2026-12-13: CC0-1.0, salvo los campos de contenido del juego, bajo las Xbox Game Content Usage Rules; las grabaciones, para uso local no comercial y sin redistribuir.
-- **Límites:** builds sin declarar en la ficha; las 10 locales son 175278 / 67.2. No se encontró ninguna fuente pública de 188329 / 68.9 con daño y comandos. `kotd4` son jugadores identificables de un torneo y no se usa.
-- **Descartado:** [aoe2dataset](https://github.com/aoerecinfo/aoe2dataset) (MIT, build 43210 de 2021, sin daño, comandos ni grabaciones).
-- **68.9** solo puede validarse con partidas propias y [etiquetado humano](tactical_labeling.md) (línea P1).
-
-Procedimiento: elegir los identificadores antes de abrir ningún export y escribir un manifiesto, con `independent: true` **solo** si ninguna de las de evaluación se ha usado (el código no lo comprueba):
-
-```powershell
-.\.venv\Scripts\python.exe -X utf8 scripts\validate_tactical_sage.py <carpeta SAGE> <salida.json> --manifest <manifiesto.json>
-```
-
-`{"build": 175278, "development": ["01328"], "evaluation": ["..."], "fine": [], "independent": true}`
+`SPECIAL` con **byte 26 = 1** (35 de 2 239, en 5 partidas) se rechaza y su significado es desconocido.
 
 ## Limitaciones
 - **Los momentos amplios pueden durar varios minutos** (hasta 11): encadenan episodios sin duración máxima. Son el baseline; la lista principal son los puntos de revisión.

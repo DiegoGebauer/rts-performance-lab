@@ -96,3 +96,6 @@ Nueve partidas SAGE de evaluación, build 175278, con el catálogo 188329 (corro
 | Sensibilidad a la huella (0, h, h+1) | ninguno de 144 estados cambia |
 
 La muestra es pequeña y casi todas las hipótesis quedan `not_observed`: no mide precisión estratégica. Un Town Center en obra es en SAGE una entidad que al terminar se sustituye por otra en la misma posición; el validador las cuenta una vez. Terreno, objetos iniciales y mapa siguen sin verificar en 68.9.
+
+## Evaluación independiente (2026-12-13)
+En 20 partidas nuevas ([resultados](benchmark_results.md)): terreno y elevación 100 % y fortificaciones 91/91 en los mapas con base inicial. **Nomad no está soportado:** `initial_objects` devuelve `invalid_object_position` y no hay terreno, recursos ni clases iniciales.

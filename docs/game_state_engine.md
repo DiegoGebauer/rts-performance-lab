@@ -93,6 +93,9 @@ Las tablas anteriores son las de la fase 2, sin este cambio. Al repetir el valid
 | H17 (no se usa) | 1,198 | 1,205 |
 | H19, mediana cota/verdad | 1,121 | 1,114 |
 
+### Evaluación independiente (2026-12-13)
+En 20 partidas nuevas ([resultados](benchmark_results.md)), **las cotas inferiores se violan** (26 y 40 de 1 110): no deben presentarse como garantizadas. El edificio productor y el máximo tras cancelaciones se mantienen sin errores. El error de las unidades estimadas crece con la duración. Las cancelaciones de cola no se pueden medir a 60 s.
+
 ## Resultados de la fase 1 (baseline)
 Mismas partidas y catálogo; criterios en [tasks/game_state_1.md](tasks/game_state_1.md). Las hipótesis con resolución de 1 s usan 2 partidas.
 
