@@ -43,6 +43,8 @@ class InitialResources:
         for group in groups:
             samples = []
             for obj in group["members"]:
+                if obj.get("off_map"):
+                    continue
                 point = spatial.position((obj["x"], obj["y"]))
                 if point is None:
                     continue

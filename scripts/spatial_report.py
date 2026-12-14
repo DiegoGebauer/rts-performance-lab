@@ -101,12 +101,13 @@ def report_data(replay, header, extracted=None, *, until=None, catalog=None, ref
     resource_map = None
     mismatch = False
     if extracted is not None and extracted["status"] == "ok":
+        nomad = extracted.get("start") == "nomad"
         object_centers = {p: point for p, point in initial_objects.town_centers(extracted["objects"]).items()
                           if p in numbers}
         mismatch = header["status"] == "ok" and {
             p: spatial.position(point) for p, point in centers.items()
         } != object_centers
-        if not mismatch:
+        if nomad or not mismatch:
             centers = object_centers
             resource_map = resources.build(extracted["objects"], centers, rows, players=numbers,
                                            category_source=extracted.get("category_source"))
@@ -237,7 +238,9 @@ def render_text(report, show_all=False):
         counts = ", ".join(f"{kind} {n}" for kind, n in extractor["diagnostics"]["category_counts"].items())
         lines.append(f'Objetos iniciales · {extractor["status"]} · {extractor["validation"]}'
                      + (f' · {extractor["reason"]}' if extractor["reason"] else ""))
-        if report["tc_mismatch"]:
+        if extractor.get("start") == "nomad":
+            lines.append("Inicio Nomad · sin centros urbanos iniciales.")
+        elif report["tc_mismatch"]:
             lines.append("Los lectores discrepan sobre los TC iniciales. Se usa el lector de TC.")
         if counts:
             lines.append(f'Recuento del extractor · {counts}')

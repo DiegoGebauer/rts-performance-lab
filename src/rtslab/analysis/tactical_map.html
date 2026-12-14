@@ -48,7 +48,7 @@
 </style>
 <main>
   <header>
-    <div><p class="notice" id="version">Experimental · señales no validadas</p><h1>Laboratorio táctico</h1></div>
+    <div><p class="notice" id="version">Experimental</p><h1>Laboratorio táctico</h1></div>
     <p id="players"></p>
   </header>
   <p class="notice" id="save-warning" hidden>El formato de guardado o la extracción inicial carecen de verificación.</p>
@@ -59,7 +59,7 @@
     <label>Evento <select id="kind"><option value="">Todos</option></select></label>
     <label>Tipo de orden <select id="action"><option value="">Todos</option></select></label>
     <label>Clase <select id="unit-class"><option value="">Todas</option><option value="military">Solo militares identificados</option><option value="unknown">Con alguna desconocida</option></select></label>
-    <label>Candidatas a contacto <select id="contact"><option value="">Vigentes</option></select></label>
+    <label>Candidatas a contacto <select id="contact"><option value="">Proximidad y objetivo</option></select></label>
   </section>
   <p id="comparison" class="muted"></p>
   <div class="grid">
@@ -76,7 +76,8 @@
     </section>
     <div class="side">
       <section class="panel">
-        <h2 id="moments-title">Puntos de revisión</h2>
+        <h2 id="moments-title">Sugerencias de revisión</h2>
+        <p id="review-validation" class="muted"></p>
         <label><input type="checkbox" id="wide-moments"> Mostrar momentos amplios</label>
         <div id="moments"></div>
       </section>
@@ -110,7 +111,7 @@ const playerName = p => "J" + (playerIndex.get(p) + 1);
 const color = p => colors[playerIndex.get(p)] || "#dddddd";
 const orders = new Map(data.orders.map(o => [o.seq, o]));
 const episodes = new Map(data.episodes.map(e => [e.id, e]));
-const mainEvents = new Map(data.events.map(e => [e.id, e]));
+const contactIds = new Set(data.contact.event_ids);
 const types = {
   contact_candidate:"Candidata a contacto", economic_pressure_candidate:"Posible presión económica",
   building_pressure_candidate:"Posible presión sobre edificios", forward_fortification:"Fortificación adelantada ordenada",
@@ -125,7 +126,7 @@ const labels = {
   enemy_villager:"Objetivo clasificado como aldeano rival", enemy_building:"Objetivo clasificado como edificio rival",
   enemy_military:"Objetivo clasificado como militar rival", enemy_unknown:"Objetivo rival de clase desconocida",
   own:"Objeto propio", gaia:"Gaia", unknown:"Desconocido", military:"Militar", villager:"Aldeano",
-  building:"Edificio", animal:"Animal",
+  building:"Edificio", animal:"Animal", fishing_ship:"Barco pesquero",
   ordered_destinations_back_home:"El grupo recibió destinos en su zona dentro de 30 s",
   all_selected_classes_unknown:"Todas las unidades seleccionadas tienen clase desconocida",
   no_identified_hostile_target:"Sin objetivo atribuido al rival",
@@ -141,6 +142,8 @@ const labels = {
   heuristic_association:"Asociación por una regla experimental", ordered_site_only:"Emplazamiento de una orden de construcción",
   nominal_range_only:"Alcance nominal según la fuente indicada",
   passed:"Validación aprobada", failed:"Validación fallida", not_validated:"Sin validar",
+  independent_sample:"Configuración evaluada en una muestra independiente",
+  not_validated_for_this_configuration:"Sin validar para esta configuración",
   observed:"Observado", reconstructed:"Reconstruido", estimated:"Estimado",
   order_pattern:"Patrón de órdenes", geometric:"Lectura geométrica", hypothesis:"Hipótesis",
   explicit:"Selección explícita", reused:"Selección reutilizada", home:"Zona propia", intermediate:"Zona intermedia",
@@ -194,6 +197,8 @@ const activeOrder = o => activePlayer(o) && (!action.value || action.value === o
   (!unitClass.value || (unitClass.value === "unknown" ? o.classes.includes("unknown") :
     o.classes.length === 1 && o.classes[0] === "military"));
 const eventOrders = e => [...(e.order_seqs || []), ...(e.related_seqs || [])];
+const eventValidation = e => contactIds.has(e.id) ? data.contact.validation.status : e.validation;
+const reviewValidation = r => r.rank <= data.review.suggestions ? data.review.validation.status : r.validation;
 
 data.players.forEach((p, i) => {
   const name = playerName(p.number) + " · " + (p.civilization || "Civilización desconocida");
@@ -204,13 +209,16 @@ data.players.forEach((p, i) => {
 for (const [id, name] of Object.entries(types)) el("option", name, kind).value = id;
 for (const [id, [name]] of Object.entries(actions)) el("option", name, action).value = id;
 for (const [id, variant] of Object.entries(data.variants)) {
-  el("option", id + " (exploratoria, sin validar)", contact).value = id;
+  el("option", id, contact).value = id;
   const c = variant.comparison;
-  el("span", id + " · Órdenes en candidatas vigentes " + c.baseline + " · variante " + c.variant +
-    " · comunes " + c.shared_orders + " · solo vigentes " + c.baseline_only_orders +
+  el("span", id + " · Órdenes con proximidad y objetivo " + c.baseline + " · variante " + c.variant +
+    " · comunes " + c.shared_orders + " · solo en proximidad y objetivo " + c.baseline_only_orders +
     " · solo variante " + c.variant_only_orders, byId("comparison"));
 }
-byId("version").textContent = "Experimental · algoritmo " + data.algorithm_version + " · señales no validadas";
+contact.value = data.contact.signal;
+byId("version").textContent = "Experimental · algoritmo " + data.algorithm_version;
+const reviewEvidence = data.review.validation;
+const percent = rate => Math.round(rate * 100) + " %";
 if (!data.header_validated || data.initial_validation !== "sage_67_2") byId("save-warning").hidden = false;
 for (const [name, shape] of Object.values(actions)) el("span", shape + " " + name, byId("legend"));
 el("span", "Solo contorno si la selección incluye una clase desconocida", byId("legend"), "muted");
@@ -380,7 +388,7 @@ function showEvidence(row, visibleIds, start, now) {
     const e = row;
     el("p", types[e.type] + " · " + playerName(e.player), box);
     el("p", interval(e) + " · " + label(e.zone), box, "muted");
-    el("p", [e.claim,e.evidence,e.validation].map(label).join(" · "), box, "notice");
+    el("p", [e.claim,e.evidence,eventValidation(e)].map(label).join(" · "), box, "notice");
     groupList("A favor", e.supporting.map(label), box);
     groupList("En contra", e.contradicting.map(label), box);
     groupList("Limitaciones", e.limitations.map(label), box);
@@ -393,7 +401,7 @@ function showEvidence(row, visibleIds, start, now) {
     }), box);
   } else if (selection?.type === "review") {
     el("p", clock(row.t_ms) + " · " + row.players.map(playerName).join(" / ") + " · " + label(row.zone), box);
-    el("p", [row.claim,row.evidence_tier,row.validation].map(label).join(" · "), box, "notice");
+    el("p", [row.claim,row.evidence_tier,reviewValidation(row)].map(label).join(" · "), box, "notice");
     groupList("Motivos", row.reasons.map(label), box);
     groupList("Episodios", row.episodes.filter(activePlayer).map(ep => playerName(ep.player) + " · " + interval(ep)), box);
     const count = row.order_seqs.filter(seq => visibleIds.has(seq)).length;
@@ -434,21 +442,24 @@ function showEvidence(row, visibleIds, start, now) {
 function renderMoments(reviews, broad) {
   const box = byId("moments");
   box.replaceChildren();
-  byId("moments-title").textContent = wideMoments.checked ? "Momentos amplios" : "Puntos de revisión";
+  byId("moments-title").textContent = wideMoments.checked ? "Momentos amplios" : "Sugerencias de revisión";
+  byId("review-validation").hidden = wideMoments.checked;
+  byId("review-validation").textContent = label(reviewEvidence.status) + (reviewEvidence.status === "independent_sample" ?
+    " · Precisión para daño en las primeras cinco " + percent(reviewEvidence.top5_damage_precision) : "");
   if (wideMoments.checked) {
     for (const [m,event] of broad) {
       button(interval(m) + " · " + m.players.map(playerName).join(" / ") + " · " + m.signals.map(label).join(", "),
         box, () => jumpToMoment(m,event), isSelected("moment", m.id));
     }
   } else {
-    const limit = data.review_options.primary_count;
+    const limit = data.review.suggestions;
     const others = reviews.filter(r => r.rank > limit);
     const secondary = others.length ? document.createElement("details") : null;
-    if (secondary) el("summary", "Más puntos en la ventana (" + others.length + ")", secondary);
+    if (secondary) el("summary", "Más puntos (sin validar)", secondary);
     if (reviews.some(r => r.evidence_tier === "proximity_only")) {
       el("p", "Los puntos «Solo proximidad» a menudo no corresponden a ningún combate.", box, "muted");
     }
-    for (const r of reviews) {
+    for (const r of reviews.sort((a,b) => a.rank - b.rank)) {
       const ep = r.episodes[0];
       button(clock(r.t_ms) + " · " + r.players.map(playerName).join(" / ") + " · " +
         r.reasons.map(label).join(", ") + " · " + label(r.evidence_tier) + " · " + episodeText(ep),
@@ -471,7 +482,7 @@ function renderTimeline(chronology, visible, visibleIds, start) {
       const count = (row.order_seqs || []).filter(seq => visibleIds.has(seq)).length;
       const detail = row.episode ? " · " + (count ? count + " órdenes en la ventana" : "sin órdenes en la ventana") : "";
       button(interval(row) + " · " + playerName(row.player) + " · " + types[row.type] + " · " +
-        label(row.validation) + detail, row.start_ms < start ? overlaps : starts,
+        label(eventValidation(row)) + detail, row.start_ms < start ? overlaps : starts,
         () => select("event", row.id), isSelected("event", row.id));
     } else {
       button(clock(row.t_ms) + " · " + playerName(row.player) + " · " + actions[row.action][0] + " · " + row.group,
@@ -528,26 +539,30 @@ function render() {
   const start = Math.max(0, reviewWindow?.[0] ?? (windowSize.value === "all" ? 0 : cursor - Number(windowSize.value)));
   byId("clock").textContent = clock(start) + "–" + clock(now);
   const variant = data.variants[contact.value];
+  const evidence = data.contact.validation;
+  const contactEvidence = contact.value === data.contact.signal;
+  byId("comparison").title = contactEvidence ? label(evidence.status) + (evidence.status === "independent_sample" ?
+    " · Precisión " + percent(evidence.precision) + " · Recall " + percent(evidence.recall) : "") : "";
   const events = variant ? [...data.events.filter(e => e.type !== "contact_candidate"), ...variant.events] : data.events;
   const windowOrders = data.orders.filter(o => o.t_ms >= start && o.t_ms <= now && activeOrder(o));
   const windowIds = new Set(windowOrders.map(o => o.seq));
-  const chronology = events.filter(e => activePlayer(e) && (!kind.value || kind.value === e.type) &&
+  const inWindow = e => activePlayer(e) && (!kind.value || kind.value === e.type) &&
     e.start_ms <= now && e.end_ms >= start &&
-    ((!action.value && !unitClass.value) || eventOrders(e).some(seq => windowIds.has(seq))));
+    ((!action.value && !unitClass.value) || eventOrders(e).some(seq => windowIds.has(seq)));
+  const chronology = events.filter(inWindow);
   const linked = new Set(chronology.flatMap(eventOrders));
   const visible = kind.value ? windowOrders.filter(o => linked.has(o.seq)) : windowOrders;
   const visibleIds = new Set(visible.map(o => o.seq));
+  const primary = data.events.filter(inWindow);
+  const reviewIds = kind.value ? new Set(primary.flatMap(eventOrders)) : windowIds;
   const reviews = wideMoments.checked ? [] : data.review_moments.filter(r =>
-    r.t_ms >= start && r.t_ms <= now && r.order_seqs.some(seq => visibleIds.has(seq)));
+    r.t_ms >= start && r.t_ms <= now && r.order_seqs.some(seq => windowIds.has(seq) && reviewIds.has(seq)));
   const broad = new Map();
   if (wideMoments.checked) {
     for (const m of data.moments) {
       if (m.start_ms > now || m.end_ms < start) continue;
       const ids = new Set(m.events);
-      const originalContactOrders = new Set(variant ? m.events.map(id => mainEvents.get(id))
-        .filter(e => e.type === "contact_candidate").flatMap(eventOrders) : []);
-      const event = chronology.find(e => ids.has(e.id) || (variant && e.type === "contact_candidate" &&
-        e.order_seqs.some(seq => originalContactOrders.has(seq))));
+      const event = primary.find(e => ids.has(e.id));
       if (event) broad.set(m, event);
     }
   }

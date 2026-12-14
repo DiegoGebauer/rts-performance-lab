@@ -77,7 +77,7 @@ def build(objects, bases, orders, *, players, category_source=None) -> dict:
     players = sorted(set(players))
     bases = {p: spatial.position(bases.get(p)) for p in players}
     reconstructed: list[dict] = [dict(obj, evidence="reconstructed")
-                                  for obj in sorted(objects, key=lambda o: o["instance_id"])]
+                                  for obj in sorted(objects, key=lambda o: o["instance_id"]) if not obj.get("off_map")]
     deposits = []
     for kind, link in DEPOSIT_LINK.items():
         members = [obj for obj in reconstructed if obj["category"] == kind]

@@ -39,7 +39,7 @@ def analyze(report, orders, catalog, table, *, t_ms, dimension=None, footprint=T
             row.update(zone="unknown", ratio=None, near_own_economy=None, near_rival_economy=None,
                        repeat_of_seq=None)
         d = row["distance_own"] if header_bases and row["x"] is not None else None
-        row["near_initial_own_tc"] = d is not None and d <= spatial.NEAR_TILES
+        row["near_initial_own_tc"] = None if d is None else d <= spatial.NEAR_TILES
         rows.append(row)
     for order in orders:
         if order["kind"] == "wall":
@@ -61,7 +61,8 @@ def analyze(report, orders, catalog, table, *, t_ms, dimension=None, footprint=T
     for row in rows:
         if row["seq"] in repetitions:
             row["repeat_of_seq"] = repetitions[row["seq"]]
-    index = exposure.InitialResources(report["resources"], bases, players)
+    nomad = (report.get("extractor") or {}).get("start") == "nomad"
+    index = exposure.InitialResources(report["resources"], {} if nomad else bases, players)
     strategy = spatial_strategy.analyze(orders, rows, model["sites"], index, bases, players, t_ms,
                                         footprint=footprint, timeline=timeline)
     pressure = {p: {k: v for k, v in signals.items() if k in ("gold_pressure", "stone_pressure")}
@@ -77,7 +78,7 @@ def build(report, phase, terrain, *, label_building, t_ms) -> dict:
     players = report["players"] if len(report["players"]) == 2 else []
     aliases = {p["number"]: f"J{i}" for i, p in enumerate(players, 1)}
     resources = report["resources"]
-    objects = resources["objects"] if resources is not None else None
+    objects = [obj for obj in resources["objects"] if not obj.get("off_map")] if resources is not None else None
     zones = {r["seq"]: r for r in phase["territory"]["zones"]}
     rows = [
         dict(seq=r["seq"], time=r["t_ms"], player=aliases[r["player"]], building=r["building_id"],

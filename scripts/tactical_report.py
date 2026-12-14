@@ -34,7 +34,7 @@ def summarize(report):
                    "command_stream_unavailable": "No se pudo alinear el lector de comandos."}
         return reasons.get(report["reason"], "La grabación no admite el análisis táctico.")
     cov = report["coverage"]
-    lines = [f'Laboratorio táctico experimental · algoritmo {report["algorithm_version"]} · señales no validadas']
+    lines = [f'Laboratorio táctico experimental · algoritmo {report["algorithm_version"]}']
     if not report["header_validated"] or report["initial_validation"] != "sage_67_2":
         lines.append("Aviso. El formato de guardado o la extracción de objetos iniciales carecen de verificación.")
     lines.extend(f"{p.get('civilization') or 'Civilización desconocida'} · J{i}"
@@ -49,15 +49,19 @@ def summarize(report):
         "rival_orders_nearby": "Órdenes rivales cercanas", "fortification_ordered": "Fortificación cercana ordenada",
         "production_change_nearby": "Cambio cercano de cola o línea pedida",
     }
-    principal = [r for r in report["review_moments"] if r["rank"] <= report["review_options"]["primary_count"]]
-    lines.append(f"Puntos de revisión principales ({len(principal)})")
+    principal = sorted((r for r in report["review_moments"] if r["rank"] <= report["review"]["suggestions"]),
+                       key=lambda r: r["rank"])
+    lines.append(f"Sugerencias de revisión ({len(principal)})")
     for point in principal:
         minutes, seconds = divmod(point["t_ms"] // 1000, 60)
         lines.append(f'{minutes:02d}:{seconds:02d} · {" / ".join(names[p] for p in point["players"])} '
                      f'· {", ".join(reasons[r] for r in point["reasons"])}')
     for name, variant in report["variants"].items():
         c = variant["comparison"]
-        lines.append(f'{name} (exploratoria, sin validar) · órdenes vigentes {c["baseline"]}, '
+        validation = report["contact"]["validation"]
+        evidence = (f'muestra independiente, precisión {validation["precision"]:.0%}, recall {validation["recall"]:.0%}'
+                    if validation["status"] == "independent_sample" else "sin validar para esta configuración")
+        lines.append(f'{name} ({evidence}) · órdenes vigentes {c["baseline"]}, '
                      f'variante {c["variant"]}, comunes {c["shared_orders"]}, '
                      f'solo vigentes {c["baseline_only_orders"]}, solo variante {c["variant_only_orders"]}.')
     lines.append(f'{cov["reused_selections"]} selecciones reutilizadas · '
@@ -75,6 +79,7 @@ def main():
     parser.add_argument("--html", type=Path)
     parser.add_argument("--json", type=Path)
     parser.add_argument("--until", type=_parse_clock)
+    parser.add_argument("--algorithm", type=int, choices=(2, 3), default=2)
     args = parser.parse_args()
     try:
         targets = {kind: output_path(path) for kind, path in (("html", args.html), ("json", args.json)) if path}
@@ -90,6 +95,7 @@ def main():
         if initial["status"] != "ok":
             initial["positions"] = start_positions.read(args.recording)["positions"]
         report = tactical.build(replay, unit_commands.read(args.recording), initial, catalog,
+                                options=tactical.Options(entity_rules=args.algorithm - 1),
                                 until=args.until, threat_table=threat.load_table())
         print(summarize(report))
         if report["state"] != "ok":

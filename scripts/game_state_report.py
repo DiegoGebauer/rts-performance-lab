@@ -11,7 +11,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(1, str(Path(__file__).resolve().parent))
 
-from rtslab.analysis import game_state, game_state_v2
+from rtslab.analysis import game_state, game_state_v2, game_state_v3
 from rtslab.events.parse import parse_replay
 from rtslab.ingest import initial_objects, queue_commands, sync_samples
 from rtslab.knowledge import catalog as knowledge, refdata
@@ -33,8 +33,8 @@ WARNINGS = dict(initial_objects_unavailable="Registro inicial ausente",
                 queue_action_count_mismatch="El recuento de acciones no permite alinear los campos ampliados",
                 queue_layout_mismatch="Algunos comandos tienen un formato no reconocido",
                 production_modifiers_verified_on_other_build="Modificadores medidos en otro build")
-NOTICE = ("Reconstrucción retrospectiva. Las colas suponen que entran los pedidos salvo evidencia o reglas "
-          "explícitas. Población viva y bloqueo por población desconocidos.")
+NOTICE = ("Reconstrucción retrospectiva de producción acumulada. Las cotas inferiores no están garantizadas. "
+          "El error de la estimación crece a partir de 10–20 minutos.")
 
 
 def _clock(t_ms):
@@ -48,7 +48,7 @@ def _shown(row):
 
 
 def _inspect(state, t_ms):
-    engine = game_state_v2 if state["algorithm"]["version"] == 2 else game_state
+    engine = {1: game_state, 2: game_state_v2, 3: game_state_v3}[state["algorithm"]["version"]]
     return engine.state_at(state, t_ms)
 
 
@@ -65,9 +65,33 @@ def _coverage(state) -> game_state.Row:
         modifiers={m["effect"]["id"]: m["n"] for m in state.get("modifier_applications", [])})
 
 
-def render_text(state, t_ms, reference=None, baseline=None):
+def _count_rows(production):
+    counts = {}
+    for group, row in production["groups"].items():
+        counts[group] = dict(lower=row["lower_bound"]["value"], upper=row.get("ordered_max", row["ordered"])["value"],
+                             estimate=row["estimated"]["value"])
+    if "reliability" in production:
+        counts["units"] = dict(lower=production["lower_bound_units"]["value"])
+        for key in ("upper", "estimate"):
+            values = [counts[group][key] for group in GROUPS]
+            counts["units"][key] = None if None in values else sum(values)
+    return counts
+
+
+def _interval(row):
+    lower, upper, estimate = (row[k] for k in ("lower", "upper", "estimate"))
+    start, end = (value if value is not None else "—" for value in (lower, upper))
+    if lower is not None and upper is not None and lower > upper:
+        return f"cota {start} · máximo {end} · intervalo en conflicto"
+    if estimate is not None and ((lower is not None and estimate < lower) or (upper is not None and estimate > upper)):
+        return f"[{start} – {end}] · estimación fuera del intervalo"
+    return f"[{start} – {end}] · estimado {estimate if estimate is not None else '—'}"
+
+
+def render_text(state, t_ms, reference=None, baseline=None, comparison=None):
     current = _inspect(state, t_ms)
-    previous = game_state.state_at(baseline, t_ms)["players"] if baseline is not None else {}
+    previous = {prior["algorithm"]["version"]: _inspect(prior, t_ms)["players"]
+                for prior in (baseline, comparison) if prior is not None}
     coverage = _coverage(state)
     lines = [NOTICE, *(WARNINGS.get(w, w) for w in state["warnings"]),
              f'Instante {_clock(current["t_ms"])}  |  Algoritmo {state["algorithm"]["version"]}',
@@ -84,19 +108,20 @@ def render_text(state, t_ms, reference=None, baseline=None):
     for player, view in current["players"].items():
         lines.append(f"Jugador {player}")
         prod = view["production"]
-        for group, row in prod["groups"].items():
-            parts = [f'ordenado {_shown(row["ordered"])}', f'estimado {_shown(row["estimated"])}',
-                     f'cota {_shown(row["lower_bound"])}']
-            if "ordered_max" in row:
-                parts.insert(1, f'máximo ajustado {_shown(row["ordered_max"])}')
-            if player in previous:
-                parts.insert(2, f'v1 {_shown(previous[player]["production"]["groups"][group]["estimated"])}')
-            if reference is not None:
+        if reliability := prod.get("reliability"):
+            lines.append(f'  Horizonte {reliability["horizon"]} min · órdenes sin estimación {reliability["unknown_orders"]} '
+                         f'· cancelaciones sin ítem {reliability["unmatched_cancellations"]}')
+        for group, row in _count_rows(prod).items():
+            parts = [_interval(row)]
+            if group in GROUPS:
+                parts.extend(f'v{version} {_shown(players[player]["production"]["groups"][group]["estimated"])}'
+                             for version, players in previous.items() if player in players)
+            if reference is not None and group in GROUPS:
                 truth = reference.get(player, {}).get(group)
-                estimate = row["estimated"]["value"]
+                estimate = row["estimate"]
                 delta = estimate - bisect_right(truth, current["t_ms"]) if truth is not None and estimate is not None else "—"
                 parts.append(f"estimado − referencia {delta}")
-            lines.append(f'  {GROUPS[group]}  |  ' + "  |  ".join(parts))
+            lines.append(f'  {GROUPS.get(group, "Unidades totales")}  |  ' + "  |  ".join(parts))
         if "population_capacity" in view:
             lines.append(f'  Capacidad {_shown(view["population_capacity"])}')
     lines.append(f'SYNC {len(state["sync"]["samples"])} muestras  |  '
@@ -113,19 +138,21 @@ def _names(state):
             for kind, i in sorted((kind, i) for kind, i in kinds if i is not None)}
 
 
-def render_html(state, t_ms, reference=None, baseline=None):
+def render_html(state, t_ms, reference=None, baseline=None, comparison=None):
     cutoff = _inspect(state, t_ms)["t_ms"]
+    version = state["algorithm"]["version"]
     payload = dict(
-        production=[r for r in state["production"] if r["t_ms"] <= cutoff],
-        baseline=[r for r in baseline["production"] if r["t_ms"] <= cutoff] if baseline else [],
+        version=version, production=[dict(r, counts=_count_rows(r)) for r in state["production"] if r["t_ms"] <= cutoff],
+        comparisons={p["algorithm"]["version"]: [r for r in p["production"] if r["t_ms"] <= cutoff]
+                     for p in (baseline, comparison) if p is not None},
         transitions=[r for r in state["transitions"] if r["t_ms"] <= cutoff],
         buildings=[b for b in state["buildings"] if b["ordered"]["t_ms"] <= cutoff], queues=state["queues"],
         orders=state["orders"], cancellations=state.get("cancellations", []), sync=state["sync"],
         reference=reference, players=state["players"], names=_names(state), groups=GROUPS, evidence=EVIDENCE,
-        labels=TRANSITIONS, idle=game_state_v2.tc_idle(state) if state["algorithm"]["version"] == 2 else [],
+        labels=TRANSITIONS, idle=game_state_v2.tc_idle(state) if version >= 2 else [],
         arrivals=state.get("age_arrivals", {}))
     data = escape(json.dumps(payload, ensure_ascii=False, allow_nan=False))
-    summary = escape(render_text(state, cutoff, reference, baseline))
+    summary = escape(render_text(state, cutoff, reference, baseline, comparison))
     legend = "".join(f'<span><i class="{key}"></i>{label}</span>' for key, label in EVIDENCE.items())
     return f"""<!doctype html>
 <html lang="es"><meta charset="utf-8">
@@ -182,7 +209,7 @@ th {{position:sticky; top:0; background:#dfeaf2;}}
 <label>Unidad <select id="unit"><option value="">Todas</option></select></label>
 </form>
 <div class="legend" aria-label="Evidencia">{legend}</div>
-<section><h2>Producción acumulada</h2><div id="production" class="charts"></div></section>
+<section><h2>Producción acumulada</h2><div id="intervals"></div><div id="production" class="charts"></div></section>
 <section><h2>Colas por edificio</h2><p>La línea fina marca huecos nominales y el aspa marca una cancelación.
 Las duraciones de producción suponen que la cola avanza sin bloqueo.</p>
 <div class="scroll"><svg id="gantt" role="img" aria-label="Gantt de producción"></svg></div><div id="cancel"></div></section>
@@ -367,21 +394,30 @@ function update() {
   const prod = get('production'), signals = get('signals');
   prod.replaceChildren();
   signals.replaceChildren();
+  const intervals = [];
+  const names = {...data.groups, units:'Unidades totales'};
+  const horizon = time < 600000 ? '0-10' : time < 1200000 ? '10-20' : '20+';
   for (const p of data.players.filter(visible)) {
     const series = data.production.filter(r => r.player === p);
-    const previous = data.baseline.filter(r => r.player === p);
-    for (const [group,name] of Object.entries(data.groups)) {
-      const definitions = [['ordered','Ordenado','observed'],['ordered_max','Máximo ajustado','estimated'],
-                           ['estimated',previous.length ? 'Estimado v2' : 'Estimado','estimated'],
-                           ['lower_bound','Cota','corroborated'],['calibrated','Calibrado','estimated calibrated']];
-      const rows = definitions.filter(([key]) => series.some(r => key in r.groups[group])).map(([key,label,cls]) =>
-        ({label,cls: key === 'ordered_max' ? cls + ' upper' : cls,
-          points:series.map(r => [r.t_ms,r.groups[group][key]?.value])}));
-      if (previous.length) rows.push({label:'Estimado v1',cls:'estimated baseline',
-                                      points:previous.map(r => [r.t_ms,r.groups[group].estimated.value])});
+    const current = series.filter(r => r.t_ms <= time).at(-1);
+    for (const [group,count] of Object.entries(current.counts)) {
+      const {lower, upper, estimate} = count;
+      const conflict = lower != null && upper != null && lower > upper;
+      const outside = estimate != null && ((lower != null && estimate < lower) || (upper != null && estimate > upper));
+      intervals.push([p,names[group], conflict ? `Cota ${lower} · máximo ${upper} (en conflicto)` :
+        `[${lower ?? '—'} – ${upper ?? '—'}]`, conflict || outside ? 'Fuera del intervalo' : estimate,
+        current.reliability ? horizon : '—', current.reliability?.unknown_orders,
+        current.reliability?.unmatched_cancellations]);
+      const definitions = [['lower','Cota no garantizada','reconstructed'],['upper','Máximo ordenado','estimated upper'],
+                           ['estimate','Estimado v' + data.version,'estimated']];
+      const rows = definitions.map(([key,label,cls]) => ({label,cls,points:series.map(r => [r.t_ms,r.counts[group][key]])}));
+      for (const [version,previous] of Object.entries(data.comparisons)) {
+        if (group in data.groups) rows.push({label:'Estimado v' + version,cls:'estimated baseline',
+          points:previous.filter(r => r.player === p).map(r => [r.t_ms,r.groups[group].estimated.value])});
+      }
       const truth = data.reference?.[p]?.[group];
       if (truth) rows.push({label:'Referencia',cls:'reference',points:[[0,0],...truth.map((t,i) => [t,i+1])]});
-      chart(prod,'Jugador ' + p + ' / ' + name,rows,time);
+      chart(prod,'Jugador ' + p + ' / ' + names[group],rows,time);
     }
     for (const [key,label] of [['total_res','total_res (señal experimental)'],['obj_count','Conteo de objetos']]) {
       const points = data.sync.samples.filter(r => r.players[p]).map(r => [r.t_ms,r.players[p][key].value]);
@@ -390,6 +426,8 @@ function update() {
     chart(signals,'Jugador ' + p + ' / Capacidad',[{label:'Capacidad estimada',cls:'estimated',
        points:series.map(r => [r.t_ms,r.population_capacity?.value])}],time);
   }
+  table('intervals',['Jugador','Recuento','Cota no garantizada – máximo ordenado','Estimación','Horizonte (min)',
+                     'Órdenes sin estimación','Cancelaciones sin ítem'],intervals);
   gantt(time,visible,building,unit);
   table('cancel',['Reloj','Jugador','Edificio','Hueco','Ítem afectado','Estado'],
     data.cancellations.filter(c => c.t_ms <= time && visible(c.player) &&
@@ -412,10 +450,10 @@ function update() {
     ]));
   // Sin mensajes de llegada de edad no hay forma de repartir el tiempo por edades.
   const reached = p => Object.keys(data.arrivals[p] ?? {}).length > 0;
-  table('idle',['Jugador','Edad','Producción','Investigación','Cola vacía','Desconocido','Ocioso estimado','Bloqueo'],
+  table('idle',['Jugador','Edad','Producción','Investigación','Cola vacía','Desconocido','Ocioso estimado'],
     data.idle.filter(r => visible(r.player) && (reached(r.player) || r.age === 'Dark Age')).map(r =>
       [r.player,reached(r.player) ? r.age : 'Toda la partida (sin llegadas de edad)',shown(r.production_s),shown(r.research_s),shown(r.empty_queue_s),shown(r.unknown_s),
-       shown(r.idle_s),shown(r.potentially_blocked_s)]));
+       shown(r.idle_s)]));
 }
 for (const id of ['time','player','building','unit']) get(id).addEventListener('input',update);
 update();
@@ -458,7 +496,8 @@ def main():
         initial, sync = initial_objects.read(args.recording), sync_samples.read(args.recording)
         commands = queue_commands.read(args.recording)
         baseline = game_state.build(replay, catalog, initial, sync)
-        state = game_state_v2.build(replay, catalog, initial, sync, commands=commands, civs=civs)
+        comparison = game_state_v2.build(replay, catalog, initial, sync, commands=commands, civs=civs)
+        state = game_state_v3.build(replay, catalog, initial, sync, commands=commands, civs=civs)
         cutoff = state["duration_ms"] if args.until is None else min(args.until, state["duration_ms"])
         reference = None
         if args.reference:
@@ -469,14 +508,15 @@ def main():
             ref = read_reference(args.reference, state["initial_max_id"]["value"])
             reference = {str(p): groups for p, groups in ref.unit_times.items()}
         if json_path:
-            report = dict(state, inspection=game_state_v2.state_at(state, cutoff), idle_tc=game_state_v2.tc_idle(state),
-                          baseline=dict(algorithm=baseline["algorithm"], production=baseline["production"]))
+            report = dict(state, inspection=game_state_v3.state_at(state, cutoff), idle_tc=game_state_v2.tc_idle(state),
+                          baseline=dict(algorithm=baseline["algorithm"], production=baseline["production"]),
+                          comparison=dict(algorithm=comparison["algorithm"], production=comparison["production"]))
             if reference is not None:
                 report["reference_unit_creation_ms"] = reference
             write_new(json_path, json.dumps(report, ensure_ascii=False, allow_nan=False, indent=2) + "\n")
         if html_path:
-            write_new(html_path, render_html(state, cutoff, reference, baseline))
-        print(render_text(state, cutoff, reference, baseline))
+            write_new(html_path, render_html(state, cutoff, reference, baseline, comparison))
+        print(render_text(state, cutoff, reference, baseline, comparison))
     except OSError:
         parser.exit(1, "No se pudo leer una entrada o crear la salida. Comprueba que la salida no exista.\n")
     except (ValueError, KeyError) as error:

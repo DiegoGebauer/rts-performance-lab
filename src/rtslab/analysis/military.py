@@ -13,6 +13,7 @@ VILLAGER_ACTIONS = {"BUILD", "WALL", "REPAIR"}
 BUILDING_ACTIONS = {"DE_QUEUE", "RESEARCH", "GATHER_POINT", "BUY", "SELL", "BACK_TO_WORK", "DELETE"}
 GATHER_TARGETS = {"wood", "gold", "stone", "berries"}
 EXCLUDED = {"villager", "building", "animal"}
+GATHER_RULE = "order_on_initial_resource"
 SCOUT_IDS = {448, 751, 1755}  # Scout Cavalry, Eagle Scout, Camel Scout.
 GROUP_GAP_MS = 120_000
 GROUP_SIMILARITY = 0.5
@@ -41,12 +42,19 @@ def _value(value, rule, evidence="reconstructed", **extra):
     return dict(value=value, rule=rule, evidence=evidence, **extra)
 
 
-def _class_rule(row, initial):
+def _class_rule(row, initial, rules):
     action = row["action"]
+    if rules == 2 and action == "BUILD":
+        building = row.get("building_id")
+        if building == 199:
+            return "fishing_ship", "build_fish_trap"
+        if building in {598, 1665}:
+            return None
     if action in VILLAGER_ACTIONS:
         return "villager", "selected_in_" + action.lower()
-    if action == "ORDER" and initial.get(row.get("target_id"), {}).get("category") in GATHER_TARGETS:
-        return "villager", "order_on_initial_resource"
+    target = initial.get(row.get("target_id"), {})
+    if action == "ORDER" and not target.get("off_map") and target.get("category") in GATHER_TARGETS:
+        return "villager", GATHER_RULE
     if action in BUILDING_ACTIONS or (action == "SPECIAL" and row.get("order_id") == 4):
         return "building", "selected_in_" + action.lower()
     if action in MILITARY_ACTIONS:
@@ -119,16 +127,22 @@ def _families(selected, entities, requests, initial, civs, catalog):
                                                 "reconstructed" if catalog is not None else "observed")
 
 
-def infer(events, commands, objects, catalog=None, *, players=(), reuse=True) -> dict:
+def infer(events, commands, objects, catalog=None, *, players=(), reuse=True, rules=1, until=None) -> dict:
     """Usa las selecciones de la partida completa; la familia se corta en la primera selección."""
     rows = aligned(events, commands, reuse=reuse)
     initial = {o["instance_id"]: o for o in objects}
     civs = {p["number"]: p.get("civ_id", p.get("civ")) for p in players}
+    moved = set()
+    if rules == 2:
+        full_rows = rows if reuse else aligned(events, commands)
+        moved = {ident for row in full_rows if row["action"] == "MOVE" for ident in row["ids"]}
+    if until is not None:
+        rows = [row for row in rows if row["t_ms"] <= until]
     selected: dict[int, Row] = {}
     owners: dict[int, set[int]] = defaultdict(set)
     classes: dict[int, dict[str, set[str]]] = defaultdict(lambda: defaultdict(set))
     for row in rows:
-        rule = _class_rule(row, initial)
+        rule = _class_rule(row, initial, rules)
         player = row["player"]
         if type(player) is not int or (civs and player not in civs):
             continue
@@ -137,7 +151,7 @@ def infer(events, commands, objects, catalog=None, *, players=(), reuse=True) ->
                 continue
             selected.setdefault(ident, row)
             owners[ident].add(player)
-            if rule:
+            if rule and (row["action"] != "DELETE" or ident not in moved):
                 kind, reason = rule
                 classes[ident][kind].add(reason)
     entities = {}
@@ -147,19 +161,23 @@ def infer(events, commands, objects, catalog=None, *, players=(), reuse=True) ->
         owner = (_value(None, "multiple_selecting_players", candidates=owner_ids) if len(owner_ids) > 1 else
                  _value(obj["owner"], "initial_header", "observed") if obj is not None else
                  _value(owner_ids[0], "selecting_player") if owner_ids else _value(None, "owner_unknown"))
-        rules = classes[ident]
+        evidence = classes[ident]
         kind = _initial_class(obj) if obj is not None else None
         if kind is not None:
-            rules[kind].add("initial_header")
-        if any(k in rules for k in EXCLUDED) and kind != "military":
-            rules.pop("military", None)
-        if len(rules) == 1:
-            label, reasons = next(iter(rules.items()))
+            evidence[kind].add("initial_header")
+        if rules == 2 and ("military" in evidence or "fishing_ship" in evidence):
+            if evidence.get("villager") == {GATHER_RULE}:
+                del evidence["villager"]
+        if any(k in evidence for k in EXCLUDED) or "fishing_ship" in evidence:
+            if kind != "military":
+                evidence.pop("military", None)
+        if len(evidence) == 1:
+            label, reasons = next(iter(evidence.items()))
             classification = _value(label, sorted(reasons)[0] if kind != label else "initial_header",
                                     "observed" if kind == label else "reconstructed", rules=sorted(reasons))
         else:
-            classification = _value("unknown", "class_conflict" if rules else "insufficient_class_evidence",
-                                    candidates={k: sorted(v) for k, v in sorted(rules.items())})
+            classification = _value("unknown", "class_conflict" if evidence else "insufficient_class_evidence",
+                                    candidates={k: sorted(v) for k, v in sorted(evidence.items())})
         first = selected.get(ident)
         entities[ident] = dict(id=ident, owner=owner, initial=obj is not None, **{"class": classification},
                                first_selection=None if first is None else first["t_ms"],
@@ -180,7 +198,7 @@ def groups(rows, entities, *, military_only=False) -> dict:
         if type(player) is not int or row.get("layout_mismatch"):
             continue
         ids = {i for i in row["ids"] if i in entities
-               and entities[i]["class"]["value"] not in EXCLUDED
+               and entities[i]["class"]["value"] not in EXCLUDED | {"fishing_ship"}
                and (not military_only or entities[i]["class"]["value"] == "military")}
         if not ids:
             continue

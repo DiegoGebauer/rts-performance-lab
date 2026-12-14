@@ -485,8 +485,8 @@ def _production_timeline(orders, bounds, players, maximum, catalog):
 
 def _production_snapshot(total, maximum, catalog):
     duration_reason = "catalog_unavailable" if catalog is None else "incomplete_queue_estimates"
-    bounds = {kind: _value(total[kind, "lower"], "corroborated") if maximum is not None
-              else _unknown("initial_objects_unavailable") for kind in ("units", "villagers")}
+    bounds = {kind: _value(total[kind, "lower"], "reconstructed", guaranteed=False) if maximum is not None
+              else _unknown("initial_objects_unavailable", guaranteed=False) for kind in ("units", "villagers")}
     unknown_type = total["unit", "unknown_type"]
     result = dict(lower_bound_units=bounds["units"], lower_bound_villagers=bounds["villagers"],
                   unknown_research_orders=_value(total["tech", "unknown_orders"], "reconstructed"),
@@ -517,7 +517,8 @@ def _production_snapshot(total, maximum, catalog):
             ordered=_unknown(incomplete) if incomplete else _value(ordered, "observed"),
             simulated=simulated_value, estimated=estimate, baseline_no_queue=baseline,
             unknown_orders=_value(unknown, "reconstructed"),
-            lower_bound=bounds["villagers"] if group == "villager" else _unknown("trained_unit_type_unresolved"))
+            lower_bound=bounds["villagers"] if group == "villager" else
+            _unknown("trained_unit_type_unresolved", guaranteed=False))
     return result
 
 

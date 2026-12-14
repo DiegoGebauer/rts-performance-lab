@@ -1,8 +1,9 @@
 """Casos sintéticos del lector, el contrato táctico y su validación."""
 
+from contextlib import redirect_stdout
 from copy import deepcopy
 from importlib.util import find_spec
-from io import BytesIO
+from io import BytesIO, StringIO
 import json
 from pathlib import Path
 from struct import pack, pack_into
@@ -15,7 +16,7 @@ from zipfile import ZipFile
 from mgz.fast.enums import Action, Operation
 
 from rtslab.analysis import military, tactical, tactical_review
-from rtslab.ingest import unit_commands
+from rtslab.ingest import queue_commands, unit_commands
 from rtslab.knowledge.catalog import Fact
 from scripts import p1_diagnose, tactical_report, validate_tactical_sage as sage
 
@@ -86,6 +87,30 @@ class CommandTest(unittest.TestCase):
         row = unit_commands.decode("UNGARRISON", packet(pack("<Iffi5xII", 2, 4, 5, 999, unit_commands.EMPTY_ID, 300)))
         assert row is not None
         self.assertEqual(row["ids"], [300])
+
+    def test_special_flag26_only_admits_measured_layouts(self):
+        def special(order, marker, slot=0, extend=1, flag=1, tail=b"\x01\x00"):
+            return packet(pack("<IiffIIBBB2sI", 1, 999, 4, 5, marker, slot, order, extend, flag, tail, 300))
+
+        for order, marker in ((5, 0xFFFFFFFF), (1, 100), (1, 0)):
+            for extend in (0, 1):
+                data = special(order, marker, extend=extend)
+                decoded = unit_commands.decode("SPECIAL", data)
+                assert decoded is not None
+                self.assertEqual({k: decoded[k] for k in ("target_id", "x", "y", "order_id", "extend", "ids", "flag26")},
+                                 dict(target_id=999, x=4, y=5, order_id=order, extend=extend, ids=[300], flag26=1))
+                self.assertEqual(queue_commands.decode("SPECIAL", data), dict(object_ids=[300]))
+        standard = unit_commands.decode("SPECIAL", special(4, 0xFFFFFFFF, slot=7, flag=0))
+        assert standard is not None
+        self.assertNotIn("flag26", standard)
+        for data in (special(4, 0xFFFFFFFF), special(8, 0xFFFFFFFF), special(1, 0xFFFFFFFF), special(1, 101),
+                     special(5, 100), special(5, 0), special(5, 0xFFFFFFFF, slot=1), special(1, 100, slot=1 << 24),
+                     special(5, 0xFFFFFFFF, extend=2), special(5, 0xFFFFFFFF, flag=2),
+                     special(5, 0xFFFFFFFF, tail=b"\0\0"), special(5, 0xFFFFFFFF, tail=b"\1\1"),
+                     special(1, 100, flag=0)):
+            with self.subTest(data=data.hex()):
+                self.assertIsNone(unit_commands.decode("SPECIAL", data))
+                self.assertIsNone(queue_commands.decode("SPECIAL", data))
 
     def test_malformed_values(self):
         self.assertIsNone(unit_commands.decode("MOVE", move(1)))
@@ -169,6 +194,42 @@ def build(rows, **kwargs):
 
 
 class MilitaryTest(unittest.TestCase):
+    def test_optional_rules_for_fishing_builders_and_resource_orders(self):
+        rows = [row("BUILD", 1, ids=(30,), building_id=199, point=(40, 50)),
+                row("BUILD", 2, ids=(31,), building_id=598, point=(41, 50)),
+                row("BUILD", 3, ids=(32,), building_id=1665, point=(42, 50)),
+                row("BUILD", 4, ids=(33,), building_id=70, point=(43, 50)),
+                row("ORDER", 5, ids=(30, 31, 34), target_id=23, point=(88, 90)),
+                row("STANCE", 6, ids=(30, 31, 33)),
+                row("MOVE", 7, ids=(30, 31), point=(50, 50)),
+                row("ORDER", 8, player=2, ids=(20,), target_id=30, point=(50, 50))]
+        baseline = build(rows)
+        self.assertEqual(baseline, build(rows, options=tactical.Options(entity_rules=1)))
+        report = build(rows, options=tactical.Options(entity_rules=2))
+        self.assertEqual([report["entities"][i]["class"]["value"] for i in range(30, 35)],
+                         ["fishing_ship", "military", "unknown", "villager", "villager"])
+        self.assertTrue(all(30 not in g["members"] for g in report["groups"]))
+        self.assertEqual(report["orders"][-1]["target_class"], "enemy_unknown")
+        self.assertEqual(report["entities"][30]["family"]["value"], None)
+        self.assertEqual(report["algorithm_version"], 3)
+        variant = report["variants"]["hostile_target/1"]
+        self.assertEqual(variant["options"]["entity_rules"], 2)
+        self.assertTrue(report["events"] and variant["events"])
+        self.assertTrue(all(e["algorithm_version"] == 3 for e in report["events"] + variant["events"]))
+        filtered = build(rows, options=tactical.Options(entity_rules=2, military_only=True))
+        self.assertEqual(filtered["variants"]["hostile_target/1"]["events"], variant["events"])
+
+    def test_delete_uses_moves_on_both_sides_of_the_command(self):
+        rows = [row("MOVE", 1, ids=(30,)), row("DELETE", 2, ids=(30, 31, 32)),
+                row("STANCE", 3, ids=(30, 31, 32)), dict(row("MOVE", 4, ids=(31,)), ids_source="reused")]
+        replay, commands = fixture(rows)
+        first = military.infer(replay["events"], commands, [], rules=1)["entities"]
+        second = military.infer(replay["events"], commands, [], rules=2)["entities"]
+        self.assertEqual([first[i]["class"]["value"] for i in range(30, 33)], ["building"] * 3)
+        self.assertEqual([second[i]["class"]["value"] for i in range(30, 33)], ["military", "military", "building"])
+        cutoff = build(rows, options=tactical.Options(entity_rules=2, reuse=False), until=3)
+        self.assertEqual(cutoff["entities"][31]["class"]["value"], "military")
+
     def test_attack_move_and_autoscout_classify_selected_ids(self):
         result = build([
             row("DE_ATTACK_MOVE", 100, ids=(11,), point=(88, 90)),
@@ -303,7 +364,7 @@ class TacticalTest(unittest.TestCase):
         self.assertNotIn("://", html)
         self.assertNotIn("PRIVATE_SENTINEL", html)
         self.assertNotIn("ACCOUNT_SENTINEL", html)
-        self.assertIn("señales no validadas", html)
+        self.assertIn("Sin validar para esta configuración", html)
         self.assertEqual(tactical.build(replay, commands, {})["state"], "unsupported")
         replay["meta"]["mode"] = "ranked_team"
         self.assertEqual(tactical.build(replay, commands, INITIAL)["reason"], "not_duel")
@@ -361,7 +422,8 @@ class TacticalTest(unittest.TestCase):
         variant = result["variants"]["hostile_target/1"]
         self.assertEqual(variant["status"], "frozen_unvalidated")
         self.assertEqual(variant["options"], dict(radius=10, gap_ms=30_000, distance=20, reuse=True,
-                                                 hostile_target=True, proximity=False, military_only=False))
+                                                 hostile_target=True, proximity=False, military_only=False,
+                                                 entity_rules=1))
         self.assertEqual(variant["comparison"], dict(baseline=3, variant=1, shared_orders=1,
                                                      baseline_only_orders=2, variant_only_orders=0))
         self.assertEqual([(e["type"], e["start_ms"], e["end_ms"], e["order_seqs"], e["validation"], e["supporting"])
@@ -378,13 +440,52 @@ class TacticalTest(unittest.TestCase):
         self.assertEqual(filtered["variants"]["hostile_target/1"]["events"][0]["order_seqs"], [1])
         self.assertIn("solo vigentes 2", tactical_report.summarize(result))
 
+    def test_contact_and_review_validation_matches_configuration(self):
+        replay, commands = fixture([row("ORDER", 100, ids=(10,), point=(90, 90), target_id=21)])
+        report = tactical.build(replay, commands, INITIAL)
+        contact, review = report["contact"], report["review"]
+        self.assertEqual(contact["event_ids"], [e["id"] for e in report["variants"][contact["signal"]]["events"]])
+        validation = dict(status="independent_sample", reference_build=175278,
+                          evaluated_configuration="tactical/2 + hostile_target/1")
+        self.assertEqual(contact["validation"], dict(validation, precision=0.92, recall=0.88))
+        self.assertEqual(review, dict(config="review/1", episodes="primary", suggestions=5, claim="review_suggestion",
+                                      validation=dict(validation, evaluated_configuration="tactical/2 + review/1",
+                                                      top5_damage_precision=0.89)))
+        scenarios: list[dict[str, Any]] = [dict(options=tactical.Options(entity_rules=2)), dict(options=tactical.Options(radius=11)),
+                                           dict(options=tactical.Options(reuse=False)), dict(until=100), dict(include_context=False)]
+        for flags in scenarios:
+            state = tactical.build(replay, commands, INITIAL, **flags)
+            self.assertTrue(all(state[k]["validation"]["status"] == "not_validated_for_this_configuration"
+                                for k in ("contact", "review")))
+        for build_id in (None, 175279):
+            other = dict(replay, meta=dict(replay["meta"], game_build=build_id))
+            state = tactical.build(other, commands, INITIAL)
+            for name in ("contact", "review"):
+                self.assertEqual(state[name]["validation"]["status"], "not_validated_for_this_configuration")
+            self.assertEqual(state["review_moments"], report["review_moments"])
+            self.assertEqual(state["events"], report["events"])
+
+    def test_cli_selects_the_entity_rules(self):
+        replay, commands = fixture([row("ORDER", 100, ids=(10,), point=(90, 90), target_id=21)])
+        for args, version in (([], 2), (["--algorithm", "3"], 3)):
+            output = StringIO()
+            with (patch("sys.argv", ["report", "synthetic", *args]),
+                  patch.object(tactical_report, "parse_replay", return_value=replay),
+                  patch.object(tactical_report.initial_objects, "read", return_value=INITIAL),
+                  patch.object(tactical_report.unit_commands, "read", return_value=commands),
+                  patch.object(tactical_report.threat, "load_table", return_value={}), redirect_stdout(output)):
+                tactical_report.main()
+            self.assertIn(f"algoritmo {version}", output.getvalue())
+
     def test_html_controls_and_data(self):
         report = build(self.orders, threat_table=self.table)
         html = tactical_report.render_html(report)
         for text in ('id="action"', 'id="unit-class"', 'id="contact"', 'id="wide-moments"',
                      '<option value="40000">', '<option value="8" selected>', 'Densidad de destinos ordenados.',
                      "Empezó antes y sigue en la ventana", "sin órdenes en la ventana",
-                     "IDs de la última orden visible", "Math.sqrt(counts.total / maximum)"):
+                     "IDs de la última orden visible", "Math.sqrt(counts.total / maximum)",
+                     "contact.value = data.contact.signal", "Proximidad y objetivo", "Sugerencias de revisión",
+                     "Más puntos (sin validar)"):
             self.assertIn(text, html)
         payload = json.loads(html.split('id="dataset">', 1)[1].split("</script>", 1)[0])
         self.assertTrue(payload["review_moments"])

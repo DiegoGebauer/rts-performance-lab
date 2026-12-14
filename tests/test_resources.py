@@ -12,18 +12,19 @@ from xml.etree.ElementTree import fromstring
 from zipfile import ZipFile
 import zlib
 
-from rtslab.analysis import resources, spatial
+from rtslab.analysis import exposure, resources, spatial, spatial_view, tactical
 from rtslab.ingest import initial_objects
 from scripts import spatial_report as report
 from scripts import validate_resources_sage as sage
 from tests.test_spatial import TC, build, player_record
+from tests.test_tactical import fixture, row
 
 MARKER = b"\x0b\x00\x03\x00\x00\x00\x02\x00\x00"
 END = b"\x00\x0b"
 CENTER = {1: (10, 20), 2: (100, 20)}
 
 
-def item(owner, class_id, object_id, instance_id, x, y=20):
+def item(owner, class_id, object_id, instance_id, x, y: float = 20):
     return pack("<BBH2x4s8xIxff", class_id, owner, object_id, b"\xff" * 4, instance_id, x, y)
 
 
@@ -52,6 +53,15 @@ def extract(*, gaia=None, first=None, last=None, **kwargs):
         return initial_objects.read(path)
 
 
+def extract_nomad():
+    return extract(
+        gaia=player_block(0, item(0, 10, 66, 50, 26), item(0, 30, 302, 51, 120),
+                          item(0, 70, 450, 999, 52, 124), item(0, 10, 66, 998, 124, 20),
+                          item(0, 70, 285, 997, 122, 20)),
+        first=player_block(1, item(1, 70, 83, 52, 10)),
+        last=player_block(2, item(2, 70, 293, 53, 100)))
+
+
 def obj(instance_id, category, x, y=0, *, object_id=66, owner=0, class_id=10):
     return dict(owner=owner, class_id=class_id, object_id=object_id, instance_id=instance_id,
                 x=x, y=y, category=category)
@@ -67,6 +77,8 @@ class ExtractorTests(unittest.TestCase):
         result = extract()
         self.assertEqual((result["status"], result["reason"], result["map_size"]), ("ok", None, 120))
         self.assertEqual(result["validation"], "sage_67_2")
+        self.assertEqual(result["start"], "town_center")
+        self.assertTrue(all("off_map" not in o for o in result["objects"]))
         self.assertEqual(initial_objects.town_centers(result["objects"]), CENTER)
         self.assertEqual([o["instance_id"] for o in result["objects"]], [50, 51, 52, 53])
         self.assertEqual(result["diagnostics"]["markers_found"], [0, 1, 2])
@@ -80,8 +92,12 @@ class ExtractorTests(unittest.TestCase):
         for case, kwargs in (
             ("missing_map_size", dict(dimensions=())),
             ("ambiguous_map_size", dict(dimensions=(120, 200))),
-            ("invalid_object_position", dict(gaia=player_block(0, item(0, 10, 66, 50, 121)))),
+            ("invalid_object_position", dict(gaia=player_block(0, item(0, 10, 66, 50, 124.01)))),
+            ("invalid_object_position", dict(gaia=player_block(0, item(0, 10, 66, 50, 20, 125)))),
+            ("invalid_object_position", dict(gaia=player_block(0, item(0, 10, 66, 50, -0.01)))),
             ("invalid_object_position", dict(gaia=player_block(0, item(0, 10, 66, 50, float("nan"))))),
+            ("invalid_object_position", dict(gaia=player_block(0, item(0, 10, 66, 50, 20, float("inf"))))),
+            ("invalid_object_position", dict(first=player_block(1, item(1, 80, 71, 52, 120.01)))),
             ("duplicate_instance_id", dict(first=player_block(1, item(1, 80, 71, 50, 10)))),
             ("invalid_town_centers", dict(first=player_block(1, item(1, 70, 83, 52, 10)))),
             ("invalid_town_centers", dict(first=player_block(1, item(1, 80, 71, 52, 10), second_tc))),
@@ -96,6 +112,50 @@ class ExtractorTests(unittest.TestCase):
         self.assertEqual(extract(dimensions=(120, 120))["status"], "ok")
         self.assertEqual(extract(first=player_block(1, item(1, 80, 71, 52, 10), item(1, 80, 109, 61, 10)))["status"],
                          "ok")
+
+    def test_nomad_and_gaia_coordinate_margin(self):
+        result = extract_nomad()
+        self.assertEqual((result["status"], result["start"]), ("ok", "nomad"))
+        self.assertEqual(initial_objects.town_centers(result["objects"]), {})
+        self.assertEqual([o["instance_id"] for o in result["objects"] if o.get("off_map")], [999, 998, 997])
+        self.assertNotIn("off_map", next(o for o in result["objects"] if o["instance_id"] == 51))
+        villager = player_block(1, item(1, 70, 83, 52, 10))
+        for other in (player_block(2), player_block(2, item(2, 70, 448, 53, 100))):
+            rejected = extract(first=villager, last=other)
+            self.assertEqual(rejected["reason"], "invalid_town_centers")
+
+    def test_off_map_objects_are_filtered_in_nomad_consumers(self):
+        result = extract_nomad()
+        resource_map = resources.build(result["objects"], {}, [], players=(1, 2))
+        self.assertEqual([o["instance_id"] for o in resource_map["objects"]], [50, 51, 52, 53])
+        self.assertEqual([d["count"] for d in resource_map["deposits"]], [1, 1])
+        self.assertTrue(all(d["territory"] == "unknown" and d["base_distances"] == {1: None, 2: None}
+                            for d in resource_map["deposits"]))
+        unfiltered = dict(resource_map, objects=result["objects"])
+        index = exposure.InitialResources(unfiltered, {}, [1, 2])
+        self.assertEqual(set(index.members), {50, 51})
+
+        replay, commands = fixture([row("FORMATION", 1, ids=(60,)),
+                                    row("ORDER", 2, ids=(60,), point=(100, 20), target_id=53)])
+        tactics = tactical.build(replay, commands, dict(result, positions=CENTER))
+        self.assertEqual(tactics["state"], "ok")
+        self.assertEqual(tactics["orders"][0]["zone"], "unknown")
+        self.assertIsNone(tactics["orders"][0]["nearest_enemy_building"])
+        self.assertEqual(tactics["moments"][0]["zone"], "unknown")
+        self.assertEqual(tactics["orders"][0]["signals"], ["hostile_target"])
+        self.assertNotIn("fish", [o["category"] for o in tactics["resources"]])
+
+        replay["events"].append(dict(seq=3, t_ms=3, player=1, action="BUILD", p=dict(building_id=79, x=12, y=20)))
+        header = dict(status="ok", reason=None, validation="sage_67_2", save_version=67.2, positions=CENTER)
+        spatial_data = report.report_data(replay, header, result)
+        bases = spatial_data["analysis"]["bases"]["players"]
+        self.assertTrue(all(b["header"] is None and b["used"] is None for b in bases.values()))
+        phase = spatial_view.analyze(spatial_data, report.phase_orders(replay), None, {}, t_ms=100)
+        self.assertIsNone(phase["rows"][0]["near_initial_own_tc"])
+        model = spatial_view.build(spatial_data, phase, None, label_building=str, t_ms=100)
+        self.assertEqual(model["bases"], [])
+        self.assertEqual({r[0] for r in model["resources"]}, {50, 51})
+        self.assertEqual(len(fromstring(report.render_svg(spatial_data)).findall("{*}rect")), 1)
 
     def test_categories_and_bounded_corruption(self):
         for class_id, object_id, kind in (

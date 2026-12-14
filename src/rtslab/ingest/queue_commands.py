@@ -10,6 +10,19 @@ from mgz.fast.enums import Action, Operation
 LAYOUTS = {"DE_QUEUE", "SPECIAL", "UNGARRISON"}
 
 
+def _valid_special(raw: bytes) -> bool:
+    # Byte 25: extend. El significado del byte 26 en la variante sigue sin determinarse.
+    if raw[25] > 1 or raw[27:29] != b"\x01\x00":
+        return False
+    marker = raw[16:20]
+    if raw[26] == 0:
+        return marker == b"\xff" * 4
+    if raw[26] != 1 or raw[20:24] != bytes(4):
+        return False
+    return ((raw[24] == 5 and marker == b"\xff" * 4) or
+            (raw[24] == 1 and marker in (b"\x64\x00\x00\x00", bytes(4))))
+
+
 def decode(action, data) -> dict[str, Any] | None:
     """Devuelve los campos validados, o None si la estructura no coincide."""
     if action not in LAYOUTS or len(data) < 3:
@@ -36,8 +49,7 @@ def decode(action, data) -> dict[str, Any] | None:
     ids = list(unpack_from(f"<{selected}I", raw, offset))
     result: dict[str, Any] = dict(object_ids=ids)
     if action == "SPECIAL":
-        # Byte 25: "extend" (orden encadenada). Coincide con la referencia SAGE en 935 de 935.
-        if raw[16:20] != b"\xff" * 4 or raw[25] > 1 or raw[26:29] != b"\0\1\0":
+        if not _valid_special(raw):
             return None
         if raw[24] == 4:
             slot, = unpack_from("<I", raw, 20)

@@ -161,13 +161,27 @@ def read(path, categories=None) -> dict:
         diagnostics["unknown_objects"] = dict(unknown.most_common(30))  # IDs del juego, para completar la tabla
 
     centers = {p: set() for p in players}
+    villagers = set()
+    positions_valid = True
     for obj in objects:
-        if obj["owner"] in centers and obj["class_id"] == 80 and obj["object_id"] in TC_IDS:
-            centers[obj["owner"]].add((obj["x"], obj["y"]))
+        owner = obj["owner"]
+        point = (obj["x"], obj["y"])
+        limit = size + 4 if owner == 0 else size
+        if not all(isfinite(axis) and 0 <= axis <= limit for axis in point):
+            positions_valid = False
+        elif max(point) > size:
+            obj["off_map"] = True
+        if owner in centers:
+            if obj["class_id"] == 80 and obj["object_id"] in TC_IDS:
+                centers[owner].add(point)
+            if obj["class_id"] == 70 and obj["category"] == "villager":
+                villagers.add(owner)
+    standard = all(len(points) == 1 for points in centers.values())
+    nomad = not any(centers.values()) and villagers == set(players)
     checks.update(
-        object_positions=all(isfinite(obj[axis]) and 0 <= obj[axis] <= size for obj in objects for axis in ("x", "y")),
+        object_positions=positions_valid,
         unique_instance_ids=len({obj["instance_id"] for obj in objects}) == len(objects),
-        town_centers=all(len(points) == 1 for points in centers.values()),
+        town_centers=standard or nomad,
         gaia_resources=any(obj["owner"] == 0 and obj["category"] in RESOURCE_CATEGORIES for obj in objects),
     )
     for check, reason in (("object_positions", "invalid_object_position"), ("unique_instance_ids", "duplicate_instance_id"),
@@ -175,5 +189,5 @@ def read(path, categories=None) -> dict:
         if not checks[check]:
             result["reason"] = reason
             return result
-    result.update(status="ok", reason=None, objects=objects)
+    result.update(status="ok", reason=None, objects=objects, start="nomad" if nomad else "town_center")
     return result

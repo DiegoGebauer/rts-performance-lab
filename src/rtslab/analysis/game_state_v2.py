@@ -110,7 +110,8 @@ def _producer_links(events, buildings, maximum, links, conflicts, producers):
             return unresolved
 
 
-def _reconcile_entities(events, initial, maximum, buildings, links, conflicts, unresolved, catalog, id_order_bound):
+def _reconcile_entities(events, initial, maximum, buildings, links, conflicts, unresolved, catalog, id_order_bound,
+                        bounds_rule):
     entities, _, functional, deleted = v1._entities(
         events, initial, maximum, links, conflicts, unresolved, catalog, True)
     by_id = {e["id"]: e for e in entities}
@@ -132,6 +133,10 @@ def _reconcile_entities(events, initial, maximum, buildings, links, conflicts, u
                 if event["action"] in {"BUILD", "WALL"}:
                     selected_villagers[ident].setdefault(event["player"], event["t_ms"])
 
+    if bounds_rule is not None:
+        bounds = bounds_rule(events, maximum, buildings, links, excluded, selected, by_id, id_order_bound)
+        return entities, bounds, functional, deleted
+
     bounds = defaultdict(lambda: defaultdict(list))
     anchors = sorted((ident, buildings[link["build_seq"]]["ordered"]["t_ms"]) for ident, link in links.items()
                      if buildings[link["build_seq"]]["building_id"] not in v1.TC_FAMILY)
@@ -149,7 +154,7 @@ def _reconcile_entities(events, initial, maximum, buildings, links, conflicts, u
                     bounds[player][label].append(min(time, bound))
                     if bound < time:
                         by_id[ident].setdefault("id_order_bounds", {}).setdefault(str(player), {})[label] = _value(
-                            bound, "corroborated", retrospective=True, first_selection_ms=time)
+                            bound, "reconstructed", guaranteed=False, retrospective=True, first_selection_ms=time)
     return entities, bounds, functional, deleted
 
 
@@ -568,7 +573,8 @@ def _capacity_changes(catalog, initial, initial_known, buildings, deleted, chang
                 changes[player][end]["capacity"] -= slots
 
 
-def _production(orders, sim, bounds, players, maximum, catalog, calibration, changes, id_order_bound, initial_known):
+def _production(orders, sim, bounds, maximum, catalog, calibration, changes, id_order_bound, capacity_reason,
+                reliability_horizon):
     for order in orders.values():
         player = order["attributed_player"]["value"]
         if player not in changes:
@@ -606,12 +612,25 @@ def _production(orders, sim, bounds, players, maximum, catalog, calibration, cha
             for kind, times in by_kind.items():
                 for time in times:
                     changes[player][time][kind, "lower"] += 1
+    if reliability_horizon is not None:
+        for cancellation in sim.cancelled:
+            player = cancellation["player"]
+            if cancellation["status"] == "no_pending_item" and player in changes:
+                changes[player][cancellation["t_ms"]]["unmatched_cancellations"] += 1
     for player, timeline in changes.items():
         total: Counter = Counter()
         timeline[0]
         for time in sorted(timeline):
             total.update(timeline[time])
             snapshot = v1._production_snapshot(total, maximum, catalog)
+            deductions = total["mule_carts", "lower"]
+            if deductions and maximum is not None:
+                snapshot["lower_bound_units"]["value"] = max(total["villagers", "lower"],
+                                                              total["units", "lower"] - deductions)
+            if reliability_horizon is not None:
+                snapshot["reliability"] = dict(horizon=reliability_horizon(time),
+                                               unknown_orders=snapshot["unknown_orders"]["value"],
+                                               unmatched_cancellations=total["unmatched_cancellations"])
             for label in ("lower_bound_units", "lower_bound_villagers"):
                 snapshot[label]["retrospective"] = True
                 snapshot[label]["uses_id_order"] = id_order_bound
@@ -629,12 +648,12 @@ def _production(orders, sim, bounds, players, maximum, catalog, calibration, cha
                 if calibration is not None and group in calibration:
                     alpha = calibration[group]
                     row["calibrated"] = (_value(lower + alpha * (simulated["value"] - lower), "estimated",
-                                                 alpha=alpha, lower_source="corroborated" if group == "villager"
+                                                 alpha=alpha, lower_source="reconstructed" if group == "villager"
                                                  else "nonnegative_count")
                                          if lower is not None and simulated["value"] is not None
                                          else _unknown("calibration_inputs_unavailable", alpha=alpha))
             slots = total["capacity"]
-            snapshot["population_capacity"] = (_unknown("initial_objects_unavailable") if not initial_known else
+            snapshot["population_capacity"] = (_unknown(capacity_reason) if capacity_reason else
                 _unknown("incomplete_capacity_estimates", estimated_known_slots=min(200, slots),
                          unresolved_buildings=total["unknown_capacity"]) if total["unknown_capacity"] and slots < 200
                 else _value(min(200, slots), "estimated"))
@@ -692,7 +711,7 @@ def _sync(sync):
 
 def _build(replay, catalog, initial, sync=None, *, commands=None, civs=None, duplicate_rule=False,
            id_order_bound=True, modifiers=True, dynamic_builders=False, calibration=None, cancellations=True,
-           exclude_effects=(), arrivals_override=None) -> Row:
+           exclude_effects=(), arrivals_override=None, bounds_rule=None, reliability_horizon=None) -> Row:
     if calibration is not None and any(group not in v1.GROUPS or type(alpha) not in (int, float)
                                        or not isfinite(alpha) for group, alpha in calibration.items()):
         raise ValueError("Calibración inválida.")
@@ -700,6 +719,7 @@ def _build(replay, catalog, initial, sync=None, *, commands=None, civs=None, dup
         calibration = {group: calibration[group] for group in v1.GROUPS if group in calibration}
     events, command_warning, mismatches = _event_rows(replay, commands)
     initial_known = initial is not None and initial.get("status") == "ok"
+    nomad = initial_known and initial is not None and initial.get("start") == "nomad"
     objects = initial["objects"] if initial is not None and initial_known else ()
     initial_rows: dict[int, Row] = {o["instance_id"]: o for o in objects if v1._instance(o["instance_id"])}
     maximum = max(initial_rows, default=None)
@@ -714,7 +734,7 @@ def _build(replay, catalog, initial, sync=None, *, commands=None, civs=None, dup
     unresolved = (_producer_links(events, buildings, maximum, links, conflicts, producers)
                   if maximum is not None else {})
     entities, bounds, functional, deleted = _reconcile_entities(
-        events, initial_rows, maximum, buildings, links, conflicts, unresolved, catalog, id_order_bound)
+        events, initial_rows, maximum, buildings, links, conflicts, unresolved, catalog, id_order_bound, bounds_rule)
     transitions: list[Row] = []
     _construction(events, buildings, links, functional, deleted, transitions, maximum, dynamic_builders, duration)
     owners: dict[int, int | None] = {i: entry.get("owner") for i, entry in initial_rows.items()}
@@ -743,7 +763,7 @@ def _build(replay, catalog, initial, sync=None, *, commands=None, civs=None, dup
         first = sim.first_order.get(ident)
         tc_player, tc_start = sim.tc_first.get(ident, (None, None))
         if tc_start is not None:
-            start = 0 if tc_start < 10_000 else tc_start
+            start = 0 if tc_start < 10_000 and not nomad else tc_start
         else:
             start = first if first is not None else functional[ident]["t_ms"]
         end = min(sim.deleted.get(ident, duration), duration)
@@ -752,7 +772,8 @@ def _build(replay, catalog, initial, sync=None, *, commands=None, civs=None, dup
                            first_villager_order_ms=tc_start, tc_player=tc_player,
                            start_ms=start, end_ms=end, jobs=sim.jobs[ident], periods=periods))
     changes = {p: defaultdict(Counter) for p in players}
-    _capacity_changes(catalog, initial_rows, initial_known, buildings, deleted, changes)
+    capacity_reason = "initial_tc_unavailable" if nomad else None if initial_known else "initial_objects_unavailable"
+    _capacity_changes(catalog, initial_rows, capacity_reason is None, buildings, deleted, changes)
     unknowns = dict(population_alive=_unknown("no_verified_losses"),
                     population_capacity=_unknown("capacity_is_per_player"),
                     population_blocked=_unknown("no_verified_population_or_capacity"),
@@ -784,8 +805,8 @@ def _build(replay, catalog, initial, sync=None, *, commands=None, civs=None, dup
                                if sim.applied[effect["id"]]],
         entities=entities, buildings=list(buildings.values()), orders=list(orders.values()),
         queues=queues, technologies=technologies, cancellations=sim.cancelled, free_units=sim.free,
-        production=list(_production(orders, sim, bounds, players, maximum, catalog, calibration, changes,
-                                    id_order_bound, initial_known)),
+        production=list(_production(orders, sim, bounds, maximum, catalog, calibration, changes,
+                                    id_order_bound, capacity_reason, reliability_horizon)),
         transitions=sorted(transitions, key=lambda row: row["t_ms"]), sync=_sync(sync),
         age_arrivals={str(p): {age: arrivals[p, age] for age in AGES if (p, age) in arrivals} for p in players})
 

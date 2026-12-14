@@ -1,7 +1,7 @@
 """Actividad táctica experimental a partir de destinos y objetivos ordenados."""
 
 from collections import Counter, defaultdict
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from math import dist, hypot, isfinite
 from typing import Any
 
@@ -13,6 +13,7 @@ from .tactical_review import windows
 
 SCHEMA = "tactical.experimental/1"
 ALGORITHM_VERSION = 2
+CONTACT_SIGNAL = "hostile_target/1"
 ACTIONS = {"MOVE", "ORDER", "PATROL", "DE_ATTACK_MOVE", "ATTACK_GROUND"}
 CONTACT = ("hostile_target", "near_enemy_building", "near_enemy_economy")
 FORTIFICATIONS = spatial.FORTIFICATIONS
@@ -38,11 +39,12 @@ class Options:
     hostile_target: bool = True
     proximity: bool = True
     military_only: bool = False
+    entity_rules: int = 1
 
 
 FROZEN_VARIANTS = {
-    "hostile_target/1": Options(radius=10, gap_ms=30_000, distance=20, reuse=True, hostile_target=True,
-                                proximity=False, military_only=False),
+    CONTACT_SIGNAL: Options(radius=10, gap_ms=30_000, distance=20, reuse=True, hostile_target=True,
+                            proximity=False, military_only=False),
 }
 PAIR_EVENT_TYPES = {"counter_activity", "target_shift", "multi_front"}
 
@@ -349,12 +351,12 @@ def _deduplicate(events, moments):
     return result
 
 
-def _variant_report(name, options, episodes, baseline):
+def _variant_report(name, options, episodes, baseline, version):
     events = []
     for ep in episodes:
         event = _event("contact_candidate", "order_pattern", ep, supporting=ep["supporting"],
                        id=f"{name}:{ep['id']}", **_episode_evidence(ep))
-        event["validation"] = "not_validated"
+        event.update(validation="not_validated", algorithm_version=version)
         events.append(event)
     baseline_orders, variant_orders = (
         {order["seq"] for ep in items for order in ep["rows"]} for items in (baseline, episodes))
@@ -495,7 +497,7 @@ def _moments(events, context, activities, bases, players) -> list[Row]:
                 or any(r.get("related_fortifications") for r in rows)):
             signals.add("new_fortification")
         point = group["point"]
-        zone = resources.territory({p: dist(point, bases[p]) for p in players}, players)
+        zone = resources.territory({p: spatial.distance(point, bases[p]) for p in players}, players)
         results.append(dict(id=f"moment-{i}", start_ms=group["start_ms"], end_ms=group["end_ms"], point=point,
                             players=participants, zone=zone, events=[r["id"] for r in rows],
                             signals=sorted(signals), score=sum(MOMENT_WEIGHTS[s] for s in sorted(signals)),
@@ -517,6 +519,7 @@ def build(replay: Row, commands: Row, initial: Row | None, catalog=None, *, opti
           threat_table=None, include_context=True) -> dict:
     """Contrato puro. reference_duel se reserva a una fuente independiente de participantes."""
     options = options or Options()
+    version = 3 if options.entity_rules == 2 else ALGORITHM_VERSION
     meta = replay["meta"]
     build_id = meta.get("game_build")
     if catalog is not None and (build_id is None or catalog.data.get("build") != build_id):
@@ -525,9 +528,15 @@ def build(replay: Row, commands: Row, initial: Row | None, catalog=None, *, opti
     duration = meta.get("duration_ms", max((e["t_ms"] for e in replay["events"]), default=0))
     if until is not None:
         duration = min(duration, until)
-    result: Row = dict(schema=SCHEMA, algorithm_version=ALGORITHM_VERSION, state="unsupported", reason="not_duel",
+    validation = dict(status="not_validated_for_this_configuration", reference_build=175278,
+                      evaluated_configuration="tactical/2 + hostile_target/1")
+    result: Row = dict(schema=SCHEMA, algorithm_version=version, state="unsupported", reason="not_duel",
                        options=asdict(options), duration_ms=duration, orders=[], episodes=[], events=[], moments=[],
                        review_options=asdict(tactical_review.OPTIONS), review_moments=[], variants={}, unit_names={},
+                       contact=dict(signal=CONTACT_SIGNAL, event_ids=[], validation=dict(validation, precision=0.92, recall=0.88)),
+                       review=dict(config="review/1", episodes="primary", suggestions=5, claim="review_suggestion",
+                                   validation=dict(validation, evaluated_configuration="tactical/2 + review/1",
+                                                   top5_damage_precision=0.89)),
                        players=[dict(number=p["number"], civilization=p.get("civ"))
                                 for p in sorted(replay["players"], key=lambda p: p["number"])],
                        game_build=build_id, catalog_id=catalog.id if catalog is not None else None)
@@ -536,6 +545,7 @@ def build(replay: Row, commands: Row, initial: Row | None, catalog=None, *, opti
     result["reason"] = "command_stream_unavailable"
     if commands.get("status") != "ok" or commands["actions"] != len(replay["events"]):
         return result
+    all_events, all_commands = replay["events"], commands
     if until is not None:
         events = [e for e in replay["events"] if e["t_ms"] <= until]
         selected = {e["seq"] for e in events}
@@ -546,7 +556,11 @@ def build(replay: Row, commands: Row, initial: Row | None, catalog=None, *, opti
                       chat=[(t, d) for t, d in replay.get("chat", ()) if t <= until])
     initial = initial or {}
     objects = initial.get("objects", []) if initial.get("status") == "ok" else []
-    inferred = military.infer(replay["events"], commands, objects, catalog, players=replay["players"], reuse=options.reuse)
+    # La exclusión de DELETE consulta MOVE en toda la partida aunque la vista tenga un corte.
+    entity_events, entity_commands = ((all_events, all_commands) if options.entity_rules == 2 else
+                                      (replay["events"], commands))
+    inferred = military.infer(entity_events, entity_commands, objects, catalog, players=replay["players"],
+                              reuse=options.reuse, rules=options.entity_rules, until=until)
     rows, entities = inferred["rows"], inferred["entities"]
     if not rows and any(not r.get("layout_mismatch") for r in commands["by_seq"].values()):
         return result
@@ -555,18 +569,22 @@ def build(replay: Row, commands: Row, initial: Row | None, catalog=None, *, opti
     rivals = dict(zip(players, reversed(players)))
     rows = [r for r in rows if r["player"] in rivals]
     inputs = _inputs(rows, rivals)
-    centers = town_centers(objects) or initial.get("positions", {})
+    nomad = initial.get("start") == "nomad"
+    centers = town_centers(objects) if nomad else town_centers(objects) or initial.get("positions", {})
     geometry: Row = spatial.analyze(inputs, players=players, duel=True, town_centers=centers)
     base_data: Row = geometry["bases"]
     base_rows: dict[int, Row] = base_data.get("players", {})
     if geometry["reason"] == "no_build_orders" and all(spatial.position(centers.get(p)) is not None for p in players):
         base_rows = {p: dict(header=centers[p], used=centers[p]) for p in players}
         base_data = dict(source="header", players=base_rows)
+    elif geometry["reason"] == "no_build_orders" and nomad:
+        base_rows = {p: dict(header=None, estimated=None, used=None) for p in players}
+        base_data = dict(source="unknown", players=base_rows)
     bases = {p: spatial.position(base_rows.get(p, {}).get("used")) for p in players}
     result["reason"] = "base_unknown"
-    if any(base is None for base in bases.values()):
+    if not nomad and any(base is None for base in bases.values()):
         return result
-    resource_map = resources.build(objects, bases, inputs, players=players,
+    resource_map = resources.build(objects, centers if nomad else bases, inputs, players=players,
                                    category_source=initial.get("category_source")) if objects else None
     deposits = (resource_map or {}).get("deposits", [])
     enemy_deposits = {p: list(_deposit_bounds(d for d in deposits if d["territory"] == side))
@@ -582,7 +600,7 @@ def build(replay: Row, commands: Row, initial: Row | None, catalog=None, *, opti
     events.extend(fort_events)
     events.sort(key=lambda e: (e["start_ms"], e["end_ms"], e["player"], e["type"]))
     for i, event in enumerate(events, 1):
-        event["id"] = f"event-{i}"
+        event.update(id=f"event-{i}", algorithm_version=version)
     context = (_production_context(replay, rows, initial, catalog, inferred["requests"])
                if catalog is not None and include_context else [])
     # Puntúa cambios de lo pedido y órdenes de quitar de la cola aun sin simulación.
@@ -600,18 +618,23 @@ def build(replay: Row, commands: Row, initial: Row | None, catalog=None, *, opti
     events = _deduplicate(events, moments)
     review = tactical_review.build(episodes, events, context, activity, LIMITATIONS)
     variants = {}
-    for name, variant in FROZEN_VARIANTS.items():
+    for name, frozen in FROZEN_VARIANTS.items():
+        variant = replace(frozen, entity_rules=options.entity_rules)
         variant_orders, variant_entities = orders, entities
         if (variant.reuse, variant.military_only) != (options.reuse, options.military_only):
-            source = military.infer(replay["events"], commands, objects, catalog, players=replay["players"],
-                                    reuse=variant.reuse)
+            source = military.infer(entity_events, entity_commands, objects, catalog, players=replay["players"],
+                                    reuse=variant.reuse, rules=variant.entity_rules, until=until)
             variant_rows = [r for r in source["rows"] if r["player"] in rivals]
             variant_entities = source["entities"]
             variant_groups = military.groups(variant_rows, variant_entities, military_only=variant.military_only)
             variant_orders = _orders(variant_rows, base_rows, objects, enemy_deposits, buildings, bases, rivals,
                                      variant_entities, variant_groups["by_seq"], variant)
         variant_episodes = _episode_rows(variant_orders, variant, bases, rivals, variant_entities)
-        variants[name] = _variant_report(name, variant, variant_episodes, episodes)
+        variants[name] = _variant_report(name, variant, variant_episodes, episodes, version)
+    result["contact"]["event_ids"] = [event["id"] for event in variants[CONTACT_SIGNAL]["events"]]
+    if build_id == 175278 and options == Options() and until is None and include_context:
+        for name in ("contact", "review"):
+            result[name]["validation"]["status"] = "independent_sample"
     families = {entity["family"]["value"] for entity in entities.values() if entity["family"]["value"] is not None}
     result.update(state="ok", reason=None, bases=base_data, map_size=initial.get("map_size"),
                   header_validated=meta.get("header_validated"), initial_validation=initial.get("validation"),
