@@ -268,7 +268,7 @@ El MAE de aldeanos **no superaba su criterio tal como se registró** (1,35; ped�
 | Validar S1 y Coach con partidas etiquetadas | Autorización de cada grabación |
 | E2 / E5: versionado y compatibilidad por build | Antes de R2a y de la beta |
 | R2a historial local | C2b.5 y E2 |
-| V-R2: fuentes online ([informe](../research/online_sources_vr2.md), 2026-12-14). Metadatos y enlaces de grabación disponibles; sin estado de partida ni permiso de producto. Nada integrado | Tu decisión sobre una descarga de prueba y sobre los cambios propuestos al roadmap |
+| V-R2: fuentes online ([informe](../research/online_sources_vr2.md), 2026-12-14). Metadatos y grabaciones disponibles; una descarga propia idéntica al archivo local y vinculada por identificador de 16 bytes. Sin estado de partida ni permiso de producto. Nada integrado | Tu decisión sobre el bloque R2a con identidad de partida y los cambios al roadmap (informe §12) |
 | R3 Coach v0 ampliado → R4 beta privada | Datos validados, privacidad y retención |
 | Efectos verificados por civ desde el DAT (`genieutils-py`) | Autorización de dependencia y de lectura de la instalación |
 | Aplicar bonificaciones a cálculos | Verificación una a una y un encargo nuevo |
