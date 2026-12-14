@@ -1,0 +1,280 @@
+from typing import Generic, Literal, Self, TypeVar
+
+from pydantic import model_validator
+
+from .schemas import ContractModel, Evidence
+
+Engine = Literal["spatial", "tactical", "production"]
+Start = Literal["town_center", "nomad"]
+Failure = Literal["engine_timeout", "engine_memory", "engine_output", "engine_error"]
+Unsupported = Literal["incomplete_match", "not_duel", "base_unknown", "command_stream_unavailable", "map_unavailable"]
+Reason = Failure | Unsupported | Literal["reupload_required", "engines_disabled"]
+ResultStatus = Literal["ok", "unsupported", "failed"]
+CapabilityState = Literal["enabled", "experimental", "gated"]
+Limitation = Literal[
+    "catalog_unavailable", "effective_range_unknown", "initial_resources_only", "terrain_unavailable",
+    "town_centers_unavailable", "constructions_unavailable", "ordered_destinations_only",
+    "entity_labels_reconstructed", "heuristic_association", "initial_objects_unavailable",
+    "initial_objects_unverified_save", "queue_commands_unavailable", "queue_action_count_mismatch",
+    "queue_layout_mismatch", "production_modifiers_verified_on_other_build", "retrospective_bounds",
+]
+Point = tuple[float, float]
+
+
+class EvidenceRow(ContractModel):
+    evidence: Evidence
+
+
+class EngineOrder(EvidenceRow):
+    seq: int
+    t_ms: int
+
+
+class MapTerrain(EvidenceRow):
+    dimension: int
+    terrain: list[int]
+    elevation: list[int]
+
+
+class MapTownCenter(EvidenceRow):
+    player: int
+    point: Point
+
+
+class MapConstruction(EngineOrder):
+    player: int
+    building_id: int | None
+    point: Point | None
+    end: Point | None
+
+
+class NominalRange(EvidenceRow):
+    range: float
+    min_range: float
+
+
+class MapFortification(EngineOrder):
+    player: int
+    building_id: int
+    point: Point | None
+    repeat_seqs: list[int]
+    nominal: NominalRange | None
+    effective_range: None = None
+
+
+class MapResource(EvidenceRow):
+    type: Literal["gold", "stone", "berries", "wood", "herdable", "huntable", "fish", "relic"]
+    point: Point
+    side: Literal["a", "b", "neutral"] | None
+    side_evidence: Literal["estimated", "unknown"]
+
+
+class MapData(ContractModel):
+    terrain: MapTerrain | None = None
+    town_centers: list[MapTownCenter] | None = None
+    constructions: list[MapConstruction] | None = None
+    fortifications: list[MapFortification] | None = None
+    initial_resources: list[MapResource] | None = None
+
+
+class TacticalDestination(EngineOrder):
+    player: int
+    action: Literal["MOVE", "ORDER", "PATROL", "DE_ATTACK_MOVE", "ATTACK_GROUND"]
+    point: Point | None
+    group: str
+
+
+class TacticalContact(EngineOrder):
+    id: str
+    type: Literal["contact_candidate"]
+    claim: Literal["order_pattern"]
+    player: int
+    start_ms: int
+    end_ms: int
+    point: Point
+    order_seqs: list[int]
+
+
+class TacticalSuggestion(EngineOrder):
+    id: str
+    rank: int
+    claim: Literal["review_suggestion"]
+    point: Point
+    players: list[int]
+    from_ms: int
+    to_ms: int
+    order_seqs: list[int]
+    reasons: list[Literal[
+        "first_identified_target", "new_target_category", "resumed_after_pause", "target_area_shift",
+        "group_joined", "approach_without_target", "rival_orders_nearby", "fortification_ordered",
+        "production_change_nearby",
+    ]]
+
+
+class TacticalGroupMember(EvidenceRow):
+    instance_id: int
+    selection_class: Literal["military"] | None
+    family_id: int | None
+    family_evidence: Evidence
+
+
+class TacticalGroup(EvidenceRow):
+    id: str
+    player: int
+    first_seq: int
+    first_ms: int
+    last_seq: int
+    last_ms: int
+    members: list[TacticalGroupMember]
+    last_members: list[int]
+
+
+class TacticalData(ContractModel):
+    destinations: list[TacticalDestination] | None = None
+    contact: list[TacticalContact] | None = None
+    review_suggestions: list[TacticalSuggestion] | None = None
+    groups: list[TacticalGroup] | None = None
+
+
+class ProducerOrder(EngineOrder):
+    kind: Literal["unit", "tech"]
+    id: int | None
+    ordered_id: int | None
+    amount: int | None
+
+
+class Producer(EvidenceRow):
+    instance_id: int
+    building_id: int | None
+    player: int | None
+    orders: list[ProducerOrder]
+
+
+class ProductionCount(EvidenceRow):
+    value: int | None
+
+
+class OrderedCounts(ContractModel):
+    ordered: ProductionCount
+    ordered_max: ProductionCount
+
+
+class OrderedPoint(ContractModel):
+    t_ms: int | float
+    villager: OrderedCounts
+    military: OrderedCounts
+
+
+class Reliability(ContractModel):
+    horizon: Literal["0-10", "10-20", "20+"]
+    unknown_orders: int
+    unmatched_cancellations: int
+
+
+class EstimatePoint(ContractModel):
+    t_ms: int | float
+    villager: ProductionCount
+    military: ProductionCount
+    reliability: Reliability
+
+
+class LowerBoundCount(ProductionCount):
+    guaranteed: Literal[False]
+
+
+class LowerBoundPoint(ContractModel):
+    t_ms: int | float
+    units: LowerBoundCount
+    villagers: LowerBoundCount
+
+
+class CapacityPoint(ProductionCount):
+    t_ms: int | float
+
+
+SeriesPoint = TypeVar("SeriesPoint", OrderedPoint, EstimatePoint, LowerBoundPoint, CapacityPoint)
+
+
+class ProductionSeries(ContractModel, Generic[SeriesPoint]):
+    player: int
+    points: list[SeriesPoint]
+
+
+class ProductionData(ContractModel):
+    producers: list[Producer] | None = None
+    ordered: list[ProductionSeries[OrderedPoint]] | None = None
+    estimates: list[ProductionSeries[EstimatePoint]] | None = None
+    lower_bounds: list[ProductionSeries[LowerBoundPoint]] | None = None
+    population_capacity: list[ProductionSeries[CapacityPoint]] | None = None
+
+
+Data = TypeVar("Data", MapData, TacticalData, ProductionData)
+EngineData = MapData | TacticalData | ProductionData
+
+
+class EngineRun(ContractModel, Generic[Data]):
+    status: Literal["ok", "unsupported"]
+    reason: Unsupported | None
+    catalog_id: str | None
+    start: Start | None
+    limitations: list[Limitation]
+    data: Data | None
+
+    @model_validator(mode="after")
+    def check_status(self) -> Self:
+        if self.status == "ok":
+            if self.data is None or self.reason is not None:
+                raise ValueError("Un motor calculado requiere una proyección.")
+        elif self.data is not None or self.reason is None:
+            raise ValueError("Un motor no soportado requiere un motivo.")
+        return self
+
+
+EngineOutput = EngineRun[MapData] | EngineRun[TacticalData] | EngineRun[ProductionData]
+ENGINE_OUTPUTS: dict[Engine, type[EngineOutput]] = {
+    "spatial": EngineRun[MapData],
+    "tactical": EngineRun[TacticalData],
+    "production": EngineRun[ProductionData],
+}
+
+
+CapabilityId = Literal[
+    "map.terrain", "map.town_centers", "map.constructions", "map.fortifications", "map.initial_resources",
+    "tactical.destinations", "tactical.contact", "tactical.review_suggestions", "tactical.groups",
+    "production.producers", "production.ordered", "production.estimates", "production.lower_bounds",
+    "production.population_capacity",
+]
+
+
+class EngineCapability(ContractModel):
+    id: CapabilityId
+    state: CapabilityState
+
+
+EngineLabel = TypeVar("EngineLabel", bound=Engine)
+
+
+class EngineResponse(ContractModel, Generic[EngineLabel, Data]):
+    engine: EngineLabel
+    engine_version: int
+    configuration: str
+    build: int | None
+    save_version: float | None
+    catalog_id: str | None
+    status: ResultStatus | Literal["not_computed", "gated"]
+    reason: Reason | None
+    capabilities: list[EngineCapability]
+    limitations: list[Limitation]
+    data: Data
+
+
+class MapResponse(EngineResponse[Literal["spatial"], MapData]):
+    pass
+
+
+class TacticalResponse(EngineResponse[Literal["tactical"], TacticalData]):
+    pass
+
+
+class ProductionResponse(EngineResponse[Literal["production"], ProductionData]):
+    pass

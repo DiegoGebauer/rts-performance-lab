@@ -257,6 +257,50 @@
         "title": "BuildPage",
         "type": "object"
       },
+      "CapacityPoint": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence": {
+            "enum": [
+              "observed",
+              "reconstructed",
+              "estimated",
+              "unknown"
+            ],
+            "title": "Evidence",
+            "type": "string"
+          },
+          "t_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "T Ms"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "evidence",
+          "value",
+          "t_ms"
+        ],
+        "title": "CapacityPoint",
+        "type": "object"
+      },
       "Comparison": {
         "additionalProperties": false,
         "properties": {
@@ -393,6 +437,46 @@
         "title": "Economy",
         "type": "object"
       },
+      "EngineCapability": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "enum": [
+              "map.terrain",
+              "map.town_centers",
+              "map.constructions",
+              "map.fortifications",
+              "map.initial_resources",
+              "tactical.destinations",
+              "tactical.contact",
+              "tactical.review_suggestions",
+              "tactical.groups",
+              "production.producers",
+              "production.ordered",
+              "production.estimates",
+              "production.lower_bounds",
+              "production.population_capacity"
+            ],
+            "title": "Id",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "enabled",
+              "experimental",
+              "gated"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "state"
+        ],
+        "title": "EngineCapability",
+        "type": "object"
+      },
       "Error": {
         "additionalProperties": false,
         "properties": {
@@ -437,6 +521,39 @@
           "error"
         ],
         "title": "ErrorResponse",
+        "type": "object"
+      },
+      "EstimatePoint": {
+        "additionalProperties": false,
+        "properties": {
+          "military": {
+            "$ref": "#/components/schemas/ProductionCount"
+          },
+          "reliability": {
+            "$ref": "#/components/schemas/Reliability"
+          },
+          "t_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "T Ms"
+          },
+          "villager": {
+            "$ref": "#/components/schemas/ProductionCount"
+          }
+        },
+        "required": [
+          "t_ms",
+          "villager",
+          "military",
+          "reliability"
+        ],
+        "title": "EstimatePoint",
         "type": "object"
       },
       "Header": {
@@ -1336,6 +1453,634 @@
         "title": "Limitation",
         "type": "object"
       },
+      "LowerBoundCount": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence": {
+            "enum": [
+              "observed",
+              "reconstructed",
+              "estimated",
+              "unknown"
+            ],
+            "title": "Evidence",
+            "type": "string"
+          },
+          "guaranteed": {
+            "const": false,
+            "title": "Guaranteed",
+            "type": "boolean"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "evidence",
+          "value",
+          "guaranteed"
+        ],
+        "title": "LowerBoundCount",
+        "type": "object"
+      },
+      "LowerBoundPoint": {
+        "additionalProperties": false,
+        "properties": {
+          "t_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "T Ms"
+          },
+          "units": {
+            "$ref": "#/components/schemas/LowerBoundCount"
+          },
+          "villagers": {
+            "$ref": "#/components/schemas/LowerBoundCount"
+          }
+        },
+        "required": [
+          "t_ms",
+          "units",
+          "villagers"
+        ],
+        "title": "LowerBoundPoint",
+        "type": "object"
+      },
+      "MapConstruction": {
+        "additionalProperties": false,
+        "properties": {
+          "building_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Building Id"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "evidence": {
+            "enum": [
+              "observed",
+              "reconstructed",
+              "estimated",
+              "unknown"
+            ],
+            "title": "Evidence",
+            "type": "string"
+          },
+          "player": {
+            "title": "Player",
+            "type": "integer"
+          },
+          "point": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Point"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "t_ms": {
+            "title": "T Ms",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "evidence",
+          "seq",
+          "t_ms",
+          "player",
+          "building_id",
+          "point",
+          "end"
+        ],
+        "title": "MapConstruction",
+        "type": "object"
+      },
+      "MapData": {
+        "additionalProperties": false,
+        "properties": {
+          "constructions": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MapConstruction"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Constructions"
+          },
+          "fortifications": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MapFortification"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fortifications"
+          },
+          "initial_resources": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MapResource"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Initial Resources"
+          },
+          "terrain": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MapTerrain"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "town_centers": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MapTownCenter"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Town Centers"
+          }
+        },
+        "title": "MapData",
+        "type": "object"
+      },
+      "MapFortification": {
+        "additionalProperties": false,
+        "properties": {
+          "building_id": {
+            "title": "Building Id",
+            "type": "integer"
+          },
+          "effective_range": {
+            "title": "Effective Range",
+            "type": "null"
+          },
+          "evidence": {
+            "enum": [
+              "observed",
+              "reconstructed",
+              "estimated",
+              "unknown"
+            ],
+            "title": "Evidence",
+            "type": "string"
+          },
+          "nominal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NominalRange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "player": {
+            "title": "Player",
+            "type": "integer"
+          },
+          "point": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Point"
+          },
+          "repeat_seqs": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Repeat Seqs",
+            "type": "array"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "t_ms": {
+            "title": "T Ms",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "evidence",
+          "seq",
+          "t_ms",
+          "player",
+          "building_id",
+          "point",
+          "repeat_seqs",
+          "nominal"
+        ],
+        "title": "MapFortification",
+        "type": "object"
+      },
+      "MapResource": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence": {
+            "enum": [
+              "observed",
+              "reconstructed",
+              "estimated",
+              "unknown"
+            ],
+            "title": "Evidence",
+            "type": "string"
+          },
+          "point": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Point",
+            "type": "array"
+          },
+          "side": {
+            "anyOf": [
+              {
+                "enum": [
+                  "a",
+                  "b",
+                  "neutral"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Side"
+          },
+          "side_evidence": {
+            "enum": [
+              "estimated",
+              "unknown"
+            ],
+            "title": "Side Evidence",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "gold",
+              "stone",
+              "berries",
+              "wood",
+              "herdable",
+              "huntable",
+              "fish",
+              "relic"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "evidence",
+          "type",
+          "point",
+          "side",
+          "side_evidence"
+        ],
+        "title": "MapResource",
+        "type": "object"
+      },
+      "MapResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "build": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Build"
+          },
+          "capabilities": {
+            "items": {
+              "$ref": "#/components/schemas/EngineCapability"
+            },
+            "title": "Capabilities",
+            "type": "array"
+          },
+          "catalog_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Catalog Id"
+          },
+          "configuration": {
+            "title": "Configuration",
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/MapData"
+          },
+          "engine": {
+            "const": "spatial",
+            "title": "Engine",
+            "type": "string"
+          },
+          "engine_version": {
+            "title": "Engine Version",
+            "type": "integer"
+          },
+          "limitations": {
+            "items": {
+              "enum": [
+                "catalog_unavailable",
+                "effective_range_unknown",
+                "initial_resources_only",
+                "terrain_unavailable",
+                "town_centers_unavailable",
+                "constructions_unavailable",
+                "ordered_destinations_only",
+                "entity_labels_reconstructed",
+                "heuristic_association",
+                "initial_objects_unavailable",
+                "initial_objects_unverified_save",
+                "queue_commands_unavailable",
+                "queue_action_count_mismatch",
+                "queue_layout_mismatch",
+                "production_modifiers_verified_on_other_build",
+                "retrospective_bounds"
+              ],
+              "type": "string"
+            },
+            "title": "Limitations",
+            "type": "array"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "engine_timeout",
+                  "engine_memory",
+                  "engine_output",
+                  "engine_error"
+                ],
+                "type": "string"
+              },
+              {
+                "enum": [
+                  "incomplete_match",
+                  "not_duel",
+                  "base_unknown",
+                  "command_stream_unavailable",
+                  "map_unavailable"
+                ],
+                "type": "string"
+              },
+              {
+                "enum": [
+                  "reupload_required",
+                  "engines_disabled"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "save_version": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Save Version"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ok",
+                  "unsupported",
+                  "failed"
+                ],
+                "type": "string"
+              },
+              {
+                "enum": [
+                  "not_computed",
+                  "gated"
+                ],
+                "type": "string"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "required": [
+          "engine",
+          "engine_version",
+          "configuration",
+          "build",
+          "save_version",
+          "catalog_id",
+          "status",
+          "reason",
+          "capabilities",
+          "limitations",
+          "data"
+        ],
+        "title": "MapResponse",
+        "type": "object"
+      },
+      "MapTerrain": {
+        "additionalProperties": false,
+        "properties": {
+          "dimension": {
+            "title": "Dimension",
+            "type": "integer"
+          },
+          "elevation": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Elevation",
+            "type": "array"
+          },
+          "evidence": {
+            "enum": [
+              "observed",
+              "reconstructed",
+              "estimated",
+              "unknown"
+            ],
+            "title": "Evidence",
+            "type": "string"
+          },
+          "terrain": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Terrain",
+            "type": "array"
+          }
+        },
+        "required": [
+          "evidence",
+          "dimension",
+          "terrain",
+          "elevation"
+        ],
+        "title": "MapTerrain",
+        "type": "object"
+      },
+      "MapTownCenter": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence": {
+            "enum": [
+              "observed",
+              "reconstructed",
+              "estimated",
+              "unknown"
+            ],
+            "title": "Evidence",
+            "type": "string"
+          },
+          "player": {
+            "title": "Player",
+            "type": "integer"
+          },
+          "point": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Point",
+            "type": "array"
+          }
+        },
+        "required": [
+          "evidence",
+          "player",
+          "point"
+        ],
+        "title": "MapTownCenter",
+        "type": "object"
+      },
       "Market": {
         "additionalProperties": false,
         "properties": {
@@ -1756,6 +2501,82 @@
         "title": "MinuteCommands",
         "type": "object"
       },
+      "NominalRange": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence": {
+            "enum": [
+              "observed",
+              "reconstructed",
+              "estimated",
+              "unknown"
+            ],
+            "title": "Evidence",
+            "type": "string"
+          },
+          "min_range": {
+            "title": "Min Range",
+            "type": "number"
+          },
+          "range": {
+            "title": "Range",
+            "type": "number"
+          }
+        },
+        "required": [
+          "evidence",
+          "range",
+          "min_range"
+        ],
+        "title": "NominalRange",
+        "type": "object"
+      },
+      "OrderedCounts": {
+        "additionalProperties": false,
+        "properties": {
+          "ordered": {
+            "$ref": "#/components/schemas/ProductionCount"
+          },
+          "ordered_max": {
+            "$ref": "#/components/schemas/ProductionCount"
+          }
+        },
+        "required": [
+          "ordered",
+          "ordered_max"
+        ],
+        "title": "OrderedCounts",
+        "type": "object"
+      },
+      "OrderedPoint": {
+        "additionalProperties": false,
+        "properties": {
+          "military": {
+            "$ref": "#/components/schemas/OrderedCounts"
+          },
+          "t_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "T Ms"
+          },
+          "villager": {
+            "$ref": "#/components/schemas/OrderedCounts"
+          }
+        },
+        "required": [
+          "t_ms",
+          "villager",
+          "military"
+        ],
+        "title": "OrderedPoint",
+        "type": "object"
+      },
       "OrdersPoint": {
         "additionalProperties": false,
         "properties": {
@@ -1881,6 +2702,138 @@
         "title": "PlayerMetric",
         "type": "object"
       },
+      "Producer": {
+        "additionalProperties": false,
+        "properties": {
+          "building_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Building Id"
+          },
+          "evidence": {
+            "enum": [
+              "observed",
+              "reconstructed",
+              "estimated",
+              "unknown"
+            ],
+            "title": "Evidence",
+            "type": "string"
+          },
+          "instance_id": {
+            "title": "Instance Id",
+            "type": "integer"
+          },
+          "orders": {
+            "items": {
+              "$ref": "#/components/schemas/ProducerOrder"
+            },
+            "title": "Orders",
+            "type": "array"
+          },
+          "player": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Player"
+          }
+        },
+        "required": [
+          "evidence",
+          "instance_id",
+          "building_id",
+          "player",
+          "orders"
+        ],
+        "title": "Producer",
+        "type": "object"
+      },
+      "ProducerOrder": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "evidence": {
+            "enum": [
+              "observed",
+              "reconstructed",
+              "estimated",
+              "unknown"
+            ],
+            "title": "Evidence",
+            "type": "string"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "kind": {
+            "enum": [
+              "unit",
+              "tech"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "ordered_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ordered Id"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "t_ms": {
+            "title": "T Ms",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "evidence",
+          "seq",
+          "t_ms",
+          "kind",
+          "id",
+          "ordered_id",
+          "amount"
+        ],
+        "title": "ProducerOrder",
+        "type": "object"
+      },
       "Production": {
         "additionalProperties": false,
         "properties": {
@@ -1916,6 +2869,358 @@
           "by_age"
         ],
         "title": "Production",
+        "type": "object"
+      },
+      "ProductionCount": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence": {
+            "enum": [
+              "observed",
+              "reconstructed",
+              "estimated",
+              "unknown"
+            ],
+            "title": "Evidence",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "evidence",
+          "value"
+        ],
+        "title": "ProductionCount",
+        "type": "object"
+      },
+      "ProductionData": {
+        "additionalProperties": false,
+        "properties": {
+          "estimates": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ProductionSeries_EstimatePoint_"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimates"
+          },
+          "lower_bounds": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ProductionSeries_LowerBoundPoint_"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lower Bounds"
+          },
+          "ordered": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ProductionSeries_OrderedPoint_"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ordered"
+          },
+          "population_capacity": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ProductionSeries_CapacityPoint_"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Population Capacity"
+          },
+          "producers": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Producer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Producers"
+          }
+        },
+        "title": "ProductionData",
+        "type": "object"
+      },
+      "ProductionResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "build": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Build"
+          },
+          "capabilities": {
+            "items": {
+              "$ref": "#/components/schemas/EngineCapability"
+            },
+            "title": "Capabilities",
+            "type": "array"
+          },
+          "catalog_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Catalog Id"
+          },
+          "configuration": {
+            "title": "Configuration",
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ProductionData"
+          },
+          "engine": {
+            "const": "production",
+            "title": "Engine",
+            "type": "string"
+          },
+          "engine_version": {
+            "title": "Engine Version",
+            "type": "integer"
+          },
+          "limitations": {
+            "items": {
+              "enum": [
+                "catalog_unavailable",
+                "effective_range_unknown",
+                "initial_resources_only",
+                "terrain_unavailable",
+                "town_centers_unavailable",
+                "constructions_unavailable",
+                "ordered_destinations_only",
+                "entity_labels_reconstructed",
+                "heuristic_association",
+                "initial_objects_unavailable",
+                "initial_objects_unverified_save",
+                "queue_commands_unavailable",
+                "queue_action_count_mismatch",
+                "queue_layout_mismatch",
+                "production_modifiers_verified_on_other_build",
+                "retrospective_bounds"
+              ],
+              "type": "string"
+            },
+            "title": "Limitations",
+            "type": "array"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "engine_timeout",
+                  "engine_memory",
+                  "engine_output",
+                  "engine_error"
+                ],
+                "type": "string"
+              },
+              {
+                "enum": [
+                  "incomplete_match",
+                  "not_duel",
+                  "base_unknown",
+                  "command_stream_unavailable",
+                  "map_unavailable"
+                ],
+                "type": "string"
+              },
+              {
+                "enum": [
+                  "reupload_required",
+                  "engines_disabled"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "save_version": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Save Version"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ok",
+                  "unsupported",
+                  "failed"
+                ],
+                "type": "string"
+              },
+              {
+                "enum": [
+                  "not_computed",
+                  "gated"
+                ],
+                "type": "string"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "required": [
+          "engine",
+          "engine_version",
+          "configuration",
+          "build",
+          "save_version",
+          "catalog_id",
+          "status",
+          "reason",
+          "capabilities",
+          "limitations",
+          "data"
+        ],
+        "title": "ProductionResponse",
+        "type": "object"
+      },
+      "ProductionSeries_CapacityPoint_": {
+        "additionalProperties": false,
+        "properties": {
+          "player": {
+            "title": "Player",
+            "type": "integer"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/CapacityPoint"
+            },
+            "title": "Points",
+            "type": "array"
+          }
+        },
+        "required": [
+          "player",
+          "points"
+        ],
+        "title": "ProductionSeries[CapacityPoint]",
+        "type": "object"
+      },
+      "ProductionSeries_EstimatePoint_": {
+        "additionalProperties": false,
+        "properties": {
+          "player": {
+            "title": "Player",
+            "type": "integer"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/EstimatePoint"
+            },
+            "title": "Points",
+            "type": "array"
+          }
+        },
+        "required": [
+          "player",
+          "points"
+        ],
+        "title": "ProductionSeries[EstimatePoint]",
+        "type": "object"
+      },
+      "ProductionSeries_LowerBoundPoint_": {
+        "additionalProperties": false,
+        "properties": {
+          "player": {
+            "title": "Player",
+            "type": "integer"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/LowerBoundPoint"
+            },
+            "title": "Points",
+            "type": "array"
+          }
+        },
+        "required": [
+          "player",
+          "points"
+        ],
+        "title": "ProductionSeries[LowerBoundPoint]",
+        "type": "object"
+      },
+      "ProductionSeries_OrderedPoint_": {
+        "additionalProperties": false,
+        "properties": {
+          "player": {
+            "title": "Player",
+            "type": "integer"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/OrderedPoint"
+            },
+            "title": "Points",
+            "type": "array"
+          }
+        },
+        "required": [
+          "player",
+          "points"
+        ],
+        "title": "ProductionSeries[OrderedPoint]",
         "type": "object"
       },
       "Profile": {
@@ -2199,6 +3504,35 @@
           "evidence"
         ],
         "title": "ProgressionStep",
+        "type": "object"
+      },
+      "Reliability": {
+        "additionalProperties": false,
+        "properties": {
+          "horizon": {
+            "enum": [
+              "0-10",
+              "10-20",
+              "20+"
+            ],
+            "title": "Horizon",
+            "type": "string"
+          },
+          "unknown_orders": {
+            "title": "Unknown Orders",
+            "type": "integer"
+          },
+          "unmatched_cancellations": {
+            "title": "Unmatched Cancellations",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "horizon",
+          "unknown_orders",
+          "unmatched_cancellations"
+        ],
+        "title": "Reliability",
         "type": "object"
       },
       "RememberProfileInput": {
@@ -2938,6 +4272,616 @@
         "title": "Suppressed",
         "type": "object"
       },
+      "TacticalContact": {
+        "additionalProperties": false,
+        "properties": {
+          "claim": {
+            "const": "order_pattern",
+            "title": "Claim",
+            "type": "string"
+          },
+          "end_ms": {
+            "title": "End Ms",
+            "type": "integer"
+          },
+          "evidence": {
+            "enum": [
+              "observed",
+              "reconstructed",
+              "estimated",
+              "unknown"
+            ],
+            "title": "Evidence",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "order_seqs": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Order Seqs",
+            "type": "array"
+          },
+          "player": {
+            "title": "Player",
+            "type": "integer"
+          },
+          "point": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Point",
+            "type": "array"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "start_ms": {
+            "title": "Start Ms",
+            "type": "integer"
+          },
+          "t_ms": {
+            "title": "T Ms",
+            "type": "integer"
+          },
+          "type": {
+            "const": "contact_candidate",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "evidence",
+          "seq",
+          "t_ms",
+          "id",
+          "type",
+          "claim",
+          "player",
+          "start_ms",
+          "end_ms",
+          "point",
+          "order_seqs"
+        ],
+        "title": "TacticalContact",
+        "type": "object"
+      },
+      "TacticalData": {
+        "additionalProperties": false,
+        "properties": {
+          "contact": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TacticalContact"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact"
+          },
+          "destinations": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TacticalDestination"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destinations"
+          },
+          "groups": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TacticalGroup"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Groups"
+          },
+          "review_suggestions": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TacticalSuggestion"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Suggestions"
+          }
+        },
+        "title": "TacticalData",
+        "type": "object"
+      },
+      "TacticalDestination": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "MOVE",
+              "ORDER",
+              "PATROL",
+              "DE_ATTACK_MOVE",
+              "ATTACK_GROUND"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "evidence": {
+            "enum": [
+              "observed",
+              "reconstructed",
+              "estimated",
+              "unknown"
+            ],
+            "title": "Evidence",
+            "type": "string"
+          },
+          "group": {
+            "title": "Group",
+            "type": "string"
+          },
+          "player": {
+            "title": "Player",
+            "type": "integer"
+          },
+          "point": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Point"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "t_ms": {
+            "title": "T Ms",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "evidence",
+          "seq",
+          "t_ms",
+          "player",
+          "action",
+          "point",
+          "group"
+        ],
+        "title": "TacticalDestination",
+        "type": "object"
+      },
+      "TacticalGroup": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence": {
+            "enum": [
+              "observed",
+              "reconstructed",
+              "estimated",
+              "unknown"
+            ],
+            "title": "Evidence",
+            "type": "string"
+          },
+          "first_ms": {
+            "title": "First Ms",
+            "type": "integer"
+          },
+          "first_seq": {
+            "title": "First Seq",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "last_members": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Last Members",
+            "type": "array"
+          },
+          "last_ms": {
+            "title": "Last Ms",
+            "type": "integer"
+          },
+          "last_seq": {
+            "title": "Last Seq",
+            "type": "integer"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/TacticalGroupMember"
+            },
+            "title": "Members",
+            "type": "array"
+          },
+          "player": {
+            "title": "Player",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "evidence",
+          "id",
+          "player",
+          "first_seq",
+          "first_ms",
+          "last_seq",
+          "last_ms",
+          "members",
+          "last_members"
+        ],
+        "title": "TacticalGroup",
+        "type": "object"
+      },
+      "TacticalGroupMember": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence": {
+            "enum": [
+              "observed",
+              "reconstructed",
+              "estimated",
+              "unknown"
+            ],
+            "title": "Evidence",
+            "type": "string"
+          },
+          "family_evidence": {
+            "enum": [
+              "observed",
+              "reconstructed",
+              "estimated",
+              "unknown"
+            ],
+            "title": "Family Evidence",
+            "type": "string"
+          },
+          "family_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Family Id"
+          },
+          "instance_id": {
+            "title": "Instance Id",
+            "type": "integer"
+          },
+          "selection_class": {
+            "anyOf": [
+              {
+                "const": "military",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selection Class"
+          }
+        },
+        "required": [
+          "evidence",
+          "instance_id",
+          "selection_class",
+          "family_id",
+          "family_evidence"
+        ],
+        "title": "TacticalGroupMember",
+        "type": "object"
+      },
+      "TacticalResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "build": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Build"
+          },
+          "capabilities": {
+            "items": {
+              "$ref": "#/components/schemas/EngineCapability"
+            },
+            "title": "Capabilities",
+            "type": "array"
+          },
+          "catalog_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Catalog Id"
+          },
+          "configuration": {
+            "title": "Configuration",
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/TacticalData"
+          },
+          "engine": {
+            "const": "tactical",
+            "title": "Engine",
+            "type": "string"
+          },
+          "engine_version": {
+            "title": "Engine Version",
+            "type": "integer"
+          },
+          "limitations": {
+            "items": {
+              "enum": [
+                "catalog_unavailable",
+                "effective_range_unknown",
+                "initial_resources_only",
+                "terrain_unavailable",
+                "town_centers_unavailable",
+                "constructions_unavailable",
+                "ordered_destinations_only",
+                "entity_labels_reconstructed",
+                "heuristic_association",
+                "initial_objects_unavailable",
+                "initial_objects_unverified_save",
+                "queue_commands_unavailable",
+                "queue_action_count_mismatch",
+                "queue_layout_mismatch",
+                "production_modifiers_verified_on_other_build",
+                "retrospective_bounds"
+              ],
+              "type": "string"
+            },
+            "title": "Limitations",
+            "type": "array"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "engine_timeout",
+                  "engine_memory",
+                  "engine_output",
+                  "engine_error"
+                ],
+                "type": "string"
+              },
+              {
+                "enum": [
+                  "incomplete_match",
+                  "not_duel",
+                  "base_unknown",
+                  "command_stream_unavailable",
+                  "map_unavailable"
+                ],
+                "type": "string"
+              },
+              {
+                "enum": [
+                  "reupload_required",
+                  "engines_disabled"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "save_version": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Save Version"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ok",
+                  "unsupported",
+                  "failed"
+                ],
+                "type": "string"
+              },
+              {
+                "enum": [
+                  "not_computed",
+                  "gated"
+                ],
+                "type": "string"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "required": [
+          "engine",
+          "engine_version",
+          "configuration",
+          "build",
+          "save_version",
+          "catalog_id",
+          "status",
+          "reason",
+          "capabilities",
+          "limitations",
+          "data"
+        ],
+        "title": "TacticalResponse",
+        "type": "object"
+      },
+      "TacticalSuggestion": {
+        "additionalProperties": false,
+        "properties": {
+          "claim": {
+            "const": "review_suggestion",
+            "title": "Claim",
+            "type": "string"
+          },
+          "evidence": {
+            "enum": [
+              "observed",
+              "reconstructed",
+              "estimated",
+              "unknown"
+            ],
+            "title": "Evidence",
+            "type": "string"
+          },
+          "from_ms": {
+            "title": "From Ms",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "order_seqs": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Order Seqs",
+            "type": "array"
+          },
+          "players": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Players",
+            "type": "array"
+          },
+          "point": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Point",
+            "type": "array"
+          },
+          "rank": {
+            "title": "Rank",
+            "type": "integer"
+          },
+          "reasons": {
+            "items": {
+              "enum": [
+                "first_identified_target",
+                "new_target_category",
+                "resumed_after_pause",
+                "target_area_shift",
+                "group_joined",
+                "approach_without_target",
+                "rival_orders_nearby",
+                "fortification_ordered",
+                "production_change_nearby"
+              ],
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "t_ms": {
+            "title": "T Ms",
+            "type": "integer"
+          },
+          "to_ms": {
+            "title": "To Ms",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "evidence",
+          "seq",
+          "t_ms",
+          "id",
+          "rank",
+          "claim",
+          "point",
+          "players",
+          "from_ms",
+          "to_ms",
+          "order_seqs",
+          "reasons"
+        ],
+        "title": "TacticalSuggestion",
+        "type": "object"
+      },
       "Technical": {
         "additionalProperties": false,
         "properties": {
@@ -3608,6 +5552,146 @@
         "summary": "Put Identity"
       }
     },
+    "/api/matches/{match_id}/map": {
+      "get": {
+        "operationId": "get_map_api_matches__match_id__map_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "match_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Match Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MapResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Get Map"
+      }
+    },
+    "/api/matches/{match_id}/production": {
+      "get": {
+        "operationId": "get_production_api_matches__match_id__production_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "match_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Match Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Get Production"
+      }
+    },
     "/api/matches/{match_id}/profile": {
       "put": {
         "operationId": "remember_profile_api_matches__match_id__profile_put",
@@ -3696,6 +5780,76 @@
           }
         },
         "summary": "Remember Profile"
+      }
+    },
+    "/api/matches/{match_id}/tactical": {
+      "get": {
+        "operationId": "get_tactical_api_matches__match_id__tactical_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "match_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Match Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TacticalResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Get Tactical"
       }
     },
     "/api/profile": {

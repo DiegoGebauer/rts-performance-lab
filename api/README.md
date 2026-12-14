@@ -41,6 +41,8 @@ grabación encola un análisis con la firma vigente. SQLite conserva los resulta
 - `identity_overrides(match_id, player)` guarda la selección manual.
 - `build_order(match_id, signature, position, player, row_json)` guarda las filas completas y ordenadas por instante.
 - `investment_orders(match_id, signature, position, player, row_json)` guarda las órdenes de unidad, tecnología y edificio. Se guardan en la transacción del análisis y se borran con la partida.
+- `engine_results(match_id, engine)` guarda una proyección JSON comprimida por motor, con su identidad
+  `(engine_version, configuration, payload_version)`. Se elimina al borrar la última versión de la partida.
 
 El Informe se calcula en cada lectura. Para comprobar las reglas del árbol, usa el catálogo de esquema 3 o
 superior de la misma build en `data/knowledge/`.
@@ -71,13 +73,39 @@ Las condiciones de `unavailable` y `no_catalog` siguen las de inversión. Un cat
 devuelve `no_catalog` con motivo `invalid`. Si el catálogo omite la civilización, su participante recibe
 `unknown_civ` y una lista de líneas vacía.
 
+### Motores de mapa, táctica y producción
+
+`GET /api/matches/{match_id}/map`, `/tactical` y `/production` sirven las proyecciones guardadas
+con evidencia y números de jugador. Las capacidades ocultas o sin datos aparecen como `null`.
+El mapa contiene terreno, centros urbanos iniciales, construcciones, fortificaciones y recursos iniciales.
+El alcance de fortificaciones es nominal. Tactical expone destinos de órdenes, contacto `hostile_target/1`,
+hasta cinco sugerencias `review/1` y grupos. Las series de producción usan los instantes de cambio del motor
+por jugador. Las cotas inferiores llevan `guaranteed: false`.
+
+Los motores se ejecutan por defecto. Con `RTSLAB_WEB_ENGINES=0` la subida vuelve a deduplicar solo
+por el análisis principal. Cada motor usa un subproceso sin red, con el límite de memoria del análisis y
+un timeout propio de 30 s (`RTSLAB_WEB_ENGINE_TIMEOUT_S`). La API confirma primero el análisis principal,
+finaliza el trabajo después de los motores y elimina el archivo temporal. Cada proyección tiene un tope
+de 8 MiB sin comprimir y usa el catálogo de producto de esquema 4 cuando coincide con el build de la
+grabación. Una grabación incompleta queda en `unsupported` con motivo `incomplete_match`.
+
+La publicación requiere evidencia independiente y las comprobaciones registradas para el build y la
+versión de guardado. El registro empieza vacío. Con `RTSLAB_WEB_EXPERIMENTAL=1` las capacidades pendientes
+se pueden consultar como `experimental`. El servidor aplica este filtro al leer.
+
+Una proyección ausente u obsoleta devuelve `not_computed`. Reenviar la grabación recalcula únicamente
+los motores ausentes, obsoletos o con `failed` si el análisis principal sigue vigente. Un resultado
+`unsupported` se reutiliza mientras conserve su identidad. Los motores registran los fallos como
+`engine_timeout`, `engine_memory`, `engine_output` o `engine_error`.
+
 `GET /api/icons/status` comunica la disponibilidad y la atribución. `GET /api/icons/{category}?name=…`
 sirve PNG, WebP o JPEG del directorio local `RTSLAB_ASSETS_DIR` o `assets_dir`, hasta 300 KB. Ambos endpoints
 aceptan únicamente conexiones de loopback.
 
 La cabecera descomprimida tiene un límite de 64 MiB por defecto (`RTSLAB_WEB_MAX_HEADER_INFLATED_BYTES`).
 A partir de 5 MiB de JSON, el subproceso intenta comprimir la salida. El archivo de intercambio tiene
-un tope de 5 MiB y la expansión de JSON tiene un tope de 32 MiB. Si se exceden los límites, falla el trabajo.
+un tope de 5 MiB. El JSON del análisis principal tiene un tope de expansión de 32 MiB. Si el análisis
+principal excede sus límites, falla el trabajo.
 Ajusta los demás límites con `RTSLAB_WEB_MAX_UPLOAD_BYTES`, `RTSLAB_WEB_ANALYSIS_TIMEOUT_S` y `RTSLAB_WEB_ANALYSIS_MEMORY_MB`.
 Usa `RTSLAB_WEB_CORS_ORIGIN` para cambiar el único origen permitido. El valor inicial es `http://localhost:3000`.
 Regenera el contrato con `& $pythonWeb -m api.export_openapi`.

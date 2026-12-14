@@ -14,12 +14,14 @@ from rtslab.analysis.review import review
 from rtslab.knowledge.catalog import load as load_catalog
 
 from . import icons
+from .engine_schemas import MapResponse, ProductionResponse, TacticalResponse
+from .engine_views import engine_view
 from .errors import ApiError
 from .investment import project_investment, summarize_investment
 from .progression import build_progression
 from .repo import Repository, SQLiteRepository
 from .review import build_facts, build_strategy
-from .sandbox import run_analysis
+from .sandbox import run_analysis, run_engine
 from .schemas import (
     API_VERSION, CONTRACT_VERSION, ID_PATTERN, AnalysisFields, BuildPage, ErrorResponse, Health, Identity,
     IdentityInput, JobStatus, MatchAnalysis, IconCategory, IconStatus, Investment, Profile, ProfileInput,
@@ -28,7 +30,7 @@ from .schemas import (
 from .settings import Settings
 from .validation import receive_upload, validate_header
 from .version import signature, versions
-from .worker import AnalysisRunner, Worker, exclusive_instance, sweep
+from .worker import AnalysisRunner, EngineRunner, Worker, exclusive_instance, sweep
 
 Identifier = Annotated[str, Path(pattern=ID_PATTERN)]
 ERROR = {"model": ErrorResponse}
@@ -37,7 +39,8 @@ UPLOAD_BODY = {"requestBody": {"required": True, "content": {"multipart/form-dat
 }}}}}
 
 
-def create_app(settings: Settings | None = None, *, runner: AnalysisRunner = run_analysis) -> FastAPI:
+def create_app(settings: Settings | None = None, *, runner: AnalysisRunner = run_analysis,
+               engine_runner: EngineRunner = run_engine) -> FastAPI:
     config = settings if settings is not None else Settings.from_env()
 
     @asynccontextmanager
@@ -45,7 +48,7 @@ def create_app(settings: Settings | None = None, *, runner: AnalysisRunner = run
         with exclusive_instance(config.data_dir):
             repo = SQLiteRepository(config.data_dir / "web.sqlite3")
             sweep(config, repo)
-            worker = Worker(config, repo, runner)
+            worker = Worker(config, repo, runner, engine_runner)
             app.state.repo = repo
             app.state.worker = worker
             if config.start_worker:
@@ -100,7 +103,7 @@ def create_app(settings: Settings | None = None, *, runner: AnalysisRunner = run
             sha, size = await receive_upload(request, source, config.max_upload_bytes)
             await run_in_threadpool(validate_header, source, size, config.max_header_inflated_bytes)
             repo: Repository = request.app.state.repo
-            result = await run_in_threadpool(repo.create_job, job_id, sha, signature())
+            result = await run_in_threadpool(repo.create_job, job_id, sha, signature(), engines=config.engines)
             retained = result.job_id == job_id
             if retained:
                 request.app.state.worker.notify()
@@ -141,6 +144,18 @@ def create_app(settings: Settings | None = None, *, runner: AnalysisRunner = run
                              progression=build_progression(analysis, orders, catalog, investment),
                              review=Review.model_validate(review(facts)),
                              strategy=Strategy.model_validate(dict(strategy, experimental=True)))
+
+    @app.get("/api/matches/{match_id}/map", responses={404: ERROR, 409: ERROR, 422: ERROR, 500: ERROR})
+    def get_map(match_id: Identifier, request: Request) -> MapResponse:
+        return engine_view(request.app.state.repo, match_id, "spatial", config, MapResponse)
+
+    @app.get("/api/matches/{match_id}/tactical", responses={404: ERROR, 409: ERROR, 422: ERROR, 500: ERROR})
+    def get_tactical(match_id: Identifier, request: Request) -> TacticalResponse:
+        return engine_view(request.app.state.repo, match_id, "tactical", config, TacticalResponse)
+
+    @app.get("/api/matches/{match_id}/production", responses={404: ERROR, 409: ERROR, 422: ERROR, 500: ERROR})
+    def get_production(match_id: Identifier, request: Request) -> ProductionResponse:
+        return engine_view(request.app.state.repo, match_id, "production", config, ProductionResponse)
 
     @app.get("/api/matches/{match_id}/build-order", responses={404: ERROR, 409: ERROR, 422: ERROR, 500: ERROR})
     def get_build_order(match_id: Identifier, request: Request, player: int | None = None,

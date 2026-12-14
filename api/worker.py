@@ -8,15 +8,17 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event, Thread
 
+from .engine_schemas import ENGINE_OUTPUTS, Engine, EngineOutput, Failure
 from .errors import ApiError
 from .repo import Repository, Work
-from .sandbox import run_analysis
-from .schemas import ChildAnalysis, Reason, Unreadable
+from .sandbox import EngineFailure, run_analysis, run_engine
+from .schemas import ChildAnalysis, Reason, StoredAnalysis, Unreadable
 from .settings import Settings
 from .version import signature
 
 LOGGER = logging.getLogger(__name__)
 AnalysisRunner = Callable[[Path, Path, Settings], ChildAnalysis | Unreadable]
+EngineRunner = Callable[[Engine, Path, Path, Settings], EngineOutput]
 REASONS: dict[Reason, str] = {
     "header": "El motor rechazó la cabecera.",
     "meta": "El motor no pudo leer los metadatos del cuerpo.",
@@ -47,7 +49,7 @@ def sweep(settings: Settings, repo: Repository):
         directory.mkdir(mode=0o700, exist_ok=True)
         if directory.is_symlink() or getattr(directory, "is_junction", lambda: False)():
             raise RuntimeError("La API requiere directorios temporales propios.")
-    retained = repo.recover(settings.uploads, signature())
+    retained = repo.recover(settings.uploads, signature(), engines=settings.engines)
     for directory, keep in ((settings.uploads, retained), (settings.tmp, set())):
         for item in directory.iterdir():
             if item.name in keep:
@@ -77,10 +79,12 @@ def analysis_directory(root: Path):
 
 
 class Worker:
-    def __init__(self, settings: Settings, repo: Repository, runner: AnalysisRunner = run_analysis):
+    def __init__(self, settings: Settings, repo: Repository, runner: AnalysisRunner = run_analysis,
+                 engine_runner: EngineRunner = run_engine):
         self.settings = settings
         self.repo = repo
         self.runner = runner
+        self.engine_runner = engine_runner
         self.stopped = Event()
         self.ready = Event()
         self.thread = Thread(target=self.run, name="rtslab-web-worker")
@@ -113,26 +117,60 @@ class Worker:
         retain = False
         error = None
         match_id = None
+        analysis = None
         try:
-            match_id = self.repo.find_match(work.sha, work.signature)
-            if match_id is None:
-                with analysis_directory(self.settings.tmp) as folder:
-                    result = self.runner(source, folder, self.settings)
-                    if isinstance(result, Unreadable):
-                        details = " ".join(REASONS[reason] for reason in result.reasons)
-                        raise ApiError("unreadable_recording", details or None)
-                match_id = self.repo.save_match(work, result)
-        except ApiError as exc:
-            error = exc.detail
-        except Exception:
-            if work.attempts < 2 and source.is_file() and match_id is None:
-                self.repo.retry_job(work.job_id)
-                retain = True
-                return
-            if match_id is None:
+            try:
+                match_id = self.repo.find_match(work.sha, work.signature)
+                if match_id is None:
+                    with analysis_directory(self.settings.tmp) as folder:
+                        result = self.runner(source, folder, self.settings)
+                        if isinstance(result, Unreadable):
+                            details = " ".join(REASONS[reason] for reason in result.reasons)
+                            raise ApiError("unreadable_recording", details or None)
+                    match_id = self.repo.save_match(work, result)
+                    analysis = result.analysis
+            except ApiError as exc:
+                error = exc.detail
+            except Exception:
+                if work.attempts < 2 and source.is_file():
+                    self.repo.retry_job(work.job_id)
+                    retain = True
+                    return
                 error = ApiError("analysis_failed").detail
+
+            if match_id is not None and self.settings.engines:
+                try:
+                    if analysis is None:
+                        analysis = self.repo.get_analysis(match_id, work.signature)
+                    if analysis is not None:
+                        self.process_engines(match_id, analysis, source)
+                except Exception:
+                    LOGGER.error("No se pudo preparar la ejecución de los motores.")
+            self.repo.finish_job(work.job_id, match_id=match_id, error=error)
         finally:
             if not retain:
                 with suppress(OSError):
                     source.unlink(missing_ok=True)
-        self.repo.finish_job(work.job_id, match_id=match_id, error=error)
+
+    def process_engines(self, match_id: str, analysis: StoredAnalysis, source: Path):
+        for engine in self.repo.pending_engines(match_id):
+            if self.stopped.is_set():
+                break
+            outcome: EngineOutput | Failure
+            if analysis.completeness.state != "complete":
+                outcome = ENGINE_OUTPUTS[engine].model_validate(dict(
+                    status="unsupported", reason="incomplete_match", catalog_id=None, start=None,
+                    limitations=[], data=None,
+                ))
+            else:
+                try:
+                    with analysis_directory(self.settings.tmp) as folder:
+                        outcome = self.engine_runner(engine, source, folder, self.settings)
+                except EngineFailure as exc:
+                    outcome = exc.reason
+                except Exception:
+                    outcome = "engine_error"
+            try:
+                self.repo.save_engine_result(match_id, engine, analysis, outcome)
+            except Exception:
+                LOGGER.error("No se pudo guardar el resultado del motor %s.", engine)

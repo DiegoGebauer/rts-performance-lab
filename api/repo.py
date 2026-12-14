@@ -1,20 +1,24 @@
 import json
 import secrets
 import sqlite3
+import zlib
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Protocol
 
-from .errors import ApiError
 from pydantic import ValidationError
 
+from .engine_schemas import Engine, EngineOutput, Failure, Reason as EngineReason, ResultStatus, Start
+from .errors import ApiError
 from .identity import participant_hash, profile_view, resolve_identity
 from .schemas import (
     BuildEvent, BuildPage, ChildAnalysis, Error, Identity, INVESTMENT_ORDER, InvestmentOrder, JobStatus, Profile, StoredAnalysis,
     UploadResult,
 )
+from .transport import MAX_ENGINE_PAYLOAD
+from .version import EngineIdentity, engine_identities
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS matches (
@@ -75,6 +79,23 @@ CREATE TABLE IF NOT EXISTS investment_orders (
     FOREIGN KEY (match_id, signature) REFERENCES matches (match_id, signature)
 );
 CREATE INDEX IF NOT EXISTS investment_orders_player ON investment_orders (match_id, signature, player, position);
+CREATE TABLE IF NOT EXISTS engine_results (
+    match_id TEXT NOT NULL,
+    engine TEXT NOT NULL,
+    engine_version INTEGER NOT NULL,
+    configuration TEXT NOT NULL,
+    payload_version INTEGER NOT NULL,
+    build INTEGER NULL,
+    save_version REAL NULL,
+    catalog_id TEXT NULL,
+    start TEXT NULL,
+    status TEXT NOT NULL CHECK (status IN ('ok', 'unsupported', 'failed')),
+    reason TEXT NULL,
+    payload BLOB NULL,
+    payload_bytes INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (match_id, engine)
+);
 """
 
 DELETE_MATCH_DETAILS = """
@@ -84,6 +105,8 @@ CREATE TRIGGER delete_match_details BEFORE DELETE ON matches BEGIN
     DELETE FROM participants WHERE match_id = OLD.match_id
         AND NOT EXISTS (SELECT 1 FROM matches WHERE match_id = OLD.match_id AND signature <> OLD.signature);
     DELETE FROM identity_overrides WHERE match_id = OLD.match_id
+        AND NOT EXISTS (SELECT 1 FROM matches WHERE match_id = OLD.match_id AND signature <> OLD.signature);
+    DELETE FROM engine_results WHERE match_id = OLD.match_id
         AND NOT EXISTS (SELECT 1 FROM matches WHERE match_id = OLD.match_id AND signature <> OLD.signature);
 END;
 """
@@ -99,13 +122,38 @@ class Work:
     attempts: int
 
 
+@dataclass(frozen=True)
+class EngineRecord:
+    identity: EngineIdentity
+    status: ResultStatus
+    reason: EngineReason | None
+    build: int | None
+    save_version: float | None
+    catalog_id: str | None
+    start: Start | None
+    payload: bytes | None
+    payload_bytes: int
+
+
+def engine_build(analysis: StoredAnalysis) -> tuple[int | None, float | None]:
+    build = analysis.header.game_build.value
+    save = analysis.header.save_version.value
+    return (build if type(build) is int else None, float(save) if isinstance(save, (int, float)) else None)
+
+
 class Repository(Protocol):
-    def create_job(self, job_id: str, sha: str, signature: str) -> UploadResult: ...
+    def create_job(self, job_id: str, sha: str, signature: str, *, engines: bool = False) -> UploadResult: ...
     def get_job(self, job_id: str) -> JobStatus | None: ...
     def claim_next(self) -> Work | None: ...
     def finish_job(self, job_id: str, *, match_id: str | None = None, error: Error | None = None): ...
     def retry_job(self, job_id: str): ...
     def save_match(self, work: Work, result: ChildAnalysis) -> str: ...
+    def get_analysis(self, match_id: str, signature: str) -> StoredAnalysis | None: ...
+    def pending_engines(self, match_id: str) -> list[Engine]: ...
+    def save_engine_result(self, match_id: str, engine: Engine, analysis: StoredAnalysis,
+                           result: EngineOutput | Failure) -> None: ...
+    def get_engine_result(self, match_id: str, signature: str, engine: Engine
+                          ) -> tuple[StoredAnalysis, EngineRecord | None]: ...
     def get_match(self, match_id: str, signature: str) -> tuple[StoredAnalysis, Identity] | None: ...
     def get_report_data(self, match_id: str, signature: str) -> ReportData | None: ...
     def get_build_order(self, match_id: str, signature: str, player: int | None, offset: int, limit: int) -> BuildPage: ...
@@ -114,7 +162,7 @@ class Repository(Protocol):
     def set_identity(self, match_id: str, signature: str, player: int | None) -> Identity: ...
     def remember_profile(self, match_id: str, signature: str, player: int) -> Identity: ...
     def find_match(self, sha: str, signature: str) -> str | None: ...
-    def recover(self, uploads: Path, signature: str) -> set[str]: ...
+    def recover(self, uploads: Path, signature: str, *, engines: bool = False) -> set[str]: ...
 
 
 def utc_now() -> str:
@@ -147,12 +195,12 @@ class SQLiteRepository:
         finally:
             db.close()
 
-    def create_job(self, job_id: str, sha: str, signature: str) -> UploadResult:
+    def create_job(self, job_id: str, sha: str, signature: str, *, engines: bool = False) -> UploadResult:
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             match = db.execute("SELECT match_id FROM matches WHERE sha = ? AND signature = ?",
                                (sha, signature)).fetchone()
-            if match:
+            if match and (not engines or not self._pending_engines(db, match["match_id"])):
                 return UploadResult(job_id=None, status="done", match_id=match["match_id"], duplicate=True)
             active = db.execute(
                 "SELECT job_id FROM jobs WHERE sha = ? AND signature = ? AND status IN ('queued', 'running')",
@@ -225,6 +273,60 @@ class SQLiteRepository:
         return match_id
 
     @staticmethod
+    def _pending_engines(db: sqlite3.Connection, match_id: str) -> list[Engine]:
+        current = {row["engine"]: EngineIdentity(row["engine_version"], row["configuration"], row["payload_version"])
+                   for row in db.execute("""SELECT engine, engine_version, configuration, payload_version
+                                            FROM engine_results WHERE match_id = ? AND status <> 'failed'""",
+                                         (match_id,))}
+        return [engine for engine, identity in engine_identities().items() if current.get(engine) != identity]
+
+    def pending_engines(self, match_id: str) -> list[Engine]:
+        with self.connect() as db:
+            return self._pending_engines(db, match_id)
+
+    def save_engine_result(self, match_id: str, engine: Engine, analysis: StoredAnalysis,
+                           result: EngineOutput | Failure) -> None:
+        identity = engine_identities()[engine]
+        build, save = engine_build(analysis)
+        status, reason = ("failed", result) if isinstance(result, str) else (result.status, result.reason)
+        start, catalog_id = (None, None) if isinstance(result, str) else (result.start, result.catalog_id)
+        raw = result.model_dump_json().encode("utf8") if not isinstance(result, str) and status == "ok" else b""
+        if len(raw) > MAX_ENGINE_PAYLOAD:
+            status, reason, raw = "failed", "engine_output", b""
+        payload = zlib.compress(raw) if raw else None
+        with self.connect() as db:
+            db.execute("""
+                INSERT INTO engine_results (match_id, engine, engine_version, configuration, payload_version,
+                    build, save_version, catalog_id, start, status, reason, payload, payload_bytes, created_at)
+                SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+                WHERE EXISTS (SELECT 1 FROM matches WHERE match_id = ?)
+                ON CONFLICT (match_id, engine) DO UPDATE SET
+                    engine_version = excluded.engine_version, configuration = excluded.configuration,
+                    payload_version = excluded.payload_version, build = excluded.build,
+                    save_version = excluded.save_version, catalog_id = excluded.catalog_id, start = excluded.start,
+                    status = excluded.status, reason = excluded.reason, payload = excluded.payload,
+                    payload_bytes = excluded.payload_bytes, created_at = excluded.created_at
+                """, (match_id, engine, identity.engine_version, identity.configuration, identity.payload_version,
+                      build, save, catalog_id, start, status, reason, payload, len(raw), utc_now(), match_id))
+
+    def get_engine_result(self, match_id: str, signature: str, engine: Engine
+                          ) -> tuple[StoredAnalysis, EngineRecord | None]:
+        with self.connect() as db:
+            db.execute("BEGIN")
+            match = self._match_row(db, match_id, signature)
+            if match is None:
+                raise ApiError("not_found")
+            analysis = self._analysis(match)
+            row = db.execute("""SELECT engine_version, configuration, payload_version, status, reason,
+                                       build, save_version, catalog_id, start, payload, payload_bytes
+                                FROM engine_results WHERE match_id = ? AND engine = ?""", (match_id, engine)).fetchone()
+        if row is None:
+            return analysis, None
+        identity = EngineIdentity(row["engine_version"], row["configuration"], row["payload_version"])
+        return analysis, EngineRecord(identity, row["status"], row["reason"], row["build"], row["save_version"],
+                                      row["catalog_id"], row["start"], row["payload"], row["payload_bytes"])
+
+    @staticmethod
     def _match_row(db: sqlite3.Connection, match_id: str, signature: str) -> sqlite3.Row | None:
         row = db.execute("""
             SELECT signature, result_json FROM matches WHERE match_id = ?
@@ -252,6 +354,11 @@ class SQLiteRepository:
             db.execute("BEGIN")
             row = self._match_row(db, match_id, signature)
             return self._match_with_identity(db, match_id, row) if row else None
+
+    def get_analysis(self, match_id: str, signature: str) -> StoredAnalysis | None:
+        with self.connect() as db:
+            row = self._match_row(db, match_id, signature)
+            return self._analysis(row) if row else None
 
     def _match_with_identity(self, db: sqlite3.Connection, match_id: str,
                              row: sqlite3.Row) -> tuple[StoredAnalysis, Identity]:
@@ -385,23 +492,25 @@ class SQLiteRepository:
             row = db.execute("SELECT match_id FROM matches WHERE sha = ? AND signature = ?", (sha, signature)).fetchone()
         return row["match_id"] if row else None
 
-    def recover(self, uploads: Path, signature: str) -> set[str]:
+    def recover(self, uploads: Path, signature: str, *, engines: bool = False) -> set[str]:
         retained = set()
         interrupted = ApiError("analysis_failed", "El análisis se interrumpió.").detail.model_dump_json()
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             rows = db.execute("""
-                SELECT jobs.job_id, matches.match_id FROM jobs
+                SELECT jobs.job_id, jobs.status, matches.match_id FROM jobs
                 LEFT JOIN matches ON jobs.sha = matches.sha AND jobs.signature = matches.signature
                 WHERE jobs.status IN ('running', 'queued')
                 """).fetchall()
             for row in rows:
-                job_id, match_id = row
+                job_id, status, match_id = row
                 source = uploads / job_id
-                if match_id is not None:
+                source_exists = not source.is_symlink() and source.is_file()
+                if match_id is not None and not (engines and status == "queued" and source_exists
+                                                 and self._pending_engines(db, match_id)):
                     db.execute("UPDATE jobs SET status = 'done', match_id = ?, finished_at = ? WHERE job_id = ?",
                                (match_id, utc_now(), job_id))
-                elif not source.is_symlink() and source.is_file():
+                elif source_exists:
                     db.execute("UPDATE jobs SET status = 'queued', signature = ? WHERE job_id = ?", (signature, job_id))
                     retained.add(job_id)
                 else:

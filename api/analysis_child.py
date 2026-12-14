@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import cast
 
 MEMORY_EXIT = 86
+OUTPUT_EXIT = 87
 START = b"\x01"
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -26,21 +27,27 @@ def restrict_child(memory: int, output_limit: int):
     sys.addaudithook(deny_network)
 
 
+def parse(path: Path):
+    from rtslab.events.parse import parse_replay
+
+    replay = parse_replay(path)
+    # El parser general captura algunas excepciones de asignación al leer el cuerpo.
+    for error in replay["meta"].get("errors", []):
+        if re.match(r"^(?:meta|postgame): MemoryError:|^body: str: MemoryError\(", error):
+            raise MemoryError
+    return replay
+
+
 def analyse(path: Path):
     from api.adapter import AGES, adapt, unreadable
     from api.investment import order_rows
     from api.schemas import State
-    from rtslab.events.parse import age_arrivals, parse_replay
+    from rtslab.events.parse import age_arrivals
     from rtslab.ingest.completeness import assess
     from rtslab.metrics.metrics import compute, orders
 
-    replay = parse_replay(path)
+    replay = parse(path)
     meta = replay["meta"]
-    # El parser general captura algunas excepciones de asignación al leer el cuerpo.
-    for error in meta.get("errors", []):
-        if re.match(r"^(?:meta|postgame): MemoryError:|^body: str: MemoryError\(", error):
-            raise MemoryError
-
     completeness = assess(meta)
     if completeness.state == "unreadable":
         return unreadable(meta)
@@ -63,18 +70,34 @@ def main():
     # En Windows el padre asigna primero el Job Object. Hasta entonces no se abre la grabación.
     if sys.stdin.buffer.read(1) != START:
         return 1
-    source, target, memory, output_limit, *stub = sys.argv[1:]
-    restrict_child(int(memory), int(output_limit))
+    source, target, memory, output_limit, *options = sys.argv[1:]
+    limit = int(output_limit)
+    restrict_child(int(memory), limit)
     sys.path[:0] = [str(ROOT), str(ROOT / "src")]
+    engine = None
+    catalog_dir = ""
+    if options[:1] == ["--engine"]:
+        engine, catalog_dir, *stub = options[1:]
+    else:
+        stub = options
     if stub:
         sys.argv = [stub[0], source, target]
         runpy.run_path(stub[0], run_name="__main__")
         return 0
-    from api.transport import encode_result
 
-    result = encode_result(analyse(Path(source)), int(output_limit))
-    if len(result) > int(output_limit):
-        return 1
+    from api.transport import MAX_ENGINE_PAYLOAD, OutputError, encode_result, pack
+
+    try:
+        if engine is None:
+            result = encode_result(analyse(Path(source)), limit)
+        else:
+            from api.engine_child import compute_engine
+            from api.engine_schemas import Engine
+
+            output = compute_engine(cast(Engine, engine), parse(Path(source)), Path(source), Path(catalog_dir))
+            result = pack(output.model_dump_json().encode("utf8"), limit, MAX_ENGINE_PAYLOAD)
+    except OutputError:
+        return OUTPUT_EXIT
     with Path(target).open("xb") as output:
         output.write(result)
     return 0
@@ -88,4 +111,6 @@ if __name__ == "__main__":
     except OSError as exc:
         if exc.errno == errno.ENOMEM or getattr(exc, "winerror", None) in (8, 14, 1455):
             os._exit(MEMORY_EXIT)
+        if exc.errno == errno.EFBIG:
+            os._exit(OUTPUT_EXIT)
         raise

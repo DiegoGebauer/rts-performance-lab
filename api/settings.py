@@ -19,6 +19,9 @@ class Settings:
     start_worker: bool = True
     assets_dir: Path | None = None
     catalog_dir: Path = ROOT / "data"
+    engines: bool = True
+    experimental: bool = False
+    engine_timeout_s: float = 30
 
     def __post_init__(self):
         object.__setattr__(self, "data_dir", self.data_dir.resolve())
@@ -27,7 +30,8 @@ class Settings:
                for directory in (self.data_dir, *self.data_dir.parents)):
             raise ValueError("La API requiere una carpeta de datos propia.")
         if (min(self.max_upload_bytes, self.max_header_inflated_bytes, self.analysis_memory_mb) <= 0
-                or not math.isfinite(self.analysis_timeout_s) or self.analysis_timeout_s <= 0):
+                or any(not math.isfinite(timeout) or timeout <= 0
+                       for timeout in (self.analysis_timeout_s, self.engine_timeout_s))):
             raise ValueError("Los límites de la API deben ser positivos y finitos.")
         origin = urlsplit(self.cors_origin)
         if (origin.scheme not in ("http", "https") or not origin.hostname or "*" in origin.netloc
@@ -49,6 +53,9 @@ class Settings:
             analysis_memory_mb=int(os.environ.get("RTSLAB_WEB_ANALYSIS_MEMORY_MB", defaults.analysis_memory_mb)),
             cors_origin=os.environ.get("RTSLAB_WEB_CORS_ORIGIN", defaults.cors_origin),
             assets_dir=default().root,
+            engines=os.environ.get("RTSLAB_WEB_ENGINES") != "0",
+            experimental=os.environ.get("RTSLAB_WEB_EXPERIMENTAL") == "1",
+            engine_timeout_s=float(os.environ.get("RTSLAB_WEB_ENGINE_TIMEOUT_S", defaults.engine_timeout_s)),
         )
 
     @property

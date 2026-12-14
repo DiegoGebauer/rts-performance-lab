@@ -1,9 +1,11 @@
 import ast
+from dataclasses import dataclass
 from functools import lru_cache
 from importlib.metadata import version
 
 from rtslab.analysis.investment import ALGORITHM_VERSION
 
+from .engine_schemas import Engine
 from .schemas import API_VERSION, CONTRACT_VERSION, STORED_FORMAT_VERSION, Version
 from .settings import ROOT
 
@@ -32,3 +34,22 @@ def versions() -> Version:
 def signature() -> str:
     info = versions()
     return f"{info.result_schema}/{info.parser}/c1/idle-tc-{info.idle_tc_version}/inv-{ALGORITHM_VERSION}/{STORED_FORMAT_VERSION}"
+
+
+@dataclass(frozen=True)
+class EngineIdentity:
+    engine_version: int
+    configuration: str
+    payload_version: int
+
+
+@lru_cache
+def engine_identities() -> dict[Engine, EngineIdentity]:
+    spatial = _constants("analysis/spatial.py", "ALGORITHM_VERSION")
+    tactical = _constants("analysis/tactical.py", "ALGORITHM_VERSION")
+    production = _constants("analysis/game_state_v3.py", "VERSION")
+    return {
+        "spatial": EngineIdentity(spatial["ALGORITHM_VERSION"], "spatial/2+view/3", 1),
+        "tactical": EngineIdentity(tactical["ALGORITHM_VERSION"], "hostile_target/1+review/1", 1),
+        "production": EngineIdentity(production["VERSION"], "queues/2+bounds/3", 1),
+    }
