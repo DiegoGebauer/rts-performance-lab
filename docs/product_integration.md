@@ -1,6 +1,6 @@
 # Integración de los motores en el producto
 
-2026-12-13; actualizado con PI-0 y PI-1 el 2026-12-14. Cómo llevar al frontend Next.js las capacidades que pasaron el [benchmark](benchmark_results.md). **PI-0 y PI-1 están implementados** ([PI-0](tasks/pi_0.md), [PI-1](tasks/pi_1.md)); el Coach no ha cambiado. PI-2 a PI-4 siguen siendo diseño.
+2026-12-13; actualizado con PI-0 y PI-1 el 2026-12-14. Cómo llevar al frontend Next.js las capacidades que pasaron el [benchmark](benchmark_results.md). **PI-0, PI-1 y PI-1.1 están implementados** ([PI-0](tasks/pi_0.md), [PI-1](tasks/pi_1.md), [PI-1.1](tasks/pi_1_1.md)); el Coach no consume motores espaciales ni tácticos. PI-2 a PI-4 siguen siendo diseño.
 
 ## Lo que condiciona el diseño
 | Hecho | Consecuencia |
@@ -16,7 +16,7 @@
 upload → subproceso: análisis actual ──→ matches (se guarda antes que nada)
          └→ un subproceso por motor: spatial · tactical · production
                                       └→ engine_results
-GET /api/matches/{id}            contrato 5, sin cambios
+GET /api/matches/{id}            contrato 6
 GET /api/matches/{id}/map        terreno, TC, recursos iniciales, construcciones ordenadas
 GET /api/matches/{id}/tactical   sugerencias, contacto, destinos, grupos
 GET /api/matches/{id}/production edificios productores, órdenes, máximos, estimaciones
@@ -38,7 +38,7 @@ Tabla nueva `engine_results`:
 
 - Se escribe después de confirmar la partida, para que un motor no pueda impedir guardarla, y se borra con ella.
 - Si la identidad guardada no es la vigente, se responde `not_computed` con `reason="reupload_required"`: sin la grabación no se puede recalcular. Volver a subirla ejecuta solo los motores ausentes, obsoletos o fallidos.
-- El catálogo no forma parte de la identidad: activarlo no recalcula lo guardado. Pendiente antes de habilitar capacidades que dependen de él.
+- **PI-1.1:** si el `catalog_id` guardado no es el vigente para su build (esquema 4 activo o ninguno), la sección es `not_computed` con `catalog_changed` y volver a subir la recalcula. Vale al activar y al desactivar. El análisis base no se invalida.
 - El resultado es determinista, así que la fila **es** la caché; no hace falta otra.
 - Medido en PI-0 (30 muestras públicas): proyección máxima 899 KB sin comprimir y 91 KB comprimidos por partida, con un tope de 8 MiB por motor.
 
@@ -102,6 +102,15 @@ El mapa es lo único sin equivalente hoy. El laboratorio HTML (`tactical_map.htm
 Las sugerencias se redactan como «Review this moment», nunca como error ni como causa del resultado.
 
 **Como quedó PI-1:** el mapa es el último panel de Match Review y solo existe si alguna de sus capacidades es `experimental` o `enabled`; el modo se decide en la API, sin interruptor en la web. Data & Methodology añade «Map engines» con la misma condición. Los edificios se rotulan por número. La capa de contacto queda para PI-2.
+
+**Como quedó PI-1.1:** los edificios llevan nombre y categoría resueltos al leer (`buildings` en `/map`); símbolos propios, sin iconos del juego; vista cenital y densidad de órdenes. Todo sigue rotulado como orden y detrás de las mismas puertas. [Capturas sintéticas](design/pi1_1/).
+
+## Requisitos para PI-2
+1. **E1** del Product Owner en 68.9, registrada en `api/capabilities.py` ([protocolo](product_owner_checks.md)).
+2. **E2**: etiquetado a ciegas de 3 partidas, para llamar útiles a las sugerencias.
+3. **Catálogo:** `tactical.review_suggestions` se midió sin catálogo y `engine_child` pasa el vigente a los tres motores. Si se activa el esquema 4, elegir antes: (a) ejecutar Tactical sin catálogo, o (b) medir las sugerencias con catálogo en una muestra independiente nueva. `tactical.contact` y `tactical.destinations` dan la misma salida en ambos casos.
+4. Contrato: cada punto enlaza sus `seq` y tiempos, se redacta «Review this moment» y no atribuye causa ni resultado.
+5. Autorización del bloque.
 
 ## Orden incremental
 | Paso | Entrega | Criterio de aceptación | Necesita |

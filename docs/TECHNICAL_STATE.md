@@ -6,7 +6,7 @@ Actualizado: 2026-12-14. Contrastado con el repositorio local; los resultados de
 | Elemento | Estado |
 |---|---|
 | Rama activa | `feature/alpha-03-p0`, con los commits de la fase 0.3 por delante de `main`; se publica en `origin` (repositorio privado) al cerrar cada bloque auditado |
-| Último commit de código | PI-1 (`87c9b39`): mapa y destinos ordenados en Match Review, visibles solo en modo experimental; antes, PI-0 (`dd5fb7c`, `a453488`) |
+| Último commit de código | PI-1.1 (`f987b54`): mapa semántico, nombres, líneas de mejora, Strategy 4, Coach 4 e invalidación por catálogo; antes, PI-1 (`87c9b39`) y PI-0 (`dd5fb7c`, `a453488`) |
 | Integraciones recientes | C2b.5a en `1b40afc`, C2b.5b en `c4a3730`, GS-T nivel 2 en `8632dfc`, #27 en `8e26ae4`, PoC espacial en `85272fa`, recursos y mapa en `eab46f5`, Knowledge esquema 4 en `c3fc248`, espacial fase 3 en `d908cfd`, Game State fase 1 en `ee7522f` |
 | `main` | `f8a6503`, baseline de Alpha 0.1, igual que `origin/main` |
 | Alpha 0.2 | `feature/alpha-02-ui` (`611b8e9`, publicada). PR #1 abierto según ROADMAP; no se consultó GitHub |
@@ -80,7 +80,10 @@ Una orden de producción, construcción o investigación **no** demuestra que se
   - 281 frases de bonificación: 99 interpretadas y 34 con objetivos resueltos, todas `executable: false`. Ningún motor las aplica.
   - 11 controles de calidad: 0 errores; 2 avisos de coste sin declarar y 2786 campos desconocidos.
   - Al activarlo cambian, frente al 3: 117 nombres que faltaban, 440 prerrequisitos (el 3 lee como edificio nodos que son tecnología o unidad), 7 raíces de línea (Petard, Temple Guard y líneas Mapuche) y el ID 71 pasa a contar como Town Center en Strategy. Costes y tiempos, idénticos.
-- `catalog_id` identifica también los hechos verificados locales (#18, resuelto para cualquier esquema).
+- `catalog_id` identifica también los hechos verificados locales (#18, resuelto para cualquier esquema) y la versión de las reglas de líneas (`+l2`).
+- **Líneas de unidades únicas y regionales (PI-1.1):** se derivan al consultar de los enlaces `UniqueUnit`/`RegionalUnit`, sin regenerar catálogos. 133 líneas nuevas (Champi, Eagle, Elite únicas…); ninguna de las anteriores cambia. `requires()` no cambia.
+- **Nombres al leer** (`knowledge/names.py`): catálogo, unidad que mejora la tecnología, objetos del esquema 4 y `refdata`; no modifica lo guardado. Los 8 identificadores de la prueba del 2026-12-14 (`tech_1351/1352/1364/1365/1366/1401/1402` y el edificio 2556, «Settlement») se resuelven con el esquema 3.
+- **Activación del esquema 4 (ensayada en PI-1.1 sobre una copia):** `activate` invalida solo las proyecciones de motores (`catalog_changed`; volver a subir), `deactivate` es el rollback. En 30 muestras públicas (otro build): Investment, Strategy y Progression idénticos salvo las líneas Mapuche de Skirmisher y Spearman; Spatial reconoce más recursos iniciales. **Las 5 sugerencias de revisión se midieron sin catálogo:** con el 4 activo su evidencia no se traslada.
 - Actualización por parche: `scripts/knowledge.py` (`check`, `stage`, `diff`, `activate`, `deactivate`, `status`), manual y con activación explícita.
 
 ## Idle TC v2
@@ -96,17 +99,19 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 - Tecnologías y edificios deduplicados frente a brutos. Un coste desconocido reduce la cobertura; nunca vale 0.
 
 ## Strategy Engine (S1)
-- `analysis/strategy.py`, **algoritmo 3**, reglas 3. **Experimental** (decisión 77). Detalle: [strategy_engine.md](strategy_engine.md).
+- `analysis/strategy.py`, **algoritmo 4**, reglas 4. **Experimental** (decisión 77). Detalle: [strategy_engine.md](strategy_engine.md).
 - Clasifica apertura, transición y plan, con evidencia a favor y en contra y estados `classified`, `mixed`, `ambiguous`, `insufficient_signals`, `unsupported`.
 - Las ventanas terminan como muy tarde al final de la grabación. Las órdenes de Militia en Dark se leen como órdenes, no como Drush, y por sí solas no implican agresión; cuentan para una apertura Man-at-Arms.
+- **PI-1.1:** aperturas `champi`, `eagles` y `other_military` (órdenes sin regla: la lectura no parece completa; no cuenta como señal de agresión). `drush` se absorbe cuando hay Man-at-Arms o línea de Militia (#28).
 - Man-at-Arms y Crossbowman se reconocen por el ID que da el catálogo según la civ, no por nombre (algoritmo 3). **#27 corregido técnicamente; pendiente de validación funcional por el Product Owner.** No exige regenerar el catálogo ni reprocesar partidas. Coach, Investment y Progression no cambian.
 - Regresión: `tests/test_strategy_upgrades.py` crea su catálogo con el importador real de K1, con mejoras sin nombre. Son datos sintéticos: no miden precisión.
 - Límites: sin reglas por civilización (incluidos Romans), unidades únicas parciales, pocos mapas clasificados, mapas de agua e híbridos sin soporte, precisión sin medir.
 
 ## Progression Engine (GS-T nivel 2)
-- `analysis/progression.py`, `PROGRESSION_ALGORITHM_VERSION = 1`. Puro; agrupa por línea militar las órdenes de unidades y de investigación guardadas, con las líneas del catálogo K1 (`Catalog.lines`), por participante y civilización.
+- `analysis/progression.py`, `PROGRESSION_ALGORITHM_VERSION = 2`. Puro; agrupa por línea militar las órdenes de unidades y de investigación guardadas, con las líneas del catálogo K1 (`Catalog.lines`), por participante y civilización.
 - **Las órdenes de investigación son observadas. La asignación a línea y paso es reconstruida.**
 - **No se estiman ni se confirman tecnologías completadas.** El contrato y la interfaz no tienen ese estado.
+- Cada línea con mejoras ordenadas lleva `segments`: unidades ordenadas antes y después de cada orden de mejora. `variant_breakdown` es `not_estimated`: **no se afirma qué variante se produjo** (queda para PI-3).
 - Se calcula en cada lectura: **no requiere reprocesar partidas existentes** (formato almacenado `3`, sin cambios de firma).
 - **«Not ordered» solo dice que no hay una orden registrada.** No implica que la tecnología no esté disponible ni que el jugador haya cometido un error.
 - Tecnologías gratuitas y bonificaciones de civ o de equipo no se aplican: el esquema 4 solo las describe.
@@ -116,14 +121,15 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 - Límites: cancelaciones y órdenes rechazadas no se distinguen; la composición oculta filas sueltas por nombre de unidad, así que dos unidades con el mismo nombre podrían dar un total corto (caso no observado); la edad de desbloqueo viaja en el contrato pero no se muestra; la tabla «Timings» sigue repitiendo algunos tiempos de mejora.
 
 ## Competitive Coach y Match Review
-- `analysis/review.py`, algoritmo 3 y reglas 3. Detalle: [coach_engine.md](coach_engine.md).
+- `analysis/review.py`, algoritmo 4 y reglas 4. Detalle: [coach_engine.md](coach_engine.md).
+- **PI-1.1:** Idle TC solo se compara con filas comparables; en Castle el umbral es por Town Center; en Imperial no hay hallazgos ni consejos de aldeanos; el hábito de la cola del TC solo en Dark y Feudal; no se propone revisar tramos de más de 600 s; la diferencia de clic de Imperial queda como hecho sin recomendación.
 - Emite identificadores con parámetros, evidencia y procedencia: diferencias de clic de edad, inversión militar en Feudal, mejora de línea no ordenada, comprobación de counter, Idle TC alto, y recomendaciones de revisar un tramo o practicar un hábito.
 - Prioriza hasta 3 hallazgos principales y 2 de práctica. Puede no producir ninguna recomendación; la web explica el motivo en general.
 - La comprobación de un mismo counter se agrupa en un hallazgo que cita las edades.
 - Absorbe los hallazgos de inversión (I1.4, decisión 75).
 
 ## Backend, persistencia y contrato de API
-- Versiones: API `1`, **contrato `5`** (añade la sección `progression`), formato almacenado `3`, esquema de resultado `4`, motor `alpha-0.2` (etiqueta sin actualizar).
+- Versiones: API `1`, **contrato `6`** (tramos de progresión; `buildings` en `/map` y razón `catalog_changed`), formato almacenado `3`, esquema de resultado `4`, motor `alpha-0.2` (etiqueta sin actualizar).
 - Endpoints: `POST /api/uploads`, `GET /api/jobs/{id}`, `GET /api/matches/{id}` y `/build-order`, identidad y perfil, iconos locales (solo loopback), `health`, `version`.
 - `investment`, `review`, `strategy` y `progression` se calculan en cada lectura. Análisis con firma antigua: `409 outdated_analysis` (hay que volver a subir).
 - SQLite en `data/web/`: partidas, trabajos, ajustes, participantes, identidad, build order, órdenes de inversión y `engine_results` (tabla nueva, no destructiva).
@@ -131,7 +137,7 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 - Identidad: perspectiva de la grabación o selección manual; el perfil se recuerda como HMAC.
 - **Motores (PI-0):** Spatial, Tactical y Game State se ejecutan al subir, cada uno en su subproceso aislado (30 s y 1 GiB), después de guardar el análisis principal. `GET /api/matches/{id}/map`, `/tactical` y `/production` sirven sus proyecciones. Un fallo deja solo esa sección en `failed`. `RTSLAB_WEB_ENGINES=0` los desactiva.
 - **Puertas:** ninguna capacidad está habilitada (el registro de comprobaciones está vacío); `RTSLAB_WEB_EXPERIMENTAL=1` las muestra marcadas. Cada una solo puede habilitarse con el mismo uso de catálogo con el que se evaluó.
-- Volver a subir una grabación ya analizada ejecuta solo los motores ausentes, obsoletos o fallidos.
+- Volver a subir una grabación ya analizada ejecuta solo los motores ausentes, obsoletos, fallidos o calculados con otro catálogo.
 - Contrato en `api/openapi.json` (PI-0 solo añade rutas y componentes); los tipos web se regeneran con `npm run gen:api`. Guía: [api/README.md](../api/README.md).
 - El laboratorio usa otra persistencia: JSON en `data/app/results/` y CSV en `data/processed/`.
 
@@ -141,6 +147,7 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 - Estudio visual y capturas sintéticas: `docs/design/`. Inventario de bloques: [web_capabilities.md](web_capabilities.md).
 - Military agrupa la composición por línea, con sus mejoras ordenadas; el resto queda en «Other upgrades».
 - **Match map (PI-1), al final de Match Review:** terreno, TC iniciales, recursos iniciales, órdenes de construcción y fortificación y destinos ordenados, con capas, filtros por jugador y acción, deslizador temporal, zoom e inspección. Consume `/map` y `/tactical`; no muestra contacto, sugerencias, grupos ni producción. Canvas 2D sin dependencias nuevas.
+- **PI-1.1:** nombres y categorías de edificios con símbolos propios, TC ordenados distintos del inicial, murallas y puertas seleccionables, filtros por categoría, orientación isométrica o cenital y densidad de órdenes. «At a glance» muestra el subtotal conocido de inversión. Capturas sintéticas en `docs/design/pi1_1/`.
 - **Solo se ve con la API en modo experimental**, porque ninguna capacidad está habilitada. Con todo `gated`, Match Review y Data & Methodology no cambian. La web no tiene interruptor propio.
 - En modo experimental, Data & Methodology añade «Map engines» (versión, configuración, catálogo, puertas y límites).
 - Validado para escritorio; ultrawide, 4K, tablet y móvil sin auditar (del mapa solo se comprobó que no desborda a 390 px).
@@ -159,15 +166,15 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 Sin demostrar: equivalencia entre los builds 175278 y 188329, validez para 800–1600 de ELO, precisión de S1 y del Coach. SAGE es referencia experimental y vive fuera de Git en `data/external/`.
 
 ## Estado de las pruebas
-Resultados de PI-1 (2026-12-14); núcleo, API, Pyright y motores son los de PI-0, porque PI-1 no toca Python:
+Resultados de PI-1.1 (2026-12-14); la fila de motores es la de PI-0:
 
 | Suite | Resultado | Registro |
 |---|---|---|
-| Núcleo | 390 ejecutadas, 5 omitidas, sin fallos (en el worktree) | PI-0 |
-| API | 71 ejecutadas en `.venv-web`, 4 de paridad omitidas que pasan en `.venv`; sin fallos | PI-0 |
-| Web | typecheck, lint y `build` sin errores; unitarias 34 pasan; e2e 51 pasan y 1 omitida (captura 4v4, excluida con `RTSLAB_SHOTS=none` para no reescribir capturas versionadas). Usan una API simulada | PI-1 |
+| Núcleo | 394 ejecutadas, 5 omitidas, sin fallos (en el worktree) | PI-1.1 |
+| API | 73 ejecutadas en `.venv-web`, 4 de paridad omitidas que pasan en `.venv`; sin fallos | PI-1.1 |
+| Web | typecheck, lint y `build` sin errores; unitarias 36 pasan; e2e 55 pasan y 1 omitida (captura 4v4, excluida con `RTSLAB_SHOTS=none`). API simulada. Redibujado del mapa con 5 000 destinos, 500 construcciones y densidad: mediana 72–74 ms | PI-1.1 |
 | Web contra la API real, muestras públicas | Base temporal creada con el código anterior a PI-0: `not_computed` y, tras volver a subir, mapa completo. Sin modo experimental no aparece nada. Mover el deslizador tarda 22–46 ms con hasta 2 000 destinos (Edge, un equipo) | PI-1 |
-| Pyright | `src`, `tests` y `scripts`: 109, igual que la base. `api`: 3 preexistentes, 0 nuevos | PI-0 |
+| Pyright | `src`, `tests` y `scripts`: 109, igual que la base. `api`: 3 preexistentes, 0 nuevos | PI-1.1 |
 | Motores en la API, 30 muestras públicas | Subproceso aislado: máximo 3,1 s y 110 MB por motor; 91 KB comprimidos por partida; respuesta máxima 870 KB; 0 fallos; 29 `ok` y 1 `incomplete_match`; Tactical y Game State iguales al motor directo | PI-0 |
 
 - El núcleo se ejecuta en el worktree o en una copia limpia, nunca en el repositorio principal. Las pruebas con partidas reales se omiten salvo `RTSLAB_ALLOW_PRIVATE_RECORDINGS=1`, que solo define el usuario.
@@ -176,10 +183,10 @@ Resultados de PI-1 (2026-12-14); núcleo, API, Pyright y motores son los de PI-0
 
 ## Limitaciones y deuda técnica
 - Cabecera propia atada a 68.9: un parche puede degradar el análisis (E5, compatibilidad por build, pendiente).
-- Versionado y reanálisis parcial (E2): hay firmas en la web, pero el catálogo no entra en ellas.
+- Versionado y reanálisis parcial (E2): hay firmas en la web; el catálogo solo invalida las proyecciones de motores (lo demás se calcula al leer).
 - Persistencia duplicada entre web y laboratorio. Sin CI ni `pyproject.toml`.
-- PI-0: el catálogo no forma parte de la identidad de una proyección (activarlo no recalcula lo guardado); sin catálogo de esquema 4 la producción no estima tipos en parte de los edificios ni capacidad; los límites por `rlimit` (no Windows) no se han ejecutado; el análisis de una subida puede alargarse hasta 90 s si los tres motores agotan su plazo.
-- PI-1: el mapa no está comprobado con grabaciones 68.9 ni en un dispositivo táctil; los edificios se identifican por número, sin nombre; el color del terreno solo separa tipos; «Probable water» es una estimación a partir de los peces iniciales; sin catálogo de esquema 4 no hay alcances de fortificaciones.
+- PI-0: sin catálogo de esquema 4 la producción no estima tipos en parte de los edificios ni capacidad; los límites por `rlimit` (no Windows) no se han ejecutado; el análisis de una subida puede alargarse hasta 90 s si los tres motores agotan su plazo.
+- PI-1 y PI-1.1: el mapa no está comprobado en un dispositivo táctil y solo parcialmente con una grabación 68.9 (TC y recursos, por el Product Owner); con ×1 las casas, granjas y «otros» se distinguen poco; el color del terreno solo separa tipos; «Probable water» es una estimación a partir de los peces iniciales; sin catálogo de esquema 4 no hay alcances de fortificaciones.
 - `aocref` sin licencia: sustituir antes de distribuir o comercializar.
 - Defectos abiertos de las pruebas reales ([backlog C2b.5](tasks/c2b_5_estabilizacion_backlog.md)): #15–#26 y #28–#36. El #27 está corregido, pendiente de validación funcional.
 - Calidad de datos del Knowledge Engine: resuelta en el esquema 4, pendiente de activar. Sigue: huella de edificios desconocida, efectos de tecnologías y bonificaciones sin ejecutar, y fuentes que derivan del mismo DAT (no hay validación independiente en 188329).
@@ -259,13 +266,13 @@ El MAE de aldeanos **no superaba su criterio tal como se registró** (1,35; ped�
 | E2 / E5: versionado y compatibilidad por build | Antes de R2a y de la beta |
 | R2a historial local | C2b.5 y E2 |
 | R3 Coach v0 ampliado → R4 beta privada | Datos validados, privacidad y retención |
-| Activar el catálogo de esquema 4 | Decisión del Product Owner |
+| Activar el catálogo de esquema 4 | Decisión del Product Owner; ensayado en PI-1.1 |
+| Decidir cómo se miden las sugerencias de revisión con catálogo activo | Antes de PI-2 |
 | Aplicar bonificaciones a cálculos | Verificación una a una y un encargo nuevo |
 | Comprobar lo espacial en 188329 | Product Owner: partida de referencia y otra |
 | Comprobar el informe de estado temporal v2 en 68.9 | Product Owner: una partida propia ([cómo](game_state_engine.md)). El informe v1 ya se ejecutó sin errores en una partida de 35:18 (comprobación funcional, no de precisión) |
 | Habilitar el mapa y los destinos fuera del modo experimental | E1 del Product Owner en 68.9, registrada en `api/capabilities.py` |
 | PI-2: 5 sugerencias y contacto ([diseño](product_integration.md)) | E1, E2 y autorización |
-| Invalidar proyecciones al activar o cambiar el catálogo | Antes de habilitar capacidades de producción |
 | Comprobaciones del Product Owner, en orden | [product_owner_checks.md](product_owner_checks.md) |
 | Muestra independiente nueva para cotas v3, reglas de entidad 2, Nomad y revisión sobre `hostile_target/1` | Autorización de descarga y criterios fijados antes |
 | Tactical: etiquetado de momentos | Product Owner ([protocolo](tactical_labeling.md)) |

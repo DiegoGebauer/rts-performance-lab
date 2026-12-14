@@ -165,6 +165,17 @@ Opciones de nueva fuente sin decidir: pruebas acotadas de visión computacional 
 - Pruebas automatizadas de interfaz y revisión visual con navegador (Playwright CLI local, `docs/dev_tools.md`).
 - Iconografía: se mantiene la de Age II **solo** para el prototipo local y personal, con las restricciones de `research/licensing.md`. El diseño de iconografía propia queda aplazado y es condición previa a cualquier uso no personal.
 
+## Competitive Intelligence (objetivos prioritarios, registrados el 2026-12-14; sin implementar)
+Origen: la prueba funcional de PI-1; el producto describe lo ocurrido pero no propone una alternativa. Se construyen sobre lo existente (Strategy, revisión, Tactical, Game State, Investment y catálogo), sin una arquitectura paralela. Ninguno inventa bajas, daño, recursos recolectados, resultados de combate ni causas de derrota.
+
+| Objetivo | Pregunta | Señales disponibles | Falta |
+|---|---|---|---|
+| **Rush Effectiveness** | ¿La apertura agresiva produjo señales compatibles con una ventaja, y se aprovechó? | Timing, destinos de órdenes militares, presión potencial, respuestas defensivas, interrupciones productivas estimadas, inversión nominal y transición posterior | Criterios fijados antes, muestra etiquetada y explicaciones alternativas junto a cada lectura |
+| **Civilization Intelligence** | ¿Qué cambia en este matchup? | Disponibilidad, edad, requisitos, costes y estadísticas base del catálogo (esquema 4) | Bonificaciones verificadas una a una; hoy `executable: false` |
+| **Strategic Transition Intelligence** | ¿Cuándo pudo considerarse una transición, y con qué evidencia? | Composición ordenada por ambos, líneas y mejoras, counters curados, inversión y edad | No basta detectar un Tech switch: hay que evaluar oportunidades anteriores razonables sin usar información que el jugador no tenía |
+
+Orden sugerido: Civilization Intelligence alimenta a las otras dos.
+
 ## Entrenador personal (posterior, sobre datos validados)
 **Visión de producto (decidida el 2026-12-09):** no existe una única forma correcta de jugar AoE2. El entrenador adaptará sus recomendaciones a: nivel de habilidad y ELO · estilo de juego · civilización · mapa y matchup · estrategia de la partida · fortalezas y debilidades individuales · historial de rendimiento · objetivos de entrenamiento. **Nivel de habilidad y estilo estratégico son cosas distintas** y no se confunden. Audiencia inicial de validación: aproximadamente **800 a 1600 de ELO**, sin excluir otros niveles; se quiere ayudar tanto a quien comete errores fundamentales como al jugador competitivo que optimiza decisiones.
 

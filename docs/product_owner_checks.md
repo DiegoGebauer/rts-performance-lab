@@ -16,13 +16,14 @@
 Una partida propia ya terminada que no sea de E2. Sirve la de 35:18, que además permite revisar el `SPECIAL`.
 
 ```powershell
-.\.venv\Scripts\python.exe -X utf8 scripts\tactical_report.py "<grabación>" `
-  --catalog data\knowledge\_staging\188329\aoe2techtree-e56728e76b7d-s4-6a4e18228e02 --html data\reports\e1_tactico.html
+.\.venv\Scripts\python.exe -X utf8 scripts\tactical_report.py "<grabación>" --html data\reports\e1_tactico.html
 .\.venv\Scripts\python.exe -X utf8 scripts\spatial_report.py "<grabación>" --html data\reports\e1_mapa.html
 .\.venv\Scripts\python.exe -X utf8 scripts\game_state_report.py "<grabación>" `
   --catalog data\knowledge\_staging\188329\aoe2techtree-e56728e76b7d-s4-6a4e18228e02 --html data\reports\e1_estado.html
 .\.venv\Scripts\python.exe -X utf8 scripts\p1_diagnose.py "<grabación>" --out data\reports\e1_diagnose.md
 ```
+
+El informe táctico va **sin** `--catalog`: las sugerencias de E1.4 se midieron así, y esa evidencia no vale para la otra configuración.
 
 Anota sí o no, fijado antes de mirar:
 
@@ -44,6 +45,16 @@ $env:RTSLAB_WEB_EXPERIMENTAL = "1"; .\run_web.bat
 Si la API ya estaba abierta, cierra antes su ventana: el modo se lee al arrancar. Una partida subida antes de los motores pide volver a subirla.
 
 E1 es una **comprobación funcional**: una partida no mide precisión. Si E1.4 falla, no se activa nada y se investiga.
+
+## Prueba funcional del 2026-12-14 (caso de desarrollo)
+Partida ranked 1v1 de 70 minutos, Muisca contra Teutons, Arabian Desert, en modo experimental. **No es una evaluación independiente** y ya no sirve para E2.
+
+- **Correcto según el jugador:** TC iniciales, recursos iniciales y bosques, cierres defensivos reconocibles, deslizador, zoom, composición militar acumulada, transición a Boom, plan «Boom + Tech switch» y, razonablemente, apertura y transición del rival.
+- **E1:** evidencia **parcial** para E1.3 (centros y recursos iniciales). E1 sigue sin aprobarse: faltan E1.1, E1.2 y E1.4–E1.6.
+- **Defectos comunicados y atendidos en PI-1.1:** edificios como cuadrados genéricos, TC adicionales indistinguibles, murallas poco claras, saturación de granjas, selección confundible con alcance, falta de vista cenital, identificadores sin nombre, Champi sin progresión, apertura Champi leída solo como «Archers», consejos genéricos o no comparables de Idle TC e inversión incoherente entre «At a glance» y Economy.
+- **Sin resolver:** las reliquias siguen en su posición inicial (se rotula así; la grabación no registra su recogida); el jugador no obtuvo una alternativa estratégica concreta (ver ROADMAP, «Competitive Intelligence»).
+
+**Repetir la prueba:** no hace falta volver a subir la partida; nombres, Strategy, Coach, progresión y categorías del mapa se calculan al leer.
 
 ## E2
 Sin cambios respecto al protocolo. Si la partida es en Nomad, anótalo: es la primera vez que el laboratorio la admite.

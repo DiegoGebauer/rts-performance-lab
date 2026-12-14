@@ -131,3 +131,10 @@ Dirección futura: [calidad de datos y actualización por parche](../knowledge_a
 3. **Progresión tecnológica (#13 y #14, integrada):** nivel 2 de órdenes, contrato 5. Pendiente la validación funcional con una partida analizada. El Technology State Engine es posterior.
 3b. **Investment by age (#20) y el resto del feedback adicional (#21 a #24).**
 4. **Menores:** #16 a #19, cuando convenga.
+
+## Estado tras PI-1.1 (2026-12-14)
+- **#9 y #15 (identificadores en crudo):** nombres resueltos al leer y reserva «Unknown … (ID n)» en las vistas de partida; señales nuevas de Strategy con texto. El laboratorio Streamlit no cambia.
+- **#28 (etiquetas redundantes de Militia):** `drush` se absorbe en Man-at-Arms o línea de Militia.
+- **#31 (Arabian Desert sin clase de mapa):** sigue abierto; limita las lecturas de Strategy en ese mapa.
+- **Nuevo, abierto:** a ×1 casas, granjas y «otros» del mapa se distinguen poco; las órdenes repetidas de una mejora se funden solo en la presentación.
+- Ninguno está validado funcionalmente por el Product Owner.
