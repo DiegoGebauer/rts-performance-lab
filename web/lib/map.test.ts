@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { components } from "./api-types";
 import {
-  initialViewport, moveViewport, nearestMarker, momentsInView, orderDensity, orderInView, probableWater, project, relatedOrders, timelineRows, unproject, visibleCapabilities, clusterMoments, advanceReplay, seekReplay, nextReviewTime,
+  initialViewport, moveViewport, nearestMarker, momentsInView, orderDensity, orderInView, probableWater, project, relatedOrders, timelineRows, unproject, visibleCapabilities, clusterMoments, advanceReplay, seekReplay, nextReviewTime, spreadMarks,
 } from "./map.ts";
 import { mapLimitationMessage, mapReasonMessage, mapText } from "./messages/en.ts";
 
@@ -20,6 +20,19 @@ test("moment buckets group bursts while review moments remain individual and ord
   assert.equal(clusterMoments([rows[0]], 10, 1).length, 1);
 });
 
+test("moment clustering respects bucket edges and never merges moment types", () => {
+  const rows = [
+    { kind: "contact", row: { id: "c-edge-left", start_ms: 99 } },
+    { kind: "contact", row: { id: "c-edge-right", start_ms: 100 } },
+    { kind: "window", row: { id: "w-edge-right", start_ms: 100 } },
+    { kind: "contact", row: { id: "c-same", start_ms: 101 } },
+  ] as unknown as Parameters<typeof clusterMoments>[0];
+  const groups = clusterMoments(rows, 200, 2);
+  assert.deepEqual(groups.map(({ moments }) => moments.map(({ kind, row }) => `${kind}/${row.id}`)), [
+    ["contact/c-edge-left"], ["contact/c-edge-right", "contact/c-same"], ["window/w-edge-right"],
+  ]);
+});
+
 test("replay clock advances by measured time, clamps seeks and selects neighboring review times", () => {
   assert.equal(advanceReplay(1000, 500, 4, 3000), 3000);
   assert.equal(advanceReplay(0, 250, 2, 3000), 500);
@@ -27,6 +40,16 @@ test("replay clock advances by measured time, clamps seeks and selects neighbori
   assert.equal(seekReplay(10_000, 30_000, 20_000), 20_000);
   assert.equal(nextReviewTime([100, 300, 200], 200, 1), 300);
   assert.equal(nextReviewTime([100, 300, 200], 200, -1), 100);
+  assert.equal(nextReviewTime([100, 300], 100, -1), undefined);
+  assert.equal(nextReviewTime([100, 300], 300, 1), undefined);
+  assert.equal(advanceReplay(2900, 500, 8, 3000), 3000);
+  assert.equal(seekReplay(3000, 30_000, 3000), 3000);
+});
+
+test("review marks spread in order, stay in bounds, and retain real-time positions when possible", () => {
+  assert.deepEqual(spreadMarks([50, 51, 52, 53, 54], 100, 300, 29), [150, 179, 208, 237, 266]);
+  assert.deepEqual(spreadMarks([0, 100], 100, 100, 29), [0, 100]);
+  assert.deepEqual(spreadMarks([10, 10, 10, 10, 10], 100, 80, 29), [0, 20, 40, 60, 80]);
 });
 
 test("the diamond preserves compass orientation and projection is invertible when zoomed and panned", () => {

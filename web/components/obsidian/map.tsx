@@ -119,6 +119,8 @@ function MapLegend({ layers, water }: { layers: Layers; water: boolean }) {
           <span aria-hidden="true">{actionGlyph[action]}</span> {t.action[action]}
         </li>)}</ul>}
       </li>)}
+      {layers["map.town_centers"] != null && <li><span aria-hidden="true">⌂</span> <strong>{t.tacticalText.startingTownCenter}</strong> · {t.tacticalText.townCenterLegend}</li>}
+      {layers["tactical.review_suggestions"] != null && <li><span aria-hidden="true">R1</span> <strong>{t.tacticalText.review}</strong> · {t.tacticalText.reviewLegend}</li>}
       {water && <li><span className="map-water-key" aria-hidden="true" /> <strong>{t.water}</strong> · {t.waterNote} <EvidenceTag evidence="estimated" /></li>}
     </ul>
   </details>;
@@ -216,7 +218,6 @@ function MapInteractive({ layers, players, duration, buildings }: {
   const [expanded, setExpanded] = useState(false);
   const mapRoot = useRef<HTMLDivElement>(null);
   const clock = useRef<{ at: number; previous: number }>({ at: 0, previous: 0 });
-  const playStart = useRef(0);
   const help = useId();
   const slider = useId();
   // La duración de cabecera viene redondeada a segundos: no debe dejar fuera la última orden.
@@ -224,7 +225,7 @@ function MapInteractive({ layers, players, duration, buildings }: {
   const instant = Math.min(time ?? end, end);
   useEffect(() => {
     if (!playing) return;
-    clock.current = { at: playStart.current, previous: performance.now() };
+    clock.current.previous = performance.now();
     const tick = (now: number) => {
       const elapsed = now - clock.current.previous;
       clock.current.previous = now;
@@ -240,7 +241,7 @@ function MapInteractive({ layers, players, duration, buildings }: {
     document.addEventListener("fullscreenchange", onFullscreen);
     return () => document.removeEventListener("fullscreenchange", onFullscreen);
   }, []);
-  const seek = (value: number) => { const target = seekReplay(value, 0, end); playStart.current = target; setPlaying(false); setTime(target); };
+  const seek = (value: number) => { const target = seekReplay(value, 0, end); setPlaying(false); setTime(target); };
   const reviewTimes = (layers["tactical.review_suggestions"] ?? []).slice(0, 5).map(({ t_ms }) => t_ms);
   const moveReview = (direction: -1 | 1) => { const target = nextReviewTime(reviewTimes, instant, direction); if (target !== undefined) seek(target); };
   const toggleExpanded = async () => {
@@ -359,7 +360,7 @@ function MapInteractive({ layers, players, duration, buildings }: {
           <i aria-hidden="true" style={{ background: player.color }} />{player.label}
         </button>)}</div></fieldset>}
       {hasLayer && <div className="map-replay" aria-label={t.time}>
-        <div className="map-replay-buttons"><button type="button" className="button" aria-pressed={playing} onClick={() => { if (!playing) { const start = instant >= end ? 0 : instant; playStart.current = start; setTime(start); } setPlaying(!playing); }}>{playing ? t.tacticalText.pause : t.tacticalText.play}</button>
+        <div className="map-replay-buttons" role="group" aria-label={t.tacticalText.replaySpeed}><button type="button" className="button" aria-pressed={playing} onClick={() => { if (!playing) { const start = instant >= end ? 0 : instant; clock.current.at = start; setTime(start); } setPlaying(!playing); }}>{playing ? t.tacticalText.pause : t.tacticalText.play}</button>
           {[1, 2, 4, 8, 16].map((value) => <button type="button" className="button" key={value} aria-label={`${value}×`} aria-pressed={speed === value} onClick={() => setSpeed(value)}>{value}×</button>)}
           <button type="button" className="button" onClick={() => seek(seekReplay(instant, -30_000, end))}>{t.tacticalText.backThirty}</button><button type="button" className="button" onClick={() => seek(seekReplay(instant, 30_000, end))}>{t.tacticalText.forwardThirty}</button>
           <button type="button" className="button" aria-label={t.tacticalText.previousReview} disabled={nextReviewTime(reviewTimes, instant, -1) === undefined} onClick={() => moveReview(-1)}>{t.tacticalText.previousReview}</button><button type="button" className="button" aria-label={t.tacticalText.nextReview} disabled={nextReviewTime(reviewTimes, instant, 1) === undefined} onClick={() => moveReview(1)}>{t.tacticalText.nextReview}</button>
@@ -373,7 +374,7 @@ function MapInteractive({ layers, players, duration, buildings }: {
             onKeyDown={(event) => {
               const delta = event.key === "ArrowRight" || event.key === "ArrowUp" ? 1000
                 : event.key === "ArrowLeft" || event.key === "ArrowDown" ? -1000 : 0;
-              if (delta) { event.preventDefault(); setTime(Math.min(end, Math.max(0, instant + delta))); }
+              if (delta) { event.preventDefault(); seek(instant + delta); }
             }} />
         <p id={help} className="caption">{t.timeNote}</p>
       </div>}

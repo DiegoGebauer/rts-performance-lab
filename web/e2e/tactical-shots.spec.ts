@@ -26,3 +26,13 @@ test("synthetic documentation screenshots", async ({ page }) => {
   await canvas.click({ position: { x: rect.width * x, y: rect.height * y } });
   await map.screenshot({ path: `${folder}/building-links.png` });
 });
+
+test("scenario C map screenshots at desktop, large desktop, and mobile sizes", async ({ page }) => {
+  for (const [width, height, name] of [[1920, 1080, "1920x1080"], [2560, 1440, "2560x1440"], [360, 800, "360x800"]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto(`/matches/${mapIds.scenarioC}`);
+    const map = panel(page);
+    await map.getByRole("checkbox", { name: "Hypotheses" }).check();
+    await map.screenshot({ path: `${folder}/scenario-c-${name}.png` });
+  }
+});

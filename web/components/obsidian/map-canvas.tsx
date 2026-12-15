@@ -265,15 +265,17 @@ function drawMarkers(ctx: CanvasRenderingContext2D, markers: ScreenMarker[], pos
     ctx.strokeStyle = ctx.fillStyle = colorOf(marker);
     switch (marker.layer) {
       case "map.town_centers":
-        symbol(path, x, y, "town");
+        path.moveTo(x - 8, y - 1);
+        path.lineTo(x, y - 8);
+        path.lineTo(x + 8, y - 1);
+        path.lineTo(x + 6, y - 1);
+        path.lineTo(x + 6, y + 7);
+        path.lineTo(x - 6, y + 7);
+        path.lineTo(x - 6, y - 1);
+        path.closePath();
         ctx.fillStyle = bg;
         ctx.fill(path);
         ctx.stroke(path);
-        ctx.fillStyle = ink;
-        ctx.font = `bold 12px ${font}`;
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(String(marker.player), x, y);
         break;
       case "map.initial_resources":
         symbol(path, x, y, marker.type === "relic" ? "relic" : "resource");
@@ -388,7 +390,7 @@ export function MapCanvas({ terrain, terrainShown, water, waterShown, dimension,
         ctx.save(); ctx.strokeStyle = playerColor(player); ctx.fillStyle = active ? playerColor(player) : bg; ctx.lineWidth = active ? 3 : 2;
         if (shape === "contact") { ctx.setLineDash([2, 3]); ctx.beginPath(); ctx.arc(x, y, radius, 0, 2 * Math.PI); ctx.stroke(); }
         if (shape === "window") { ctx.setLineDash([5, 3]); ctx.beginPath(); ctx.moveTo(x, y - radius); ctx.lineTo(x + radius, y); ctx.lineTo(x, y + radius); ctx.lineTo(x - radius, y); ctx.closePath(); ctx.stroke(); }
-        if (shape === "review") { ctx.setLineDash([]); ctx.beginPath(); ctx.arc(x, y, radius, 0, 2 * Math.PI); ctx.fill(); ctx.stroke(); ctx.fillStyle = active ? bg : ink; ctx.font = `bold 10px ${token("--font-ui")}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(label ?? "", x, y); }
+        if (shape === "review") { ctx.setLineDash([]); ctx.beginPath(); ctx.moveTo(x, y - radius); ctx.lineTo(x + radius, y - radius / 3); ctx.lineTo(x + radius / 2, y + radius); ctx.lineTo(x - radius / 2, y + radius); ctx.lineTo(x - radius, y - radius / 3); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.fillStyle = active ? bg : ink; ctx.font = `bold 10px ${token("--font-ui")}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(`R${label ?? ""}`, x, y); }
         ctx.restore();
       };
       overlays.contacts.forEach((row) => overlay(row.point, row.player, "contact"));
@@ -438,7 +440,7 @@ export function MapCanvas({ terrain, terrainShown, water, waterShown, dimension,
         onClick={() => setView(moveViewport(view, view.zoom / 2))}>−</button>
       <button type="button" className="button" aria-label={t.zoomReset} onClick={() => setView(initialViewport)}>{t.zoom(view.zoom)}</button>
     </div>
-    <canvas className="match-map-canvas" ref={canvas} tabIndex={0} aria-label={t.title} aria-describedby={help}
+    <div className="map-canvas-wrap"><canvas className="match-map-canvas" ref={canvas} tabIndex={0} aria-label={t.title} aria-describedby={help}
       data-zoom={view.zoom} data-terrain={terrainShown ? terrain?.terrain.length ?? 0 : 0}
       data-orientation={orientation} data-density={density?.cells.length ?? 0}
       data-water={waterShown ? waterCount : 0}
@@ -475,6 +477,8 @@ export function MapCanvas({ terrain, terrainShown, water, waterShown, dimension,
       onPointerCancel={() => { gesture.current = null; }}
       onLostPointerCapture={() => { gesture.current = null; }}
     />
+    {markers.filter(({ marker }) => marker.layer === "map.town_centers").map(({ marker, screen }) => marker.layer === "map.town_centers" && <span key={marker.key} className="map-canvas-label map-town-center-label" data-marker="town-center" role="img" aria-label={`${t.tacticalText.startingTownCenter} · ${players.find(({ number }) => number === marker.player)?.label ?? "TC"}`} style={{ left: `${screen[0] * 100}%`, top: `${screen[1] * 100}%` }}><span aria-hidden="true">⌂</span> {players.find(({ number }) => number === marker.player)?.label ?? "TC"}</span>)}
+    {overlays.reviews.slice(0, 5).map((row) => { const [x, y] = project(row.point, dimension, view, orientation); return <span key={row.id} className="map-canvas-label map-review-label" data-marker="review" role="img" aria-label={t.tacticalText.reviewPin(row.rank)} style={{ left: `${x * 100}%`, top: `${y * 100}%` }}>R{row.rank}</span>; })}</div>
     <p className="caption" id={help}>{t.canvasHelp}</p>
   </div>;
 }

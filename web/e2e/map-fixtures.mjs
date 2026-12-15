@@ -126,6 +126,9 @@ export const mapIds = {
   stress: "c3000000000000000000000000000011",
   linksGated: "c3000000000000000000000000000012",
   contactGated: "c3000000000000000000000000000013",
+  scenarioA: "c3000000000000000000000000000014",
+  scenarioB: "c3000000000000000000000000000015",
+  scenarioC: "c3000000000000000000000000000016",
 };
 
 /** @type {MapResponse} */
@@ -194,6 +197,26 @@ const cases = {
     capability.id === "tactical.contact" ? { ...capability, state: "gated" }
       : capability.id === "tactical.windows" || capability.id === "tactical.building_links" ? { ...capability, state: "gated" } : capability) } },
 };
+
+/** @param {number} countContacts @param {number} countWindows @param {boolean} [long] */
+function scenario(countContacts, countWindows, long = false) {
+  const source = tactical.data;
+  const sourceContacts = source.contact ?? [];
+  const sourceWindows = source.windows ?? [];
+  const contacts = Array.from({ length: countContacts }, (_, i) => ({ ...sourceContacts[i % sourceContacts.length],
+    id: `scenario-contact-${i}`, start_ms: 240000 + Math.floor(i / 5) * (long ? 380000 : 1700) + i % 5 * 80,
+    end_ms: 241000 + Math.floor(i / 5) * (long ? 380000 : 1700) + i % 5 * 80, t_ms: 241000 + Math.floor(i / 5) * (long ? 380000 : 1700) + i % 5 * 80 }));
+  const windows = Array.from({ length: countWindows }, (_, i) => ({ ...sourceWindows[i % sourceWindows.length],
+    id: `scenario-window-${i}`, start_ms: 300000 + Math.floor(i / 8) * (long ? 150000 : 2200) + i % 8 * 70,
+    end_ms: 301000 + Math.floor(i / 8) * (long ? 150000 : 2200) + i % 8 * 70, t_ms: 301000 + Math.floor(i / 8) * (long ? 150000 : 2200) + i % 8 * 70 }));
+  const destinations = long ? Array.from({ length: 3000 }, (_, i) => destination(4000 + i, Math.floor(i / 3000 * 3720), i % 2 + 1,
+    i % 2 ? "MOVE" : "ORDER", [i % 32, Math.floor(i / 32) % 32])) : source.destinations;
+  return { ...tactical, data: { ...source, contact: contacts, windows, destinations,
+    review_suggestions: source.review_suggestions } };
+}
+cases[mapIds.scenarioA] = { map: spatial, tactical: scenario(8, 12) };
+cases[mapIds.scenarioB] = { map: spatial, tactical: scenario(40, 60) };
+cases[mapIds.scenarioC] = { map: spatial, tactical: scenario(40, 190, true) };
 
 /** @param {string} id @param {"map" | "tactical"} endpoint */
 export function engineFixture(id, endpoint) {

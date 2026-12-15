@@ -144,6 +144,21 @@ export type TacticalMoment =
 
 export type MomentCluster = { time: number; moments: TacticalMoment[] };
 
+/** Keep review pins separately clickable while spreading close timestamps over the track. */
+export function spreadMarks(times: readonly number[], duration: number, widthPx: number, minGapPx: number) {
+  const width = Math.max(0, widthPx);
+  const positions = times.map((time) => Math.min(width, Math.max(0, duration > 0 ? time / duration * width : 0)));
+  if (positions.length < 2 || width === 0) return positions;
+  const gap = Math.min(Math.max(0, minGapPx), width / (positions.length - 1));
+  const placed = [...positions];
+  for (let i = 1; i < placed.length; i++) placed[i] = Math.max(placed[i], placed[i - 1] + gap);
+  if (placed.at(-1)! > width) {
+    placed[placed.length - 1] = width;
+    for (let i = placed.length - 2; i >= 0; i--) placed[i] = Math.min(placed[i], placed[i + 1] - gap);
+  }
+  return placed;
+}
+
 /** Group non-review events into fixed time buckets; review moments remain individually selectable. */
 export function clusterMoments(rows: readonly TacticalMoment[], duration: number, buckets: number): MomentCluster[] {
   const count = Math.max(1, Math.floor(buckets));
