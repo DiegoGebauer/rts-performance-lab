@@ -4,8 +4,7 @@
 - Individual: el hueco indexa unidades sueltas; una tecnología ocupa un hueco.
 
 Es investigación: no cambia el motor ni el validador. La comparación 1 s (precisión) ejecuta una copia en memoria
-del validador `validate_game_state2_sage.py` con la búsqueda del hueco sustituida. La de cobertura sustituye
-`_Queues._cancel` también en memoria y necesita el entorno de la API (`.venv-web`).
+del validador `validate_game_state2_sage.py` con la búsqueda del hueco sustituida. La de cobertura fuerza `cancel_slots` en `_build` y necesita el entorno de la API (`.venv-web`).
 
 Uso: python scripts/compare_cancel_slot_sage.py <carpeta SAGE> <carpeta del catálogo del build 188329> [--control | --coverage]
 Solo lee. No usa grabaciones privadas ni la base local.
@@ -84,34 +83,15 @@ def _precision(sage, catalog_folder, locate):
     return Counter(checks)
 
 
-def _individual_cancel(self, event, building, slot):
-    from rtslab.analysis import game_state_v2 as v2
-
-    pending = self.pending[building]
-    row: dict[str, Any] = dict(**v2._ref(event), building_instance_id=building, slot=slot)
-    self.cancelled.append(row)
-    if slot >= len(pending):
-        row.update(status="no_pending_item", item=v2._unknown("no_pending_item"))
-        return
-    job = pending[slot]
-    del pending[slot]
-    self._remove(job, event["t_ms"], "cancelled", seq=event["seq"])
-    row.update(status="matched", item=v2._value(dict(
-        kind=job["kind"], id=job["id"], order_seq=job["seq"], units=job["units"], player=job["player"],
-        group=v2._group(job["id"]) if job["kind"] == "unit" else None), "reconstructed"))
-    if slot == 0:
-        self._start(building, event["t_ms"])
-
-
 def _coverage(sage):
     from api.analysis_child import parse  # pyright: ignore[reportMissingImports]
     from api.engine_child import compute_engine  # pyright: ignore[reportMissingImports]
     from rtslab.analysis import game_state_v2 as v2
 
     files = sorted(sage.rglob("*.aoe2record"))
-    original = v2._Queues._cancel
-    for name, method in (("grupo (actual)", original), ("individual", _individual_cancel)):
-        v2._Queues._cancel = method
+    original = v2._build
+    for name, mode in (("grupo (v3)", "group"), ("individual (v4)", "unit")):
+        v2._build = lambda *args, mode=mode, **kwargs: original(*args, **{**kwargs, "cancel_slots": mode})
         total = Counter()
         for path in files:
             out = compute_engine("production", parse(path), path, ROOT / "data" / "knowledge")
@@ -125,7 +105,7 @@ def _coverage(sage):
                 total["participantes"] += 1
                 total["con «≤»"] += bool(participant.net_is_upper_bound)
         print(name, dict(total))
-    v2._Queues._cancel = original
+    v2._build = original
 
 
 def main():

@@ -6,7 +6,7 @@ Actualizado: 2026-12-15. Contrastado con el repositorio local; los resultados de
 | Elemento | Estado |
 |---|---|
 | Rama activa | `feature/alpha-03-p0`, con los commits de la fase 0.3 por delante de `main`; rama por defecto del repositorio desde el 2026-12-14 (público, sin licencia), así que la portada muestra su `README.md`. Se publica en `origin` al cerrar cada bloque auditado |
-| Último commit de código | PI-3a, órdenes netas por unidad (`bf16df3`). Antes, Coach 5 y CI-0 (`0427c70` motor y API, `6bbb9bb` web). Antes, R2a: historial local (`a18f9fc`, `cb59329`); catálogo por motor (`263e93a`), laboratorio SYNC, descartado (`4311642`), PI-1.1 (`f987b54`), PI-1 (`87c9b39`) y PI-0 (`dd5fb7c`, `a453488`) |
+| Último commit de código | Game State v4, hueco de cancelación por unidad, experimental (`10254f0`). Antes, PI-3a, órdenes netas por unidad (`bf16df3`). Antes, Coach 5 y CI-0 (`0427c70` motor y API, `6bbb9bb` web). Antes, R2a: historial local (`a18f9fc`, `cb59329`); catálogo por motor (`263e93a`), laboratorio SYNC, descartado (`4311642`), PI-1.1 (`f987b54`), PI-1 (`87c9b39`) y PI-0 (`dd5fb7c`, `a453488`) |
 | Integraciones recientes | C2b.5a en `1b40afc`, C2b.5b en `c4a3730`, GS-T nivel 2 en `8632dfc`, #27 en `8e26ae4`, PoC espacial en `85272fa`, recursos y mapa en `eab46f5`, Knowledge esquema 4 en `c3fc248`, espacial fase 3 en `d908cfd`, Game State fase 1 en `ee7522f` |
 | `main` | `f8a6503`, baseline de Alpha 0.1, igual que `origin/main` |
 | Alpha 0.2 | `feature/alpha-02-ui` (`611b8e9`, publicada). PR #1 abierto según ROADMAP; no se consultó GitHub |
@@ -161,6 +161,7 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 | Fuente | Alcance | Qué demuestra |
 |---|---|---|
 | Identificador de partida, 2 grabaciones propias 68.9 (build 188329) | R2a, con autorización | Un solo candidato por archivo, estable entre lecturas y distinto entre las dos partidas; en la de V-R2 cae donde estaba el identificador que confirmó el servicio. Migración, versionado y deduplicación correctos en bases temporales. No cubre otra versión ni la grabación de otro jugador |
+| Game State v4 frente a v3, 30 muestras SAGE (67.2), ya expuestas | Comparación exploratoria, 2026-12-15 | Identificación 57 frente a 45 verificadas de 66 (0 contradichas); cobertura 606 frente a 221 emparejadas de 612; MAE de aldeanos 1,664 → 1,629 y de militares 1,330 → 1,037 (IC 95 % de Δ excluye 0); cotas, máximo pedido, Idle TC y Coach sin regresión. No es evaluación independiente ni valida 188329 ([detalle](game_state_engine.md)) |
 | Cancelaciones, 1 grabación propia 68.9 (build 188329), con autorización | Contraste PI-3a, 2026-12-15 | Estructura sin discrepancias (3729 acciones, 0 sin decodificar). Caso observado (3 Centurions pedidos y cancelados en el mismo castillo): 3 pedidos, 3 cancelados, 0 netos. 15 cancelaciones: 6 emparejadas, 3 ambiguas (aldeanos), 6 sin ítem pendiente (cuarteles). Sobre SAGE (67.2), el hueco individual verifica 57 de 66 cancelaciones con cola a 1 s frente a 45 del hueco por grupo (ninguna solo por grupo) y empareja 606 de 612 frente a 221; es hipótesis, no cambio de motor. Una sola partida: no valida precisión, no habilita ninguna puerta; los pasos B7 a B11 de P1-B deciden la hipótesis ([detalle](game_state_engine.md)) |
 | SAGE (CC0), 10 candidatas; 3 a 1 s | Build 175278, Arabia 1v1, ELO 2100–2300 | BUILD 900/900, colas 1 601/1 601, RESEARCH 251/251, edades 36/36, `amount` total; órdenes = 56–94 % de la producción real |
 | SAGE, desarrollo y regresión (1 + 9) | Build 175278; ya expuestas | T1–T14, RV1 y RV2 de [tactical_engine.md](tactical_engine.md) |
@@ -173,13 +174,13 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 Sin demostrar: equivalencia entre los builds 175278 y 188329, validez para 800–1600 de ELO, precisión de S1 y del Coach. SAGE es referencia experimental y vive fuera de Git en `data/external/`.
 
 ## Estado de las pruebas
-Núcleo, API y web: bloque PI-3a (2026-12-15). La fila de motores es la de PI-0 y la de migración, la de R2a:
+Núcleo, API y web: bloque Game State v4 (2026-12-15). La fila de motores es la de PI-0 y la de migración, la de R2a:
 
 | Suite | Resultado | Registro |
 |---|---|---|
-| Núcleo | 435 ejecutadas, 5 omitidas, sin fallos (en el worktree) | PI-3a |
-| API | 85 ejecutadas en `.venv-web`, 4 de paridad omitidas que pasan en `.venv`; sin fallos | PI-3a |
-| Web | typecheck, lint y `build` sin errores; unitarias 42 pasan; e2e 68 pasan con API simulada | PI-3a |
+| Núcleo | 444 ejecutadas, 5 omitidas, sin fallos (en el worktree) | Game State v4 |
+| API | 85 ejecutadas en `.venv-web`, 4 de paridad omitidas que pasan en `.venv`; sin fallos (`openapi.json` y tipos web regenerados) | Game State v4 |
+| Web | typecheck y lint sin errores y `production.spec.ts` (5) pasa; `build`, unitarias (42) y e2e completos (68) son los de PI-3a: v4 no toca la interfaz | Game State v4 |
 | Ruido del Coach, 30 muestras públicas | 58 informes: 44 sin nada que mejorar; mejoras restantes, 16. Mide cuántas veces salta cada regla, no su acierto ([detalle](coach_engine.md)) | Coach 5 |
 | Web contra la API real, muestras públicas | Base temporal creada con el código anterior a PI-0: `not_computed` y, tras volver a subir, mapa completo. Sin modo experimental no aparece nada. Mover el deslizador tarda 22–46 ms con hasta 2 000 destinos (Edge, un equipo) | PI-1 |
 | Pyright | `src`, `tests` y `scripts`: 109 en la base; en los archivos Python cambiados del Coach, 0 diagnósticos | Coach 5 |
@@ -207,7 +208,7 @@ Núcleo, API y web: bloque PI-3a (2026-12-15). La fila de motores es la de PI-0 
 - El análisis del producto no consume aún tributos, murallas, bengalas ni patrones de actividad militar. El laboratorio espacial sí usa las órdenes de muralla.
 
 ## Game State Engine (experimental; en la API tras puertas, sin interfaz)
-`analysis/game_state_v3.py`, **algoritmo 3** (cotas inferiores; el informe de laboratorio lo usa por defecto) sobre las colas de `game_state_v2.py`; los algoritmos 1 y 2 se conservan como baseline. Contrato, resultados y límites: [game_state_engine.md](game_state_engine.md). La API guarda una proyección (`/production`). Desde PI-3a (2026-12-15) la web muestra en Military y Economy las cancelaciones y órdenes netas por unidad, tras la puerta `production.ordered`, y el Coach descuenta esas entradas solo si la puerta está `enabled` (hoy, en ningún build). Strategy, Investment e Idle TC siguen usando órdenes brutas. Las subidas anteriores piden volver a subir la grabación.
+`analysis/game_state_v3.py`, **algoritmo 3** (cotas inferiores; el informe de laboratorio lo usa por defecto) sobre las colas de `game_state_v2.py`; los algoritmos 1 y 2 se conservan como baseline. Contrato, resultados y límites: [game_state_engine.md](game_state_engine.md). La API guarda una proyección (`/production`). Desde PI-3a (2026-12-15) la web muestra en Military y Economy las cancelaciones y órdenes netas por unidad, tras la puerta `production.ordered`, y el Coach descuenta esas entradas solo si la puerta está `enabled` (hoy, en ningún build). Strategy, Investment e Idle TC siguen usando órdenes brutas. Desde Game State v4 (2026-12-15, experimental) el motor de producción usa el hueco de cancelación por unidad; v3 sigue como baseline. Las subidas anteriores piden volver a subir la grabación.
 
 | Capacidad | Evidencia | Evaluación (9 partidas SAGE 175278) |
 |---|---|---|

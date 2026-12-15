@@ -139,7 +139,41 @@ Contraste independiente con datos públicos (script [compare_cancel_slot_sage.py
 - **Cobertura en las 29 partidas** (612 cancelaciones): con grupo, 221 emparejadas, 288 ambiguas y 103 sin ítem pendiente (45 de 58 participantes con «≤»). Con índice individual, 606 emparejadas, 0 ambiguas y 6 sin ítem (6 de 58 con «≤»). Es cobertura, no precisión.
 - **Partida de 68.9** (solo con lo ya medido, sin reabrir la grabación): los 7 comandos de cuartel (6 sin ítem) tienen hueco válido con índice individual. Una simulación a mano de las colas con las órdenes del diagnóstico los coloca todos: tres cuarteles con 6–7 entradas cada uno, un hueco 5 que cae en la última entrada de una cola con una tecnología y 5 unidades, y cinco pulsaciones consecutivas en el hueco 1 que retiran entradas sucesivas. Es compatibilidad, no verificación.
 
-**No demostrado:** que 188329 use el mismo criterio, la acción de `Shift` (si es un comando con cantidad, varios comandos o ninguno; el byte 25 `extend` es 1 en 2 de 153 cancelaciones de SAGE, sin cola de 1 s para comprobarlas), el efecto de cancelar la unidad activa y el hueco de las tecnologías en una cola mixta de 68.9. Lo decide la partida [P1-B](p1_protocolo.md) (pasos B7 a B11). Si sale individual, el cambio propuesto es sustituir `_locate_slot` por la indexación directa (sin ambigüedad de aldeanos, con `unqueued` y «≤» mucho más raros), con pruebas y nueva identidad de motor (las partidas guardadas pedirían volver a subirse). Requiere aprobación; no se activa ninguna puerta con una sola partida.
+**No demostrado:** que 188329 use el mismo criterio, la acción de `Shift`, el efecto de cancelar la unidad activa y el hueco de las tecnologías en una cola mixta de 68.9. Lo decide la partida [P1-B](p1_protocolo.md) (pasos B7 a B11). El cambio quedó implementado como **Game State v4, experimental** (sección siguiente); no activa ninguna puerta.
+
+## Game State v4: hueco de cancelación por unidad (2026-12-15, experimental)
+
+`game_state_v4.build` es v3 (mismas colas, cotas y fiabilidad) con `cancel_slots="unit"`. `game_state_v2._build` admite `cancel_slots="group"` (por defecto, el de v2 y v3, intacto como baseline) y `"unit"`. Especificación: [tasks/game_state_4.md](tasks/game_state_4.md).
+- **Modo unidad:** el hueco indexa `pending[edificio]` (una entrada por unidad). Retira exactamente esa entrada, sea unidad o tecnología; si era la activa (hueco 0) la siguiente arranca en ese instante. Hueco fuera de la cola: `no_pending_item`. Nunca `ambiguous_slot`. En modo grupo se retiraba la **última** entrada del grupo, así que cancelar la unidad activa de una tanda quitaba otra.
+- **`Shift`:** `queue_commands` conserva el byte 25 (`extend`) como dato. Una cancelación con `extend` retira **una** entrada, queda marcada `multiple_unverified` y deja el neto del participante como cota («≤»). No se presume semántica de `Shift`: la sonda con SAGE a 60 s (22 cancelaciones con `extend`=1 en 5 de las 30 partidas, 4 ventanas aisladas) da solo un indicio débil de que retira varias unidades (2 ventanas con 5 y 7 unidades más de las explicadas), y no concluye.
+- **API:** el motor de producción usa v4, identidad `queues/3+bounds/3+unit-orders/2`, carga útil 3. Las filas guardadas antes piden volver a subir la grabación. Cada cancelación y el resultado llevan `slot_semantics`/`cancel_slots`; `Cancellation.multiple_unverified` es aditivo. `production.ordered` y `production.estimates` siguen cerradas.
+- **Diagnóstico P1:** `scripts/p1_diagnose.py` muestra la lectura por grupo y la individual lado a lado y cuenta los comandos con `extend=1`.
+
+**Comparación con SAGE (build 175278)** — [compare_cancel_slot_sage.py](../scripts/compare_cancel_slot_sage.py) y [compare_game_state_v4_sage.py](../scripts/compare_game_state_v4_sage.py). Las 30 partidas ya estaban expuestas y la hipótesis se formó mirando la cola a 1 s de tres y la cobertura de 29: **es regresión y comparación exploratoria, no una evaluación independiente.**
+
+| Medida | v3 (grupo) | v4 (unidad) |
+|---|---|---|
+| Identificación del ítem, cola real a 1 s (66 cancelaciones) | 45 verificadas, 21 sin verificar, 0 contradichas | **57** verificadas, 9 sin verificar, 0 contradichas (12 solo por unidad; ninguna solo por grupo) |
+| Cobertura, motor de producción (29 partidas, 612) | 221 emparejadas, 288 ambiguas, 103 sin ítem | 606 emparejadas, 0 ambiguas, 6 sin ítem |
+| Participantes con «≤» (de 58) | 45 | 11 (5 partidas tienen 22 comandos con `extend`) |
+| Cobertura con el catálogo 188329 aplicado a las 30 (629) | 236 / 242 / 151 | 586 emparejadas, 0 ambiguas, 43 sin ítem |
+| Unidades estimadas, MAE de aldeanos (1 658 puntos) | 1,664 | **1,629** (Δ −0,035; IC 95 % −0,060 a −0,014) |
+| Unidades estimadas, MAE de militares (1 657 puntos) | 1,330 | **1,037** (Δ −0,29; IC 95 % −0,44 a −0,16) |
+| Solo en puntos que cambian (aldeanos 50, militares 274) | 6,34 · 4,89 | 5,18 · 3,12 |
+| Militares por tramo, 10–20 / 20+ min | 0,527 / 3,801 | 0,402 / 2,966 |
+| Cotas inferiores, violaciones | 0 de 1 658 · 0 de 1 658 | igual |
+| Máximo pedido, violaciones (militares) | 3 | 3 (las mismas) |
+| Idle TC v2, 3 partidas a 1 s (24 filas) | MAE 18,68 s | idéntico: 0 filas cambian |
+| Coach: `net_unit_orders` con las retiradas | 0 discrepancias | 0 discrepancias (584 retiradas, 602 entradas, 0 netos negativos) |
+
+IC por bootstrap de las 30 partidas (2 000 remuestreos). **Mejora real, no solo cobertura:** el error solo cambia en los puntos donde v3 y v4 difieren, el intervalo excluye 0 y las cotas y Idle TC no empeoran. **Límites:** el efecto sobre el error es pequeño para aldeanos y moderado para militares; las muestras son de 67.2, ELO 2100–2300 y Arabia; que 188329 use el mismo hueco no está verificado. Con el catálogo aplicado, 43 cancelaciones quedan sin ítem porque la simulación ya completó la entrada (duración nominal): la cola reconstruida sigue siendo una estimación.
+
+**Qué cambiaría en cada consumidor** (nada se sustituye automáticamente):
+- **Military y Economy (PI-3a):** sin cambios de interfaz; los datos salen de v4 al volver a subir. Menos «≤» y sin cancelaciones ambiguas; `multiple_unverified` también produce «≤».
+- **Coach:** ya descuenta las entradas retiradas solo con `production.ordered` en `enabled` (hoy nunca); no cambia hasta P1-B.
+- **Investment, Strategy e Idle TC de producto:** siguen con órdenes brutas. Para usar netas habría que alimentarlas con `order_removals` como hace el Coach y, para Investment, devolver el coste de lo cancelado. Orden recomendado tras P1-B: Investment (efecto directo y medible), luego Strategy (con cuidado de no inventar aperturas), y Idle TC solo si una medición lo pide; la comparación de arriba no muestra efecto sobre el estimador de laboratorio.
+
+**Qué decide P1-B:** B7 y B8 (huecos 9 y 6 frente a 2 y 1) confirman o descartan el hueco individual en 188329; B9, la tecnología; B10, `Shift`; B11, la unidad activa. Si gana el hueco por grupo, v3 sigue disponible como baseline: bastaría que `production_projection` use `game_state_v3` y cambiar la identidad. Si gana el individual, se pueden añadir `(188329, 68.9)` a las puertas tras las comprobaciones del Product Owner.
 
 ## Límites
 - Validado solo en 175278 / 67.2 con ELO alto y un mapa. **En 68.9 / 188329 no está verificado** el formato de las cancelaciones ni la lectura de objetos iniciales. El informe avisa; el diagnóstico P1 cuenta las acciones que no encajan.

@@ -180,3 +180,8 @@
     - El mapa no puede saber si un edificio fue destruido: se dice en pantalla.
     - El Coach solo descuenta cancelaciones con la puerta `production.ordered` en `enabled`.
     - Estado real de partida: hoy sin vía (NO-GO a integrar `genie`, gRPC o automatizar CaptureAge). Vía: permiso de CaptureAge y World's Edge, colaboración con SAGE y vigilancia de `genie`. No se crea todavía una interfaz de proveedor.
+84. **Game State v4: hueco de cancelación por unidad, experimental** (2026-12-15). Las cancelaciones de SAGE (67.2) cuadran mejor con el índice por unidad que con el de grupo, y 6 cancelaciones de una partida de 68.9 solo caben así. La nueva versión se implementa sin retirar la anterior.
+    - `game_state_v4` es v3 con `cancel_slots="unit"`; v3 queda como baseline. El motor de producción de la API usa v4; las filas anteriores piden volver a subir.
+    - La comparación con SAGE usa muestras ya expuestas: es exploratoria. Ninguna puerta (`CHECKS`) se activa hasta completar P1-B en 188329, y las métricas actuales no se sustituyen.
+    - `Shift` al cancelar: el byte `extend` se guarda y marca la cancelación como `multiple_unverified`; no se le atribuye semántica sin evidencia.
+    - Referencia técnica de terceros (`librematch/genie`, AGPL/GPL): solo orientó la hipótesis; no se leyó su código ni se incorpora.

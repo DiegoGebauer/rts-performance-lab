@@ -144,7 +144,7 @@ Desde la raíz del repositorio. Solo lee la grabación y escribe un archivo nuev
 .\.venv\Scripts\python.exe -X utf8 scripts\p1_diagnose.py "<ruta de la grabación>" --out data\reports\p1_B.md
 ```
 
-El informe lista, con el reloj de juego, cada pedido, cancelación, investigación, construcción y borrado, y si el formato se leyó sin discrepancias de estructura. Compara sus horas con tu hoja.
+El informe lista, con el reloj de juego, cada pedido, cancelación, investigación, construcción y borrado, y si el formato se leyó sin discrepancias de estructura. Compara sus horas con tu hoja. Desde Game State v4 muestra para cada cancelación **las dos lecturas del hueco** (por grupo y por unidad) y marca `extend=1`: úsalo para ver, paso a paso, cuál coincide con lo que cancelaste. La lectura por grupo es la de la cola nominal de la columna anterior.
 
 ## 8. Entrega
 1. No envíes ni subas las grabaciones. Basta con la hoja de observaciones y los informes del diagnóstico (apartado 7). Si hace falta abrir una grabación, dime los **nombres de los archivos** y **autoriza expresamente leer solo esos archivos**.
