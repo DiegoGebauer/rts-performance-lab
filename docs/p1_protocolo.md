@@ -3,7 +3,7 @@
 **Objetivo:** comprobar en el build actual (188329, formato 68.9) cómo registra la grabación las órdenes de producción, las cancelaciones y lo que el juego no acepta. La verdad del experimento es lo que **tú observas** en pantalla. La grabación solo contiene comandos, y la compararemos con tus notas.
 
 **Qué se sabe ya** (actualizado el 2026-12-13, medido en el build 175278 / formato 67.2 contra la referencia SAGE; [game_state_engine.md](game_state_engine.md)):
-- Cancelar un ítem de la cola **sí queda grabado**, con el edificio y la posición en la cola. En 68.9 no está comprobado.
+- Cancelar un ítem de la cola **sí queda grabado**, con el edificio y un número de posición («hueco»). En 67.2, contra la cola de SAGE, el hueco cuenta **unidades sueltas** y no grupos de unidades iguales (hipótesis H-I, abajo). En 68.9 no está comprobado: en una partida, 6 de 15 cancelaciones apuntaron a huecos que el modelo de grupos no tiene, y el modelo individual las explica.
 - Borrar una cimentación queda grabado como `DELETE` sobre ella.
 - En una partida de referencia, alrededor de un tercio de las unidades pedidas no llegó a encolarse, y la grabación no lo dice. No se sabe si es por recursos, población u otra causa.
 
@@ -73,19 +73,38 @@
 **Final:** espera a que todas las colas se vacíen. Ríndete con `F10` → Rendirse; la partida tiene que terminar, no basta con salir. Si puedes, en la pantalla de estadísticas finales haz capturas de las pestañas (`A-final-1`, `A-final-2`…). Es opcional y sirve para P3.
 
 ## 3. Partida B: cancelaciones (prioritaria)
-**Lobby:** edad **Oscura (*Dark Age*)**, recursos **High**.
-1. Construye **3 casas** con los aldeanos iniciales y espera a que terminen (`B0-listo`). Pon a los aldeanos a talar.
-2. **B1:** TC1, `Shift` + clic (lote de 5). Pausa y haz la captura: cola y alimento.
-3. **B2:** unos 10 s después, **cancela los 2 últimos** aldeanos de la cola (clic en los dos iconos del final). Pausa y haz la captura; anota la hora y el alimento (debería volver).
-4. Espera a que la cola se vacíe y 30 s más.
-5. **B3:** 1 clic. Unos 10 s después, **cancela el aldeano que se está produciendo** (primer icono). Pausa y haz la captura; anota la hora.
-6. **B4 (cola mixta):** pide 2 aldeanos, investiga **Loom** y pide 2 aldeanos más. Pausa y haz la captura de la cola. **Cancela solo Loom** y haz otra captura.
-7. **B5:** vuelve a investigar Loom y cancélala a los 10 s. Anota las dos horas.
-8. **B6 (construcción):** ordena una casa y, antes de que termine, **bórrala** (`Supr`). Anota la hora de la orden y la del borrado.
-9. **B7 (unidades que no son aldeanos, añadido el 2026-12-15):** en un cuartel (o en un establo), pide 5 unidades iguales con `Shift` + clic, y después 1 unidad distinta. Pausa, haz la captura y **cuenta los iconos de la cola**: ¿un icono por unidad, o un icono con un número? **Cancela la unidad distinta** y anota el número de icono. Luego cancela **dos de las iguales**, anotando de nuevo los iconos. Esto decide cuántos huecos ocupa una tanda de unidades iguales: en una partida de 68.9 las cancelaciones sobre un cuartel apuntaron a huecos que el modelo no tiene.
-10. Espera 30 s y ríndete.
+**Lobby:** edad inicial **Feudal (*Feudal Age*)** (cambiada el 2026-12-15 para poder mezclar unidades y tecnologías en un cuartel), recursos **High**. Mismo mapa, rival y civilización que en el apartado 1. Hace falta oro: si se acaba, reduce las tandas y anótalo.
 
-Anota en qué icono hiciste clic contando desde el primero (1 = el que se está produciendo).
+**Hipótesis que esta partida decide** (el motor usa hoy H-G; cada paso dice qué predice cada una):
+- **H-G, hueco = grupo:** una tanda de unidades iguales consecutivas ocupa **un** hueco (los aldeanos, entre 1 y *n*).
+- **H-I, hueco = unidad:** cada unidad ocupa un hueco, contando desde 0 la que se está produciendo; una tecnología ocupa uno. Es la lectura que ajusta SAGE en 67.2, y una referencia técnica de terceros de un build anterior (sin verificar en 188329) apunta en el mismo sentido.
+- **H-S, Shift al cancelar:** con `Shift` se cancelan hasta 5 unidades del mismo tipo con un comando (o con varios).
+- **H-A, unidad activa:** cancelar el hueco 0 reinicia el progreso y la siguiente unidad empieza de cero.
+- **H-T, colas mixtas:** la tecnología está en la misma lista y ocupa un hueco como una unidad.
+
+**Preparación:** construye 1 casa más si hace falta y un **Barracks**. Pon a los aldeanos a talar. Antes de cada cancelación, **pausa (`F3`), cuenta los iconos de la cola y haz la captura**; anota para cada clic el número de icono contando desde 1 = el primero (el que se produce).
+
+**Aldeanos (TC1):**
+1. **B1:** TC1, `Shift` + clic (lote de 5). Pausa y captura: cola y alimento. ¿Hay 5 iconos, o menos con un número?
+2. **B2:** unos 10 s después, **cancela los 2 últimos** (clic en el último icono, dos veces). Captura; anota hora y alimento (debería volver). *H-I predice los huecos 4 y luego 3.* H-G predice huecos distintos y variables.
+3. Espera a que la cola se vacíe y 30 s más.
+4. **B3:** 1 clic. Unos 10 s después, **cancela el que se está produciendo** (primer icono). Captura y hora. *Hueco 0 en ambas hipótesis.*
+5. **B4 (cola mixta):** pide 2 aldeanos, investiga **Loom** y pide 2 aldeanos más. Captura de la cola. **Cancela solo Loom** y haz otra captura. *H-I predice el hueco 2 (H-T); H-G, un hueco menor (1 si los 2 aldeanos van en un grupo).*
+6. **B5:** vuelve a investigar Loom y cancélala a los 10 s. Anota las dos horas.
+7. **B6 (construcción):** ordena una casa y, antes de que termine, **bórrala** (`Supr`). Anota la hora de la orden y la del borrado.
+
+**Unidades que no son aldeanos (Barracks), una cola de 10 y cuatro cancelaciones.** Pide, con el ratón y en este orden: 5 **Militia** (`Shift` + clic), 3 **Spearman** (3 clics sueltos) y 2 **Militia** (2 clics). Esperas ya 10 unidades en cola. Captura la cola y cuenta los iconos. Si el juego rechaza alguna por recursos, anótalo y ajusta las cifras de abajo.
+
+8. **B7 (cancelación simple, última unidad):** con un clic, cancela el **último icono** (una Militia). Captura. *H-I: hueco 9. H-G: hueco 2.* Esta prueba sola decide entre las dos.
+9. **B8 (simple, medio de una tanda):** con un clic, cancela **la segunda Spearman**. Si los tres Spearman son un solo icono, anótalo. *H-I: hueco 6 (5 Militia, luego Spearman en 5, 6, 7). H-G: hueco 1.*
+10. **B9 (tecnología en la cola):** investiga **Man-at-Arms** (mejora de Militia) en el mismo cuartel: queda detrás de las unidades. Cancélala. *H-I: hueco igual al número de unidades pendientes (por ejemplo 8 si quedan 8). H-G: hueco igual al número de grupos (por ejemplo 3).* Anota cuántas unidades quedaban.
+11. **B10 (Shift):** con `Shift` + clic, cancela el icono de las Militia del principio (la tanda de 5). Anota **cuántas unidades desaparecieron**, cuántos clics diste y la hora. En el diagnóstico, cuenta las filas `SPECIAL`: ¿una o cinco? *H-S: desaparecen 5 con un comando o con cinco.* Después, `Shift` + clic en el icono de los Spearman, con solo 3 en cola: ¿desaparecen 3?
+12. **B11 (unidad activa):** vuelve a pedir 3 Militia. Con el reloj de la unidad activa a la mitad, cancela el **primer icono** (la que se produce) y observa la barra de la siguiente: ¿arranca de cero o conserva progreso? Anota la hora. *H-A: de cero; hueco 0.*
+13. Espera 30 s y ríndete.
+
+Anota en qué icono hiciste clic contando desde el primero (1 = el que se está produciendo); el hueco de la grabación cuenta desde 0.
+
+**Cómo se leen los resultados** (con tu autorización de lectura para el archivo, nunca antes): el diagnóstico (apartado 7) lista cada `SPECIAL` con su hueco y el edificio. Para cada paso se compara el hueco grabado con la predicción de H-I y la de H-G; B10 se decide por el número de comandos; B11 y B9, con tus anotaciones de pantalla.
 
 ## 4. Partida C: órdenes rechazadas por recursos
 **Lobby:** edad **Oscura**, recursos **Estándar** (deberías tener 200 de alimento; anótalo).
