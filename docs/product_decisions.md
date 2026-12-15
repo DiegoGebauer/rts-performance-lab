@@ -185,3 +185,8 @@
     - La comparación con SAGE usa muestras ya expuestas: es exploratoria. Ninguna puerta (`CHECKS`) se activa hasta completar P1-B en 188329, y las métricas actuales no se sustituyen.
     - `Shift` al cancelar: el byte `extend` se guarda y marca la cancelación como `multiple_unverified`; no se le atribuye semántica sin evidencia.
     - Referencia técnica de terceros (`librematch/genie`, AGPL/GPL): solo orientó la hipótesis; no se leyó su código ni se incorpora.
+85. **PI-2: el mapa como herramienta de revisión táctica, solo experimental** (2026-12-15). El Product Owner autorizó llevar a la interfaz lo que el motor táctico ya calcula, sin validación adicional.
+    - Capacidades nuevas `tactical.windows` y `tactical.building_links` con origen `experimental`: nunca quedan `enabled`. `CHECKS` sigue vacío y las puertas de contacto y puntos de revisión mantienen E1 y E2.
+    - Las ventanas (agresión, respuesta, refuerzo, cambio de objetivo…) se publican siempre como `hypothesis` y `not_validated`, ocultas por defecto y con nombres neutros en la interfaz. Con las muestras SAGE ya expuestas superan al control desplazado, pero eso mide actividad hostil cerca, no que la etiqueta sea cierta.
+    - El enlace de un edificio con órdenes hostiles separa «por id» (solo TC iniciales; 61 de 61) de «proximidad» (estimado). No se afirma que una orden atacara un edificio.
+    - Ninguna señal justifica aún una recomendación estratégica en el Coach: lo seguro es dirigir la atención («Review this moment»). Ver [evaluación](pi2_coach_signals.md).

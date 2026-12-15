@@ -105,6 +105,13 @@ Las sugerencias se redactan como «Review this moment», nunca como error ni com
 
 **Como quedó PI-1.1:** los edificios llevan nombre y categoría resueltos al leer (`buildings` en `/map`); símbolos propios, sin iconos del juego; vista cenital y densidad de órdenes. Todo sigue rotulado como orden y detrás de las mismas puertas. [Capturas sintéticas](design/pi1_1/).
 
+**Como quedó PI-2 (2026-12-15, solo experimental):** el mapa pasa a ser una herramienta de revisión táctica. Sigue detrás de las puertas: las capacidades de contacto y de puntos de revisión mantienen E1 y E2 y siguen `gated` sin modo experimental; las dos nuevas (`tactical.windows`, `tactical.building_links`) son `experimental` por origen y no pueden quedar `enabled`. `CHECKS` sigue vacío. [Capturas sintéticas](design/pi2/) · [Evaluación de señales para el Coach](pi2_coach_signals.md) · [encargos](tasks/pi_2_api.md) y [web](tasks/pi_2_web.md).
+- **API (`pi2/1`, `payload_version` 2):** los destinos añaden `target_id`, `target_class`, `signals`, `near_building` (≤ 10 casillas, estimado) y `targets_initial_town_center`; los episodios de contacto añaden objetivos, motivos a favor y en contra y zona; `windows` expone las hipótesis del motor (`early_aggression`, `defensive_response`, `counter_activity`, `reinforcement`, `target_shift`, `withdrawal`, `multi_front`) con `claim=hypothesis` y `validation=not_validated`. El algoritmo táctico no cambió.
+- **Mapa:** capas de contacto (anillo), puntos de revisión (pines 1–5, siempre visibles) y ventanas (hipótesis, **ocultas por defecto**); línea temporal «Moments» con tres filas y lista alternativa; panel de evidencia con motivos, evidencia en contra, objetivos identificados, órdenes relacionadas (que mueven el deslizador) y la nota «orders, not observed fights».
+- **Edificio seleccionado:** «Rival orders related to this building» separa **Targeted by id** (solo TC iniciales; 61 de 61 correctos en SAGE) de **Destination within 10 tiles** («Proximity only · estimated»). Una construcción no tiene enlace por id.
+- **Lenguaje:** una prueba unitaria impide las palabras de combate, daño o resultado en los textos nuevos; las ventanas se rotulan «Hypothesis · not validated» y sus tipos evitan «aggression» y «defensive» («Early movement», «Response»).
+- **Límites:** 188329 sin verificar; E1 y E2 pendientes; ninguna etiqueta de ventana está validada; no hay combates, daño ni posiciones.
+
 ## Requisitos para PI-2
 1. **E1** del Product Owner en 68.9, registrada en `api/capabilities.py` ([protocolo](product_owner_checks.md)).
 2. **E2**: etiquetado a ciegas de 3 partidas, para llamar útiles a las sugerencias.
@@ -117,7 +124,7 @@ Las sugerencias se redactan como «Review this moment», nunca como error ni com
 |---|---|---|---|
 | PI-0 | `engine_results`, ejecución aislada, registro de capacidades; sin interfaz | Un motor que falla no rompe la subida; tiempos y tamaños medidos | Autorización (API y contrato) |
 | PI-1 | Mapa y destinos tras la puerta experimental | Estados desconocidos visibles; pruebas e2e con datos sintéticos | PI-0 |
-| PI-2 | 5 sugerencias y contacto | Cada punto enlaza sus órdenes | PI-1, E1, E2 |
+| PI-2 | 5 sugerencias y contacto | Cada punto enlaza sus órdenes | PI-1, E1, E2. **Implementado como experimental (2026-12-15); las puertas siguen cerradas hasta E1 y E2** |
 | PI-3 | Edificios productores y producción con intervalo | Ningún número sin evidencia ni horizonte; aviso de menor fiabilidad si hay cancelaciones sin ítem | PI-0, P1-B |
 | PI-4 | Grupos en Military | — | PI-1 |
 

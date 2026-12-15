@@ -242,7 +242,7 @@ El MAE de aldeanos **no superaba su criterio tal como se registró** (1,35; ped�
 | Recursos | Solo una cota inferior débil, por medir (P6) |
 | Bajas, daño, combates | Fuente autorizada o simulación; sin vía actual |
 
-## Tactical Intelligence (experimental; en la API tras puertas; la web solo muestra destinos)
+## Tactical Intelligence (experimental; en la API y en el mapa tras puertas; PI-2 añade contacto, puntos de revisión, ventanas e hipótesis y enlaces a edificios en modo experimental)
 `analysis/tactical.py`, `tactical_review.py` y `military.py` (**algoritmo 2**; reglas de entidad 2 opcionales como algoritmo 3), `ingest/unit_commands.py`, laboratorio `scripts/tactical_report.py`. Contrato `tactical.experimental/1`, resultados y límites: [tactical_engine.md](tactical_engine.md). La API guarda una proyección (`/tactical`); la web muestra de ella solo los destinos ordenados, en modo experimental. El Coach no la consume.
 
 | Capacidad | Evaluación (9 partidas SAGE 175278) | Veredicto |
@@ -289,7 +289,7 @@ El MAE de aldeanos **no superaba su criterio tal como se registró** (1,35; ped�
 | Comprobar lo espacial en 188329 | Product Owner: partida de referencia y otra |
 | Comprobar el informe de estado temporal v2 en 68.9 | Product Owner: una partida propia ([cómo](game_state_engine.md)). El informe v1 ya se ejecutó sin errores en una partida de 35:18 (comprobación funcional, no de precisión) |
 | Habilitar el mapa y los destinos fuera del modo experimental | E1 del Product Owner en 68.9, registrada en `api/capabilities.py` |
-| PI-2: 5 sugerencias y contacto ([diseño](product_integration.md)) | E1, E2 y autorización |
+| PI-2: puertas de contacto, puntos de revisión y mapa táctico (implementado como experimental el 2026-12-15, [diseño](product_integration.md)) | E1 y E2 (etiquetado ciego de 3 partidas); las dos capacidades nuevas no se habilitan sin E2 |
 | Comprobaciones del Product Owner, en orden | [product_owner_checks.md](product_owner_checks.md) |
 | Muestra independiente nueva para cotas v3, reglas de entidad 2, Nomad y revisión sobre `hostile_target/1` | Autorización de descarga y criterios fijados antes |
 | Tactical: etiquetado de momentos | Product Owner ([protocolo](tactical_labeling.md)) |

@@ -187,3 +187,6 @@ Cuenta **destinos ordenados** por celda (4, 8 o 16 casillas), por jugador, con l
 
 ## Contrato para una integración futura
 `tactical.build` devuelve JSON determinista (`schema`, `algorithm_version`, `players`, `orders`, `episodes`, `events`, `moments`, `review_moments`, `variants`, `groups`, `entities`, `coverage`). Para no presentar una hipótesis como hecho, el consumidor debe mostrar `claim` y `validation`, y **no promover** a Match Review eventos `failed` o `hypothesis` como afirmaciones. Destino previsto: puntos de revisión y mapa en Match Review; grupos en Military; cobertura y limitaciones en Data & Methodology.
+
+## PI-2 (2026-12-15): lo que ya llega a la interfaz
+El mapa muestra, solo en modo experimental, los episodios de `hostile_target/1`, los 5 primeros puntos de `review/1` y los eventos de hipótesis (ventanas) del motor, sin cambiar ningún algoritmo. Las ventanas se publican como `hypothesis` / `not_validated` y salen de episodios de proximidad y objetivo, no de los de `hostile_target/1`. Los enlaces a edificios son por id (solo TC iniciales) o por proximidad ≤ 10 casillas (estimado). Evaluación descriptiva con SAGE y qué puede aportar al Coach: [pi2_coach_signals.md](pi2_coach_signals.md). Diseño: [product_integration.md](product_integration.md).

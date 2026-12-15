@@ -109,3 +109,18 @@ Para habilitarlo sin modo experimental hace falta además la partida de control 
 **Desde Game State v4 (2026-12-15)** el panel usa el hueco por unidad: vuelve a subir las partidas (las anteriores piden volver a subirse) y verás menos «≤» y ninguna cancelación ambigua. Lo que decide si sirve en 188329 es P1-B.
 
 **Contraste del 2026-12-15 con una partida de 68.9 (Romans contra Italians, autorizada, solo lectura, base temporal):** PI3.1 pasó para los tres Centurions (pedidos en 32:04, cancelados en 32:14: 3 pedidos, 3 cancelados, «≤ 0» neto, 0 estimados). Se muestran con «≤» porque el mismo jugador tiene otras cancelaciones sin emparejar. PI3.3: 12 cancelaciones del jugador de los Centurions, 6 sin emparejar (todas en un cuartel). La otra parte, 3 cancelaciones de aldeanos, salió ambigua y el panel de Economy las muestra como «≤». No habilita ninguna puerta: es una sola partida. Las 6 cancelaciones sin emparejar de un cuartel las explica la lectura de huecos «por unidad suelta» (SAGE 67.2: 606 de 612 emparejadas frente a 221), no la «por grupo» que usa hoy el motor; P1-B (pasos B7 a B11) lo decide en 68.9 y, de confirmarse, hay un cambio propuesto pendiente de aprobación ([detalle](game_state_engine.md)).
+
+## PI-2: mapa táctico (2026-12-15)
+
+Todo es experimental y no está verificado en 188329. En PowerShell, desde la carpeta del proyecto y con la web cerrada: `$env:RTSLAB_WEB_EXPERIMENTAL = "1"; .\run_web.bat`. Sube una partida de 1 contra 1 (o vuelve a subirla: las filas anteriores piden volver a subirse) y abre Match Review, panel «Match map».
+
+| Id | Comprobación | Pasa si |
+|---|---|---|
+| PI2.1 | «Moments»: pulsa «Review this moment #1…#5» | el deslizador salta a ese momento, el panel muestra los motivos y las órdenes relacionadas; pulsar una orden la selecciona en el mapa |
+| PI2.2 | Con los momentos de revisión, compara con lo que recuerdas | cada momento tiene órdenes del rival cerca y en esa zona; si alguno no te dice nada, anótalo (esto es el E2) |
+| PI2.3 | Activa «Hypotheses» y abre una ventana | dice «Hypothesis · not validated» y nunca habla de combate, daño ni resultado |
+| PI2.4 | Selecciona el TC inicial del rival | «Targeted by id» solo lista órdenes cuyo objetivo era ese TC; «Destination within 10 tiles» está rotulado «Proximity only · estimated» |
+| PI2.5 | Selecciona una construcción | dice que no se puede enlazar por id y solo da el grupo de proximidad |
+| PI2.6 | Cierra y abre sin la variable | no existen las capas de contacto, revisión, ventanas ni enlaces; el mapa de destinos sigue |
+
+Capturas sintéticas: [docs/design/pi2](design/pi2/). Anota, para E2, cuántos de los 5 momentos te parecieron relevantes.
