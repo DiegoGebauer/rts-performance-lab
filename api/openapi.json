@@ -563,6 +563,8 @@
               "tactical.contact",
               "tactical.review_suggestions",
               "tactical.groups",
+              "tactical.windows",
+              "tactical.building_links",
               "production.producers",
               "production.ordered",
               "production.estimates",
@@ -4840,6 +4842,18 @@
             "title": "Claim",
             "type": "string"
           },
+          "contradicting": {
+            "items": {
+              "enum": [
+                "ordered_destinations_back_home",
+                "all_selected_classes_unknown",
+                "no_identified_hostile_target"
+              ],
+              "type": "string"
+            },
+            "title": "Contradicting",
+            "type": "array"
+          },
           "end_ms": {
             "title": "End Ms",
             "type": "integer"
@@ -4891,14 +4905,51 @@
             "title": "Start Ms",
             "type": "integer"
           },
+          "supporting": {
+            "items": {
+              "enum": [
+                "hostile_target",
+                "near_enemy_building",
+                "near_enemy_economy",
+                "in_enemy_zone"
+              ],
+              "type": "string"
+            },
+            "title": "Supporting",
+            "type": "array"
+          },
           "t_ms": {
             "title": "T Ms",
             "type": "integer"
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/TacticalTarget"
+            },
+            "title": "Targets",
+            "type": "array"
           },
           "type": {
             "const": "contact_candidate",
             "title": "Type",
             "type": "string"
+          },
+          "zone": {
+            "anyOf": [
+              {
+                "enum": [
+                  "home",
+                  "intermediate",
+                  "forward",
+                  "unknown"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zone"
           }
         },
         "required": [
@@ -4912,7 +4963,11 @@
           "start_ms",
           "end_ms",
           "point",
-          "order_seqs"
+          "order_seqs",
+          "targets",
+          "contradicting",
+          "supporting",
+          "zone"
         ],
         "title": "TacticalContact",
         "type": "object"
@@ -4975,6 +5030,20 @@
               }
             ],
             "title": "Review Suggestions"
+          },
+          "windows": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TacticalWindow"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Windows"
           }
         },
         "title": "TacticalData",
@@ -5008,6 +5077,16 @@
             "title": "Group",
             "type": "string"
           },
+          "near_building": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TacticalNearBuilding"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "player": {
             "title": "Player",
             "type": "integer"
@@ -5037,9 +5116,64 @@
             "title": "Seq",
             "type": "integer"
           },
+          "signals": {
+            "items": {
+              "enum": [
+                "hostile_target",
+                "near_enemy_building",
+                "near_enemy_economy",
+                "in_enemy_zone"
+              ],
+              "type": "string"
+            },
+            "title": "Signals",
+            "type": "array"
+          },
           "t_ms": {
             "title": "T Ms",
             "type": "integer"
+          },
+          "target_class": {
+            "anyOf": [
+              {
+                "enum": [
+                  "enemy_building",
+                  "enemy_villager",
+                  "enemy_military",
+                  "enemy_unknown",
+                  "own",
+                  "gaia",
+                  "unknown"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Class"
+          },
+          "target_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Id"
+          },
+          "targets_initial_town_center": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Targets Initial Town Center"
           }
         },
         "required": [
@@ -5049,7 +5183,12 @@
           "player",
           "action",
           "point",
-          "group"
+          "group",
+          "target_id",
+          "target_class",
+          "signals",
+          "near_building",
+          "targets_initial_town_center"
         ],
         "title": "TacticalDestination",
         "type": "object"
@@ -5181,6 +5320,55 @@
         "title": "TacticalGroupMember",
         "type": "object"
       },
+      "TacticalNearBuilding": {
+        "additionalProperties": false,
+        "properties": {
+          "building_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Building Id"
+          },
+          "distance_tiles": {
+            "title": "Distance Tiles",
+            "type": "number"
+          },
+          "evidence": {
+            "const": "estimated",
+            "title": "Evidence",
+            "type": "string"
+          },
+          "initial_town_center": {
+            "title": "Initial Town Center",
+            "type": "boolean"
+          },
+          "seq": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seq"
+          }
+        },
+        "required": [
+          "seq",
+          "initial_town_center",
+          "building_id",
+          "distance_tiles",
+          "evidence"
+        ],
+        "title": "TacticalNearBuilding",
+        "type": "object"
+      },
       "TacticalResponse": {
         "additionalProperties": false,
         "properties": {
@@ -5231,25 +5419,33 @@
           },
           "limitations": {
             "items": {
-              "enum": [
-                "catalog_unavailable",
-                "effective_range_unknown",
-                "initial_resources_only",
-                "terrain_unavailable",
-                "town_centers_unavailable",
-                "constructions_unavailable",
-                "ordered_destinations_only",
-                "entity_labels_reconstructed",
-                "heuristic_association",
-                "initial_objects_unavailable",
-                "initial_objects_unverified_save",
-                "queue_commands_unavailable",
-                "queue_action_count_mismatch",
-                "queue_layout_mismatch",
-                "production_modifiers_verified_on_other_build",
-                "retrospective_bounds"
-              ],
-              "type": "string"
+              "anyOf": [
+                {
+                  "enum": [
+                    "catalog_unavailable",
+                    "effective_range_unknown",
+                    "initial_resources_only",
+                    "terrain_unavailable",
+                    "town_centers_unavailable",
+                    "constructions_unavailable",
+                    "ordered_destinations_only",
+                    "entity_labels_reconstructed",
+                    "heuristic_association",
+                    "initial_objects_unavailable",
+                    "initial_objects_unverified_save",
+                    "queue_commands_unavailable",
+                    "queue_action_count_mismatch",
+                    "queue_layout_mismatch",
+                    "production_modifiers_verified_on_other_build",
+                    "retrospective_bounds"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "const": "windows_are_hypotheses",
+                  "type": "string"
+                }
+              ]
             },
             "title": "Limitations",
             "type": "array"
@@ -5441,6 +5637,188 @@
           "reasons"
         ],
         "title": "TacticalSuggestion",
+        "type": "object"
+      },
+      "TacticalTarget": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "target_class": {
+            "enum": [
+              "enemy_building",
+              "enemy_villager",
+              "enemy_military",
+              "enemy_unknown",
+              "own",
+              "gaia",
+              "unknown"
+            ],
+            "title": "Target Class",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "target_class"
+        ],
+        "title": "TacticalTarget",
+        "type": "object"
+      },
+      "TacticalWindow": {
+        "additionalProperties": false,
+        "description": "Hipótesis de un episodio de proximidad y objetivo, la base de review/1.\n\nSu fuente es el reporte principal. hostile_target/1 aporta los episodios de contacto.",
+        "properties": {
+          "claim": {
+            "const": "hypothesis",
+            "title": "Claim",
+            "type": "string"
+          },
+          "contradicting": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Contradicting",
+            "type": "array"
+          },
+          "end_ms": {
+            "title": "End Ms",
+            "type": "integer"
+          },
+          "evidence": {
+            "enum": [
+              "observed",
+              "reconstructed",
+              "estimated",
+              "unknown"
+            ],
+            "title": "Evidence",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "order_seqs": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Order Seqs",
+            "type": "array"
+          },
+          "player": {
+            "title": "Player",
+            "type": "integer"
+          },
+          "point": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Point",
+            "type": "array"
+          },
+          "related_player": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Related Player"
+          },
+          "related_seqs": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Related Seqs",
+            "type": "array"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "start_ms": {
+            "title": "Start Ms",
+            "type": "integer"
+          },
+          "supporting": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Supporting",
+            "type": "array"
+          },
+          "t_ms": {
+            "title": "T Ms",
+            "type": "integer"
+          },
+          "type": {
+            "enum": [
+              "early_aggression",
+              "defensive_response",
+              "counter_activity",
+              "reinforcement",
+              "target_shift",
+              "withdrawal",
+              "multi_front"
+            ],
+            "title": "Type",
+            "type": "string"
+          },
+          "validation": {
+            "const": "not_validated",
+            "title": "Validation",
+            "type": "string"
+          },
+          "zone": {
+            "anyOf": [
+              {
+                "enum": [
+                  "home",
+                  "intermediate",
+                  "forward",
+                  "unknown"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zone"
+          }
+        },
+        "required": [
+          "evidence",
+          "seq",
+          "t_ms",
+          "id",
+          "type",
+          "claim",
+          "validation",
+          "player",
+          "start_ms",
+          "end_ms",
+          "point",
+          "zone",
+          "order_seqs",
+          "related_seqs",
+          "related_player",
+          "supporting",
+          "contradicting"
+        ],
+        "title": "TacticalWindow",
         "type": "object"
       },
       "Technical": {

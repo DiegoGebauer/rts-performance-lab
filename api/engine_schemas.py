@@ -11,13 +11,14 @@ Unsupported = Literal["incomplete_match", "not_duel", "base_unknown", "command_s
 Reason = Failure | Unsupported | Literal["reupload_required", "engines_disabled", "catalog_changed"]
 ResultStatus = Literal["ok", "unsupported", "failed"]
 CapabilityState = Literal["enabled", "experimental", "gated"]
-Limitation = Literal[
+SharedLimitation = Literal[
     "catalog_unavailable", "effective_range_unknown", "initial_resources_only", "terrain_unavailable",
     "town_centers_unavailable", "constructions_unavailable", "ordered_destinations_only",
     "entity_labels_reconstructed", "heuristic_association", "initial_objects_unavailable",
     "initial_objects_unverified_save", "queue_commands_unavailable", "queue_action_count_mismatch",
     "queue_layout_mismatch", "production_modifiers_verified_on_other_build", "retrospective_bounds",
 ]
+Limitation = SharedLimitation | Literal["windows_are_hypotheses"]
 Point = tuple[float, float]
 
 
@@ -77,11 +78,35 @@ class MapData(ContractModel):
     initial_resources: list[MapResource] | None = None
 
 
+TacticalTargetClass = Literal["enemy_building", "enemy_villager", "enemy_military", "enemy_unknown",
+                              "own", "gaia", "unknown"]
+TacticalSignal = Literal["hostile_target", "near_enemy_building", "near_enemy_economy", "in_enemy_zone"]
+TacticalZone = Literal["home", "intermediate", "forward", "unknown"]
+
+
+class TacticalNearBuilding(ContractModel):
+    seq: int | None
+    initial_town_center: bool
+    building_id: int | None
+    distance_tiles: float
+    evidence: Literal["estimated"]
+
+
 class TacticalDestination(EngineOrder):
     player: int
     action: Literal["MOVE", "ORDER", "PATROL", "DE_ATTACK_MOVE", "ATTACK_GROUND"]
     point: Point | None
     group: str
+    target_id: int | None
+    target_class: TacticalTargetClass | None
+    signals: list[TacticalSignal]
+    near_building: TacticalNearBuilding | None
+    targets_initial_town_center: bool | None
+
+
+class TacticalTarget(ContractModel):
+    id: int
+    target_class: TacticalTargetClass
 
 
 class TacticalContact(EngineOrder):
@@ -93,6 +118,35 @@ class TacticalContact(EngineOrder):
     end_ms: int
     point: Point
     order_seqs: list[int]
+    targets: list[TacticalTarget]
+    contradicting: list[Literal[
+        "ordered_destinations_back_home", "all_selected_classes_unknown", "no_identified_hostile_target",
+    ]]
+    supporting: list[TacticalSignal]
+    zone: TacticalZone | None
+
+
+class TacticalWindow(EngineOrder):
+    """Hipótesis de un episodio de proximidad y objetivo, la base de review/1.
+
+    Su fuente es el reporte principal. hostile_target/1 aporta los episodios de contacto.
+    """
+
+    id: str
+    type: Literal["early_aggression", "defensive_response", "counter_activity", "reinforcement", "target_shift",
+                  "withdrawal", "multi_front"]
+    claim: Literal["hypothesis"]
+    validation: Literal["not_validated"]
+    player: int
+    start_ms: int
+    end_ms: int
+    point: Point
+    zone: TacticalZone | None
+    order_seqs: list[int]
+    related_seqs: list[int]
+    related_player: int | None
+    supporting: list[str]
+    contradicting: list[str]
 
 
 class TacticalSuggestion(EngineOrder):
@@ -134,6 +188,7 @@ class TacticalData(ContractModel):
     contact: list[TacticalContact] | None = None
     review_suggestions: list[TacticalSuggestion] | None = None
     groups: list[TacticalGroup] | None = None
+    windows: list[TacticalWindow] | None = None
 
 
 class ProducerOrder(EngineOrder):
@@ -300,6 +355,7 @@ ENGINE_OUTPUTS: dict[Engine, type[EngineOutput]] = {
 CapabilityId = Literal[
     "map.terrain", "map.town_centers", "map.constructions", "map.fortifications", "map.initial_resources",
     "tactical.destinations", "tactical.contact", "tactical.review_suggestions", "tactical.groups",
+    "tactical.windows", "tactical.building_links",
     "production.producers", "production.ordered", "production.estimates", "production.lower_bounds",
     "production.population_capacity",
 ]
@@ -311,9 +367,10 @@ class EngineCapability(ContractModel):
 
 
 EngineLabel = TypeVar("EngineLabel", bound=Engine)
+ResponseLimitation = TypeVar("ResponseLimitation", bound=Limitation)
 
 
-class EngineResponse(ContractModel, Generic[EngineLabel, Data]):
+class EngineResponse(ContractModel, Generic[EngineLabel, Data, ResponseLimitation]):
     engine: EngineLabel
     engine_version: int
     configuration: str
@@ -323,7 +380,7 @@ class EngineResponse(ContractModel, Generic[EngineLabel, Data]):
     status: ResultStatus | Literal["not_computed", "gated"]
     reason: Reason | None
     capabilities: list[EngineCapability]
-    limitations: list[Limitation]
+    limitations: list[ResponseLimitation]
     data: Data
 
 
@@ -339,13 +396,13 @@ class MapBuilding(ContractModel):
     name_source: Literal["catalog", "objects", "refdata", "unknown"]
 
 
-class MapResponse(EngineResponse[Literal["spatial"], MapData]):
+class MapResponse(EngineResponse[Literal["spatial"], MapData, SharedLimitation]):
     buildings: list[MapBuilding]
 
 
-class TacticalResponse(EngineResponse[Literal["tactical"], TacticalData]):
+class TacticalResponse(EngineResponse[Literal["tactical"], TacticalData, Limitation]):
     pass
 
 
-class ProductionResponse(EngineResponse[Literal["production"], ProductionData]):
+class ProductionResponse(EngineResponse[Literal["production"], ProductionData, SharedLimitation]):
     pass

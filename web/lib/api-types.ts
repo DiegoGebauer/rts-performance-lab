@@ -459,7 +459,7 @@ export interface components {
              * Id
              * @enum {string}
              */
-            id: "map.terrain" | "map.town_centers" | "map.constructions" | "map.fortifications" | "map.initial_resources" | "tactical.destinations" | "tactical.contact" | "tactical.review_suggestions" | "tactical.groups" | "production.producers" | "production.ordered" | "production.estimates" | "production.lower_bounds" | "production.population_capacity";
+            id: "map.terrain" | "map.town_centers" | "map.constructions" | "map.fortifications" | "map.initial_resources" | "tactical.destinations" | "tactical.contact" | "tactical.review_suggestions" | "tactical.groups" | "tactical.windows" | "tactical.building_links" | "production.producers" | "production.ordered" | "production.estimates" | "production.lower_bounds" | "production.population_capacity";
             /**
              * State
              * @enum {string}
@@ -1750,6 +1750,8 @@ export interface components {
              * @constant
              */
             claim: "order_pattern";
+            /** Contradicting */
+            contradicting: ("ordered_destinations_back_home" | "all_selected_classes_unknown" | "no_identified_hostile_target")[];
             /** End Ms */
             end_ms: number;
             /**
@@ -1772,13 +1774,19 @@ export interface components {
             seq: number;
             /** Start Ms */
             start_ms: number;
+            /** Supporting */
+            supporting: ("hostile_target" | "near_enemy_building" | "near_enemy_economy" | "in_enemy_zone")[];
             /** T Ms */
             t_ms: number;
+            /** Targets */
+            targets: components["schemas"]["TacticalTarget"][];
             /**
              * Type
              * @constant
              */
             type: "contact_candidate";
+            /** Zone */
+            zone: ("home" | "intermediate" | "forward" | "unknown") | null;
         };
         /** TacticalData */
         TacticalData: {
@@ -1790,6 +1798,8 @@ export interface components {
             groups?: components["schemas"]["TacticalGroup"][] | null;
             /** Review Suggestions */
             review_suggestions?: components["schemas"]["TacticalSuggestion"][] | null;
+            /** Windows */
+            windows?: components["schemas"]["TacticalWindow"][] | null;
         };
         /** TacticalDestination */
         TacticalDestination: {
@@ -1805,6 +1815,7 @@ export interface components {
             evidence: "observed" | "reconstructed" | "estimated" | "unknown";
             /** Group */
             group: string;
+            near_building: components["schemas"]["TacticalNearBuilding"] | null;
             /** Player */
             player: number;
             /** Point */
@@ -1814,8 +1825,16 @@ export interface components {
             ] | null;
             /** Seq */
             seq: number;
+            /** Signals */
+            signals: ("hostile_target" | "near_enemy_building" | "near_enemy_economy" | "in_enemy_zone")[];
             /** T Ms */
             t_ms: number;
+            /** Target Class */
+            target_class: ("enemy_building" | "enemy_villager" | "enemy_military" | "enemy_unknown" | "own" | "gaia" | "unknown") | null;
+            /** Target Id */
+            target_id: number | null;
+            /** Targets Initial Town Center */
+            targets_initial_town_center: boolean | null;
         };
         /** TacticalGroup */
         TacticalGroup: {
@@ -1860,6 +1879,22 @@ export interface components {
             /** Selection Class */
             selection_class: "military" | null;
         };
+        /** TacticalNearBuilding */
+        TacticalNearBuilding: {
+            /** Building Id */
+            building_id: number | null;
+            /** Distance Tiles */
+            distance_tiles: number;
+            /**
+             * Evidence
+             * @constant
+             */
+            evidence: "estimated";
+            /** Initial Town Center */
+            initial_town_center: boolean;
+            /** Seq */
+            seq: number | null;
+        };
         /** TacticalResponse */
         TacticalResponse: {
             /** Build */
@@ -1879,7 +1914,7 @@ export interface components {
             /** Engine Version */
             engine_version: number;
             /** Limitations */
-            limitations: ("catalog_unavailable" | "effective_range_unknown" | "initial_resources_only" | "terrain_unavailable" | "town_centers_unavailable" | "constructions_unavailable" | "ordered_destinations_only" | "entity_labels_reconstructed" | "heuristic_association" | "initial_objects_unavailable" | "initial_objects_unverified_save" | "queue_commands_unavailable" | "queue_action_count_mismatch" | "queue_layout_mismatch" | "production_modifiers_verified_on_other_build" | "retrospective_bounds")[];
+            limitations: (("catalog_unavailable" | "effective_range_unknown" | "initial_resources_only" | "terrain_unavailable" | "town_centers_unavailable" | "constructions_unavailable" | "ordered_destinations_only" | "entity_labels_reconstructed" | "heuristic_association" | "initial_objects_unavailable" | "initial_objects_unverified_save" | "queue_commands_unavailable" | "queue_action_count_mismatch" | "queue_layout_mismatch" | "production_modifiers_verified_on_other_build" | "retrospective_bounds") | "windows_are_hypotheses")[];
             /** Reason */
             reason: ("engine_timeout" | "engine_memory" | "engine_output" | "engine_error") | ("incomplete_match" | "not_duel" | "base_unknown" | "command_stream_unavailable" | "map_unavailable") | ("reupload_required" | "engines_disabled" | "catalog_changed") | null;
             /** Save Version */
@@ -1922,6 +1957,73 @@ export interface components {
             t_ms: number;
             /** To Ms */
             to_ms: number;
+        };
+        /** TacticalTarget */
+        TacticalTarget: {
+            /** Id */
+            id: number;
+            /**
+             * Target Class
+             * @enum {string}
+             */
+            target_class: "enemy_building" | "enemy_villager" | "enemy_military" | "enemy_unknown" | "own" | "gaia" | "unknown";
+        };
+        /**
+         * TacticalWindow
+         * @description Hipótesis de un episodio de proximidad y objetivo, la base de review/1.
+         *
+         *     Su fuente es el reporte principal. hostile_target/1 aporta los episodios de contacto.
+         */
+        TacticalWindow: {
+            /**
+             * Claim
+             * @constant
+             */
+            claim: "hypothesis";
+            /** Contradicting */
+            contradicting: string[];
+            /** End Ms */
+            end_ms: number;
+            /**
+             * Evidence
+             * @enum {string}
+             */
+            evidence: "observed" | "reconstructed" | "estimated" | "unknown";
+            /** Id */
+            id: string;
+            /** Order Seqs */
+            order_seqs: number[];
+            /** Player */
+            player: number;
+            /** Point */
+            point: [
+                number,
+                number
+            ];
+            /** Related Player */
+            related_player: number | null;
+            /** Related Seqs */
+            related_seqs: number[];
+            /** Seq */
+            seq: number;
+            /** Start Ms */
+            start_ms: number;
+            /** Supporting */
+            supporting: string[];
+            /** T Ms */
+            t_ms: number;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "early_aggression" | "defensive_response" | "counter_activity" | "reinforcement" | "target_shift" | "withdrawal" | "multi_front";
+            /**
+             * Validation
+             * @constant
+             */
+            validation: "not_validated";
+            /** Zone */
+            zone: ("home" | "intermediate" | "forward" | "unknown") | null;
         };
         /** Technical */
         Technical: {

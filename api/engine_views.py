@@ -94,6 +94,13 @@ def engine_view(repo: Repository, match_id: str, engine: Engine, config: Setting
             if "estimates" in visible:
                 visible.add("unit_estimates")
         data = result.data.model_dump(include=visible)
+        if engine == "tactical":
+            if "building_links" not in visible:
+                for destination in data.get("destinations") or []:
+                    destination["near_building"] = None
+                    destination["targets_initial_town_center"] = None
+            if not data.get("windows"):
+                limitations = [limit for limit in limitations if limit != "windows_are_hypotheses"]
         if all(value is None for value in data.values()):
             status = "gated"
 

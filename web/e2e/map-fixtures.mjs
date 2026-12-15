@@ -65,7 +65,8 @@ const spatial = {
  * @returns {Schema["TacticalDestination"]}
  */
 const destination = (seq, seconds, player, action, point) =>
-  ({ seq, t_ms: seconds * 1000, player, action, point, group: "synthetic", evidence: "observed" });
+  ({ seq, t_ms: seconds * 1000, player, action, point, group: "synthetic", evidence: "observed",
+    target_id: null, target_class: null, signals: [], near_building: null, targets_initial_town_center: null });
 
 /** @type {TacticalResponse} */
 const tactical = {
@@ -83,7 +84,8 @@ const tactical = {
       destination(3002, 2400, 1, "MOVE", [18, 16]),
     ],
     contact: [{ id: "synthetic-contact", seq: 3000, t_ms: 2280000, type: "contact_candidate", claim: "order_pattern",
-      player: 1, start_ms: 2270000, end_ms: 2280000, point: [15, 15], order_seqs: [3000], evidence: "estimated" }],
+      player: 1, start_ms: 2270000, end_ms: 2280000, point: [15, 15], order_seqs: [3000], evidence: "estimated",
+      targets: [], contradicting: ["no_identified_hostile_target"], supporting: [], zone: null }],
     review_suggestions: [{ id: "synthetic-suggestion", seq: 3000, t_ms: 2280000, rank: 1, claim: "review_suggestion",
       point: [15, 15], players: [1, 2], from_ms: 2270000, to_ms: 2280000, order_seqs: [3000],
       reasons: ["rival_orders_nearby"], evidence: "estimated" }],

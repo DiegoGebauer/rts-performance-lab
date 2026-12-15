@@ -85,7 +85,7 @@ def spatial_projection(path: Path, replay: Row, initial: Row, catalog: knowledge
 
 def tactical_projection(path: Path, replay: Row, initial: Row, catalog: knowledge.Catalog | None,
                         *, reference_duel: bool = False) -> tuple[TacticalData, str | None, list[str]]:
-    from rtslab.analysis import tactical, threat
+    from rtslab.analysis import spatial, tactical, threat
     from rtslab.ingest import start_positions, unit_commands
 
     if initial["status"] != "ok":
@@ -95,12 +95,41 @@ def tactical_projection(path: Path, replay: Row, initial: Row, catalog: knowledg
     if report["state"] != "ok":
         return TacticalData(), report["reason"], []
 
-    destinations = [{k: r[k] for k in ("seq", "t_ms", "player", "action", "point", "group", "evidence")}
-                    for r in report["orders"]]
+    destinations = []
+    players = {p["number"] for p in report["players"]}
+    radius = tactical.Options().radius
+    for order in report["orders"]:
+        near = order["nearest_enemy_building"]
+        near_building = None
+        if near is not None and near["distance"] <= radius:
+            near_building = dict(seq=near["seq"], initial_town_center=near.get("initial_tc", False),
+                                 building_id=near["building_id"], distance_tiles=near["distance"],
+                                 evidence="estimated")
+        target = report["entities"].get(order["target_id"])
+        initial_tc = None
+        if target is not None:
+            initial_owner = target.get("initial_owner", {}).get("value")
+            initial_tc = (target.get("initial_type") in spatial.TC_IDS
+                          and initial_owner in players and initial_owner != order["player"])
+        destinations.append(dict(
+            {k: order[k] for k in ("seq", "t_ms", "player", "action", "point", "group", "evidence",
+                                  "target_id", "target_class", "signals")},
+            near_building=near_building, targets_initial_town_center=initial_tc,
+        ))
     contact = [dict({k: r[k] for k in ("id", "type", "claim", "player", "start_ms", "end_ms",
-                                       "point", "order_seqs", "evidence")},
+                                       "point", "order_seqs", "evidence", "supporting", "contradicting", "zone")},
+                    targets=[dict(id=t["id"], target_class=t["classification"]) for t in r["target"]],
                     seq=r["order_seqs"][0], t_ms=r["start_ms"])
                for r in report["variants"][tactical.CONTACT_SIGNAL]["events"]]
+    hypotheses = sorted((r for r in report["events"] if r["claim"] == "hypothesis"),
+                        key=lambda r: (r["start_ms"], r["end_ms"], r["player"], r["type"]))
+    windows = [
+        dict({k: r[k] for k in ("id", "type", "claim", "validation", "player", "start_ms", "end_ms",
+                                "point", "zone", "order_seqs", "supporting", "contradicting", "evidence")},
+             seq=r["order_seqs"][0], t_ms=r["start_ms"], related_seqs=r.get("related_seqs", []),
+             related_player=r.get("related_player"))
+        for r in hypotheses
+    ]
     suggestions = [
         dict({k: r[k] for k in ("id", "rank", "claim", "t_ms", "point", "players", "from_ms", "to_ms",
                                 "order_seqs", "reasons", "evidence")}, seq=int(r["id"].removeprefix("review-")))
@@ -118,8 +147,11 @@ def tactical_projection(path: Path, replay: Row, initial: Row, catalog: knowledg
                                 family_evidence=family["evidence"] if family["value"] is not None else "unknown"))
         groups.append(dict(group, members=members))
     data = TacticalData.model_validate(dict(destinations=destinations, contact=contact,
-                                             review_suggestions=suggestions, groups=groups))
-    return data, None, [*tactical.LIMITATIONS, "heuristic_association"]
+                                             review_suggestions=suggestions, groups=groups, windows=windows))
+    limitations = [*tactical.LIMITATIONS, "heuristic_association"]
+    if windows:
+        limitations.append("windows_are_hypotheses")
+    return data, None, limitations
 
 
 def _count(row: Row) -> Row:

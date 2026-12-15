@@ -31,6 +31,8 @@ ORIGIN: Mapping[CapabilityId, tuple[Origin, tuple[Check, ...]]] = {
     "tactical.contact": ("independent_sample", ("E1",)),
     "tactical.review_suggestions": ("independent_sample", ("E1", "E2")),
     "tactical.groups": ("development", ("E1",)),
+    "tactical.windows": ("experimental", ("E2",)),
+    "tactical.building_links": ("experimental", ("E2",)),
     "production.producers": ("independent_sample", ("E1", "P1-B")),
     "production.ordered": ("independent_sample", ("E1", "P1-B")),
     "production.estimates": ("experimental", ("P1-B", "P1-C")),

@@ -18,7 +18,7 @@ from rtslab.metrics.metrics import orders as observed_orders
 from api.adapter import adapt
 from api.capabilities import Checks, capabilities
 from api.catalogs import engine_catalog
-from api.engine_child import compute_engine, production_projection
+from api.engine_child import compute_engine, production_projection, tactical_projection
 from api.engine_schemas import ENGINE_OUTPUTS, Engine, EngineOutput
 from api.investment import order_rows
 from api.main import create_app
@@ -205,10 +205,20 @@ class EngineAPITests(TestCase):
                 self.assertEqual(client.get(f"/api/matches/bad_id/{route}").status_code, 422)
             with app.state.repo.connect() as db:
                 db.execute("UPDATE engine_results SET payload_version = 0 WHERE engine = 'spatial'")
+                db.execute("""UPDATE engine_results
+                              SET configuration = 'hostile_target/1+review/1', payload_version = 1
+                              WHERE engine = 'tactical'""")
                 db.execute("UPDATE engine_results SET status = 'failed' WHERE engine = 'production'")
             stale = client.get(match + "/map").json()
             self.assertEqual((stale["status"], stale["reason"]), ("not_computed", "reupload_required"))
             self.assertIsNone(stale["data"]["terrain"])
+            stale_tactical = client.get(match + "/tactical").raise_for_status().json()
+            self.assertEqual(engine_identities()["tactical"],
+                             EngineIdentity(tactical.ALGORITHM_VERSION, "hostile_target/1+review/1+pi2/1", 2))
+            self.assertEqual(stale_tactical["configuration"], "hostile_target/1+review/1+pi2/1")
+            self.assertEqual((stale_tactical["status"], stale_tactical["reason"]),
+                             ("not_computed", "reupload_required"))
+            self.assertTrue(all(value is None for value in stale_tactical["data"].values()))
             with patch("api.engine_views.signature", return_value="older-or-newer"):
                 error = client.get(match + "/map")
             self.assertEqual((error.status_code, error.json()["error"]["code"]), (409, "outdated_analysis"))
@@ -216,7 +226,7 @@ class EngineAPITests(TestCase):
             reupload = self.upload(client)
             self.assertEqual(self.upload(client).json()["job_id"], reupload.json()["job_id"])
             self.finish(app, client, reupload)
-            self.assertEqual(self.engine_calls, ["spatial", "production"])
+            self.assertEqual(self.engine_calls, list(ROUTES))
             self.assertEqual(self.analysis_calls, [True])
         off_app, off_client = self.setup_app(engines=False, folder="disabled")
         with off_client:
@@ -224,7 +234,7 @@ class EngineAPITests(TestCase):
             initial = off_client.get(match + "/map").json()
             self.assertEqual((initial["status"], initial["reason"]), ("not_computed", "engines_disabled"))
             self.assertEqual(self.upload(off_client).status_code, 200)
-            self.assertEqual(self.engine_calls, ["spatial", "production"])
+            self.assertEqual(self.engine_calls, list(ROUTES))
 
     def test_each_engine_failure_is_isolated_in_a_real_child(self):
         cases = {
@@ -495,6 +505,8 @@ class EngineAPITests(TestCase):
         self.assertTrue(tactical_data["contact"])
         self.assertEqual([r["order_seqs"] for r in tactical_data["contact"]],
                          [r["order_seqs"] for r in direct_t["variants"]["hostile_target/1"]["events"]])
+        self.assertEqual(tactical_data["windows"], [])
+        self.assertNotIn("windows_are_hypotheses", public["tactical"]["limitations"])
         suggestions = tactical_data["review_suggestions"]
         self.assertGreater(len(direct_t["review_moments"]), 5)
         self.assertEqual([r["rank"] for r in suggestions], [1, 2, 3, 4, 5])
@@ -517,8 +529,8 @@ class EngineAPITests(TestCase):
         p1_estimates = next(s["points"] for s in production["estimates"] if s["player"] == 1)
         self.assertTrue(any(pt["t_ms"] % 1 and pt["villager"]["value"] > 0 for pt in p1_estimates))
         combined = json.dumps(public) + "".join(payload.decode("utf8") for payload in stored)
-        for marker in (*SEEDS, DEMO_BLUE, '"entities"', '"moments"', '"review_moments"', '"target_class"',
-                       '"target_id"', '"population_alive"', '"economic_pressure_candidate"'):
+        for marker in (*SEEDS, DEMO_BLUE, '"entities"', '"moments"', '"review_moments"',
+                       '"population_alive"', '"economic_pressure_candidate"'):
             self.assertNotIn(marker, combined)
         self.assertEqual({p.name for p in (self.root / "web").iterdir()},
                          {"tmp", "uploads", "worker.lock", "web.sqlite3"})
@@ -529,8 +541,88 @@ class EngineAPITests(TestCase):
             self.assertIsNotNone(allowed["data"]["terrain"])
             self.assertIsNone(allowed["data"]["initial_resources"])
 
+    def test_tactical_windows_and_building_links_are_experimental(self):
+        replay, unit, _queue, initial, _catalog = projection_fixture(tactical_links=True)
+        direct = tactical.build(replay, unit, initial, None, threat_table=threat.load_table())
+        with (patch("api.engine_child.initial_objects.read", return_value=initial),
+              patch("rtslab.ingest.unit_commands.read", return_value=unit)):
+            output = compute_engine("tactical", replay, self.root, self.root / "catalog")
+        app, client = self.setup_app(experimental=True, engine_runner=lambda engine, *_:
+                                     output if engine == "tactical" else fake_engine(engine))
+        with client, patch("api.capabilities.CHECKS", CHECKS):
+            match = self.finish(app, client, self.upload(client))
+            public = client.get(match + "/tactical").raise_for_status().json()
+        self.assertEqual(public["status"], "ok")
+        self.assertIn("windows_are_hypotheses", public["limitations"])
+        data = public["data"]
+        orders = {r["seq"]: r for r in direct["orders"]}
+        destinations = {r["seq"]: r for r in data["destinations"]}
+        self.assertEqual(orders.keys(), destinations.keys())
+        for seq, source in orders.items():
+            for field in ("target_id", "target_class", "signals", "evidence"):
+                self.assertEqual(destinations[seq][field], source[field])
+        by_time = {r["t_ms"]: r for r in destinations.values()}
+        tc = by_time[452_000]
+        self.assertEqual((tc["target_id"], tc["target_class"], tc["targets_initial_town_center"]),
+                         (91, "enemy_building", True))
+        self.assertEqual(tc["near_building"], dict(seq=None, initial_town_center=True, building_id=109,
+                                                   distance_tiles=0.0, evidence="estimated"))
+        build_seq = next(r["seq"] for r in direct["buildings"] if r["player"] == 2)
+        self.assertEqual(by_time[453_000]["near_building"],
+                         dict(seq=build_seq, initial_town_center=False, building_id=70,
+                              distance_tiles=10.0, evidence="estimated"))
+        self.assertGreater(orders[by_time[454_000]["seq"]]["nearest_enemy_building"]["distance"], 10)
+        self.assertIsNone(by_time[454_000]["near_building"])
+        self.assertIsNone(by_time[454_000]["targets_initial_town_center"])
+        self.assertIs(by_time[457_000]["targets_initial_town_center"], False)
+        self.assertIsNone(by_time[458_000]["targets_initial_town_center"])
 
-def projection_fixture():
+        contacts = direct["variants"][tactical.CONTACT_SIGNAL]["events"]
+        self.assertEqual([r["id"] for r in data["contact"]], [r["id"] for r in contacts])
+        for projected, source in zip(data["contact"], contacts):
+            for field in ("supporting", "contradicting", "zone"):
+                self.assertEqual(projected[field], source[field])
+            self.assertEqual(projected["targets"], [dict(id=r["id"], target_class=r["classification"])
+                                                    for r in source["target"]])
+        hypotheses = sorted((r for r in direct["events"] if r["claim"] == "hypothesis"),
+                            key=lambda r: (r["start_ms"], r["end_ms"], r["player"], r["type"]))
+        windows = data["windows"]
+        self.assertTrue(windows)
+        self.assertEqual([r["id"] for r in windows], [r["id"] for r in hypotheses])
+        for window, source in zip(windows, hypotheses):
+            self.assertEqual((window["claim"], window["validation"]), ("hypothesis", "not_validated"))
+            for field in ("type", "player", "start_ms", "end_ms", "zone", "order_seqs",
+                          "supporting", "contradicting", "evidence"):
+                self.assertEqual(window[field], source[field])
+            self.assertEqual(window["point"], list(source["point"]))
+            self.assertEqual(window["t_ms"], source["start_ms"])
+            self.assertEqual(window["seq"], source["order_seqs"][0])
+            self.assertEqual(window["related_seqs"], source.get("related_seqs", []))
+            self.assertEqual(window["related_player"], source.get("related_player"))
+            self.assertTrue(set(window["order_seqs"]) <= destinations.keys())
+        self.assertTrue(any(by_time[453_000]["seq"] in w["order_seqs"] for w in windows))
+        self.assertFalse(any(by_time[453_000]["seq"] in c["order_seqs"] for c in contacts))
+
+        _, default = self.setup_app(experimental=False)
+        with default:
+            gated = default.get(match + "/tactical").raise_for_status().json()
+            self.assertEqual(gated["status"], "gated")
+            self.assertTrue(all(value is None for value in gated["data"].values()))
+            with patch("api.capabilities.CHECKS", CHECKS):
+                partial = default.get(match + "/tactical").raise_for_status().json()
+        self.assertEqual(partial["status"], "ok")
+        self.assertIsNone(partial["data"]["windows"])
+        self.assertNotIn("windows_are_hypotheses", partial["limitations"])
+        self.assertEqual(partial["data"]["contact"], data["contact"])
+        self.assertEqual(partial["data"]["destinations"], [
+            dict(row, near_building=None, targets_initial_town_center=None) for row in data["destinations"]
+        ])
+        for capability in ("tactical.building_links", "tactical.windows"):
+            for response, state in ((public, "experimental"), (partial, "gated")):
+                self.assertIn(dict(id=capability, state=state), response["capabilities"])
+
+
+def projection_fixture(*, tactical_links=False):
     replay = engine_replay("complete", with_events=True)
     replay["players"].append(dict(number=2, name=SEEDS[0], profile_id=None, civ="Britons"))
     tower = dict(building_id=79, x=75, y=75)
@@ -540,14 +632,26 @@ def projection_fixture():
         dict(action="DE_QUEUE", t_ms=200, ids=[90], **queued),
         *[dict(action="ORDER", t_ms=t, ids=[10], x=88, y=89, target_id=21) for t in range(30_000, 450_001, 60_000)],
     ]
+    if tactical_links:
+        rows.extend([
+            dict(action="BUILD", t_ms=451_000, ids=[31], building_id=70, x=50, y=50, player=2),
+            dict(action="ORDER", t_ms=452_000, ids=[10], x=90, y=90, target_id=91),
+            dict(action="MOVE", t_ms=453_000, ids=[10], x=56, y=58),
+            dict(action="MOVE", t_ms=454_000, ids=[10], x=56, y=59),
+            dict(action="MOVE", t_ms=455_000, ids=[10], x=56, y=58),
+            dict(action="MOVE", t_ms=456_000, ids=[10], x=10, y=10),
+            dict(action="ORDER", t_ms=457_000, ids=[10], x=10, y=10, target_id=90),
+            dict(action="ORDER", t_ms=458_000, ids=[10], x=10, y=10, target_id=999),
+        ])
     replay["meta"]["duration_ms"] = 480_000
     events = replay["events"]
     full = {}
     for seq, row in enumerate(rows, 1):
-        payload = {k: v for k, v in row.items() if k not in ("action", "t_ms", "ids")}
+        player = row.get("player", 1)
+        payload = {k: v for k, v in row.items() if k not in ("action", "t_ms", "ids", "player")}
         payload["object_ids"] = row["ids"]
-        events.append(dict(seq=seq, t_ms=row["t_ms"], action=row["action"], player=1, p=payload))
-        full[seq] = dict(row, seq=seq, player=1, ids_source="explicit")
+        events.append(dict(seq=seq, t_ms=row["t_ms"], action=row["action"], player=player, p=payload))
+        full[seq] = dict(row, seq=seq, player=player, ids_source="explicit")
     unit = dict(status="ok", actions=len(rows), by_seq=full, layout_mismatch={})
     raw_queue = dict(queued, building_ids=[90])
     queue = dict(status="ok", actions=len(rows),
@@ -572,6 +676,24 @@ def projection_fixture():
 
 
 class ProjectionTests(TestCase):
+    def test_tactical_contact_preserves_missing_hostile_target_signal(self):
+        replay, unit, _queue, initial, _catalog = projection_fixture(tactical_links=True)
+        report = tactical.build(replay, unit, initial)
+        source = next(r for r in report["events"] if r["type"] == "contact_candidate"
+                      and "no_identified_hostile_target" in r["contradicting"])
+        report["variants"][tactical.CONTACT_SIGNAL]["events"] = [source]
+        with (patch("rtslab.analysis.tactical.build", return_value=report),
+              patch("rtslab.ingest.unit_commands.read", return_value=unit)):
+            data, reason, _limitations = tactical_projection(Path("synthetic"), replay, initial, None)
+        self.assertIsNone(reason)
+        assert data.contact is not None
+        self.assertEqual(len(data.contact), 1)
+        contact = data.contact[0]
+        self.assertEqual(contact.targets, [])
+        self.assertEqual(contact.contradicting, source["contradicting"])
+        self.assertEqual(contact.supporting, source["supporting"])
+        self.assertEqual(contact.zone, "intermediate")
+
     def test_coach_unit_order_findings_and_linked_recommendations_are_reconstructed(self):
         report = dict(limits=[], findings=[
             dict(id="finding.line_upgrade_on_time", params={}, evidence="observed"),

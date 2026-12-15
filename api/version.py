@@ -50,6 +50,6 @@ def engine_identities() -> dict[Engine, EngineIdentity]:
     production = _constants("analysis/game_state_v4.py", "VERSION")
     return {
         "spatial": EngineIdentity(spatial["ALGORITHM_VERSION"], "spatial/2+view/3", 1),
-        "tactical": EngineIdentity(tactical["ALGORITHM_VERSION"], "hostile_target/1+review/1", 1),
+        "tactical": EngineIdentity(tactical["ALGORITHM_VERSION"], "hostile_target/1+review/1+pi2/1", 2),
         "production": EngineIdentity(production["VERSION"], "queues/3+bounds/3+unit-orders/2", 3),
     }
