@@ -1,12 +1,12 @@
 # RTS Performance Lab: estado técnico
 
-Actualizado: 2026-12-15. Contrastado con el repositorio local; los resultados de pruebas y validaciones son los del último bloque funcional (ver «Estado de las pruebas»). El bloque Coach 5 no accedió a grabaciones privadas ni a la base local. Producto: [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md). Plan: [ROADMAP.md](../ROADMAP.md). Agentes: [agent_workflow.md](agent_workflow.md).
+Actualizado: 2026-12-15. Contrastado con el repositorio local; los resultados de pruebas y validaciones son los del último bloque funcional (ver «Estado de las pruebas»). Los bloques Coach 5, PI-3a y Game State Discovery no accedieron a grabaciones privadas ni a la base local. Producto: [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md). Plan: [ROADMAP.md](../ROADMAP.md). Agentes: [agent_workflow.md](agent_workflow.md).
 
 ## Rama e integración
 | Elemento | Estado |
 |---|---|
 | Rama activa | `feature/alpha-03-p0`, con los commits de la fase 0.3 por delante de `main`; rama por defecto del repositorio desde el 2026-12-14 (público, sin licencia), así que la portada muestra su `README.md`. Se publica en `origin` al cerrar cada bloque auditado |
-| Último commit de código | Coach 5 y CI-0 (`0427c70` motor y API, `6bbb9bb` web). Antes, R2a: historial local (`a18f9fc`, `cb59329`); catálogo por motor (`263e93a`), laboratorio SYNC, descartado (`4311642`), PI-1.1 (`f987b54`), PI-1 (`87c9b39`) y PI-0 (`dd5fb7c`, `a453488`) |
+| Último commit de código | PI-3a, órdenes netas por unidad (`bf16df3`). Antes, Coach 5 y CI-0 (`0427c70` motor y API, `6bbb9bb` web). Antes, R2a: historial local (`a18f9fc`, `cb59329`); catálogo por motor (`263e93a`), laboratorio SYNC, descartado (`4311642`), PI-1.1 (`f987b54`), PI-1 (`87c9b39`) y PI-0 (`dd5fb7c`, `a453488`) |
 | Integraciones recientes | C2b.5a en `1b40afc`, C2b.5b en `c4a3730`, GS-T nivel 2 en `8632dfc`, #27 en `8e26ae4`, PoC espacial en `85272fa`, recursos y mapa en `eab46f5`, Knowledge esquema 4 en `c3fc248`, espacial fase 3 en `d908cfd`, Game State fase 1 en `ee7522f` |
 | `main` | `f8a6503`, baseline de Alpha 0.1, igual que `origin/main` |
 | Alpha 0.2 | `feature/alpha-02-ui` (`611b8e9`, publicada). PR #1 abierto según ROADMAP; no se consultó GitHub |
@@ -172,13 +172,13 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 Sin demostrar: equivalencia entre los builds 175278 y 188329, validez para 800–1600 de ELO, precisión de S1 y del Coach. SAGE es referencia experimental y vive fuera de Git en `data/external/`.
 
 ## Estado de las pruebas
-Núcleo, API y web: bloque Coach 5 (2026-12-15). La fila de motores es la de PI-0 y la de migración, la de R2a:
+Núcleo, API y web: bloque PI-3a (2026-12-15). La fila de motores es la de PI-0 y la de migración, la de R2a:
 
 | Suite | Resultado | Registro |
 |---|---|---|
-| Núcleo | 430 ejecutadas, 5 omitidas, sin fallos (en el worktree) | Coach 5 |
-| API | 83 ejecutadas en `.venv-web`, 4 de paridad omitidas que pasan en `.venv`; sin fallos | Coach 5 |
-| Web | typecheck, lint y `build` sin errores; unitarias 41 pasan; e2e 63 pasan con API simulada | Coach 5 |
+| Núcleo | 435 ejecutadas, 5 omitidas, sin fallos (en el worktree) | PI-3a |
+| API | 85 ejecutadas en `.venv-web`, 4 de paridad omitidas que pasan en `.venv`; sin fallos | PI-3a |
+| Web | typecheck, lint y `build` sin errores; unitarias 42 pasan; e2e 68 pasan con API simulada | PI-3a |
 | Ruido del Coach, 30 muestras públicas | 58 informes: 44 sin nada que mejorar; mejoras restantes, 16. Mide cuántas veces salta cada regla, no su acierto ([detalle](coach_engine.md)) | Coach 5 |
 | Web contra la API real, muestras públicas | Base temporal creada con el código anterior a PI-0: `not_computed` y, tras volver a subir, mapa completo. Sin modo experimental no aparece nada. Mover el deslizador tarda 22–46 ms con hasta 2 000 destinos (Edge, un equipo) | PI-1 |
 | Pyright | `src`, `tests` y `scripts`: 109 en la base; en los archivos Python cambiados del Coach, 0 diagnósticos | Coach 5 |
@@ -206,7 +206,7 @@ Núcleo, API y web: bloque Coach 5 (2026-12-15). La fila de motores es la de PI-
 - El análisis del producto no consume aún tributos, murallas, bengalas ni patrones de actividad militar. El laboratorio espacial sí usa las órdenes de muralla.
 
 ## Game State Engine (experimental; en la API tras puertas, sin interfaz)
-`analysis/game_state_v3.py`, **algoritmo 3** (cotas inferiores; el informe de laboratorio lo usa por defecto) sobre las colas de `game_state_v2.py`; los algoritmos 1 y 2 se conservan como baseline. Contrato, resultados y límites: [game_state_engine.md](game_state_engine.md). La API guarda una proyección (`/production`); no lo consume la web, Strategy, Investment, Idle TC ni el Coach.
+`analysis/game_state_v3.py`, **algoritmo 3** (cotas inferiores; el informe de laboratorio lo usa por defecto) sobre las colas de `game_state_v2.py`; los algoritmos 1 y 2 se conservan como baseline. Contrato, resultados y límites: [game_state_engine.md](game_state_engine.md). La API guarda una proyección (`/production`). Desde PI-3a (2026-12-15) la web muestra en Military y Economy las cancelaciones y órdenes netas por unidad, tras la puerta `production.ordered`, y el Coach descuenta esas entradas solo si la puerta está `enabled` (hoy, en ningún build). Strategy, Investment e Idle TC siguen usando órdenes brutas. Las subidas anteriores piden volver a subir la grabación.
 
 | Capacidad | Evidencia | Evaluación (9 partidas SAGE 175278) |
 |---|---|---|
@@ -228,6 +228,8 @@ El MAE de aldeanos **no superaba su criterio tal como se registró** (1,35; ped�
 **Desconocido:** órdenes no aceptadas, población viva, bloqueo, existencias por recurso, recolección, bajas, daño, combates y posiciones.
 
 **Altas y bajas por `SYNC`: descartadas (2026-12-14).** En 3 partidas expuestas (67.2) las altas dan precisión 0,931 y cobertura 0,282 (umbrales 0,95 y 0,50) y las bajas, precisión 0,755 (0,90). Ningún motor lo usa; se sigue con el estimador actual. `obj_count` **no es un recuento de unidades**: incluye proyectiles, efectos y restos. La coherencia interna da 1,0 aun con errores, así que no valida nada en 68.9. Detalle: [sync_intelligence.md](sync_intelligence.md).
+
+**Cobertura de cancelaciones (30 muestras públicas, 175278; no es precisión):** 612 comandos, 221 emparejados, 288 ambiguos (286 de aldeano) y 103 sin ítem (17 %). Ninguna ambigüedad en unidades no aldeanas.
 
 **Sin verificar:** 68.9 / 188329 (incluido el formato de cancelación), ELO fuera de 2100–2300 y mapas distintos de Arabia.
 
@@ -280,6 +282,7 @@ El MAE de aldeanos **no superaba su criterio tal como se registró** (1,35; ped�
 | V-R2: fuentes online ([informe](../research/online_sources_vr2.md), 2026-12-14). Cerrada con GO técnico y sin permiso de producto. Nada integrado | R2b y R2c sin autorizar; convendría pedir permiso a World's Edge antes |
 | R3 Coach v0 ampliado → R4 beta privada | Datos validados, privacidad y retención |
 | Efectos verificados por civ desde el DAT (`genieutils-py`) | Autorización de dependencia y de lectura de la instalación |
+| Game State Provider externo ([estudio](../research/full_game_state_discovery.md)): hoy NO-GO; contactar y vigilar `librematch/genie` | Product Owner: enviar o descartar los [borradores](../research/contact_drafts.md) |
 | Aplicar bonificaciones a cálculos | Verificación una a una y un encargo nuevo |
 | Comprobar lo espacial en 188329 | Product Owner: partida de referencia y otra |
 | Comprobar el informe de estado temporal v2 en 68.9 | Product Owner: una partida propia ([cómo](game_state_engine.md)). El informe v1 ya se ejecutó sin errores en una partida de 35:18 (comprobación funcional, no de precisión) |

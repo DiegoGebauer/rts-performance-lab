@@ -175,3 +175,8 @@
     - Una recomendación exige evidencia de la partida. Si no la hay, no se rellena.
     - Las bonificaciones de civilización se interpretan desde las descripciones del catálogo como efectos «descritos», no verificados en juego. No hay simulador de combate.
     - `genieutils-py` y la lectura de la instalación del juego siguen sin autorizar. Sin integración online, SYNC ni Machine Learning en este bloque.
+83. **Production Intelligence por evidencia y búsqueda de estado real** (2026-12-15), a raíz de dos límites vistos en una partida real: un castillo destruido que sigue en el mapa y Centurions cancelados que Military cuenta.
+    - Se distinguen órdenes emitidas, comandos de cancelación observados, entradas retiradas, órdenes netas y producción estimada. Nada de ello es producción confirmada, y un `DELETE` no es una baja.
+    - El mapa no puede saber si un edificio fue destruido: se dice en pantalla.
+    - El Coach solo descuenta cancelaciones con la puerta `production.ordered` en `enabled`.
+    - Estado real de partida: hoy sin vía (NO-GO a integrar `genie`, gRPC o automatizar CaptureAge). Vía: permiso de CaptureAge y World's Edge, colaboración con SAGE y vigilancia de `genie`. No se crea todavía una interfaz de proveedor.

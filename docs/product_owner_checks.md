@@ -92,3 +92,16 @@ Unos 15 minutos. Cierra las ventanas de la API y la web si estaban abiertas, eje
 | C5.6 | Ver «Key moments» | las etiquetas no se pisan |
 
 C5.3 es la que decide los umbrales: con 3 a 5 partidas anotadas se ajustan las reglas con criterio. No envíes grabaciones; bastan tus notas.
+
+## PI-3a: cancelaciones y órdenes netas (2026-12-15)
+
+Las cancelaciones **no están verificadas en 188329 / 68.9**, así que solo aparecen en modo experimental. En PowerShell, desde la carpeta del proyecto y con la web cerrada: `$env:RTSLAB_WEB_EXPERIMENTAL = "1"; .\run_web.bat`. Después vuelve a subir una partida en la que recuerdes haber cancelado unidades.
+
+| Id | Comprobación | Pasa si |
+|---|---|---|
+| PI3.1 | Military, panel «Cancellations and net orders» | las unidades canceladas coinciden con las que cancelaste (mismo número; con «≤», el real no lo supera) |
+| PI3.2 | Economy, el mismo panel para aldeanos | es coherente con lo que hiciste; los aldeanos pueden salir con «≤» |
+| PI3.3 | Línea «N cancel commands recorded; M could not be matched» | anota N y M: M alto en tu build indicaría que la cola reconstruida no sirve ahí |
+| PI3.4 | Cerrar y abrir sin la variable | el panel no aparece; quedan los avisos en Military y en el mapa |
+
+Para habilitarlo sin modo experimental hace falta además la partida de control [P1-B](p1_protocolo.md) (unos 6 minutos).
