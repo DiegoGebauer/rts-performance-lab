@@ -14,13 +14,12 @@ from fastapi.testclient import TestClient
 from api.adapter import adapt
 from api.errors import ApiError
 from api.main import create_app
-from api.repo import SCHEMA, SQLiteRepository, Work
+from api.repo import IDENTITY_VERSION, SCHEMA, SQLiteRepository, Work
 from api.analysis_child import analyse
 from api.schemas import ChildAnalysis
 from api.settings import Settings
 from api.transport import decode_result, encode_result
 from api.version import engine_identities, signature
-from rtslab.ingest import header
 
 from .fixtures import SEEDS, complete_recording, engine_replay, engine_tables, recording
 
@@ -248,16 +247,34 @@ class HistoryTests(unittest.TestCase):
                 with repo.connect() as db:
                     for table, rows in legacy_rows.items():
                         self.assertEqual([tuple(row) for row in db.execute(f"SELECT * FROM {table}")], rows)
-                    self.assertEqual(db.execute("SELECT identity_version FROM recordings").fetchone()[0], 1)
+                    self.assertEqual(db.execute("SELECT identity_version FROM recordings").fetchone()[0], IDENTITY_VERSION)
                     self.assertEqual(db.execute("SELECT identifier_hash FROM games").fetchone()[0] is None, failure)
+
+    def test_recordings_evaluated_before_activation_are_grouped_when_uploaded_again(self):
+        replays = [recording(body=bytes([i])) for i in range(2)]
+        results = dict(zip(replays, (analysis(identifier=None), analysis(identifier=None, owner=2))))
+        with patch("api.repo.IDENTITY_VERSION", 1), \
+                TestClient(create_app(self.settings(), runner=lambda path, *_: results[path.read_bytes()])) as client:
+            ids = [self.completed(client, self.upload(client, replay)) for replay in replays]
+            self.assertEqual(client.get("/api/history").json()["total"], 2)
+        with SQLiteRepository(self.db_path).connect() as db:
+            matches = [tuple(row) for row in db.execute("SELECT * FROM matches ORDER BY rowid")]
+        results.update(zip(replays, (analysis(), analysis(owner=2))))
+        with TestClient(create_app(self.settings(), runner=lambda path, *_: results[path.read_bytes()])) as client:
+            self.assertEqual([self.completed(client, self.upload(client, replay)) for replay in replays], ids)
+            self.assertTrue(all(self.upload(client, replay).json()["duplicate"] for replay in replays))
+            history = client.get("/api/history").json()
+        self.assertEqual((history["total"], len(history["games"][0]["files"])), (1, 2))
+        with SQLiteRepository(self.db_path).connect() as db:
+            self.assertEqual([tuple(row) for row in db.execute("SELECT * FROM matches ORDER BY rowid")], matches)
+            self.assertEqual(db.execute("SELECT count(*) FROM games").fetchone()[0], 1)
 
     def test_child_extracts_and_transports_identifier(self):
         text = b"\x60\x0a" + struct.pack("<H", 3) + b"abc"
         suffix = bytes(12) + b"arbitrary"[:8] + bytes.fromhex(GAME_IDENTIFIER) + text + bytes(8) + text
         replay = self.root / "synthetic"
         replay.write_bytes(complete_recording(suffix))
-        with patch.object(header, "VALIDATED_IDENTIFIER_SAVE", {68.9}):
-            result = decode_result(encode_result(analyse(replay), 5 * 1024 * 1024))
+        result = decode_result(encode_result(analyse(replay), 5 * 1024 * 1024))
         self.assertIsInstance(result, ChildAnalysis)
         assert isinstance(result, ChildAnalysis)
         self.assertEqual(result.game_identifier, GAME_IDENTIFIER)

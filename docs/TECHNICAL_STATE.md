@@ -1,6 +1,6 @@
 # RTS Performance Lab: estado técnico
 
-Actualizado: 2026-12-14. Contrastado con el repositorio local; los resultados de pruebas y validaciones son los del último bloque funcional (ver «Estado de las pruebas»). No se abrieron grabaciones privadas. Producto: [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md). Plan: [ROADMAP.md](../ROADMAP.md). Agentes: [agent_workflow.md](agent_workflow.md).
+Actualizado: 2026-12-14. Contrastado con el repositorio local; los resultados de pruebas y validaciones son los del último bloque funcional (ver «Estado de las pruebas»). El cierre de R2a leyó dos grabaciones propias autorizadas; no se accedió a la base local. Producto: [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md). Plan: [ROADMAP.md](../ROADMAP.md). Agentes: [agent_workflow.md](agent_workflow.md).
 
 ## Rama e integración
 | Elemento | Estado |
@@ -142,7 +142,7 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 - Contrato en `api/openapi.json` (PI-0 solo añade rutas y componentes); los tipos web se regeneran con `npm run gen:api`. Guía: [api/README.md](../api/README.md).
 - El laboratorio usa otra persistencia: JSON en `data/app/results/` y CSV en `data/processed/`.
 - **Historial local (R2a):** `GET /api/history`. SQLite separa la partida (`games`), el archivo y su perspectiva (`recordings`) y la versión del análisis (filas de `matches` por firma; resultados de motor anteriores en `engine_results_history`). `external_refs` queda preparada para proveedores online, sin nadie que escriba en ella. La primera apertura de una base existente la migra sin reescribir filas y deja `web.sqlite3.v0.bak`.
-- **Identidad de partida:** el extractor del identificador de cabecera está implementado y **apagado** (`VALIDATED_IDENTIFIER_SAVE` vacío) hasta contrastarlo con una grabación real de 68.9. Mientras tanto cada archivo forma su propia partida. Al activarlo hay que subir `IDENTITY_VERSION`. Agrupar exigirá identificador, build y participantes iguales; que dos perspectivas compartan identificador no está comprobado.
+- **Identidad de partida:** el identificador de cabecera se extrae solo en `save_version` 68.9, y la partida se agrupa si coinciden identificador, build y participantes. Lo ya guardado se evalúa al volver a subir el archivo (`IDENTITY_VERSION` 2). En otra versión cada archivo forma su propia partida. No está comprobado que dos grabaciones distintas de una partida (otro jugador) compartan identificador; si no lo hicieran quedarían como dos partidas, sin mezclar datos.
 
 ## Frontend
 - Rutas de partida: Match Review, `economy`, `military`, `strategy`, `performance` y `data`; las rutas españolas antiguas redirigen.
@@ -159,6 +159,7 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 ## Validaciones y datasets
 | Fuente | Alcance | Qué demuestra |
 |---|---|---|
+| Identificador de partida, 2 grabaciones propias 68.9 (build 188329) | R2a, con autorización | Un solo candidato por archivo, estable entre lecturas y distinto entre las dos partidas; en la de V-R2 cae donde estaba el identificador que confirmó el servicio. Migración, versionado y deduplicación correctos en bases temporales. No cubre otra versión ni la grabación de otro jugador |
 | SAGE (CC0), 10 candidatas; 3 a 1 s | Build 175278, Arabia 1v1, ELO 2100–2300 | BUILD 900/900, colas 1 601/1 601, RESEARCH 251/251, edades 36/36, `amount` total; órdenes = 56–94 % de la producción real |
 | SAGE, desarrollo y regresión (1 + 9) | Build 175278; ya expuestas | T1–T14, RV1 y RV2 de [tactical_engine.md](tactical_engine.md) |
 | SAGE, evaluación independiente (20) | Build 175278, 8 mapas, ELO 1350–2500 | [Resultados](benchmark_results.md) y veredictos de producto, con [protocolo](benchmark_protocol.md) congelado. Ya **expuestas**: para cambios posteriores solo sirven de regresión |
@@ -175,7 +176,7 @@ Núcleo, API y web: bloque R2a (2026-12-14). La fila de motores es la de PI-0:
 | Suite | Resultado | Registro |
 |---|---|---|
 | Núcleo | 410 ejecutadas, 5 omitidas, sin fallos (en el worktree) | R2a |
-| API | 82 ejecutadas en `.venv-web`, 4 de paridad omitidas que pasan en `.venv`; sin fallos | R2a |
+| API | 83 ejecutadas en `.venv-web`, 4 de paridad omitidas que pasan en `.venv`; sin fallos | R2a |
 | Web | typecheck, lint y `build` sin errores; unitarias 37 pasan; e2e 59 pasan con API simulada | R2a |
 | Web contra la API real, muestras públicas | Base temporal creada con el código anterior a PI-0: `not_computed` y, tras volver a subir, mapa completo. Sin modo experimental no aparece nada. Mover el deslizador tarda 22–46 ms con hasta 2 000 destinos (Edge, un equipo) | PI-1 |
 | Pyright | `src`, `tests` y `scripts`: 109 en la base; en los archivos Python cambiados por R2a, 0 diagnósticos | R2a |
@@ -272,7 +273,7 @@ El MAE de aldeanos **no superaba su criterio tal como se registró** (1,35; ped�
 | Validación funcional de #27 en Strategy y Match Review | Product Owner, con la partida de referencia |
 | Validar S1 y Coach con partidas etiquetadas | Autorización de cada grabación |
 | E5: compatibilidad por build | Antes de la beta |
-| R2a: validar y activar el identificador de partida | Autorización del Product Owner para leer grabaciones concretas |
+| Comprobar que las grabaciones de dos jugadores de una partida se agrupan | Product Owner: una grabación de otro jugador de una partida propia |
 | V-R2: fuentes online ([informe](../research/online_sources_vr2.md), 2026-12-14). Cerrada con GO técnico y sin permiso de producto. Nada integrado | R2b y R2c sin autorizar; convendría pedir permiso a World's Edge antes |
 | R3 Coach v0 ampliado → R4 beta privada | Datos validados, privacidad y retención |
 | Efectos verificados por civ desde el DAT (`genieutils-py`) | Autorización de dependencia y de lectura de la instalación |

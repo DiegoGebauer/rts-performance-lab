@@ -50,8 +50,8 @@ se usa el archivo fechado más reciente de la misma partida. El nombre del archi
 
 Por cada SHA-256 se guarda un archivo en `recordings`. Las perspectivas se agrupan en `games` al
 coincidir el HMAC del identificador de cabecera, el build y la huella de todos los participantes.
-El extractor del identificador está **apagado** hasta validarlo con una grabación real de save 68.9
-(`VALIDATED_IDENTIFIER_SAVE` vacío): mientras tanto, cada archivo forma su propia partida. `external_refs` queda reservada
+El extractor del identificador está activo solo en save 68.9 (`VALIDATED_IDENTIFIER_SAVE`); en otra versión cada archivo
+forma su propia partida. Agrupar las grabaciones de dos jugadores de una partida no está comprobado. `external_refs` queda reservada
 para enlaces de proveedores futuros. La respuesta expone el `match_id` público de cada archivo.
 El identificador de cabecera, los HMAC, los nombres y las rutas quedan fuera del historial.
 

@@ -65,7 +65,7 @@ export function History() {
             <div><dt>Rating</dt><dd><HistoryMetric data={game.rating} /></dd></div>
             <div><dt>Duración</dt><dd><HistoryMetric data={game.duration_s} /></dd></div>
             <div><dt>Build</dt><dd><HistoryMetric data={game.build} /></dd></div>
-            <div><dt>Perspectivas</dt><dd>{game.files.length || fallback}</dd></div>
+            <div><dt>Grabaciones</dt><dd>{game.files.length || fallback}</dd></div>
           </dl>
           {selected ? <Link href={matchPath(selected.match_id)}>Ver análisis</Link>
             : hasOutdated ? <p>El análisis está desactualizado. Vuelve a subir la grabación para consultarlo.</p>

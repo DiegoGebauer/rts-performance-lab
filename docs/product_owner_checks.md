@@ -61,3 +61,19 @@ Sin cambios respecto al protocolo. Si la partida es en Nomad, anótalo: es la pr
 
 ## Entrega
 Las tablas rellenas y, si algo falla, el informe correspondiente. Si hace falta abrir una grabación, autoriza **ese archivo** por su nombre.
+
+## R2a: historial en la interfaz
+Unos 10 minutos. No desbloquea E1 ni E2. Cierra las ventanas de la API y la web si estaban abiertas y ejecuta `run_web.bat`: la primera apertura migra la base.
+
+Anota sí o no:
+
+| Id | Comprobación | Pasa si |
+|---|---|---|
+| R2a.1 | Abrir «Historial» antes de subir nada | están tus partidas anteriores; la fecha puede ser desconocida |
+| R2a.2 | Elegir 2 o 3 grabaciones 68.9 a la vez y analizarlas | cada archivo termina en «Listo» o «Ya estaba» |
+| R2a.3 | Volver a «Historial» | una fila por partida, con fecha; mapa, civilizaciones, resultado y rating como en el juego |
+| R2a.4 | Subir los mismos archivos otra vez | todos «Ya estaba» y el total no cambia |
+| R2a.5 | «Ver análisis» desde dos filas | abre la partida correcta |
+| R2a.6 | Si consigues la grabación de otro jugador de una partida tuya, subirla | la fila pasa a «Grabaciones 2», sin fila nueva |
+
+R2a.6 es la única que puede descubrir algo no probado: si aparece una fila nueva, anótalo. No envíes el archivo.

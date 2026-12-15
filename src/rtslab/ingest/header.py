@@ -13,9 +13,9 @@ DE_STR = b"\x60\x0a"
 BLOCK = re.compile(rb"\x60\x0a\x00\x00\x00\x60\x0a\x00\x00\x60\x0a")
 CIV_ANCHOR = 1249084052        # u32 constante observada antes de [flag][civ][nº custom][custom...]
 VALIDATED_SAVE = {68.9}        # versiones donde civ/mapa se han contrastado con el juego
-# Vacío hasta contrastar el extractor con una grabación real. Al activar una versión,
+# Contrastado con grabaciones reales (docs/TECHNICAL_STATE.md). Al cambiar este conjunto,
 # subir IDENTITY_VERSION en api/repo.py para que se reevalúe lo ya guardado.
-VALIDATED_IDENTIFIER_SAVE: set[float] = set()
+VALIDATED_IDENTIFIER_SAVE = {68.9}
 SCAN_LIMIT = 4000              # los bloques de jugador están en los primeros bytes
 IDENTIFIER_SCAN_LIMIT = 40_000
 

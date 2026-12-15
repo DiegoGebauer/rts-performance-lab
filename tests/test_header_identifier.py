@@ -1,9 +1,9 @@
 import struct
 import unittest
-from unittest.mock import patch
 
-from rtslab.ingest import header
-from rtslab.ingest.header import DE_STR, locate_game_identifier, parse_game_identifier
+from rtslab.ingest.header import (
+    DE_STR, VALIDATED_IDENTIFIER_SAVE, locate_game_identifier, parse_game_identifier,
+)
 
 
 def de_string(value: bytes = b"") -> bytes:
@@ -19,14 +19,8 @@ def candidate(identifier: bytes = IDENTIFIER) -> bytes:
 
 
 class IdentifierTests(unittest.TestCase):
-    def setUp(self):
-        patcher = patch.object(header, "VALIDATED_IDENTIFIER_SAVE", {68.9})
-        patcher.start()
-        self.addCleanup(patcher.stop)
-
-    def test_no_version_is_enabled_without_real_validation(self):
-        patch.stopall()
-        self.assertIsNone(parse_game_identifier(PLAYER + candidate(), 68.9))
+    def test_only_the_version_checked_on_real_recordings_is_enabled(self):
+        self.assertEqual(VALIDATED_IDENTIFIER_SAVE, {68.9})
 
     def test_validated_and_structural_lookup(self):
         raw = PLAYER + candidate()

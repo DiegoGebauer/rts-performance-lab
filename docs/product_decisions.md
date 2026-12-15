@@ -166,3 +166,7 @@
     - El extractor del identificador se entrega apagado hasta validarlo con una grabación real.
     - La grabación subida no se conserva: reanalizar exige volver a subirla. Cambiarlo es una decisión de privacidad y retención.
     - R2b, R2c, sondeo y servicios cloud siguen fuera.
+81. **R2a cerrado: identificador de partida activo en 68.9** (2026-12-14).
+    - Validado con dos grabaciones propias autorizadas expresamente; sin red y sin publicar identificadores.
+    - Sustituye al punto «apagado» de la decisión 80. Otra `save_version` exige su propia validación y subir `IDENTITY_VERSION`.
+    - La agrupación de perspectivas de jugadores distintos no se declara validada.

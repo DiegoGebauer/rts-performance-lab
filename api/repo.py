@@ -126,7 +126,7 @@ CREATE TRIGGER delete_match_details BEFORE DELETE ON matches BEGIN
 END;
 """
 
-IDENTITY_VERSION = 1
+IDENTITY_VERSION = 2  # 2: identificador de partida activo en save 68.9
 ReportData = tuple[StoredAnalysis, Identity, list[BuildEvent], list[InvestmentOrder]]
 
 
