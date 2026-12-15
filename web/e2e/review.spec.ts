@@ -40,3 +40,32 @@ test("Match Review fits a 390px viewport without horizontal scrolling", async ({
   await expect(page.getByRole("heading", { name: "Practice next" })).toBeVisible();
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
+
+const views = [
+  ["", ".review-columns > section"],
+  ["/economy", ".review-layout > .review-secondary"],
+  ["/military", ".review-layout > .review-secondary"],
+  ["/strategy", ".review-strategy-columns > section"],
+  ["/data", ".review-layout > .review-secondary"],
+] as const;
+
+for (const [width, height] of [[1920, 1080], [2560, 1440], [1280, 800], [768, 900], [360, 800]]) {
+  test(`Match Review layouts fit ${width}×${height}`, async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width, height });
+    for (const [view, selector] of views) {
+      await page.goto(`/matches/${coachIds.investReady}${view}`);
+      const cards = page.locator(selector);
+      await expect(cards.nth(1)).toBeVisible();
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      if (width >= 1500) {
+        const first = await cards.first().boundingBox();
+        const second = await cards.nth(1).boundingBox();
+        expect(second!.x).toBeGreaterThan(first!.x);
+        expect(second!.y).toBeCloseTo(first!.y, 0);
+        const main = await page.getByRole("main").boundingBox();
+        expect(main!.width).toBeGreaterThanOrEqual((width - 40) * .88);
+      }
+    }
+  });
+}

@@ -53,8 +53,8 @@ export function MetricValue({ metric, time }: { metric?: Schema["Metric"]; time?
     evidence={metric?.evidence ?? "unknown"} time={time} />;
 }
 
-export function DetailPanel({ title, children }: { title: ReactNode; children: ReactNode }) {
-  return <details className="obsidian-panel obsidian-detail"><summary>{title}</summary>
+export function DetailPanel({ title, children, wide = false }: { title: ReactNode; children: ReactNode; wide?: boolean }) {
+  return <details className={`obsidian-panel obsidian-detail${wide ? "" : " review-secondary"}`}><summary>{title}</summary>
     <div className="detail-body">{children}</div>
   </details>;
 }

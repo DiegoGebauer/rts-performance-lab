@@ -52,7 +52,7 @@ export function MethodologyPage({ version }: { version: Schema["Version"] | null
     ? en.inferComplete : !header.duel_confirmed ? en.inferDuel : en.inferWinner;
   const negative = match.age_ups.some((row) => (numeric(row.queue_wait_s) ?? 0) < 0);
 
-  return <div className="obsidian-content" lang="en">
+  return <div className="obsidian-content review-columns review-layout" lang="en">
     <div className="data-heading"><h2>{en.data}</h2><Link href="/ajustes">{en.settings}</Link></div>
     {/* Which versions and sources produced this analysis? */}
     <DetailPanel title={en.provenance}>
@@ -124,7 +124,7 @@ export function MethodologyPage({ version }: { version: Schema["Version"] | null
       </details>
     </DetailPanel>
     {/* How does the analysis reconstruct the age-up command, start and arrival? */}
-    <DetailPanel title={en.fullAges}>
+    <DetailPanel title={en.fullAges} wide>
       <DataTable label={en.fullAges} headings={[en.participant, en.age, en.click, en.effectiveStart, en.arrival, en.queueWait, en.speed]}
         rows={match.age_ups.map((row) => [
           name(row.player), ageMessages[row.age], ...([row.order_s, row.effective_start_s, row.arrival_s] as const)
@@ -135,7 +135,7 @@ export function MethodologyPage({ version }: { version: Schema["Version"] | null
       {negative && <p className="caption">{en.negativeWaitNote}</p>}
     </DetailPanel>
     {/* Where can I inspect every event and filter by age or kind? */}
-    <DetailPanel title={en.timeline}><Timeline interactive /></DetailPanel>
+    <DetailPanel title={en.timeline} wide><Timeline interactive /></DetailPanel>
   </div>;
 }
 

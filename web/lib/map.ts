@@ -142,6 +142,51 @@ export type TacticalMoment =
   | { kind: "contact"; row: NonNullable<Tactical["contact"]>[number] }
   | { kind: "window"; row: NonNullable<Tactical["windows"]>[number] };
 
+export type MomentCluster = { time: number; moments: TacticalMoment[] };
+
+/** Keep review pins separately clickable while spreading close timestamps over the track. */
+export function spreadMarks(times: readonly number[], duration: number, widthPx: number, minGapPx: number) {
+  const width = Math.max(0, widthPx);
+  const positions = times.map((time) => Math.min(width, Math.max(0, duration > 0 ? time / duration * width : 0)));
+  if (positions.length < 2 || width === 0) return positions;
+  const gap = Math.min(Math.max(0, minGapPx), width / (positions.length - 1));
+  const placed = [...positions];
+  for (let i = 1; i < placed.length; i++) placed[i] = Math.max(placed[i], placed[i - 1] + gap);
+  if (placed.at(-1)! > width) {
+    placed[placed.length - 1] = width;
+    for (let i = placed.length - 2; i >= 0; i--) placed[i] = Math.min(placed[i], placed[i + 1] - gap);
+  }
+  return placed;
+}
+
+/** Group non-review events into fixed time buckets; review moments remain individually selectable. */
+export function clusterMoments(rows: readonly TacticalMoment[], duration: number, buckets: number): MomentCluster[] {
+  const count = Math.max(1, Math.floor(buckets));
+  const span = Math.max(1, duration);
+  const groups = new Map<string, MomentCluster>();
+  for (const moment of rows) {
+    const time = moment.kind === "review" ? moment.row.t_ms : moment.row.start_ms;
+    const bucket = moment.kind === "review" ? `review/${moment.row.id}` : `${moment.kind}/bucket/${Math.min(count - 1, Math.max(0, Math.floor(time / span * count)))}`;
+    const group = groups.get(bucket);
+    if (group) group.moments.push(moment);
+    else groups.set(bucket, { time, moments: [moment] });
+  }
+  return [...groups.values()].map((group) => ({ ...group, moments: group.moments.sort((a, b) => momentTime(a) - momentTime(b)) }))
+    .sort((a, b) => a.time - b.time || momentKey(a.moments[0]).localeCompare(momentKey(b.moments[0])));
+}
+
+function momentTime(moment: TacticalMoment) { return moment.kind === "review" ? moment.row.t_ms : moment.row.start_ms; }
+function momentKey(moment: TacticalMoment) { return `${moment.kind}/${moment.row.id}`; }
+
+export function advanceReplay(time: number, elapsedMs: number, speed: number, duration: number) {
+  return Math.min(Math.max(0, duration), Math.max(0, time) + Math.max(0, elapsedMs) * speed);
+}
+export function seekReplay(time: number, delta: number, duration: number) { return Math.min(duration, Math.max(0, time + delta)); }
+export function nextReviewTime(times: readonly number[], instant: number, direction: -1 | 1) {
+  const sorted = [...times].sort((a, b) => a - b);
+  return direction > 0 ? sorted.find((time) => time > instant) : sorted.filter((time) => time < instant).at(-1);
+}
+
 export function momentsInView(data: Tactical | null | undefined, instant: number, window: OrderWindow,
   hiddenPlayers: ReadonlySet<number> = new Set()) {
   const expanded = (start: number, end: number) => window === 0
