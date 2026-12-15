@@ -247,3 +247,41 @@ for (const [name, { build_order_rows, ...snapshot }] of Object.entries(coachCase
 }
 
 for (const id of Object.values(mapIds)) fixtures.set(id, complete);
+
+export const productionId = "6".repeat(32);
+export const productionGross = [
+  { player: 1, samples: [[0, 0, 0], [63000, 0, 5], [630000, 2, 5],
+    [900000, 3, 5], [1400000, 7, 5], [1600000, 18, 5], [3600000, 18, 5]] },
+  { player: 2, samples: [[0, 0, 0], [720000, 2, 0], [1500000, 8, 0], [3600000, 8, 0]] },
+];
+const productionLines = [
+  [38, "Knight", ["Knight"], 4],
+  [4, "Archer", ["Archer"], 2],
+  [93, "Spearman", ["Spearman"], 1],
+  [74, "Militia", ["Militia", "Man-at-Arms"], 7],
+].map(([root_unit_id, name, ordered_units, units_ordered]) => ({
+  root_unit_id, name, ordered_units, units_ordered, evidence: "reconstructed", variant_breakdown: "not_estimated",
+  steps: name === "Spearman" ? [{ unit_id: 358, unit: "Pikeman", tech_id: 197, tech: "Pikeman",
+    ordered_s: [1200], position: 1, age: "Castle Age", evidence: "observed" }] : [],
+  segments: [{ after_tech: null, after_tech_id: null, from_s: 0, to_s: null, units_ordered }],
+}));
+fixtures.set(productionId, {
+  ...complete,
+  header: { ...complete.header, duration_s: seconds(3600, "observed") },
+  military: {
+    ...complete.military,
+    series: { ...complete.military.series, points: productionGross.flatMap(({ player, samples }) =>
+      samples.map(([t_ms, total]) => ({ player, minute: t_ms / 60000, total, per_building: total }))) },
+    units: [...productionLines.flatMap(({ ordered_units, units_ordered }) =>
+      ordered_units.map((unit, index) => ({
+        player: 1, unit, ordered_total: index === 0 ? units_ordered - ordered_units.length + 1 : 1,
+        ordered_per_building: units_ordered, first_order_s: 600 + index, evidence: "reconstructed",
+      }))),
+    { player: 1, unit: "Galley", ordered_total: 4, ordered_per_building: 4, first_order_s: 1600, evidence: "reconstructed" },
+    { player: 2, unit: "Scout Cavalry", ordered_total: 8, ordered_per_building: 8, first_order_s: 720, evidence: "reconstructed" }],
+  },
+  progression: { ...complete.progression, status: "ready", reason: null, participants: [
+    { player: 1, status: "ready", lines: productionLines },
+    { player: 2, status: "ready", lines: [] },
+  ] },
+});

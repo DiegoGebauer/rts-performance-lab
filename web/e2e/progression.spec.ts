@@ -1,8 +1,7 @@
 import { expect, test } from "@playwright/test";
-import { resolve } from "node:path";
 import { coachIds } from "./fixtures.mjs";
 
-test("Military shows observed upgrade orders within reconstructed lines", async ({ page }) => {
+test("Military shows observed upgrade orders within reconstructed lines", async ({ page }, info) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(`/matches/${coachIds.progression}/military`);
@@ -37,7 +36,7 @@ test("Military shows observed upgrade orders within reconstructed lines", async 
   await repeated.click();
   await page.evaluate(() => { window.scrollTo(0, 0); });
   if (process.env.RTSLAB_SHOTS !== "none") {
-    await page.screenshot({ path: resolve("../docs/design/c2b/screens/military-progression-1920.png"), animations: "disabled" });
+    await page.screenshot({ path: info.outputPath("military-progression-1920.png"), animations: "disabled" });
   }
 });
 

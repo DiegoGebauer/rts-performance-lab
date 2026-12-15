@@ -61,10 +61,8 @@ const limits = {
 export const limitMessage = (id: string) => lookup(limits, id, "A limit applies to this analysis.");
 
 export const productionText = {
-  title: "Cancellations and net orders",
+  title: "Cancellation details",
   experimental: "Experimental · not verified on this game build",
-  reupload: "Upload the recording again to see cancellations and net orders.",
-  unavailable: "Cancellation data is unavailable for this match.",
   empty: "No queue entries were reconstructed as cancelled or removed with a production building for these units.",
   unit: "Unit",
   ordered: "Ordered",
@@ -73,6 +71,32 @@ export const productionText = {
   net: "Net ordered",
   estimated: "Estimated produced",
   grossOrders: "Ordered units include orders that were later cancelled.",
+  orderView: "Order view",
+  grossView: "Gross orders",
+  netView: "Net orders · Experimental",
+  netCaption: "Net removes orders that were cancelled before completion. Experimental: not verified for this build.",
+  reupload: "Upload the recording again to see cancellations and net orders.",
+  unavailable: "Cancellation data is unavailable for this match.",
+  netUnavailable: "net unavailable",
+  grossSegments: "Upgrade-segment counts are gross orders.",
+  orderedAndCancelled: (ordered: number | null, cancelled: number | null) =>
+    `${ordered === null ? "—" : formatNumber(ordered)} ordered · ${cancelled === null ? "—" : formatNumber(cancelled)} cancelled`,
+  removedCount: (removed: number) => `${formatNumber(removed)} removed with building`,
+  allCancelled: (ordered: number, removed: boolean) =>
+    `${ordered === 1 ? "The only order was" : `All ${formatNumber(ordered)} orders were`} cancelled${removed ? " or removed with a building" : ""}`,
+  hidden: (count: number) => `${formatNumber(count)} fully cancelled ${count === 1 ? "entry" : "entries"} hidden`,
+  showGross: "Show gross orders",
+  grossSeries: "Gross ordered",
+  netSeries: "Net ordered (experimental)",
+  seriesTitle: "Military order trends",
+  cancellationTimes: "Cancellation commands",
+  seriesUpperBound: (time: string) => `≤ Net ordered from ${time}`,
+  commandTime: (seconds: number) =>
+    `${formatTime(seconds)}.${String(Math.round(seconds * 1000) % 1000).padStart(3, "0")}`,
+  villagers: (ordered: number | null, net: number | null, upperBound: boolean) =>
+    `Villagers: ${ordered === null ? "—" : formatNumber(ordered)} ordered · ${net === null ? "—" : formatNumber(net)} net${upperBound && net !== null ? " (≤)" : ""}`,
+  cancellationCount: (commands: number, unmatched: number) =>
+    `${formatNumber(commands)} cancel ${commands === 1 ? "command" : "commands"} · ${formatNumber(unmatched)} unmatched`,
   buildingOrders: "The map shows where a building was ordered; completion is unavailable.",
   upperBound: "≤ means at most: some cancellations could not be tied to one queued item for certain, so the real net may be lower.",
   partialDecode: "Some queue commands could not be decoded. Counts reflect the commands that were decoded.",

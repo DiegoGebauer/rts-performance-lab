@@ -53,6 +53,8 @@ h1, h2 { line-height: 1.18; font-weight: 650; }
   margin-inline: auto;
   min-width: 0;
 }
+@media (min-width:1600px) { :root { --page-width:1760px; } }
+@media (min-width:2200px) { :root { --page-width:2240px; } }
 .site-header-inner { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.75rem; padding-block:13px; }
 .brand { color:var(--ink); font:650 1rem/1.5 var(--font-head); text-decoration:none; }
 .site-header nav a { white-space:nowrap; }
@@ -379,7 +381,21 @@ time { color:var(--ink); white-space:nowrap; }
 }
 .obsidian-columns > * { min-width:0; }
 .review-columns { display:grid; grid-template-columns:minmax(0,1fr); gap:18px; align-items:start; }
-@media (min-width:900px) { .review-columns { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (min-width:900px) { .review-columns:not(.review-layout) { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (min-width:1500px) {
+  .review-layout, .review-strategy-columns { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .review-layout > :not(.review-secondary) { grid-column:1 / -1; }
+  .review-layout .review-secondary .obsidian-columns {
+    grid-template-columns:repeat(auto-fit,minmax(min(100%, 16rem),1fr));
+  }
+}
+.composition-cancelled { opacity:.28; }
+.composition-hidden { margin-top:.8rem; }
+.military-order-chart .metric-chart { height:200px; }
+.cancellation-axis { padding:0 20px 12px; }
+.cancellation-axis-track { position:relative; margin:.35rem 0; border-top:1px solid var(--rule); height:6px; }
+.cancellation-axis-track i { position:absolute; top:-1px; width:1px; height:6px; background:var(--muted); }
+.cancellation-axis-range { display:flex; justify-content:space-between; }
 .obsidian-detail { padding-block:12px; }
 .detail-body { display:grid; gap:12px; padding-top:12px; }
 .comparison-wrap { max-width:100%; overflow-x:auto; }
@@ -402,6 +418,7 @@ time { color:var(--ink); white-space:nowrap; }
 .strategy-marker, .composition-note { margin-top:8px; }
 .strategy-level { display:grid; gap:4px; padding-block:9px; border-top:1px solid var(--rule); }
 .composition-list li { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:10px; padding:5px 0; }
+.composition-list > li { max-inline-size:none; }
 .composition-list .composition-line { row-gap:4px; }
 .line-progression { grid-column:2 / -1; font-size:.85rem; }
 .order-segments { list-style:none; padding:0; margin-block:.5rem; }

@@ -1,6 +1,9 @@
 ﻿"use client";
 
+import { useState } from "react";
 import { resourceValue } from "../../lib/investment";
+import { lineNet, netByUnit, netSeries, type NetCounts } from "../../lib/net-orders";
+import { useProduction } from "../../lib/use-production";
 import {
   availabilityMessage, counterNameMessage, en, eventNameMessage, findingMessage, formatNumber, formatTime,
   keyUpgradeNames, militaryLineMessage, orderedUpgradeMessage, orderSegmentLimit, orderSegmentMessage, orderSegmentTime, progressionUnavailableMessage, signalMessage,
@@ -13,21 +16,103 @@ import { ComparisonTable, type ComparisonRow } from "./comparisons";
 import { Coverage, InvestmentDetails, OrdersTable } from "./economy";
 import { DataTable, Datum, DetailPanel, numeric, totalResources, useReviewData } from "./match-data";
 import { ProductionOrders } from "./production-orders";
+import { MetricChart } from "./metric-chart";
+import type { ChartPlayer } from "./comparisons";
+
+const t = productionText;
+const fullyCancelled = (counts?: NetCounts | null) => counts?.net === 0 && (counts.cancelled ?? 0) > 0;
+const barGross = (ordered: number, counts?: NetCounts | null) =>
+  counts?.net == null ? ordered : counts.ordered ?? counts.net;
+
+function CompositionBar({ ordered, scale, color, counts }: {
+  ordered: number; scale: number; color: string; counts?: NetCounts | null;
+}) {
+  const total = counts?.net ?? ordered;
+  const gross = barGross(ordered, counts);
+  return <div className="bar-track" aria-hidden="true">
+    <i style={{ width: `${total / scale * 100}%`, backgroundColor: color }} />
+    {gross > total && <i className="composition-cancelled" style={{ width: `${(gross - total) / scale * 100}%`, backgroundColor: color }} />}
+  </div>;
+}
+
+function CompositionCounts({ counts }: { counts?: NetCounts | null }) {
+  if (counts === undefined) return null;
+  if (counts?.net == null) return <p className="caption">{t.netUnavailable}</p>;
+  const cancelled = counts.cancelled === null || counts.ambiguous === null ? null : counts.cancelled - counts.ambiguous;
+  return <p className="caption">{t.orderedAndCancelled(counts.ordered, cancelled)}
+    {counts.removed ? <> · {t.removedCount(counts.removed)}</> : null}
+    {" "}<EvidenceTag evidence="reconstructed" />
+  </p>;
+}
+
+function MilitaryOrderChart({ series, players, duration }: {
+  series: NonNullable<ReturnType<typeof netSeries>>; players: readonly ChartPlayer[]; duration: number | null;
+}) {
+  const times = [...new Set(series.flatMap(({ points }) => points.filter((point) => point.cancellation)
+    .map(({ seconds }) => seconds)))].sort((a, b) => a - b);
+  const bounds = series.flatMap(({ player, points }) => {
+    const first = points.find(({ upperBound }) => upperBound);
+    return first ? [{ player, seconds: first.seconds }] : [];
+  });
+  const end = Math.max(1, duration ?? 0, ...series.map(({ points }) => points.at(-1)?.seconds ?? 0));
+  return <div className="military-order-chart">
+    <MetricChart title={t.seriesTitle} players={players} duration={end} metrics={[
+      { id: "gross-ordered", label: t.grossSeries, evidence: "reconstructed", allowDecimals: false,
+        samples: Object.fromEntries(series.map(({ player, points }) => [player,
+          points.map(({ seconds, gross }) => ({ seconds, value: gross }))])) },
+      { id: "net-ordered", label: t.netSeries, evidence: "reconstructed", allowDecimals: false,
+        samples: Object.fromEntries(series.map(({ player, points }) => [player, points])) },
+    ]} note={bounds.length ? bounds.map(({ player, seconds }) =>
+      `${players.find(({ id }) => id === player)?.name} · ${t.seriesUpperBound(t.commandTime(seconds))}`).join(" · ") : undefined} />
+    {times.length > 0 && <div className="cancellation-axis">
+      <p className="caption">{t.cancellationTimes} <EvidenceTag evidence="observed" /></p>
+      <div className="cancellation-axis-track" aria-hidden="true">
+        {times.map((seconds) => <i key={seconds} style={{ left: `${seconds / end * 100}%` }} />)}
+      </div>
+      <div className="caption cancellation-axis-range" aria-hidden="true">
+        <span>{formatTime(0)}</span><span>{formatTime(end)}</span>
+      </div>
+      <details className="method"><summary>{en.time}</summary>
+        <p className="caption">{times.map(t.commandTime).join(" · ")}</p>
+      </details>
+    </div>}
+  </div>;
+}
 
 export function Military() {
-  const { match, all, visible, pair, duel, context } = useReviewData();
+  const { id, match, all, visible, pair, duel, context } = useReviewData();
+  const production = useProduction(id)?.response.data;
+  const summary = production?.unit_orders;
+  const cancellations = summary?.cancellations ?? null;
+  const [showNet, setShowNet] = useState(false);
+  const net = cancellations !== null && showNet;
+  const series = netSeries(production?.ordered?.filter(({ player }) => visible.some(({ id }) => id === player)),
+    cancellations, summary?.participants ?? [], "military");
   const progression = match.progression;
   const composition = visible.map((player) => {
     const units = match.military.units.filter((row) => row.player === player.id).sort((a, b) => b.ordered_total - a.ordered_total);
     const participant = progression.participants.find((entry) => entry.player === player.id);
     const ready = progression.status === "ready" && participant?.status === "ready";
     const lines = ready ? participant.lines : [];
-    return { player, units, ready, ...groupComposition(units, lines) };
+    const { standalone } = groupComposition(units, lines);
+    const byUnit = net ? netByUnit(summary?.participants.find((row) => row.player === player.id)) : undefined;
+    const lineRows = lines.map((line) => ({ line, counts: byUnit && lineNet(line, byUnit) }));
+    const unitRows = standalone.map((row) => ({
+      row, counts: byUnit && (row.unit === null ? null : byUnit.get(row.unit) ?? null),
+    }));
+    const shownLines = lineRows.filter(({ line, counts }) => !fullyCancelled(counts) || line.steps.some((step) => step.ordered_s.length));
+    const shownUnits = unitRows.filter(({ counts }) => !fullyCancelled(counts));
+    return { player, units, ready, lines, shownLines, shownUnits,
+      hidden: lineRows.length + unitRows.length - shownLines.length - shownUnits.length };
   });
   const hasLines = composition.some(({ lines }) => lines.length > 0);
   const hasSegments = composition.some(({ lines }) => lines.some((line) => visibleSegments(line).length > 0));
-  const scale = Math.max(1, ...composition.flatMap(({ standalone, lines }) => [
-    ...standalone.map((unit) => unit.ordered_total), ...lines.map((line) => line.units_ordered),
+  const hidden = composition.reduce((total, item) => total + item.hidden, 0);
+  const hasUpperBound = composition.some(({ shownUnits, shownLines }) =>
+    [...shownUnits, ...shownLines].some(({ counts }) => counts?.net != null && counts.upperBound));
+  const scale = Math.max(1, ...composition.flatMap(({ shownUnits, shownLines }) => [
+    ...shownUnits.map(({ row, counts }) => barGross(row.ordered_total, counts)),
+    ...shownLines.map(({ line, counts }) => barGross(line.units_ordered, counts)),
   ]));
   const techs = match.military.techs.filter((row) => row.is_military).sort((a, b) => a.t_s - b.t_s);
   const completeOrders = match.completeness.state === "complete" && match.header.header_validated
@@ -69,24 +154,33 @@ export function Military() {
   const counters = match.review.findings.filter((item) => item.id === "finding.counter_check" &&
     item.players.every((id) => visible.some((player) => player.id === id)));
 
-  return <div className="obsidian-content" lang="en">
+  return <div className="obsidian-content review-columns review-layout" lang="en">
     {/* Which units did each participant order most? */}
-    <Panel title={en.units} evidence={composition.some(({ units, lines }) => units.length || lines.length) ? "reconstructed" : "unknown"}>
-      <p className="caption">{productionText.grossOrders}</p>
-      <div className="obsidian-columns">{composition.map(({ player, units, lines, ready, standalone }) => <section key={player.id}>
+    <Panel title={en.units} evidence={composition.some(({ units, lines }) => units.length || lines.length) ? "reconstructed" : "unknown"}
+      actions={cancellations !== null && <div className="metric-picker" role="group" aria-label={t.orderView}>
+        <button type="button" aria-pressed={!net} onClick={() => setShowNet(false)}>{t.grossView}</button>
+        <button type="button" aria-pressed={net} onClick={() => setShowNet(true)}>{t.netView}</button>
+      </div>}>
+      {cancellations !== null && <p className="caption">{t.netCaption}</p>}
+      {!net && <p className="caption">{t.grossOrders}</p>}
+      <div className="obsidian-columns">{composition.map(({ player, units, ready, shownLines, shownUnits }) => <section key={player.id}>
         <h3><PlayerKey player={player} /></h3>
-        {standalone.length || lines.length ? <ul className="composition-list">
-          {lines.map((line) => {
+        {shownUnits.length || shownLines.length ? <ul className="composition-list">
+          {shownLines.map(({ line, counts }) => {
             const ordered = line.steps.filter((step) => step.ordered_s.length > 0);
             const unordered = line.steps.filter((step) => step.ordered_s.length === 0);
             return <li key={line.root_unit_id} className="composition-line">
               <UnitIcon name={line.name} /><div>
                 <span>{militaryLineMessage(line.name, line.root_unit_id)}</span> <EvidenceTag evidence={line.evidence} />
-                {line.ordered_units.length ? <div className="bar-track" aria-hidden="true">
-                  <i style={{ width: `${line.units_ordered / scale * 100}%`, backgroundColor: playerColor(player) }} />
-                </div> : <p className="caption">{en.noLineUnitOrders}</p>}
+                {fullyCancelled(counts) ? <p className="caption">
+                  {t.allCancelled(counts?.ordered ?? line.units_ordered, Boolean(counts?.removed))}
+                </p> : line.ordered_units.length ? <>
+                  <CompositionBar ordered={line.units_ordered} counts={counts} scale={scale} color={playerColor(player)} />
+                  <CompositionCounts counts={counts} />
+                </> : <p className="caption">{en.noLineUnitOrders}</p>}
               </div>
-              {line.ordered_units.length ? <strong>{formatNumber(line.units_ordered)}</strong> : <span />}
+              {line.ordered_units.length && !fullyCancelled(counts) ? <strong>{counts?.net == null
+                ? formatNumber(line.units_ordered) : t.netValue(counts.net, counts.upperBound, 0)}</strong> : <span />}
               <div className="line-progression">
                 <p>{ordered.length ? en.upgradeOrdered : en.noUpgradeOrdered}</p>
                 {ordered.map((step) => <div className="line-step" key={step.unit_id}>
@@ -108,12 +202,14 @@ export function Military() {
               </div>
             </li>;
           })}
-          {standalone.map(({ unit, ordered_total: total }, index) => <li key={`unit-${index}`}>
+          {shownUnits.map(({ row: { unit, ordered_total: total, evidence }, counts }, index) => <li key={`unit-${index}`}>
             <UnitIcon name={unit} /><div>
-              <span>{unit ? eventNameMessage(unit) : en.unknownOrder}</span>
-              <div className="bar-track" aria-hidden="true"><i style={{ width: `${total / scale * 100}%`, backgroundColor: playerColor(player) }} /></div>
+              <span>{unit ? eventNameMessage(unit) : en.unknownOrder}</span>{" "}
+              {net && <EvidenceTag evidence={counts?.net == null ? evidence : "reconstructed"} />}
+              <CompositionBar ordered={total} counts={counts} scale={scale} color={playerColor(player)} />
+              <CompositionCounts counts={counts} />
             </div>
-            <strong>{formatNumber(total)}</strong>
+            <strong>{counts?.net == null ? formatNumber(total) : t.netValue(counts.net, counts.upperBound, 0)}</strong>
           </li>)}
         </ul> : <p className="empty">{en.empty}</p>}
         {progression.status === "ready" && !ready && <p className="caption composition-note">{progressionUnavailableMessage("unknown_civ")}</p>}
@@ -124,18 +220,23 @@ export function Military() {
               <Datum key="total" value={ordered_total} evidence={evidence} />, <Datum key="alternative" value={ordered_per_building} evidence={evidence} />])} />
         </details>}
       </section>)}</div>
+      {hidden > 0 && <div className="composition-hidden">
+        <span className="caption">{t.hidden(hidden)} <EvidenceTag evidence="reconstructed" /> · </span>
+        <button type="button" className="button" onClick={() => setShowNet(false)}>{t.showGross}</button>
+      </div>}
       <p className="caption composition-note">{en.armyLimit}</p>
+      {hasUpperBound && <p className="caption composition-note">{t.upperBound}</p>}
       {hasLines && <p className="caption composition-note">{en.progressionNote}</p>}
       {hasSegments && <p className="caption composition-note">{orderSegmentLimit}</p>}
+      {net && hasSegments && <p className="caption composition-note">{t.grossSegments}</p>}
       {progression.status !== "ready" && <p className="caption composition-note">{progressionUnavailableMessage(progression.reason)}</p>}
     </Panel>
-    <ProductionOrders group="military" />
     {/* When did the key military orders and age-ups happen? */}
     <Panel title={en.timings}>
       <ComparisonTable label={en.milestone} players={all} pair={pair} duelConfirmed={duel} rows={timings} />
     </Panel>
     {/* Which military upgrades did each participant order, and in what sequence? */}
-    <Panel title={hasLines ? en.otherUpgrades : en.upgrades}>
+    <Panel title={hasLines ? en.otherUpgrades : en.upgrades} secondary>
       <div className="obsidian-columns">{composition.map(({ player, lines }) => {
         const upgrades = otherUpgrades(techs, player.id, lines);
         return <section key={player.id}>
@@ -165,9 +266,13 @@ export function Military() {
       </li>)}</ul> : <p className="empty">{en.empty}</p>}
     </DetailPanel>
     {/* How did military orders accumulate under either quantity scenario? */}
-    <DetailPanel title={en.militarySeries}><OrdersTable title={en.militarySeries} series={match.military.series} /></DetailPanel>
+    <ProductionOrders group="military" />
+    <DetailPanel title={en.militarySeries} wide>
+      <OrdersTable title={en.militarySeries} series={match.military.series} />
+      {series && <MilitaryOrderChart series={series} players={visible} duration={numeric(match.header.duration_s)} />}
+    </DetailPanel>
     {/* What nominal cost corresponds to the recorded military orders? */}
-    <DetailPanel title={en.militaryInvestment}>
+    <DetailPanel title={en.militaryInvestment} wide>
       {match.investment.status === "ready" && <DataTable label={en.militaryInvestment} headings={[en.participant, en.food, en.wood, en.gold, en.stone, en.total, en.coverage]}
         rows={match.investment.participants.filter((entry) => visible.some((player) => player.id === entry.player)).map((entry) => {
           const total = entry.views?.principal.by_category.military_unit;

@@ -2,9 +2,11 @@
 
 import { categories, resourceValue, resources, type Resource } from "../../lib/investment";
 import { ProductionOrders } from "./production-orders";
-import { ageMessages, categoryMessages, en, eventNameMessage, formatNumber, formatTime, signalMessage } from "../../lib/messages/en";
+import { ageMessages, categoryMessages, en, eventNameMessage, formatNumber, formatTime, productionText, signalMessage } from "../../lib/messages/en";
+import { netByUnit, productionCount, sumNet } from "../../lib/net-orders";
+import { useProduction } from "../../lib/use-production";
 import { LocalIcon } from "../local-icon";
-import { EvidenceTag, Methodology, Panel } from "./index";
+import { EvidenceTag, Methodology, Panel, PlayerKey } from "./index";
 import { ComparisonTable, PairedBars, type ComparisonRow } from "./comparisons";
 import { MetricChart, type ChartMetric } from "./metric-chart";
 import { DataTable, Datum, DetailPanel, MetricValue, ageKeys, numeric, totalResources, useReviewData, type Schema } from "./match-data";
@@ -117,7 +119,8 @@ export function OrdersTable({ title, series }: { title: string; series: Schema["
 }
 
 export function Economy() {
-  const { match, all, visible, pair, duel, selectedPair, name } = useReviewData();
+  const { id, match, all, visible, pair, duel, selectedPair, name } = useReviewData();
+  const summary = useProduction(id)?.response.data.unit_orders;
   const investment = match.investment;
   const status = investment.status;
   const evidence = status === "ready" ? "estimated" : "unknown";
@@ -149,8 +152,7 @@ export function Economy() {
   const techNames = [...new Set(techs.map((row) => row.tech))];
   const tcs = match.timeline.filter((row) => row.kind === "build" && row.what === "Town Center");
 
-  return <div className="obsidian-content" lang="en">
-    <ProductionOrders group="villager" />
+  return <div className="obsidian-content review-columns review-layout" lang="en">
     {/* How much of each resource do the recorded orders represent? */}
     <Panel title={en.invested} subtitle={en.baseCosts}>
       {status === "ready" ? <>
@@ -167,11 +169,31 @@ export function Economy() {
     {/* When did each resource’s nominal investment accumulate? */}
     {status === "ready" && <MetricChart players={visible} metrics={chart} duration={numeric(match.header.duration_s)} />}
     {/* Which categories account for the nominal investment? */}
-    {status === "ready" && <Panel title={en.categories}>
+    {status === "ready" && <Panel title={en.categories} secondary={!!selectedPair}>
       {selectedPair ? <PairedBars players={selectedPair} rows={categoryValues} evidence={investment.evidence} />
         : <ComparisonTable label={en.categories} players={all}
           rows={categoryValues.map((row) => ({ ...row, evidence }))} />}
     </Panel>}
+    {summary && <Panel title={en.villagers} secondary>
+      <div className="obsidian-columns">{visible.map((player) => {
+        const participant = summary.participants.find((row) => row.player === player.id);
+        const units = participant?.units.filter((unit) => unit.group === "villager") ?? [];
+        const rows = netByUnit(participant);
+        const counts = sumNet(units.map((unit) => rows.get(unit.unit_id)));
+        const ordered = units.reduce<number | null>((total, unit) => {
+          const value = productionCount(unit.ordered);
+          return total === null || value === null ? null : total + value;
+        }, units.length ? 0 : null);
+        return <section key={player.id}>
+          <h3><PlayerKey player={player} /></h3>
+          <p className="caption">{productionText.villagers(ordered, counts?.net ?? null, counts?.upperBound ?? false)}
+            {" "}<EvidenceTag evidence={ordered === null && counts?.net == null ? "unknown" : "reconstructed"} />
+          </p>
+        </section>;
+      })}</div>
+      <p className="caption">{productionText.experimental}</p>
+    </Panel>}
+    <ProductionOrders group="villager" />
     {/* How do raw orders, exclusions and alternative quantities affect valuation? */}
     <DetailPanel title={en.coverage}><InvestmentCoverage /><InvestmentDetails /></DetailPanel>
     {/* Which market commands were recorded? */}
@@ -186,7 +208,7 @@ export function Economy() {
         ])} />
     </DetailPanel>
     {/* When were economic upgrades, extra Town Centers and houses ordered? */}
-    <DetailPanel title={en.econOrders}>
+    <DetailPanel title={en.econOrders} wide>
       <ComparisonTable label={en.otherTech} players={all} pair={pair} duelConfirmed={duel}
         rows={techNames.map((tech) => ({
           id: tech, label: eventNameMessage(tech), evidence: "observed", format: "time",

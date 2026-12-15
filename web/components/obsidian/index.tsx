@@ -16,10 +16,10 @@ export function EvidenceTag({ evidence }: { evidence: Evidence }) {
   </span>;
 }
 
-export function Panel({ title, subtitle, evidence, actions, children }: {
-  title: ReactNode; subtitle?: ReactNode; evidence?: Evidence; actions?: ReactNode; children: ReactNode;
+export function Panel({ title, subtitle, evidence, actions, children, secondary = false }: {
+  title: ReactNode; subtitle?: ReactNode; evidence?: Evidence; actions?: ReactNode; children: ReactNode; secondary?: boolean;
 }) {
-  return <section className="obsidian-panel">
+  return <section className={secondary ? "obsidian-panel review-secondary" : "obsidian-panel"}>
     <div className="panel-head">
       <div><h2>{title}</h2>{subtitle && <p className="caption">{subtitle}</p>}</div>
       {(actions || evidence) && <div className="panel-actions">

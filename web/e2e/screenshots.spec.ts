@@ -1,5 +1,4 @@
 import { expect, test, type Page } from "@playwright/test";
-import { resolve } from "node:path";
 import { coachIds, ids } from "./fixtures.mjs";
 
 const sections = [
@@ -14,7 +13,8 @@ const wanted = (name: string) => !only || only.includes(name);
 async function verifyLayout(page: Page, width: number) {
   const main = await page.getByRole("main").boundingBox();
   expect(main).not.toBeNull();
-  expect(main!.width).toBeLessThanOrEqual(1140);
+  if (width >= 1600) expect(main!.width).toBeGreaterThanOrEqual((width - 40) * .88);
+  else expect(main!.width).toBeLessThanOrEqual(1140);
   expect(Math.abs(main!.x - (width - main!.width) / 2)).toBeLessThanOrEqual(1);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   for (const chart of await page.locator(".metric-chart").all()) {
@@ -24,7 +24,7 @@ async function verifyLayout(page: Page, width: number) {
 }
 
 for (const [width, height] of [[1920, 1080], [2560, 1440], [1366, 768]]) {
-  test(`Obsidian fits the 1v1 viewport at ${width}×${height}`, async ({ page }) => {
+  test(`Obsidian fits the 1v1 viewport at ${width}×${height}`, async ({ page }, info) => {
     test.setTimeout(90_000);
     await page.setViewportSize({ width, height });
     await page.emulateMedia({ reducedMotion: "reduce" });
@@ -45,13 +45,13 @@ for (const [width, height] of [[1920, 1080], [2560, 1440], [1366, 768]]) {
       }
       await verifyLayout(page, width);
       if (width !== 1366) {
-        await page.screenshot({ path: resolve(`../docs/design/c2b/screens/${view}-${width}.png`), animations: "disabled" });
+        await page.screenshot({ path: info.outputPath(`${view}-${width}.png`), animations: "disabled" });
       }
     }
   });
 }
 
-test("Obsidian fits the 4v4 Review and Strategy at 1920×1080", async ({ page }) => {
+test("Obsidian fits the 4v4 Review and Strategy at 1920×1080", async ({ page }, info) => {
   test.skip(!wanted("4v4"), "RTSLAB_SHOTS excludes 4v4");
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -60,7 +60,7 @@ test("Obsidian fits the 4v4 Review and Strategy at 1920×1080", async ({ page })
     await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
     await expect(page.getByRole("list", { name: "Participants" }).getByRole("listitem")).toHaveCount(8);
     await verifyLayout(page, 1920);
-    await page.screenshot({ path: resolve(`../docs/design/c2b/screens/${view}-4v4-1920.png`), animations: "disabled" });
+    await page.screenshot({ path: info.outputPath(`${view}-4v4-1920.png`), animations: "disabled" });
   }
 });
 

@@ -34,7 +34,7 @@ export function Strategy() {
     <section aria-label={en.strategyRead}>
       <p className="strategy-marker"><strong>{en.experimental}</strong> <EvidenceTag evidence="estimated" />
         {" · "}<Link href={detailPath(id, "data")}>{en.strategyMethod}</Link></p>
-      <div className="obsidian-columns">{visible.map((player) => {
+      <div className="obsidian-columns review-strategy-columns">{visible.map((player) => {
         const strategy = match.strategy.participants.find((row) => row.player === player.id);
         return <Panel key={player.id} title={<PlayerKey player={player} showCiv />}>
           {levels.map((level) => {
