@@ -3,6 +3,7 @@
 Delegado por Claude. Plan aprobado por el usuario el 2026-12-15: este encargo es el plan, implementa directamente.
 Nivel: Research & Critical. Modelo y esfuerzo: `gpt-6.2-sol` `medium`.
 Skills: `aoe2-replay-analytics`, `aoe2-data-validation`.
+Autorizaciones concedidas: escritura solo en el worktree y las carpetas temporales; implementación, pruebas y diagnóstico dentro del alcance de abajo. Sin commits, sin red, sin lectura de datos privados.
 
 ## Contexto (no repitas la investigación)
 `SPECIAL` orden 4 cancela un ítem de la cola de un edificio y lleva un número de **hueco**. `game_state_v2._Queues._cancel` lo lee como índice de **grupo** (una tanda de unidades iguales consecutivas ocupa un hueco; los aldeanos, entre 1 y *n*, vía `_locate_slot`) y retira la **última** entrada del grupo. Contra la cola real de SAGE (build 175278, partidas públicas) esa lectura explica menos que la alternativa: **índice individual**, donde cada unidad suelta ocupa un hueco (0 = la que se produce) y una tecnología ocupa uno ([docs/game_state_engine.md](../game_state_engine.md), «Semántica del hueco de cancelación»). En 188329 no está verificado: lo decidirá la partida P1-B. Por eso v4 es **experimental**, conserva v3 como baseline y no activa ninguna puerta.
