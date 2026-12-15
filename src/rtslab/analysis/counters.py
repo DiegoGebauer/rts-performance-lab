@@ -27,7 +27,6 @@ class Matchup(NamedTuple):
 
 
 class Upgrade(NamedTuple):
-    tech_id: int
     name: str
     source: str = _GLOSSARY
     status: str = "hypothesis"
@@ -89,8 +88,33 @@ COUNTERS = {
 }
 
 LINE_UPGRADES = {
-    "archer": Upgrade(199, "Fletching", "C2b.1; research/competitive_glossary.md"),
-    "knight": Upgrade(435, "Bloodlines"),
+    line: tuple(Upgrade(name) for name in names)
+    for line, names in {
+        "archer": ("Fletching", "Bodkin Arrow", "Ballistics"),
+        "skirmisher": ("Fletching", "Bodkin Arrow"),
+        "cavalry_archer": ("Fletching", "Bodkin Arrow", "Thumb Ring"),
+        "knight": ("Bloodlines", "Husbandry", "Scale Barding Armor", "Chain Barding Armor"),
+        "scout": ("Bloodlines", "Scale Barding Armor"),
+        "militia": ("Forging", "Scale Mail Armor", "Supplies", "Squires"),
+        "spear": ("Scale Mail Armor", "Squires"),
+        "eagle": ("Forging", "Squires"),
+    }.items()
+}
+
+MILITARY_UPGRADES = frozenset({
+    *(upgrade.name for upgrades in LINE_UPGRADES.values() for upgrade in upgrades),
+    "Parthian Tactics", "Iron Casting", "Blast Furnace", "Bracer", "Chain Mail Armor",
+    "Plate Mail Armor", "Padded Archer Armor", "Leather Archer Armor", "Ring Archer Armor",
+    "Plate Barding Armor", "Gambesons", "Arson", "Chemistry", "Siege Engineers",
+    "Conscription", "Murder Holes", "Heated Shot",
+    *(name for line in LINES.values() for name in line.names[1:]),
+})
+
+# Líneas propias que ya responden a la rival aunque no figuren como opción de counter.
+ALREADY_ANSWERS = {
+    "archer": ("eagle",),
+    "scout": ("knight",),
+    "militia": ("knight", "cavalry_archer"),
 }
 
 LEGACY_TECHS = {

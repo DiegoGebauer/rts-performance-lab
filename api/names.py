@@ -5,7 +5,7 @@ from rtslab.knowledge import refdata
 from rtslab.knowledge.catalog import Catalog
 from rtslab.knowledge.names import MARKER, replace_markers, resolve, upgraded_units
 
-from .schemas import BuildEvent, Military, Review, TimelineEvent
+from .schemas import BuildEvent, Military, TimelineEvent
 from .views import MILITARY_TECHS, Row
 
 Event = TypeVar("Event", BuildEvent, TimelineEvent)
@@ -44,18 +44,3 @@ def named_military(military: Military, catalog: Catalog | None, orders: list[Row
                   for row in military.units],
         "techs": techs,
     })
-
-
-def named_review(report: Review, catalog: Catalog | None) -> Review:
-    for finding in report.findings:
-        params = finding.params
-        for key, kind, output in (("tech_id", "tech", "tech_name"), ("ordered_root_id", "unit", "ordered_root_name")):
-            ident = params.get(key)
-            if type(ident) is int:
-                params[output] = resolve(catalog, kind, ident).name
-        options = params.get("options")
-        if isinstance(options, list):
-            for option in options:
-                if isinstance(option, dict) and type(ident := option.get("required_tech_id")) is int:
-                    option["required_tech_name"] = resolve(catalog, "tech", ident).name
-    return report

@@ -2,19 +2,20 @@
 
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping, Sequence
-from math import isfinite
+from math import isfinite, nextafter
 from typing import Any, NamedTuple
 
-from rtslab.knowledge.catalog import Catalog
-from rtslab.knowledge.names import resolve
+from rtslab.knowledge.catalog import EXTENDED_SCHEMA, Catalog
+from rtslab.knowledge.names import resolve, upgraded_units
 
-from .counters import COUNTERS, LINE_BY_NAME, LINE_UPGRADES, Matchup
-from .investment import AGES, ECONOMIC_UNITS, RESOURCES, SUPPORT_UNITS
+from .civ_effects import COMBAT_KINDS, Effect, effects, value_at
+from .counters import ALREADY_ANSWERS, COUNTERS, LINE_BY_NAME, LINE_UPGRADES, MILITARY_UPGRADES, Matchup
+from .investment import AGE_UP_TECHS, AGES, ECONOMIC_UNITS, RESOURCES, SUPPORT_UNITS
 from .review_rules import DEFAULT_THRESHOLDS, MAX_FINDING_SIZE, OPENING_FAMILIES, REVIEW_RULES_VERSION, RULES
 from .strategy_rules import LEVELS
 
 
-REVIEW_ALGORITHM_VERSION = 4
+REVIEW_ALGORITHM_VERSION = 5
 _DARK, _FEUDAL, _CASTLE, _IMPERIAL = AGES
 _AVAILABLE = {"available", "requires_research"}
 Row = Mapping[str, Any]
@@ -74,10 +75,11 @@ class Participant(NamedTuple):
 
 
 def _finding(id_: str, players: Iterable[int], params: dict, *, t_s: float | None = None,
-             size: float = 0, window: Window | None = None) -> Candidate:
+             size: float = 0, window: Window | None = None, verdict: str | None = None) -> Candidate:
     rule = RULES[id_]
     return Candidate(dict(id=id_, type=rule.type, players=list(players), params=params,
-                          evidence=rule.evidence, sources=list(rule.sources), section=rule.section, t_s=t_s),
+                          evidence=rule.evidence, sources=list(rule.sources), section=rule.section, t_s=t_s,
+                          verdict=verdict or rule.verdict, theme=rule.theme),
                      min(size, MAX_FINDING_SIZE), window)
 
 
@@ -93,20 +95,17 @@ def _strategy(report: Row, participants: set[int]) -> list[dict]:
     ]
 
 
+def _opening_family(item: Row) -> str | None:
+    opening = item.get("opening") or {}
+    labels = opening.get("labels") or []
+    if opening.get("status") == "classified" and len(labels) == 1:
+        return OPENING_FAMILIES.get(labels[0]["id"])
+    return None
+
+
 def comparable_openings(left: Row, right: Row, age: str) -> bool:
-    """Exige dos lecturas S1 unívocas de la misma familia.
-
-    Fast Castle y Drush FC forman una familia propia, también en el clic a Castle.
-    MAA y Militia Line comparten la familia de milicia de Feudal.
-    """
-    def family(item: Row) -> str | None:
-        opening = item.get("opening") or {}
-        labels = opening.get("labels") or []
-        if opening.get("status") == "classified" and len(labels) == 1:
-            return OPENING_FAMILIES.get(labels[0]["id"])
-        return None
-
-    first, second = family(left), family(right)
+    """Exige dos lecturas S1 unívocas de la misma familia."""
+    first, second = _opening_family(left), _opening_family(right)
     return age in AGES[1:] and first is not None and first == second
 
 
@@ -118,8 +117,25 @@ def _timings(p: Participant) -> Iterable[Candidate]:
                            t_s=click if click is not None else arrival)
 
 
-def _click_gaps(pair: Sequence[Participant], reads: Mapping[int, Row], minimum: float,
-                me: int | None) -> Iterable[Candidate]:
+def _villagers_at(p: Participant, click: float, catalog: Catalog | None) -> int | None:
+    count = 0
+    for row in p.orders:
+        if row["t_ms"] / 1000 >= click:
+            break
+        if row["kind"] != "unit":
+            continue
+        name = resolve(catalog, "unit", row["id"]).name
+        if name is None:
+            return None
+        if name == "Villager":
+            if (amount := _amount(row)) is None:
+                return None
+            count += amount
+    return count
+
+
+def _click_gaps(pair: Sequence[Participant], reads: Mapping[int, Row], minimum: float, me: int | None,
+                catalog: Catalog | None, orders_known: bool) -> Iterable[Candidate]:
     a, b = pair
     for age in AGES[1:]:
         if not comparable_openings(reads.get(a.player, {}), reads.get(b.player, {}), age):
@@ -132,13 +148,202 @@ def _click_gaps(pair: Sequence[Participant], reads: Mapping[int, Row], minimum: 
             earlier, later = sorted((first, second))
             own_click = first if me == a.player else second if me == b.player else None
             user_side = None if own_click is None else ("earlier" if own_click == earlier else "later")
+            villagers = [_villagers_at(a, first, catalog), _villagers_at(b, second, catalog)]
+            if not orders_known:
+                villagers = [None, None]
+            own, rival = villagers if me == a.player else villagers[::-1]
+            verdict = "context"
+            if own is not None and rival is not None:
+                if user_side == "earlier" and own >= rival:
+                    verdict = "strength"
+                elif user_side == "later" and own <= rival:
+                    verdict = "improvement"
             candidate = _finding("finding.age_click_gap", (a.player, b.player),
                            dict(age=age, click_s=[first, second], gap_s=gap, user_side=user_side,
-                                civ_bonuses_unmodelled=True),
-                           t_s=earlier, size=gap / minimum, window=(earlier, later))
+                                villagers_at_click=villagers, civ_bonuses_unmodelled=True),
+                           t_s=earlier, size=gap / minimum, window=(earlier, later), verdict=verdict)
             if age == _IMPERIAL:
                 candidate.finding["type"] = "fact"
             yield candidate
+
+
+def _amount(row: Row) -> int | None:
+    amount = row.get("amount", 1)
+    return amount if type(amount) is int and amount > 0 else None
+
+
+def _military_unit(name: str | None) -> bool | None:
+    return None if name is None else name not in ECONOMIC_UNITS and name not in SUPPORT_UNITS
+
+
+class TimedOrder(NamedTuple):
+    kind: str
+    id: int
+    name: str
+    t_s: float
+    amount: int
+
+
+def _first_age_order(p: Participant, age: str, catalog: Catalog) -> tuple[TimedOrder | None, bool]:
+    arrival = p.time(age)
+    if arrival is None:
+        return None, False
+    for row in p.orders:
+        t_s = row["t_ms"] / 1000
+        if t_s < arrival or (p.duration_s is not None and t_s > p.duration_s):
+            continue
+        kind, ident = row["kind"], row["id"]
+        name = resolve(catalog, kind, ident).name
+        if name in AGE_UP_TECHS or name in {"Villager", "House"}:
+            continue
+        unlock = catalog.age(p.civ, kind, ident)
+        tc = name == "Town Center" and age in (_CASTLE, _IMPERIAL)
+        if not tc and unlock not in AGES:
+            return None, False
+        if tc or unlock == age:
+            if name is None or ident is None:
+                return None, False
+            return TimedOrder(kind, ident, name, t_s, _amount(row) or 1), True
+    return None, True
+
+
+def _age_followthrough(p: Participant, rival: Participant | None, catalog: Catalog,
+                       thresholds: Row) -> Iterable[Candidate]:
+    if p.duration_s is None or catalog.lines(p.civ) is None:
+        return
+    fast, slow = thresholds["age_use_fast_s"], thresholds["age_use_slow_s"]
+    for age in AGES[1:]:
+        arrival = p.time(age)
+        if arrival is None or arrival > p.duration_s:
+            continue
+        first, known = _first_age_order(p, age, catalog)
+        if not known:
+            continue
+        elapsed = round(p.duration_s - arrival, 3)
+        delay = round(first.t_s - arrival, 3) if first is not None else None
+        if delay is not None and delay <= fast and age != _FEUDAL:
+            verdict, size = "strength", 1 + (fast - delay) / fast
+        elif (elapsed if delay is None else delay) >= slow:
+            verdict, size = "improvement", (elapsed if delay is None else delay) / slow
+        else:
+            continue
+        other_delay = None
+        if rival is not None and (other_arrival := rival.time(age)) is not None:
+            other, _ = _first_age_order(rival, age, catalog)
+            if other is not None:
+                other_delay = round(other.t_s - other_arrival, 3)
+        yield _finding("finding.age_followthrough", (p.player,),
+                       dict(age=age, arrival_s=arrival, delay_s=delay, elapsed_s=elapsed,
+                            first_kind=first.kind if first else None, first_id=first.id if first else None,
+                            first_name=first.name if first else None, rival_delay_s=other_delay),
+                       t_s=arrival, size=size, verdict=verdict)
+
+
+def _window_use(p: Participant, age: str, span: Window, catalog: Catalog) -> tuple[str, list[dict]] | None:
+    military, expansion = [], []
+    uncertain = False
+    for row in _within(p.orders, span):
+        kind, ident = row["kind"], row["id"]
+        name = resolve(catalog, kind, ident).name
+        amount = _amount(row) if kind == "unit" else 1
+        if kind == "building":
+            if name == "Town Center":
+                expansion.append(dict(t_s=row["t_ms"] / 1000, name=name, amount=1))
+            uncertain |= name is None
+            continue
+        if kind == "unit":
+            relevant = _military_unit(name)
+        elif kind == "tech":
+            relevant = name is None or name in MILITARY_UPGRADES or any(
+                _military_unit(resolve(catalog, "unit", unit).name) is not False
+                for unit in (upgraded_units(catalog, ident) if ident is not None else ())
+            )
+        else:
+            continue
+        if relevant is False:
+            continue
+        unlock = catalog.age(p.civ, kind, ident)
+        if unlock in AGES and unlock != age:
+            continue
+        if name is None or unlock is None or amount is None:
+            uncertain = True
+        elif unlock == age:
+            military.append(dict(t_s=row["t_ms"] / 1000, name=name, amount=amount))
+    if military:
+        return "military", military
+    if uncertain:
+        return None
+    return ("expansion", expansion) if expansion else ("none", [])
+
+
+def _age_windows(pair: Sequence[Participant], me: int | None, catalog: Catalog,
+                 thresholds: Row) -> Iterable[Candidate]:
+    a, b = pair
+    for age in AGES[1:]:
+        first, second = a.time(age), b.time(age)
+        if first is None or second is None:
+            continue
+        earlier, later = (a, b) if first <= second else (b, a)
+        span = min(first, second), max(first, second)
+        gap = round(span[1] - span[0], 3)
+        if gap < thresholds["age_window_min_s"] or catalog.lines(earlier.civ) is None:
+            continue
+        classified = _window_use(earlier, age, span, catalog)
+        if classified is None:
+            continue
+        use, orders = classified
+        user_side = None if me is None else ("earlier" if me == earlier.player else "later")
+        verdict = "context"
+        if user_side == "earlier":
+            if use == "military":
+                verdict = "strength"
+            elif use == "none":
+                if age == _FEUDAL or gap < thresholds["age_window_idle_min_s"]:
+                    continue
+                verdict = "improvement"
+        minimum = thresholds["age_window_idle_min_s" if verdict == "improvement" else "age_window_min_s"]
+        yield _finding("finding.age_window", (a.player, b.player),
+                       dict(age=age, start_s=span[0], end_s=span[1], gap_s=gap, user_side=user_side,
+                            use=use, orders=orders[:4]),
+                       t_s=span[0], size=gap / minimum, window=span, verdict=verdict)
+
+
+def _first_military(p: Participant, catalog: Catalog | None) -> TimedOrder | None:
+    for row in p.orders:
+        if row["kind"] != "unit":
+            continue
+        ident = row["id"]
+        name = resolve(catalog, "unit", ident).name
+        if _military_unit(name) is False:
+            continue
+        amount = _amount(row)
+        if ident is None or name is None or amount is None:
+            return None
+        return TimedOrder("unit", ident, name, row["t_ms"] / 1000, amount)
+    return None
+
+
+def _early_military_gap(pair: Sequence[Participant], me: int | None, catalog: Catalog | None,
+                        reads: Mapping[int, Row], minimum: float) -> Iterable[Candidate]:
+    a, b = pair
+    if a.time(_FEUDAL) is None or b.time(_FEUDAL) is None:
+        return
+    first, second = _first_military(a, catalog), _first_military(b, catalog)
+    if first is None or second is None:
+        return
+    gap = round(abs(first.t_s - second.t_s), 3)
+    if gap < minimum:
+        return
+    start, end = sorted((first.t_s, second.t_s))
+    user_side = None if me is None else ("earlier" if (a.player == me) == (first.t_s == start) else "later")
+    fast_castle = me is not None and _opening_family(reads.get(me, {})) == "fast_castle"
+    own = None if me is None else (a if a.player == me else b)
+    feudal_game = own is not None and own.time(_CASTLE) is None and own.time(_CASTLE, "click_s") is None
+    yield _finding("finding.early_military_gap", (a.player, b.player),
+                   dict(first_s=[first.t_s, second.t_s], first_name=[first.name, second.name],
+                        gap_s=gap, user_side=user_side),
+                   t_s=start, size=gap / minimum,
+                   verdict="improvement" if user_side == "later" and feudal_game and not fast_castle else "context")
 
 
 def _resources(values: Row | None) -> list[int] | None:
@@ -201,23 +406,20 @@ def _investment(pair: Sequence[Participant], report: Row, me: int | None,
                            size=gap / thresholds["investment_gap_min"])
 
 
-def _line_orders(rows: Sequence[Row], civ: str | None, catalog: Catalog) -> tuple[list[LineOrder], bool]:
+def _line_orders(rows: Sequence[Row], civ: str | None, catalog: Catalog, *,
+                 include_support: bool = False) -> tuple[list[LineOrder], bool]:
     orders: list[LineOrder] = []
     known = True
     for row in rows:
         kind, ident = row["kind"], row["id"]
-        if kind not in ("unit", "building"):
+        if kind != "unit":
             continue
         name = resolve(catalog, kind, ident).name
-        if kind == "building":
-            if name is not None and LINE_BY_NAME.get(name) == "tower":
-                orders.append(LineOrder(ident, "tower", row["t_ms"] / 1000, 1))
-            continue
-        if name in ECONOMIC_UNITS or (name in SUPPORT_UNITS and name != "Monk"):
+        if name in ECONOMIC_UNITS or (name in SUPPORT_UNITS and not include_support):
             continue
         root = catalog.line_root(civ, ident)
-        amount = row.get("amount", 1)
-        if root is None or type(amount) is not int or amount < 1 or not name:
+        amount = _amount(row)
+        if root is None or amount is None or not name:
             known = False
             continue
         root_name = resolve(catalog, "unit", root).name
@@ -243,71 +445,169 @@ def _unlock(catalog: Catalog, civ: str | None, kind: str, ident: int) -> str | N
     return age if age in AGES else None
 
 
-def _upgrade(p: Participant, age: str, span: Window, line: str, amount: int, catalog: Catalog,
-             thresholds: Row) -> Candidate | None:
-    rule = LINE_UPGRADES.get(line)
+def _key_upgrades(line: str, catalog: Catalog) -> list[int]:
+    ids = []
+    for rule in LINE_UPGRADES.get(line, ()):
+        matches = catalog.named_ids("tech", rule.name)
+        if len(matches) == 1:
+            ids.append(matches[0])
+    return ids
+
+
+def _tech_orders(p: Participant) -> dict[int | None, list[float]]:
+    ordered: dict[int | None, list[float]] = defaultdict(list)
+    for row in p.orders:
+        if row["kind"] == "tech":
+            ordered[row["id"]].append(row["t_ms"] / 1000)
+    return ordered
+
+
+def _next_upgrade(line: str, rows: Sequence[LineOrder], catalog: Catalog, civ: str | None,
+                  techs: Mapping[int | None, list[float]], end: float) -> int | None:
+    roots = {row.root for row in rows if row.line == line}
+    if len(roots) != 1:
+        return None
+    for _, unit in (catalog.lines(civ) or {}).get(next(iter(roots)), ()):
+        tech = catalog.upgrade_tech(unit)
+        if tech is None:
+            return None
+        if tech not in techs or techs[tech][0] >= end:
+            return tech
+    return None
+
+
+def _missing_upgrade(p: Participant, age: str, span: Window, line: str, amount: int, catalog: Catalog,
+                     thresholds: Row, upgrades: Sequence[int],
+                     techs: Mapping[int | None, list[float]]) -> Candidate | None:
     stay = span[1] - span[0]
-    if rule is None or amount < thresholds["line_units_min"] or stay < thresholds["line_upgrade_age_min_s"]:
+    if stay < thresholds["line_upgrade_age_min_s"] or None in techs:
         return None
-    unlock = _unlock(catalog, p.civ, "tech", rule.tech_id)
-    if unlock is None or AGES.index(unlock) > AGES.index(age):
-        return None
-    if resolve(catalog, "tech", rule.tech_id).name != rule.name:
-        return None
-    techs = {row["id"] for row in p.orders if row["kind"] == "tech"}
-    if rule.tech_id in techs or None in techs:
-        return None
-    requirement = catalog.requires(p.civ, "tech", rule.tech_id)
-    if not requirement or (requirement["kind"] == "tech" and requirement["id"] not in techs):
+    missing = []
+    for tech in upgrades:
+        if tech in techs:
+            continue
+        unlock = _unlock(catalog, p.civ, "tech", tech)
+        if unlock is None or p.start(unlock) is None or AGES.index(unlock) > AGES.index(age):
+            continue
+        requirement = catalog.requires(p.civ, "tech", tech)
+        if not requirement or not _known_requirement(catalog, p, requirement, span[1]):
+            continue
+        if requirement["kind"] == "tech":
+            prior_orders = techs.get(requirement["id"])
+            if not prior_orders or prior_orders[0] >= span[1]:
+                continue
+        if name := resolve(catalog, "tech", tech).name:
+            missing.append(dict(tech_id=tech, tech_name=name, unlock_age=unlock))
+    if not missing:
         return None
     return _finding("finding.line_upgrade_not_ordered", (p.player,),
-                    dict(age=age, unlock_age=unlock, line=line, line_units=amount, tech_id=rule.tech_id,
-                         age_time_s=stay, catalog_id=catalog.id, confirmed_error=False,
-                         rule_source=rule.source, rule_status=rule.status),
+                    dict(age=age, start_s=span[0], end_s=span[1], line=line, line_units=amount,
+                         missing=missing[:3], age_time_s=stay, catalog_id=catalog.id, confirmed_error=False,
+                         rule_status="hypothesis"),
                     t_s=span[0],
                     size=min(amount / thresholds["line_units_min"], stay / thresholds["line_upgrade_age_min_s"]))
 
 
-def _counter_unit(catalog: Catalog, p: Participant, ident: int, root: int, t_s: float) -> tuple[int | None] | None:
-    """Devuelve el requisito si la opción era accesible en el momento de la orden."""
+def _on_time_upgrade(p: Participant, age: str, line: str, amount: int, catalog: Catalog,
+                     thresholds: Row, upgrades: Sequence[int],
+                     techs: Mapping[int | None, list[float]]) -> Candidate | None:
+    timed = []
+    for tech in upgrades:
+        unlock = _unlock(catalog, p.civ, "tech", tech)
+        orders = techs.get(tech)
+        if unlock is None or not orders or AGES.index(unlock) > AGES.index(age):
+            continue
+        if (arrival := p.start(unlock)) is None:
+            continue
+        name = resolve(catalog, "tech", tech).name
+        if name is None:
+            continue
+        for ordered in orders:
+            delay = round(ordered - arrival, 3)
+            if 0 <= delay <= thresholds["upgrade_on_time_s"]:
+                timed.append((delay, ordered, tech, unlock, name))
+                break
+    if not timed:
+        return None
+    delay, ordered, tech, unlock, name = min(timed)
+    return _finding("finding.line_upgrade_on_time", (p.player,),
+                    dict(line=line, line_units=amount, tech_id=tech, tech_name=name,
+                         age=unlock, ordered_s=ordered, after_arrival_s=delay),
+                    t_s=ordered, size=amount / thresholds["line_units_min"])
+
+
+def _known_requirement(catalog: Catalog, p: Participant, requirement: Row, t_s: float) -> bool:
+    kind, ident = requirement.get("kind"), requirement.get("id")
+    if kind not in ("building", "unit", "tech") or type(ident) is not int or ident <= 0:
+        return False
+    status = catalog.tree_status(p.civ, kind, ident)
+    if status == "not_available" or (kind != "building" and status not in _AVAILABLE):
+        return False
+    age = catalog.age(p.civ, kind, ident)
+    if age not in AGES:
+        return kind == "building" and catalog.fact(kind, ident, "name").value is not None
+    start = p.start(age)
+    return start is not None and start <= t_s
+
+
+def _tech_access(catalog: Catalog, p: Participant, tech: int, t_s: float) -> str | None:
+    age = _unlock(catalog, p.civ, "tech", tech)
+    if age is None or (start := p.start(age)) is None or start > t_s:
+        return None
+    seen = {tech}
+    requirement = catalog.requires(p.civ, "tech", tech)
+    while requirement and _known_requirement(catalog, p, requirement, t_s):
+        if requirement["kind"] != "tech":
+            return age
+        prior = requirement["id"]
+        if prior in seen:
+            break
+        seen.add(prior)
+        age = max(age, catalog.age(p.civ, "tech", prior), key=AGES.index)
+        requirement = catalog.requires(p.civ, "tech", prior)
+    return None
+
+
+def _unit_access(catalog: Catalog, p: Participant, ident: int, t_s: float) -> tuple[str, int | None] | None:
+    """Desbloqueo del árbol, incluida la investigación que habilita la variante."""
     age = _unlock(catalog, p.civ, "unit", ident)
-    if age is None or catalog.line_root(p.civ, ident) != root:
+    root = catalog.line_root(p.civ, ident)
+    if age is None or root is None:
         return None
     start = p.start(age)
     if start is None or t_s < start:
         return None
     requirement = catalog.requires(p.civ, "unit", ident)
-    if not requirement:
+    if not requirement or not _known_requirement(catalog, p, requirement, t_s):
         return None
     tech_id = catalog.upgrade_tech(ident) if ident != root else (
         requirement["id"] if requirement["kind"] == "tech" else None
     )
     if tech_id is None:
-        return (None,) if ident == root and catalog.tree_status(p.civ, "unit", ident) == "available" else None
-    tech_age = _unlock(catalog, p.civ, "tech", tech_id)
-    tech_start = p.start(tech_age) if tech_age is not None else None
-    return (tech_id,) if tech_start is not None and tech_start <= t_s else None
+        return (age, None) if ident == root and catalog.tree_status(p.civ, "unit", ident) == "available" else None
+    tech_age = _tech_access(catalog, p, tech_id, t_s)
+    return (max(age, tech_age, key=AGES.index), tech_id) if tech_age is not None else None
 
 
 def _counter(p: Participant, rival: Participant, age: str, span: Window, line: str, matchup: Matchup,
-             catalog: Catalog) -> Candidate | None:
-    rows, _ = _line_orders(_within(p.orders, span), p.civ, catalog)
+             catalog: Catalog, me: int | None) -> Candidate | None:
+    rows, _ = _line_orders(_within(p.orders, span), p.civ, catalog, include_support=True)
     for row in sorted(rows, key=lambda item: (item.t_s, item.root)):
-        if row.line == "tower":
-            continue
         for option in matchup.options:
             compatible = [
-                (ident, unlock[0]) for ident in option.unit_ids
-                if (unlock := _counter_unit(catalog, p, ident, row.root, row.t_s)) is not None
+                dict(unit_id=ident, unit_name=resolve(catalog, "unit", ident).name,
+                     required_tech_id=unlock[1], required_tech_name=resolve(catalog, "tech", unlock[1]).name)
+                for ident in option.unit_ids
+                if catalog.line_root(p.civ, ident) == row.root
+                and (unlock := _unit_access(catalog, p, ident, row.t_s)) is not None
             ]
             if compatible:
                 return _finding("finding.counter_check", (p.player, rival.player),
                                 dict(age=age, ages=[age], opposing_line=line, ordered_line=row.line,
-                                     ordered_root_id=row.root, counter=option.id,
-                                     options=[dict(unit_id=ident, required_tech_id=tech_id)
-                                              for ident, tech_id in compatible],
+                                     ordered_root_id=row.root, ordered_root_name=resolve(catalog, "unit", row.root).name,
+                                     counter=option.id, options=compatible,
                                      catalog_id=catalog.id, rule_source=option.source, rule_status=option.status),
-                                t_s=row.t_s)
+                                t_s=row.t_s, verdict="strength" if p.player == me else "context")
     return None
 
 
@@ -315,9 +615,48 @@ def _within(rows: Sequence[Row], span: Window) -> list[Row]:
     return [row for row in rows if span[0] <= row["t_ms"] / 1000 < span[1]]
 
 
-def _military(p: Participant, responder: Participant | None, catalog: Catalog,
-              thresholds: Row) -> Iterable[Candidate]:
-    reported_upgrades = set()
+def _combat_effects(descriptions: Sequence[Effect]) -> list[Effect]:
+    return [effect for effect in descriptions if effect["kind"] in COMBAT_KINDS and effect["versus"] is None]
+
+
+def _counter_option(p: Participant, rival: Participant, age: str, span: Window, line: str, amount: int,
+                    matchup: Matchup, catalog: Catalog, descriptions: Sequence[Effect], minimum: float) -> Candidate | None:
+    if amount < minimum:
+        return None
+    ids = dict.fromkeys(ident for option in matchup.options for ident in option.unit_ids)
+    if any(row["kind"] == "unit" and (row["id"] is None or row["id"] in ids)
+           for row in p.orders if row["t_ms"] / 1000 >= span[0]):
+        return None
+    # Las llegadas coincidentes con el fin de la ventana pertenecen al tramo siguiente.
+    until = nextafter(span[1], float("-inf"))
+    current = _age_at(p, until)
+    options = []
+    for ident in ids:
+        if (access := _unit_access(catalog, p, ident, until)) is None:
+            continue
+        unlock, tech = access
+        name = resolve(catalog, "unit", ident).name
+        required_name = resolve(catalog, "tech", tech).name
+        if name is None or (tech is not None and required_name is None):
+            continue
+        bonuses = [dict(kind=effect["kind"], damage=effect["damage"], value=value, target_text=effect["target_text"])
+                   for effect in descriptions if ident in effect["unit_ids"] and current is not None
+                   and (value := value_at(effect, current)) is not None]
+        options.append(dict(unit_id=ident, unit_name=name, required_tech_name=required_name, age=unlock,
+                            civ_effects=bonuses))
+    if not options:
+        return None
+    return _finding("finding.counter_option", (p.player, rival.player),
+                    dict(age=age, start_s=span[0], opposing_line=line, opposing_units=amount, options=options,
+                         rule_status=matchup.status),
+                    t_s=span[0], size=amount / minimum)
+
+
+def _military(p: Participant, responder: Participant | None, catalog: Catalog, thresholds: Row,
+              me: int | None, descriptions: Sequence[Effect], complete: bool) -> Iterable[Candidate]:
+    reported_missing, reported_on_time, reported_options = set(), set(), set()
+    denied = False
+    techs = _tech_orders(p)
     counter_checks: dict[tuple[str, str, int, str], Candidate] = {}
     for age in AGES:
         span = p.window(age)
@@ -327,13 +666,36 @@ def _military(p: Participant, responder: Participant | None, catalog: Catalog,
         if not known or (dominant := _dominant(rows)) is None:
             continue
         line, amount = dominant
-        if line not in reported_upgrades:
-            upgrade = _upgrade(p, age, span, line, amount, catalog, thresholds)
-            if upgrade:
-                reported_upgrades.add(line)
-                yield upgrade
+        if amount >= thresholds["line_units_min"]:
+            keys = _key_upgrades(line, catalog)
+            if p.player == me:
+                next_step = _next_upgrade(line, rows, catalog, p.civ, techs, span[1])
+                # Una mejora ordenada al comienzo del tramo puede ser su último paso observado.
+                roots = {row.root for row in rows if row.line == line}
+                step_techs = [tech for root in sorted(roots) for _, unit in (catalog.lines(p.civ) or {}).get(root, ())
+                              if (tech := catalog.upgrade_tech(unit)) is not None]
+                upgrades = list(dict.fromkeys(([next_step] if next_step is not None else []) + keys))
+                if complete and line not in reported_missing and (
+                    missing := _missing_upgrade(p, age, span, line, amount, catalog, thresholds, upgrades, techs)
+                ):
+                    reported_missing.add(line)
+                    yield missing
+                if line not in reported_on_time and (
+                    timely := _on_time_upgrade(p, age, line, amount, catalog, thresholds, step_techs + keys, techs)
+                ):
+                    reported_on_time.add(line)
+                    yield timely
+            if not denied:
+                names = [name for tech in keys if catalog.tree_status(p.civ, "tech", tech) == "not_available"
+                         and (name := resolve(catalog, "tech", tech).name)]
+                if names:
+                    denied = True
+                    yield _finding("finding.upgrade_denied", (p.player,),
+                                   dict(player=p.player, line=line, line_units=amount, tech_names=names),
+                                   t_s=span[0], size=amount / thresholds["line_units_min"])
         if responder is not None and (matchup := COUNTERS.get(line)) is not None:
-            if check := _counter(responder, p, age, span, line, matchup, catalog):
+            check = _counter(responder, p, age, span, line, matchup, catalog, me)
+            if check is not None:
                 params = check.finding["params"]
                 key = (params["opposing_line"], params["ordered_line"], params["ordered_root_id"], params["counter"])
                 # Cada llamada mantiene el mismo par de participantes y recorre las edades en orden.
@@ -345,6 +707,16 @@ def _military(p: Participant, responder: Participant | None, catalog: Catalog,
                             combined["options"].append(option)
                 else:
                     counter_checks[key] = check
+            mine, _ = _line_orders([row for row in responder.orders if row["t_ms"] / 1000 >= span[0]],
+                                   responder.civ, catalog)
+            own_line = dominant_line[0] if (dominant_line := _dominant(mine)) else None
+            answered = own_line == line or own_line in ALREADY_ANSWERS.get(line, ())
+            if complete and not answered and responder.player == me and line not in reported_options and (
+                option := _counter_option(responder, p, age, span, line, amount, matchup, catalog, descriptions,
+                                          thresholds["counter_threat_units_min"])
+            ):
+                reported_options.add(line)
+                yield option
     yield from counter_checks.values()
 
 
@@ -387,14 +759,112 @@ def _idle(p: Participant, rival: Participant | None, idle_tc: Mapping, threshold
                                                gap / thresholds["idle_tc_gap_min_s"] if larger else 0),
                            window=p.window(age))
 
+    ages = (_DARK, _FEUDAL)
+    steady = {age: _comparable_idle(own.get(age), age) for age in ages}
+    low = thresholds["idle_tc_low_s"]
+    if p.time(_FEUDAL) is not None and all(value is not None and value <= low for value in steady.values()):
+        other_steady = {age: _comparable_idle(opposing.get(age), age) for age in ages}
+        yield _finding("finding.villager_production_steady", (p.player,),
+                       dict(ages=list(ages), idle_tc_s=steady, opponent_idle_tc_s=other_steady
+                            if rival is not None and rival.time(_FEUDAL) is not None
+                            and all(value is not None for value in other_steady.values()) else None),
+                       t_s=0, size=1 + (low - max(value for value in steady.values() if value is not None)) / low)
+
+
+def _age_at(p: Participant, t_s: float) -> str | None:
+    for age in reversed(AGES):
+        if (start := p.start(age)) is not None and start <= t_s:
+            # Un clic sin llegada deja sin fijar la edad durante el avance.
+            later = AGES[AGES.index(age) + 1:]
+            if any(p.time(other) is None and (click := p.time(other, "click_s")) is not None and click <= t_s
+                   for other in later):
+                return None
+            return age
+    return None
+
+
+def _civ_orders(p: Participant, catalog: Catalog) -> tuple[list[tuple[TimedOrder, str | None]], bool]:
+    orders: list[tuple[TimedOrder, str | None]] = []
+    known = True
+    for row in p.orders:
+        if row["kind"] != "unit":
+            continue
+        ident, t_s = row["id"], row["t_ms"] / 1000
+        name = resolve(catalog, "unit", ident).name
+        amount = _amount(row)
+        if ident is None or name is None or amount is None:
+            known = False
+            continue
+        orders.append((TimedOrder("unit", ident, name, t_s, amount), _age_at(p, t_s)))
+    return orders, known
+
+
+def _civ_edge(p: Participant, effect: Effect,
+              orders: Sequence[tuple[TimedOrder, str | None]], minimum: float) -> Candidate | None:
+    groups: dict[int, list[tuple[TimedOrder, str]]] = defaultdict(list)
+    for order, age in orders:
+        if age is not None and order.id in effect["unit_ids"] and (value := value_at(effect, age)) is not None:
+            groups[value].append((order, age))
+    if not groups:
+        return None
+    value, matches = max(groups.items(), key=lambda item: sum(order.amount for order, _ in item[1]))
+    first, age = matches[0]
+    amount = sum(order.amount for order, _ in matches)
+    return _finding("finding.civ_edge", (p.player,),
+                    _civ_params(p, effect, age, value, amount, sorted({order.name for order, _ in matches})),
+                    t_s=first.t_s, size=amount / minimum)
+
+
+def _civ_params(p: Participant, effect: Effect, age: str, value: int, amount: int, names: list[str]) -> dict:
+    return dict(player=p.player, kind=effect["kind"], damage=effect["damage"], value=value, age=age,
+                target_text=effect["target_text"], units=amount, unit_names=names, status=effect["status"],
+                scope=effect["scope"])
+
+
+def _unused_edge(p: Participant, catalog: Catalog, descriptions: Sequence[Effect],
+                 orders: Sequence[tuple[TimedOrder, str | None]], minimum: float) -> Candidate | None:
+    other_units = sum(order.amount for order, _ in orders if _military_unit(order.name))
+    if other_units < minimum:
+        return None
+    ordered = {order.id for order, _ in orders}
+    for effect in descriptions:
+        if ordered.intersection(effect["unit_ids"]):
+            continue
+        for age in AGES:
+            start, span, value = p.start(age), p.window(age), value_at(effect, age)
+            if start is None or span is None or value is None:
+                continue
+            end = nextafter(span[1], float("-inf"))
+            names = sorted({name for ident in effect["unit_ids"]
+                            if _unit_access(catalog, p, ident, end) is not None
+                            and (name := resolve(catalog, "unit", ident).name)})
+            if names:
+                return _finding("finding.civ_edge_unused", (p.player,),
+                                dict(_civ_params(p, effect, age, value, 0, names), other_units=other_units),
+                                t_s=start, size=other_units / minimum)
+    return None
+
+
+def _civilization(p: Participant, catalog: Catalog, descriptions: Sequence[Effect], minimum: float,
+                  allow_unused: bool) -> Iterable[Candidate]:
+    orders, known = _civ_orders(p, catalog)
+    used = [edge for effect in descriptions if (edge := _civ_edge(p, effect, orders, minimum))]
+    yield from sorted(used, key=lambda edge: -edge.finding["params"]["units"])[:2]
+    if allow_unused and known and (unused := _unused_edge(p, catalog, descriptions, orders, minimum)):
+        yield unused
+
 
 def _recommend(candidate: Candidate, me: int, max_window: float) -> Iterable[Candidate]:
     finding = candidate.finding
     rule = RULES[finding["id"]]
     context = dict(finding_id=finding["id"], finding_players=finding["players"], **{
-        key: finding["params"][key] for key in ("age", "line", "tech_id", "user_side")
+        key: finding["params"][key] for key in (
+            "age", "line", "user_side", "first_name", "opposing_line", "options", "missing",
+        )
         if key in finding["params"]
     })
+    if missing := context.get("missing"):
+        context.update(tech_id=missing[0]["tech_id"], tech_name=missing[0]["tech_name"])
     if finding["id"] == "finding.age_click_gap" and context.get("age") == _IMPERIAL:
         return
     items = []
@@ -404,12 +874,13 @@ def _recommend(candidate: Candidate, me: int, max_window: float) -> Iterable[Can
     ):
         start, end = candidate.window
         items.append(("recommendation.review_window", dict(context, t_start=start, t_end=end), start))
-    if rule.practice_habit is not None and (
+    if finding["verdict"] == "improvement" and rule.practice_habit is not None and (
         rule.practice_habit != "keep_tc_queue" or context.get("age") in (_DARK, _FEUDAL)
     ):
         items.append(("recommendation.practice_habit", dict(context, habit=rule.practice_habit), finding["t_s"]))
     for id_, params, t_s in items:
-        yield Candidate(dict(finding, id=id_, type=RULES[id_].type, players=[me], params=params, t_s=t_s),
+        yield Candidate(dict(finding, id=id_, type=RULES[id_].type, players=[me], params=params, t_s=t_s,
+                             verdict="context"),
                         candidate.size, None, actionable=True)
 
 
@@ -418,8 +889,40 @@ def _priority(candidate: Candidate, me: int | None) -> tuple:
     recommendation = item["type"] == "recommendation"
     original_type = RULES[item["params"]["finding_id"]].type if recommendation else item["type"]
     level = 2 if original_type == "hypothesis" else (0 if item["evidence"] == "observed" else 1)
-    return (me is not None and me not in item["players"], level, -candidate.size, not candidate.actionable,
+    return (level, -candidate.size, me is not None and me not in item["players"], not candidate.actionable,
             item["t_s"] if item["t_s"] is not None else float("inf"), item["id"], tuple(item["players"]))
+
+
+def _diverse(items: Iterable[dict[str, Any]], maximum: int) -> list[int]:
+    """Primero un hallazgo por tema; después se rellena sin repetir la misma regla."""
+    themes: set[str] = set()
+    rules: set[str] = set()
+    unique, remaining = [], []
+    for item in items:
+        if item["theme"] not in themes:
+            unique.append(item)
+            themes.add(item["theme"])
+        else:
+            remaining.append(item)
+    chosen = []
+    for item in unique + remaining:
+        rule = item["params"].get("habit") or item["id"]
+        if rule not in rules and len(chosen) < maximum:
+            chosen.append(item["priority"])
+            rules.add(rule)
+    return sorted(chosen)
+
+
+def _select(findings: Sequence[dict[str, Any]], verdict: str, maximum: int) -> list[int]:
+    eligible = [item for item in findings if item["verdict"] == verdict and (
+        RULES[item["id"]].strategic if verdict == "context"
+        else item["id"] != "finding.age_click_gap" or item["params"]["age"] != _IMPERIAL
+    )]
+    windows = {item["params"]["age"] for item in eligible if item["id"] == "finding.age_window"}
+    # La ventana de una edad ya cuenta lo que dirían el clic o el uso de esa misma edad.
+    covered = ("finding.age_click_gap", "finding.age_followthrough")
+    return _diverse((item for item in eligible
+                     if item["id"] not in covered or item["params"]["age"] not in windows), maximum)
 
 
 def review(facts: Mapping, *, thresholds: Mapping[str, float] | None = None) -> dict:
@@ -436,6 +939,8 @@ def review(facts: Mapping, *, thresholds: Mapping[str, float] | None = None) -> 
     by_player: dict[int, list[Row]] = defaultdict(list)
     for order in facts.get("orders") or ():
         by_player[order["player"]].append(order)
+    for orders in by_player.values():
+        orders.sort(key=lambda row: (row["t_ms"], row.get("seq", 0), row["kind"], row["id"] or 0))
     participants = [Participant(item["player"], item.get("civ"), item.get("team"),
                                 ages.get(item["player"]) or {}, by_player[item["player"]], facts.get("duration_s"))
                     for item in sorted(facts.get("players") or (), key=lambda item: item["player"])]
@@ -453,7 +958,20 @@ def review(facts: Mapping, *, thresholds: Mapping[str, float] | None = None) -> 
     if facts.get("catalog_state") != "ok" or catalog is None or catalog.schema < 3:
         catalog = None
     reads = _strategy(strategy, set(by_id))
-    limits = {"orders_not_execution", "civ_specific_rules_not_modelled"}
+    by_read = {item["player"]: item for item in reads}
+    orders_known = facts.get("orders") is not None
+    complete = orders_known and facts.get("complete", True) is True
+    limits = {"orders_not_execution"}
+    descriptions: dict[str | None, list[Effect]] = {}
+    if catalog is not None and catalog.schema == EXTENDED_SCHEMA:
+        limits.add("civ_effects_described_only")
+        for civ in dict.fromkeys(p.civ for p in participants):
+            parsed, total, interpreted = effects(civ, catalog)
+            descriptions[civ] = _combat_effects(parsed)
+            if interpreted < total:
+                limits.add("civ_effects_partial")
+    else:
+        limits.add("civ_specific_rules_not_modelled")
     limits.update(strategy.get("limits") or ())
     if not reads:
         limits.add("strategy_unavailable")
@@ -475,16 +993,26 @@ def review(facts: Mapping, *, thresholds: Mapping[str, float] | None = None) -> 
     for p in ([own] if own is not None else participants):
         candidates.extend(_timings(p))
     if pair and (duel or own is not None):
-        candidates.extend(_click_gaps(participants, {item["player"]: item for item in reads},
-                                      effective["age_gap_min_s"], me))
+        candidates.extend(_click_gaps(participants, by_read, effective["age_gap_min_s"], me, catalog, complete))
     if duel and investment.get("status") == "ok":
         candidates.extend(_investment(participants, investment, me, effective, limits))
     others = {p.player: next(other for other in participants if other.player != p.player)
               for p in participants} if duel else {}
+    if duel:
+        candidates.extend(_early_military_gap(participants, me, catalog, by_read, effective["early_military_gap_s"]))
     if catalog is not None:
+        if duel and complete:
+            candidates.extend(_age_windows(participants, me, catalog, effective))
+        if own is not None and complete:
+            candidates.extend(_age_followthrough(own, others.get(own.player), catalog, effective))
         for p in participants:
-            responder = others.get(p.player) if me != p.player else None
-            candidates.extend(_military(p, responder, catalog, effective))
+            responder = others.get(p.player)
+            candidates.extend(_military(p, responder, catalog, effective, me,
+                                        descriptions.get(responder.civ, []) if responder else [], complete))
+            if duel or p.player == me:
+                candidates.extend(_civilization(p, catalog, descriptions.get(p.civ, []),
+                                                effective["line_units_min"], complete and p.player == me))
+    practice_origins: dict[int, int] = {}
     if own is not None:
         candidates.extend(_idle(own, others.get(own.player), facts.get("idle_tc") or {}, effective, limits))
         recommendations = []
@@ -494,20 +1022,22 @@ def review(facts: Mapping, *, thresholds: Mapping[str, float] | None = None) -> 
             if actions := list(_recommend(candidate, own.player, effective["review_window_max_s"])):
                 candidates[index] = candidate._replace(actionable=True)
                 recommendations.extend(actions)
+                for action in actions:
+                    if action.finding["id"] == "recommendation.practice_habit":
+                        practice_origins[id(action.finding)] = id(candidate.finding)
         candidates.extend(recommendations)
 
-    findings: list[dict[str, Any]] = [dict(item.finding, priority=index) for index, item in enumerate(
-        sorted(candidates, key=lambda candidate: _priority(candidate, me)), 1
-    )]
-    headline = [item["priority"] for item in findings if RULES[item["id"]].headline
-                and not (item["id"] == "finding.age_click_gap" and item["params"]["age"] == _IMPERIAL)][:3]
-    practice_by_source: dict[str, int] = {}
-    for item in findings:
-        if item["type"] == "recommendation":
-            practice_by_source.setdefault(item["params"]["finding_id"], item["priority"])
-            if len(practice_by_source) == 2:
-                break
+    ranked = [item.finding for item in sorted(candidates, key=lambda candidate: _priority(candidate, me))]
+    findings: list[dict[str, Any]] = [dict(item, priority=index) for index, item in enumerate(ranked, 1)]
+    strengths = _select(findings, "strength", 2) if own is not None and state != "insufficient" else []
+    improvements = _select(findings, "improvement", 3) if own is not None and state != "insufficient" else []
+    strategic = _select(findings, "context", 4) if state != "insufficient" else []
+    chosen = {id(ranked[priority - 1]) for priority in improvements}
+    practice: dict[str, dict[str, Any]] = {}
+    for raw, item in zip(ranked, findings):
+        if practice_origins.get(id(raw)) in chosen:
+            practice.setdefault(item["params"]["habit"], item)
     return dict(review_algorithm_version=REVIEW_ALGORITHM_VERSION, review_rules_version=REVIEW_RULES_VERSION,
                 thresholds=effective, state=state, strategy=reads, findings=findings,
-                headline=headline if own is not None or pair else [],
-                practice=list(practice_by_source.values()), limits=sorted(limits))
+                strengths=strengths, improvements=improvements, strategic=strategic,
+                practice=_diverse(practice.values(), 2), limits=sorted(limits))

@@ -20,7 +20,7 @@ from .engine_views import engine_view
 from .errors import ApiError
 from .history import HistoryPage
 from .investment import project_investment, summarize_investment
-from .names import named_event, named_military, named_review
+from .names import named_event, named_military
 from .progression import build_progression
 from .repo import Repository, SQLiteRepository
 from .review import build_facts, build_strategy
@@ -154,7 +154,7 @@ def create_app(settings: Settings | None = None, *, runner: AnalysisRunner = run
         return MatchAnalysis(**payload, contract_version=CONTRACT_VERSION, identity=identity,
                              investment=Investment.model_validate(project_investment(investment)),
                              progression=build_progression(analysis, orders, catalog, investment),
-                             review=named_review(Review.model_validate(review(facts)), catalog),
+                             review=Review.model_validate(review(facts)),
                              strategy=Strategy.model_validate(dict(strategy, experimental=True)))
 
     @app.get("/api/matches/{match_id}/map", responses={404: ERROR, 409: ERROR, 422: ERROR, 500: ERROR})

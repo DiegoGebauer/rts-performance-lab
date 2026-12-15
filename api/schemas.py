@@ -9,7 +9,7 @@ from .views import Age
 
 API_VERSION = "1"
 STORED_FORMAT_VERSION = "3"
-CONTRACT_VERSION = "6"
+CONTRACT_VERSION = "7"
 ID_PATTERN = r"^[0-9a-f]{32}$"
 PROFILE_PATTERN = r"^[0-9]{1,12}$"
 Evidence = Literal["observed", "reconstructed", "estimated", "unknown"]
@@ -534,6 +534,8 @@ class ReviewFinding(ContractModel):
     players: list[int]
     params: dict[str, JsonValue]
     evidence: Evidence
+    verdict: Literal["strength", "improvement", "context"]
+    theme: Literal["timing", "upgrades", "economy", "military", "matchup", "civ"]
     section: str | None
     t_s: float | None
     sources: list[Literal["i1", "s1", "metrics", "catalog"]]
@@ -546,7 +548,9 @@ class Review(ContractModel):
     state: Literal["ready", "limited", "insufficient"]
     strategy: list[ReviewStrategy]
     findings: list[ReviewFinding]
-    headline: list[int]
+    strengths: list[int]
+    improvements: list[int]
+    strategic: list[int]
     practice: list[int]
     limits: list[str]
 
@@ -597,7 +601,7 @@ class Progression(ContractModel):
 
 
 class MatchAnalysis(AnalysisFields):
-    contract_version: Literal["6"]
+    contract_version: Literal["7"]
     identity: Identity
     investment: Investment
     progression: Progression

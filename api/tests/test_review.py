@@ -76,7 +76,8 @@ class ReviewRoutesTests(TestCase):
 
         team = self.client.get(self.match("investTeam")).raise_for_status().json()
         self.assertIsNone(team["identity"]["me"])
-        self.assertEqual(team["review"]["headline"], [])
+        for section in ("strengths", "improvements", "strategic", "practice"):
+            self.assertEqual(team["review"][section], [])
         self.assertFalse(any(item["type"] == "difference" for item in team["review"]["findings"]))
         self.assertEqual(len(team["strategy"]["participants"]), 8)
         self.assertIsNotNone(team["strategy"]["catalog_id"])
@@ -90,7 +91,7 @@ class ReviewRoutesTests(TestCase):
         partial = self.client.get(self.match("investPartial", me=2)).raise_for_status().json()
         self.assertIn("investment_partial_coverage", partial["strategy"]["limits"])
 
-    def test_contract_six_reads_existing_signature_without_rewriting(self):
+    def test_contract_seven_reads_existing_signature_without_rewriting(self):
         path = self.match("strategyComparable")
         match_id = path.rsplit("/", 1)[1]
         info = versions()
@@ -104,11 +105,15 @@ class ReviewRoutesTests(TestCase):
         self.assertNotIn('"strategy"', stored)
         self.assertNotIn('"progression"', stored)
         response = self.client.get(path).raise_for_status().json()
-        self.assertEqual(response["contract_version"], "6")
-        self.assertIn("review", response)
+        self.assertEqual(response["contract_version"], "7")
+        report = response["review"]
+        self.assertEqual(report["review_algorithm_version"], 5)
+        self.assertNotIn("headline", report)
+        self.assertTrue({"strengths", "improvements", "strategic", "practice"} <= report.keys())
+        self.assertTrue(all({"verdict", "theme"} <= item.keys() for item in report["findings"]))
         self.assertIn("strategy", response)
         self.assertEqual(response["progression"]["status"], "ready")
-        self.assertEqual(self.client.get("/api/version").json()["contract"], "6")
+        self.assertEqual(self.client.get("/api/version").json()["contract"], "7")
         with self.repo.connect() as db:
             self.assertEqual(db.execute("SELECT result_json FROM matches WHERE match_id = ?",
                                         (match_id,)).fetchone()[0], stored)

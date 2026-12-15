@@ -59,6 +59,7 @@ def build_facts(analysis: StoredAnalysis, identity: Identity, orders: list[Row],
     return dict(
         players=_players(analysis), me=identity.me if identity.state in ("manual", "profile") else None,
         duel_confirmed=analysis.header.duel_confirmed, map_name=_text(analysis.header.map),
+        complete=analysis.completeness.state == "complete" and analysis.header.header_validated,
         duration_s=_number(analysis.header.duration_s), ages=dict(ages), orders=orders,
         idle_tc=dict(idle_tc), investment=investment, strategy=strategy, catalog=catalog,
         catalog_state=catalog_state,

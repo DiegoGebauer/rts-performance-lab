@@ -2453,7 +2453,7 @@
             "$ref": "#/components/schemas/Completeness"
           },
           "contract_version": {
-            "const": "6",
+            "const": "7",
             "title": "Contract Version",
             "type": "string"
           },
@@ -3989,11 +3989,11 @@
             "title": "Findings",
             "type": "array"
           },
-          "headline": {
+          "improvements": {
             "items": {
               "type": "integer"
             },
-            "title": "Headline",
+            "title": "Improvements",
             "type": "array"
           },
           "limits": {
@@ -4027,11 +4027,25 @@
             "title": "State",
             "type": "string"
           },
+          "strategic": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Strategic",
+            "type": "array"
+          },
           "strategy": {
             "items": {
               "$ref": "#/components/schemas/ReviewStrategy"
             },
             "title": "Strategy",
+            "type": "array"
+          },
+          "strengths": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Strengths",
             "type": "array"
           },
           "thresholds": {
@@ -4056,7 +4070,9 @@
           "state",
           "strategy",
           "findings",
-          "headline",
+          "strengths",
+          "improvements",
+          "strategic",
           "practice",
           "limits"
         ],
@@ -4133,6 +4149,18 @@
             ],
             "title": "T S"
           },
+          "theme": {
+            "enum": [
+              "timing",
+              "upgrades",
+              "economy",
+              "military",
+              "matchup",
+              "civ"
+            ],
+            "title": "Theme",
+            "type": "string"
+          },
           "type": {
             "enum": [
               "fact",
@@ -4143,6 +4171,15 @@
             ],
             "title": "Type",
             "type": "string"
+          },
+          "verdict": {
+            "enum": [
+              "strength",
+              "improvement",
+              "context"
+            ],
+            "title": "Verdict",
+            "type": "string"
           }
         },
         "required": [
@@ -4152,6 +4189,8 @@
           "players",
           "params",
           "evidence",
+          "verdict",
+          "theme",
           "section",
           "t_s",
           "sources"

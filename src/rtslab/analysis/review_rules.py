@@ -3,7 +3,7 @@
 from typing import Literal, NamedTuple
 
 
-REVIEW_RULES_VERSION = 4
+REVIEW_RULES_VERSION = 5
 DEFAULT_THRESHOLDS: dict[str, int | float] = {
     "age_gap_min_s": 30,
     "feudal_military_share_gap_min": 0.20,
@@ -14,6 +14,14 @@ DEFAULT_THRESHOLDS: dict[str, int | float] = {
     "idle_tc_gap_min_s": 45,
     "review_window_max_s": 600,
     "investment_gap_min": 200,
+    "age_use_fast_s": 45,
+    "age_use_slow_s": 120,
+    "age_window_min_s": 60,
+    "age_window_idle_min_s": 90,
+    "upgrade_on_time_s": 90,
+    "counter_threat_units_min": 6,
+    "early_military_gap_s": 90,
+    "idle_tc_low_s": 30,
 }
 MAX_FINDING_SIZE = 3
 
@@ -38,38 +46,42 @@ class Rule(NamedTuple):
     evidence: str | None
     sources: tuple[str, ...]
     section: str | None
-    conditions: tuple[str, ...]
-    headline: bool
+    theme: str
+    verdict: str = "context"
+    strategic: bool = False
     review_window: Literal["known_window", "later_click"] | None = None
     practice_habit: str | None = None
 
 
 RULES = {rule.id: rule for rule in (
-    Rule("finding.strategy_read", "hypothesis", "estimated", ("s1",), "strategy",
-         ("s1_participant",), headline=False),
-    Rule("finding.age_timing", "fact", "observed", ("metrics",), "strategy",
-         ("selected_participant", "click_or_arrival"), headline=False),
-    Rule("finding.age_click_gap", "difference", "observed", ("metrics", "s1"), "strategy",
-         ("duel_or_identified_1v1", "same_classified_opening_family", "both_clicks", "age_gap_min_s"),
-         headline=True, review_window="later_click"),
+    Rule("finding.strategy_read", "hypothesis", "estimated", ("s1",), "strategy", "timing"),
+    Rule("finding.age_timing", "fact", "observed", ("metrics",), "strategy", "timing"),
+    Rule("finding.age_followthrough", "fact", "observed", ("metrics", "catalog"), "strategy", "timing",
+         practice_habit="queue_age_action"),
+    Rule("finding.age_window", "difference", "observed", ("metrics", "catalog"), "strategy", "timing",
+         strategic=True, review_window="known_window", practice_habit="use_age_window"),
+    Rule("finding.age_click_gap", "difference", "observed", ("metrics", "s1"), "strategy", "timing",
+         review_window="later_click", practice_habit="plan_age_click"),
     Rule("finding.feudal_military_investment_gap", "difference", "estimated", ("i1", "metrics"), "military",
-         ("duel", "both_feudal_arrivals", "principal_feudal_coverage",
-          "feudal_military_share_gap_min_or_feudal_military_amount_gap_min"),
-         headline=True, review_window="known_window"),
-    Rule("finding.line_upgrade_not_ordered", "fact", "observed", ("metrics", "catalog"), "military",
-         ("known_dominant_line", "catalog_upgrade_available", "unlock_age_reached",
-          "line_upgrade_age_min_s", "line_units_min", "upgrade_order_absent"),
-         headline=True, practice_habit="match_upgrade_with_line"),
-    Rule("finding.counter_check", "hypothesis", "estimated", ("metrics", "catalog"), "military",
-         ("duel", "known_dominant_opposing_line", "compatible_line_ordered_in_window", "catalog_unlock"),
-         headline=True),
-    Rule("finding.villager_production_gap", "estimate", "estimated", ("metrics",), "performance",
-         ("identified_user", "age_reached", "comparable_idle_tc", "idle_tc_high_s_or_duel_idle_tc_gap_min_s"),
-         headline=True, review_window="known_window", practice_habit="keep_tc_queue"),
-    Rule("finding.investment_overview", "estimate", "estimated", ("i1",), "economy",
-         ("duel", "both_principal_totals_full_coverage", "largest_resource_gap", "investment_gap_min"), headline=False),
-    Rule("recommendation.review_window", "recommendation", None, (), None,
-         ("identified_user", "eligible_source_rule", "known_time_window", "review_window_max_s"), headline=False),
-    Rule("recommendation.practice_habit", "recommendation", None, (), None,
-         ("identified_user", "eligible_source_rule", "concrete_habit"), headline=False),
+         "economy", strategic=True, review_window="known_window"),
+    Rule("finding.line_upgrade_not_ordered", "fact", "observed", ("metrics", "catalog"), "military", "upgrades",
+         verdict="improvement", practice_habit="match_upgrade_with_line"),
+    Rule("finding.line_upgrade_on_time", "fact", "observed", ("metrics", "catalog"), "military", "upgrades",
+         verdict="strength"),
+    Rule("finding.counter_check", "hypothesis", "estimated", ("metrics", "catalog"), "military", "matchup",
+         strategic=True),
+    Rule("finding.counter_option", "hypothesis", "estimated", ("metrics", "catalog"), "military", "matchup",
+         verdict="improvement", practice_habit="prepare_counter"),
+    Rule("finding.early_military_gap", "difference", "observed", ("metrics",), "military", "military",
+         strategic=True, practice_habit="scout_first_military"),
+    Rule("finding.villager_production_gap", "estimate", "estimated", ("metrics",), "performance", "economy",
+         verdict="improvement", review_window="known_window", practice_habit="keep_tc_queue"),
+    Rule("finding.villager_production_steady", "estimate", "estimated", ("metrics",), "performance", "economy",
+         verdict="strength"),
+    Rule("finding.civ_edge", "fact", "estimated", ("metrics", "catalog"), "military", "civ", strategic=True),
+    Rule("finding.civ_edge_unused", "fact", "estimated", ("metrics", "catalog"), "military", "civ", strategic=True),
+    Rule("finding.upgrade_denied", "fact", "observed", ("metrics", "catalog"), "military", "civ", strategic=True),
+    Rule("finding.investment_overview", "estimate", "estimated", ("i1",), "economy", "economy"),
+    Rule("recommendation.review_window", "recommendation", None, (), None, "timing"),
+    Rule("recommendation.practice_habit", "recommendation", None, (), None, "timing"),
 )}

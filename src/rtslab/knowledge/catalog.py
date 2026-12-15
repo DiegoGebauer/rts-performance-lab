@@ -225,6 +225,16 @@ class Catalog:
             return None
         return self.data["modifiers"].get(self._civ_names.get(civ, civ))
 
+    def civ_text(self, civ):
+        if self.schema != EXTENDED_SCHEMA:
+            return None
+        return self.data["civ_texts"].get(self._civ_names.get(civ, civ))
+
+    def named_ids(self, kind, name):
+        """IDs cuyo nombre exacto consta en el catálogo."""
+        return tuple(int(ident) for ident in self.data["entities"][kind]
+                     if self.fact(kind, ident, "name").value == name)
+
     def spatial_categories(self):
         from .halfon import SPATIAL_CATEGORIES
 

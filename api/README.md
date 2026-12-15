@@ -11,9 +11,11 @@ $env:PYTHONPATH = "src;."
 Envía un único archivo en el campo multipart `file` a `POST /api/uploads`.
 Consulta `GET /api/jobs/{job_id}` hasta que termine y luego `GET /api/matches/{match_id}`.
 
-El contrato v5 incluye economía, actividad, órdenes e `investment`. Calcula `review`, `strategy` y `progression`
+El contrato v7 incluye economía, actividad, órdenes e `investment`. Calcula `review`, `strategy` y `progression`
 al leer, a partir del análisis guardado y del catálogo de la build. `review` trae versiones, umbrales,
-hallazgos con identificadores y parámetros JSON, prioridades de resumen y práctica, y límites.
+hallazgos con identificadores, parámetros JSON, evidencia, veredicto y tema, además de los límites.
+`strengths`, `improvements`, `strategic` y `practice` contienen las prioridades que identifican
+entradas de `findings`. Los parámetros incluyen los nombres y tiempos que sustentan cada regla.
 `strategy` incluye el informe experimental por participante y la evidencia a favor y en contra de
 cada etiqueta. Los hallazgos y las recomendaciones están en `review`, con identificadores de mensajes y evidencia.
 `GET /api/matches/{match_id}/build-order` devuelve el build order paginado con `offset` y `limit`
@@ -29,7 +31,7 @@ infiere de la rendición en un duelo confirmado, con independencia de la identid
 
 SQLite guarda trabajos y análisis en `data/web`. `RTSLAB_WEB_DATA_DIR` permite cambiar esa carpeta.
 La firma de análisis incluye la versión del formato guardado y las versiones de Idle TC e inversión
-nominal (`inv-1`). El formato guardado 3 y su firma siguen vigentes y responden con el contrato 5
+nominal (`inv-1`). El formato guardado 3 y su firma siguen vigentes y responden con el contrato 7
 sin reanalizar. Los formatos guardados 1 y 2 devuelven `409 outdated_analysis`. Al actualizar la firma, la API devuelve
 `409 outdated_analysis` para una partida que solo tiene análisis de una firma anterior. Reenviar la misma
 grabación encola un análisis con la firma vigente. SQLite conserva los resultados bajo sus firmas originales.

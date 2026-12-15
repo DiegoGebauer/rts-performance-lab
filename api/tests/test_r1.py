@@ -235,7 +235,7 @@ class R1RoutesTests(unittest.TestCase):
             self.assertEqual(job["status"], "done", job)
             self.assertEqual(job["match_id"], mid)
             self.assertEqual(len(calls), 1)
-            self.assertEqual(client.get(route).json()["contract_version"], "6")
+            self.assertEqual(client.get(route).json()["contract_version"], "7")
 
     def test_pagination_and_response_budget(self):
         res = synthetic_result()

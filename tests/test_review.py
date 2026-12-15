@@ -16,6 +16,7 @@ from rtslab.knowledge.catalog import Catalog
 from tests.test_investment import order, resources
 
 
+DARK = "Dark Age"
 FEUDAL = "Feudal Age"
 CASTLE = "Castle Age"
 IMPERIAL = "Imperial Age"
@@ -96,6 +97,287 @@ def synthetic_facts() -> dict[str, Any]:
 
 def entries(report, id_):
     return [item for item in report["findings"] if item["id"] == id_]
+
+
+def add_catalog_row(catalog, kind, ident, name, age, **rule):
+    catalog.data["entities"][kind][str(ident)] = {"name": name}
+    catalog.data["rules"]["Aland"][kind][str(ident)] = dict(
+        {"status": "available", "age": age, "requires": {"kind": "building", "id": 87}}, **rule)
+
+
+def extended_catalog(text):
+    base = synthetic_catalog()
+    data: dict[str, Any] = dict(base.data, civ_texts={"Aland": text}, stats={}, objects={}, modifiers={})
+    return Catalog(data,
+                   dict(base.manifest, schema=4, catalog_sha256="a" * 64), {})
+
+
+def selected(report, section):
+    return [report["findings"][priority - 1] for priority in report[section]]
+
+
+class CoachFiveTests(unittest.TestCase):
+    def setUp(self):
+        self.facts: dict[str, Any] = dict(
+            players=[dict(player=i, civ="Aland", team=i) for i in (1, 2)],
+            me=1, duel_confirmed=True, complete=True, duration_s=1000,
+            ages={1: {FEUDAL: dict(click_s=490, arrival_s=600)},
+                  2: {FEUDAL: dict(click_s=600, arrival_s=700)}},
+            orders=[], catalog=synthetic_catalog(), catalog_state="ok",
+        )
+
+    def findings(self, rule, **changes):
+        return entries(review(dict(self.facts, **changes)), "finding." + rule)
+
+    def test_short_feudal_win_has_strengths_and_no_forced_improvement(self):
+        self.facts.update(winner=1, duration_s=665, orders=[unit(ARCHER, 635, 3)],
+                          ages={1: {FEUDAL: dict(arrival_s=600)}},
+                          idle_tc={1: {DARK: idle_row(0), FEUDAL: idle_row(10)}})
+        report = review(self.facts)
+        hit, = selected(report, "strengths")
+        self.assertEqual(hit["id"], "finding.villager_production_steady")
+        self.assertEqual(entries(report, "finding.age_followthrough"), [])
+        for block in ("improvements", "strategic", "practice"):
+            self.assertEqual(report[block], [])
+        self.assertEqual(review(dict(self.facts, winner=2)), report)
+
+    def test_victory_with_timely_upgrade_and_no_pending_upgrades(self):
+        self.facts.update(winner=1, duration_s=1050,
+                          orders=[unit(ARCHER, 620, 8), order("tech", FLETCHING, 675000)])
+        report = review(self.facts)
+        self.assertEqual({item["id"] for item in selected(report, "strengths")},
+                         {"finding.age_window", "finding.line_upgrade_on_time"})
+        self.assertEqual(entries(report, "finding.line_upgrade_not_ordered"), [])
+        self.assertEqual(report["improvements"], [])
+
+    def test_followthrough_slow_absent_intermediate_and_unclassified(self):
+        check = "age_followthrough"
+        self.facts["orders"] = [unit(ARCHER, 720), unit(SKIRM, 719, player=2)]
+        slow, = self.findings(check)
+        self.assertEqual((slow["verdict"], slow["params"]["delay_s"], slow["params"]["rival_delay_s"]),
+                         ("improvement", 120, 19))
+        self.assertEqual(self.findings(check, orders=[unit(ARCHER, 719)]), [])
+        self.assertEqual(self.findings(check, orders=[unit(999999, 610), unit(ARCHER, 630)]), [])
+        self.assertEqual(self.findings(check, orders=[unit(ARCHER, 645), unit(999999, 650)]), [])
+        absent, = self.findings(check, orders=[unit(VILLAGER, 635)], duration_s=720)
+        self.assertEqual((absent["verdict"], absent["params"]["delay_s"], absent["params"]["elapsed_s"]),
+                         ("improvement", None, 120))
+        self.assertEqual(self.findings(check, orders=[], duration_s=719), [])
+        self.assertEqual(self.findings(check, complete=False), [])
+        self.assertEqual(self.findings(check, orders=None), [])
+
+    def test_followthrough_castle_counts_tc_and_excludes_house_and_advances(self):
+        self.facts["ages"][1][CASTLE] = dict(arrival_s=800)
+        catalog = self.facts["catalog"]
+        add_catalog_row(catalog, "building", 5100, "House", DARK)
+        add_catalog_row(catalog, "building", 5101, "Town Center", DARK)
+        add_catalog_row(catalog, "tech", 6100, IMPERIAL, CASTLE)
+        self.facts["orders"] = [
+            order("building", 5100, 810000), order("tech", 6100, 815000),
+            unit(VILLAGER, 818, 5), order("building", 5101, 820000),
+        ]
+        castle, = [item for item in self.findings("age_followthrough") if item["params"]["age"] == CASTLE]
+        self.assertEqual((castle["params"]["first_name"], castle["params"]["delay_s"], castle["verdict"]),
+                         ("Town Center", 20, "strength"))
+
+    def test_age_window_military_expansion_empty_and_context(self):
+        self.facts["duration_s"] = 718
+        check = "age_window"
+        self.facts["orders"] = [unit(ARCHER, t, 2) for t in range(610, 660, 10)] + [unit(SKIRM, 700, 5)]
+        hit, = self.findings(check)
+        self.assertEqual((hit["verdict"], hit["theme"], hit["params"]["gap_s"]), ("strength", "timing", 100))
+        self.assertEqual(hit["params"]["orders"], [dict(t_s=t, name="Archer", amount=2) for t in range(610, 650, 10)])
+        rival, = self.findings(check, me=2)
+        self.assertEqual((rival["verdict"], rival["params"]["user_side"]), ("context", "later"))
+        add_catalog_row(self.facts["catalog"], "building", 5101, "Town Center", DARK)
+        expansion, = self.findings(check, orders=[order("building", 5101, 625000)])
+        self.assertEqual((expansion["verdict"], expansion["params"]["use"]), ("context", "expansion"))
+        # Una ventana de Feudal sin militar no se señala; la misma en Castle, sí.
+        self.assertEqual(self.findings(check, orders=[unit(SKIRM, 700, 5), unit(VILLAGER, 621, 5)]), [])
+        castle_ages = {player: dict(rows, **{CASTLE: dict(arrival_s=seconds)})
+                       for (player, rows), seconds in zip(self.facts["ages"].items(), (800, 900))}
+        idle, = [item for item in self.findings(check, orders=[], ages=castle_ages, duration_s=1000)
+                 if item["params"]["age"] == CASTLE]
+        self.assertEqual((idle["verdict"], idle["params"]["use"]), ("improvement", "none"))
+        tech, = self.findings(check, orders=[order("tech", FLETCHING, 650000)])
+        self.assertEqual((tech["verdict"], tech["params"]["orders"][0]["name"]), ("strength", "Fletching"))
+        self.assertEqual(self.findings(check, orders=[unit(99999, 630)]), [])
+        self.assertEqual(self.findings(check, duel_confirmed=False), [])
+        self.facts["ages"][2][FEUDAL]["arrival_s"] = 689
+        self.assertEqual(self.findings(check, orders=[]), [])
+        self.facts["ages"][2][FEUDAL]["arrival_s"] = 659
+        self.assertEqual(self.findings(check), [])
+
+    def test_age_window_displaces_same_age_click_when_timing_is_selected(self):
+        self.facts["strategy"] = synthetic_facts()["strategy"]
+        self.facts["orders"] = [unit(ARCHER, 650, 5), unit(ARCHER, 702, 4, player=2)]
+        report = review(self.facts)
+        hits = entries(report, "finding.age_click_gap")
+        self.assertEqual(hits[0]["verdict"], "strength")
+        self.assertEqual([item["id"] for item in selected(report, "strengths")], ["finding.age_window"])
+
+    def test_click_verdict_counts_requested_villagers_before_each_click(self):
+        self.facts["strategy"] = synthetic_facts()["strategy"]
+        self.facts["orders"] = [unit(VILLAGER, 450, 4), unit(VILLAGER, 490, 9), unit(VILLAGER, 580, 4, player=2)]
+        earlier, = self.findings("age_click_gap")
+        self.assertEqual((earlier["verdict"], earlier["params"]["villagers_at_click"]), ("strength", [4, 4]))
+        later, = self.findings("age_click_gap", me=2)
+        self.assertEqual(later["verdict"], "improvement")
+        self.facts["orders"].append(unit(VILLAGER, 500, 1, player=2))
+        neutral, = self.findings("age_click_gap")
+        self.assertEqual((neutral["verdict"], neutral["params"]["villagers_at_click"]), ("context", [4, 5]))
+        unknown, = self.findings("age_click_gap", orders=None)
+        self.assertEqual((unknown["verdict"], unknown["params"]["villagers_at_click"]), ("context", [None, None]))
+
+    def test_upgrades_next_step_then_exact_catalog_names_and_cap(self):
+        self.facts["ages"][1][CASTLE] = dict(arrival_s=800)
+        self.facts.update(duration_s=1100, orders=[unit(ARCHER, 825, 9)])
+        catalog = self.facts["catalog"]
+        add_catalog_row(catalog, "unit", 5002, "Copper Crossbow", CASTLE, status="requires_research",
+                        requires=dict(kind="unit", id=ARCHER), upgrade_step=True)
+        add_catalog_row(catalog, "tech", 6001, "Copper Crossbow Drill", CASTLE, requires=dict(kind="unit", id=ARCHER))
+        add_catalog_row(catalog, "tech", 6002, "Bodkin Arrow", CASTLE)
+        add_catalog_row(catalog, "tech", 6003, "Ballistics", CASTLE)
+        catalog.data["upgrade_techs"]["5002"] = {"id": 6001}
+        miss, = self.findings("line_upgrade_not_ordered")
+        self.assertEqual([item["tech_name"] for item in miss["params"]["missing"]],
+                         ["Copper Crossbow Drill", "Fletching", "Bodkin Arrow"])
+        self.facts["orders"].extend([order("tech", 6001, 890000), order("tech", FLETCHING, 720000)])
+        miss, = self.findings("line_upgrade_not_ordered")
+        self.assertEqual([item["tech_id"] for item in miss["params"]["missing"]], [6002, 6003])
+        timed, = self.findings("line_upgrade_on_time")
+        self.assertEqual(timed["params"], dict(line="archer", line_units=9, tech_id=6001,
+                                              tech_name="Copper Crossbow Drill", age=CASTLE,
+                                              ordered_s=890, after_arrival_s=90))
+        self.assertEqual(self.findings("line_upgrade_on_time", orders=[unit(ARCHER, 825, 9),
+                                                                     order("tech", 6001, 891000)]), [])
+        self.assertEqual(self.findings("line_upgrade_on_time", orders=[unit(ARCHER, 825, 5),
+                                                                     order("tech", 6001, 890000)]), [])
+        repeated, = self.findings("line_upgrade_on_time", orders=[
+            unit(ARCHER, 825, 9), order("tech", 6001, 799000), order("tech", 6001, 890000),
+        ])
+        self.assertEqual(repeated["params"]["ordered_s"], 890)
+        self.assertEqual(self.findings("line_upgrade_not_ordered", me=2), [])
+
+    def test_counter_option_uses_quantity_availability_age_research_and_ci(self):
+        self.facts["catalog"] = extended_catalog("• Skirmishers +17% HP in Feudal Age")
+        self.facts["orders"] = [unit(ARCHER, 750, 6, player=2), unit(VILLAGER, 760, 6),
+                                order("tech", FLETCHING, 640000)]
+        check = "counter_option"
+        item, = self.findings(check)
+        self.assertEqual((item["type"], item["theme"], item["verdict"]), ("hypothesis", "matchup", "improvement"))
+        self.assertEqual(item["params"]["opposing_units"], 6)
+        options = {row["unit_id"]: row for row in item["params"]["options"]}
+        self.assertEqual(options[SKIRM], dict(unit_id=SKIRM, unit_name="Skirmisher", age=FEUDAL,
+                                             required_tech_name=None, civ_effects=[
+                                                 dict(kind="hp", damage=None, value=17, target_text="Skirmishers")]))
+        self.assertNotIn(KNIGHT, options)
+        report = review(self.facts)
+        practice = next(item for item in selected(report, "practice") if item["params"]["habit"] == "prepare_counter")
+        self.assertEqual(practice["params"]["options"], item["params"]["options"])
+        self.assertEqual(self.findings(check, orders=[unit(ARCHER, 750, 5, player=2)]), [])
+        # Espejo: el usuario hace la misma línea que el rival.
+        self.assertEqual(self.findings(check, orders=[*self.facts["orders"], unit(ARCHER, 770, 4)]), [])
+        self.assertEqual(self.findings(check, me=None), [])
+        self.assertEqual(self.findings(check, orders=[*self.facts["orders"], unit(SKIRM, 950)]), [])
+        self.facts["ages"][2][CASTLE] = dict(arrival_s=800)
+        self.facts["orders"].append(unit(ARCHER, 850, 6, player=2))
+        self.assertEqual(len(self.findings(check)), 1)
+        self.facts["orders"].pop()
+        self.facts["orders"].append(unit(SKIRM, 950))
+        self.assertEqual(self.findings(check), [])
+        self.facts["orders"].pop()
+        self.facts["orders"].append(unit(KNIGHT, 850, 6, player=2))
+        self.assertEqual([item["params"]["opposing_line"] for item in self.findings(check)], ["archer"])
+        self.facts["ages"][1][CASTLE] = dict(arrival_s=800)
+        options = [item["params"]["options"] for item in self.findings(check)
+                   if item["params"]["opposing_line"] == "knight"]
+        self.assertEqual(options, [[dict(unit_id=PIKE, unit_name="Pikeman", age=CASTLE,
+                                         required_tech_name="Pikeman", civ_effects=[])]])
+        data: dict[str, Any] = self.facts["catalog"].data
+        data["rules"]["Aland"]["tech"][str(PIKEMAN)]["status"] = "not_available"
+        self.assertFalse(any(item["params"]["opposing_line"] == "knight" for item in self.findings(check)))
+
+    def test_early_military_gap_ignores_economy_and_support_and_respects_fc(self):
+        add_catalog_row(self.facts["catalog"], "unit", 5051, "Missionary", CASTLE)
+        self.facts["orders"] = [unit(VILLAGER, 400, 3), unit(5051, 610),
+                                unit(ARCHER, 800), unit(SKIRM, 710, player=2)]
+        first, = self.findings("early_military_gap")
+        self.assertEqual(first["params"], dict(first_s=[800, 710], first_name=["Archer", "Skirmisher"],
+                                               gap_s=90, user_side="later"))
+        self.assertEqual(first["verdict"], "improvement")
+        self.assertEqual(self.findings("early_military_gap", orders=[unit(ARCHER, 799), unit(SKIRM, 710, player=2)]), [])
+        self.assertEqual(self.findings("early_military_gap", orders=[unit(99999, 740), *self.facts["orders"]]), [])
+        self.assertEqual(self.findings("early_military_gap", duel_confirmed=False), [])
+        strategy = synthetic_facts()["strategy"]
+        strategy["participants"][0]["opening"].update(status="classified", labels=[dict(id="opening.drush_fc")])
+        fc, = self.findings("early_military_gap", strategy=strategy)
+        self.assertEqual(fc["verdict"], "context")
+        self.facts["ages"][1][CASTLE] = dict(click_s=900, arrival_s=None)
+        later_game, = self.findings("early_military_gap")
+        self.assertEqual(later_game["verdict"], "context")
+
+    def test_steady_tc_needs_both_comparable_ages_and_keeps_unknown_opponent(self):
+        self.facts["idle_tc"] = {1: {DARK: idle_row(0), FEUDAL: idle_row(30)}, 2: {DARK: idle_row(1)}}
+        steady, = self.findings("villager_production_steady")
+        self.assertEqual(steady["params"], dict(ages=[DARK, FEUDAL], idle_tc_s={DARK: 0, FEUDAL: 30},
+                                               opponent_idle_tc_s=None))
+        self.facts["idle_tc"][2][FEUDAL] = idle_row(8)
+        steady, = self.findings("villager_production_steady")
+        self.assertEqual(steady["params"]["opponent_idle_tc_s"], {DARK: 1, FEUDAL: 8})
+        self.facts["idle_tc"][1][FEUDAL] = idle_row(30.1)
+        self.assertEqual(self.findings("villager_production_steady"), [])
+        self.facts["idle_tc"][1][FEUDAL] = idle_row(1, comparable=False)
+        self.assertEqual(self.findings("villager_production_steady"), [])
+        self.assertEqual(self.findings("villager_production_steady", me=None), [])
+
+    def test_civ_edges_rank_ordered_amounts_exclude_versus_and_bound_ages(self):
+        self.facts["catalog"] = extended_catalog(
+            "• Archers +3 attack in Castle Age<br>• Archers +5% HP in Feudal Age<br>"
+            "• Skirmishers +8 range in Feudal Age<br>• Archers +2 pierce armor<br>"
+            "• Archers +9 attack vs. Copper Patrol<br>• Archers train +12% faster<br>"
+            "• Rewrites the wind<br>")
+        self.facts["orders"] = [unit(ARCHER, 590, 3), unit(ARCHER, 630, 8), unit(SKIRM, 645, 6),
+                                unit(ARCHER, 750, 4, player=2), unit(SKIRM, 770, 2, player=2)]
+        report = review(self.facts)
+        edges = entries(report, "finding.civ_edge")
+        own = [item["params"] for item in edges if item["players"] == [1]]
+        rival = [item["params"] for item in edges if item["players"] == [2]]
+        self.assertEqual({(item["kind"], item["units"]) for item in own}, {("armor", 11), ("hp", 8)})
+        self.assertEqual({(item["kind"], item["units"]) for item in rival}, {("armor", 4), ("hp", 4)})
+        self.assertTrue(all(item["evidence"] == "estimated" and item["verdict"] == "context" for item in edges))
+        self.assertIn("civ_effects_partial", report["limits"])
+        self.assertIn("civ_effects_described_only", report["limits"])
+        self.assertNotIn("civ_specific_rules_not_modelled", report["limits"])
+        self.assertEqual(self.findings("civ_edge", catalog=synthetic_catalog()), [])
+        self.assertIn("civ_specific_rules_not_modelled", review(dict(self.facts, catalog=synthetic_catalog()))["limits"])
+
+    def test_unused_civ_effect_requires_accessible_units_and_other_military_orders(self):
+        self.facts["catalog"] = extended_catalog(
+            "• Skirmishers +7 attack in Feudal Age<br>• Knights +10 range in Castle Age")
+        self.facts["orders"] = [unit(ARCHER, 620, 6)]
+        item, = self.findings("civ_edge_unused")
+        self.assertEqual((item["verdict"], item["params"]["unit_names"], item["params"]["other_units"]),
+                         ("context", ["Skirmisher"], 6))
+        self.assertEqual(self.findings("civ_edge_unused", orders=[unit(ARCHER, 620, 5)]), [])
+        self.assertEqual(self.findings("civ_edge_unused", orders=[unit(VILLAGER, 620, 12)]), [])
+        self.assertEqual(self.findings("civ_edge_unused", orders=[*self.facts["orders"], unit(SKIRM, 810)]), [])
+        self.assertEqual(self.findings("civ_edge_unused", me=None), [])
+        data: dict[str, Any] = self.facts["catalog"].data
+        data["rules"]["Aland"]["unit"][str(SKIRM)]["status"] = "not_available"
+        self.assertEqual(self.findings("civ_edge_unused"), [])
+
+    def test_denied_uses_explicit_tree_status_and_resolves_name_per_player(self):
+        self.facts["orders"] = [unit(ARCHER, 620, 6), unit(ARCHER, 720, 6, player=2)]
+        rules = self.facts["catalog"].data["rules"]["Aland"]["tech"]
+        self.assertEqual(self.findings("upgrade_denied"), [])
+        rules[str(FLETCHING)]["status"] = "not_available"
+        hits = self.findings("upgrade_denied")
+        self.assertEqual([item["params"]["player"] for item in hits], [1, 2])
+        self.assertTrue(all(item["verdict"] == "context" and item["params"]["tech_names"] == ["Fletching"] for item in hits))
+        self.assertEqual(self.findings("line_upgrade_not_ordered"), [])
+        rules[str(FLETCHING)]["status"] = None
+        self.assertEqual(self.findings("upgrade_denied"), [])
 
 
 class ReviewTests(unittest.TestCase):
@@ -179,7 +461,8 @@ class ReviewTests(unittest.TestCase):
                 gaps = entries(report, gap_id)
                 self.assertEqual({gap["params"]["age"] for gap in gaps}, {FEUDAL, CASTLE})
                 self.assertTrue(all(gap["params"]["user_side"] == side for gap in gaps))
-                related = [item for item in report["findings"] if item["params"].get("finding_id") == gap_id]
+                related = [item for item in entries(report, "recommendation.review_window")
+                           if item["params"]["finding_id"] == gap_id]
                 if side == "later":
                     self.assertEqual(len(related), 2)
                     for item, gap in zip(related, gaps):
@@ -229,7 +512,9 @@ class ReviewTests(unittest.TestCase):
         item, = entries(review(self.facts), id_)
         self.assertEqual((item["type"], item["evidence"]), ("fact", "observed"))
         self.assertIs(item["params"]["confirmed_error"], False)
-        self.assertEqual(item["params"]["tech_id"], BLOODLINES)
+        self.assertEqual(item["verdict"], "improvement")
+        self.assertEqual(item["params"]["missing"],
+                         [dict(tech_id=BLOODLINES, tech_name="Bloodlines", unlock_age=FEUDAL)])
         self.assertEqual(item["params"]["line_units"], 8)
         self.check(id_, 0, line_units_min=9)
         self.check(id_, 0, line_upgrade_age_min_s=471)
@@ -270,7 +555,7 @@ class ReviewTests(unittest.TestCase):
         id_ = "finding.line_upgrade_not_ordered"
         self.facts["orders"] = [row for row in self.facts["orders"] if row["id"] != FLETCHING]
         item = next(item for item in entries(review(self.facts), id_) if item["params"]["line"] == "archer")
-        self.assertEqual((item["params"]["age"], item["params"]["tech_id"]), (FEUDAL, FLETCHING))
+        self.assertEqual((item["params"]["age"], item["params"]["missing"][0]["tech_id"]), (FEUDAL, FLETCHING))
         rules = self.facts["catalog"].data["rules"]["Aland"]["tech"]
         rules[str(FLETCHING)]["requires"] = dict(kind="tech", id=BLOODLINES)
         self.check(id_, 1)
@@ -284,6 +569,9 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(item["params"]["counter"], "skirmisher")
         self.assertEqual(item["params"]["ages"], [FEUDAL])
         self.assertEqual(item["params"]["rule_status"], "hypothesis")
+        self.assertEqual(item["verdict"], "strength")
+        rival, = entries(review(dict(self.facts, me=2)), id_)
+        self.assertEqual(rival["verdict"], "context")
         self.assertFalse(any(finding["params"].get("finding_id") == id_ for finding in report["findings"]))
         self.facts["orders"].append(unit(KNIGHT, 820, 4, player=2))
         self.check(id_, 0)
@@ -306,7 +594,9 @@ class ReviewTests(unittest.TestCase):
         item, = entries(review(self.facts), id_)
         self.assertEqual(item["params"]["ages"], [FEUDAL, CASTLE])
         self.assertEqual((item["params"]["age"], item["t_s"]), (FEUDAL, 800))
-        self.assertEqual(item["params"]["options"], [dict(unit_id=SKIRM, required_tech_id=None)])
+        self.assertEqual(item["params"]["options"], [
+            dict(unit_id=SKIRM, unit_name="Skirmisher", required_tech_id=None, required_tech_name=None),
+        ])
 
         for rival, response in ((ARCHER, KNIGHT), (KNIGHT, SPEAR)):
             with self.subTest(rival=rival, response=response):
@@ -321,14 +611,18 @@ class ReviewTests(unittest.TestCase):
         with patch.dict(COUNTERS, {"scout": matchup}):
             item, = entries(review(self.facts), "finding.counter_check")
         self.assertEqual(item["params"]["ages"], [FEUDAL, CASTLE])
-        self.assertEqual(item["params"]["options"], [dict(unit_id=SPEAR, required_tech_id=None),
-                                                    dict(unit_id=PIKE, required_tech_id=PIKEMAN)])
+        self.assertEqual(item["params"]["options"], [
+            dict(unit_id=SPEAR, unit_name="Spearman", required_tech_id=None, required_tech_name=None),
+            dict(unit_id=PIKE, unit_name="Pikeman", required_tech_id=PIKEMAN, required_tech_name="Pikeman"),
+        ])
 
     def test_base_button_counter_reports_required_tech_and_checks_unlock_at_order(self):
         self.facts["orders"] = [unit(KNIGHT, 1350, 9, player=2), unit(SPEAR, 1390, 5)]
         id_ = "finding.counter_check"
         item, = entries(review(self.facts), id_)
-        self.assertEqual(item["params"]["options"], [dict(unit_id=PIKE, required_tech_id=PIKEMAN)])
+        self.assertEqual(item["params"]["options"], [
+            dict(unit_id=PIKE, unit_name="Pikeman", required_tech_id=PIKEMAN, required_tech_name="Pikeman"),
+        ])
         self.assertEqual(item["params"]["ordered_root_id"], SPEAR)
         self.facts["ages"][1][CASTLE]["arrival_s"] = 1410
         self.check(id_, 0)
@@ -340,6 +634,7 @@ class ReviewTests(unittest.TestCase):
         id_ = "finding.villager_production_gap"
         item, = entries(review(self.facts), id_)
         self.assertEqual(item["evidence"], "estimated")
+        self.assertEqual(item["verdict"], "improvement")
         self.assertEqual(item["params"]["gap_s"], 90)
         self.facts["idle_tc"][1][FEUDAL]["idle_s"] = 65
         self.check(id_, 1)
@@ -397,9 +692,10 @@ class ReviewTests(unittest.TestCase):
         imperial = next(item for item in entries(report, "finding.age_click_gap")
                         if item["params"]["age"] == "Imperial Age")
         self.assertEqual(imperial["type"], "fact")
-        self.assertNotIn(imperial["priority"], report["headline"])
-        self.assertFalse(any(item["type"] == "recommendation" and item["params"].get("age") == "Imperial Age"
-                             for item in report["findings"]))
+        for block in ("strengths", "improvements", "strategic"):
+            self.assertNotIn(imperial["priority"], report[block])
+        self.assertFalse(any(item["params"].get("finding_id") == "finding.age_click_gap"
+                             and item["params"].get("age") == "Imperial Age" for item in report["findings"]))
         idle, = entries(report, "finding.villager_production_gap")
         self.assertEqual(idle["params"]["age"], FEUDAL)
         self.assertFalse(any(item["params"]["finding_id"] == idle["id"]
@@ -422,7 +718,7 @@ class ReviewTests(unittest.TestCase):
         self.facts["ages"][1][CASTLE]["arrival_s"] = 1200
         report = review(self.facts)
         self.assertEqual({entry["params"]["finding_id"] for entry in entries(report, id_)},
-                         {"finding.feudal_military_investment_gap", "finding.villager_production_gap"})
+                         {"finding.feudal_military_investment_gap", "finding.villager_production_gap", "finding.age_window"})
         for item in entries(report, id_):
             self.assertLess(item["params"]["t_start"], item["params"]["t_end"])
             self.assertTrue(entries(report, item["params"]["finding_id"]))
@@ -441,14 +737,14 @@ class ReviewTests(unittest.TestCase):
         id_ = "recommendation.practice_habit"
         report = review(self.facts)
         self.assertEqual({item["params"]["habit"] for item in entries(report, id_)},
-                         {"keep_tc_queue", "match_upgrade_with_line"})
+                         {"keep_tc_queue", "match_upgrade_with_line", "queue_age_action"})
         for item in report["findings"]:
             if item["type"] == "recommendation":
                 self.assertTrue(entries(report, item["params"]["finding_id"]))
                 self.assertFalse(any("target" in key for key in item["params"]))
                 self.assertNotIn("reference", item["params"])
         self.facts["idle_tc"][1][FEUDAL]["idle_s"] = 64
-        self.check(id_, 1)
+        self.check(id_, 2)
         self.facts["me"] = None
         self.check(id_, 0)
         self.facts.update(me=1, idle_tc=None, orders=None)
@@ -459,8 +755,8 @@ class ReviewTests(unittest.TestCase):
         self.facts["players"] += [dict(player=3, civ="Aland", team=1), dict(player=4, civ="Aland", team=2)]
         recalculated(self.facts)
         report = review(self.facts)
-        self.assertEqual(report["headline"], [])
-        self.assertEqual(report["practice"], [])
+        for block in ("strengths", "improvements", "strategic", "practice"):
+            self.assertEqual(report[block], [])
         self.assertFalse(any(item["type"] == "recommendation" for item in report["findings"]))
         self.assertEqual(len(report["strategy"]), 4)
         for item in report["findings"]:
@@ -474,22 +770,25 @@ class ReviewTests(unittest.TestCase):
         report = review(self.facts)
         ranked = report["findings"]
         self.assertEqual([item["priority"] for item in ranked], list(range(1, len(ranked) + 1)))
-        self.assertEqual(len(report["headline"]), 3)
-        self.assertEqual(len(report["practice"]), 2)
         by_priority = {item["priority"]: item for item in ranked}
-        for selection in (report["headline"], report["practice"]):
+        for block, verdict, limit in (("strengths", "strength", 2), ("improvements", "improvement", 3),
+                                      ("strategic", "context", 4), ("practice", "context", 2)):
+            selection = report[block]
+            self.assertLessEqual(len(selection), limit)
             self.assertEqual(selection, sorted(set(selection)))
             self.assertTrue(all(type(value) is int and value in by_priority for value in selection))
-        headline = [by_priority[priority] for priority in report["headline"]]
-        self.assertEqual([item["id"] for item in headline],
-                         ["finding.age_click_gap", "finding.age_click_gap", "finding.line_upgrade_not_ordered"])
+            self.assertTrue(all(by_priority[value]["verdict"] == verdict for value in selection))
+        self.assertEqual({by_priority[value]["theme"] for value in report["strengths"]}, {"timing", "matchup"})
+        self.assertEqual({by_priority[value]["theme"] for value in report["improvements"]},
+                         {"timing", "upgrades", "economy"})
+        click = next(item for item in entries(report, "finding.age_click_gap") if item["params"]["age"] == FEUDAL)
+        window, = entries(report, "finding.age_window")
+        self.assertEqual(click["verdict"], window["verdict"])
+        self.assertNotIn(click["priority"], report["strengths"])
         practice = [by_priority[priority] for priority in report["practice"]]
         self.assertEqual([item["id"] for item in practice], ["recommendation.practice_habit"] * 2)
         self.assertEqual([item["params"]["habit"] for item in practice],
-                         ["match_upgrade_with_line", "keep_tc_queue"])
-        self.assertEqual([item["id"] for item in ranked[:2]],
-                         ["finding.age_click_gap", "finding.age_click_gap"])
-        self.assertEqual(ranked[0]["params"]["age"], CASTLE)
+                         ["queue_age_action", "match_upgrade_with_line"])
         own_hypothesis = next(item for item in ranked if item["id"] == "finding.strategy_read"
                               and item["players"] == [1])
         own_fact = next(item for item in ranked if item["id"] == "finding.line_upgrade_not_ordered"
@@ -497,35 +796,44 @@ class ReviewTests(unittest.TestCase):
         self.assertLess(own_fact["priority"], own_hypothesis["priority"])
         self.facts["me"] = None
         neutral = review(self.facts)
-        self.assertEqual(len(neutral["headline"]), 3)
-        self.assertEqual(neutral["practice"], [])
+        self.assertEqual(len(neutral["strategic"]), 3)
+        for block in ("strengths", "improvements", "practice"):
+            self.assertEqual(neutral[block], [])
         self.assertEqual(entries(neutral, "finding.age_timing")[0]["t_s"], 490)
 
         self.facts["me"] = 1
         self.facts["orders"].append(unit(KNIGHT, 1480, 8, player=2))
         self.facts["ages"][2][CASTLE]["click_s"] = 1130
         report = review(self.facts)
-        own_read = next(item for item in entries(report, "finding.strategy_read") if item["players"] == [1])
-        opponent_fact = next(item for item in entries(report, "finding.line_upgrade_not_ordered")
-                             if item["players"] == [2])
-        self.assertLess(own_read["priority"], opponent_fact["priority"])
+        self.assertFalse(any(item["players"] == [2] for item in entries(report, "finding.line_upgrade_not_ordered")))
         self.assertEqual(entries(report, "finding.age_click_gap")[0]["params"]["age"], FEUDAL)
         self.assertFalse(any(item["params"].get("finding_players") == [2] for item in report["findings"]))
 
-    def test_practice_selects_first_recommendation_per_source_finding_id(self):
+    def test_practice_uses_distinct_habits_from_selected_improvements(self):
         self.facts["ages"][2][CASTLE]["arrival_s"] = 1260
         report = review(dict(self.facts, me=2))
-        windows = entries(report, "recommendation.review_window")
-        self.assertEqual([item["params"]["finding_id"] for item in windows],
-                         ["finding.age_click_gap", "finding.age_click_gap", "finding.feudal_military_investment_gap"])
-        self.assertEqual(report["practice"], [windows[0]["priority"], windows[2]["priority"]])
+        selected = [report["findings"][priority - 1] for priority in report["practice"]]
+        improvements = {report["findings"][priority - 1]["id"] for priority in report["improvements"]}
+        self.assertEqual(len({item["params"]["habit"] for item in selected}), 2)
+        self.assertTrue(all(item["id"] == "recommendation.practice_habit" and
+                            item["params"]["finding_id"] in improvements for item in selected))
+
+    def test_practice_prefers_a_second_theme_to_a_second_timing_habit(self):
+        self.facts["ages"][1][FEUDAL]["click_s"] = 590
+        self.facts["ages"][2][FEUDAL]["click_s"] = 500
+        self.facts["orders"].append(order("tech", BLOODLINES, 1500000))
+        report = review(self.facts)
+        improvements = selected(report, "improvements")
+        self.assertEqual([item["theme"] for item in improvements], ["timing", "timing", "economy"])
+        self.assertEqual([item["params"]["habit"] for item in selected(report, "practice")],
+                         ["plan_age_click", "keep_tc_queue"])
 
     def test_determinism_versions_thresholds_and_no_mutations(self):
         initial = deepcopy(self.facts)
         expected = review(self.facts)
         self.assertEqual(expected["review_algorithm_version"], REVIEW_ALGORITHM_VERSION)
         self.assertEqual(expected["review_rules_version"], REVIEW_RULES_VERSION)
-        self.assertEqual((REVIEW_ALGORITHM_VERSION, REVIEW_RULES_VERSION), (4, 4))
+        self.assertEqual((REVIEW_ALGORITHM_VERSION, REVIEW_RULES_VERSION), (5, 5))
         self.assertEqual(expected["thresholds"], DEFAULT_THRESHOLDS)
         self.assertEqual(self.facts["catalog"].data, initial["catalog"].data)
         self.assertEqual({k: v for k, v in self.facts.items() if k != "catalog"},
@@ -562,7 +870,7 @@ class ReviewTests(unittest.TestCase):
                     check(nested)
 
         check(report)
-        self.assertEqual({finding["id"] for finding in report["findings"]}, RULES.keys())
+        self.assertTrue({finding["id"] for finding in report["findings"]} <= RULES.keys())
 
     def test_state_tracks_absent_inputs_and_empty_age_metrics(self):
         self.assertEqual(review(self.facts)["state"], "ready")
@@ -571,7 +879,10 @@ class ReviewTests(unittest.TestCase):
                 self.assertEqual(review(dict(self.facts, **{key: None}))["state"], "limited")
         self.assertEqual(review(dict(self.facts, catalog_state="bad_schema"))["state"], "limited")
         self.facts.update(orders=[], ages={1: {FEUDAL: dict(click_s=None, arrival_s=None)}})
-        self.assertEqual(review(self.facts)["state"], "insufficient")
+        report = review(self.facts)
+        self.assertEqual(report["state"], "insufficient")
+        for block in ("strengths", "improvements", "strategic", "practice"):
+            self.assertEqual(report[block], [])
         self.assertEqual(review({})["state"], "insufficient")
 
     def test_engine_imports_stay_outside_presentation_layers(self):

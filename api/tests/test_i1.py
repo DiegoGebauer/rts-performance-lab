@@ -185,7 +185,7 @@ class InvestmentAPITests(unittest.TestCase):
             path = save_investment_fixture(self.app.state.repo, PROGRESSION_CASE)
             payload = client.get(path).raise_for_status().json()
             report = payload["progression"]
-            self.assertEqual(payload["contract_version"], "6")
+            self.assertEqual(payload["contract_version"], "7")
             self.assertEqual((report["status"], report["algorithm_version"]), ("ready", 2))
             militia, = report["participants"][0]["lines"]
             self.assertEqual(militia["units_ordered"], 5)
@@ -285,7 +285,7 @@ class InvestmentAPITests(unittest.TestCase):
                     break
                 time.sleep(.025)
             self.assertEqual((job["status"], job["match_id"]), ("done", match_id))
-            self.assertEqual(client.get(path).raise_for_status().json()["contract_version"], "6")
+            self.assertEqual(client.get(path).raise_for_status().json()["contract_version"], "7")
             with repo.connect() as db:
                 stored = dict(db.execute("SELECT signature, result_json FROM matches WHERE match_id = ?", (match_id,)))
         self.assertEqual(set(stored), {old_signature, signature()})
