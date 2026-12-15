@@ -65,6 +65,12 @@ export function matchPath(id: string) {
 
 export type Profile = components["schemas"]["Profile"];
 export type BuildPage = components["schemas"]["BuildPage"];
+export type HistoryPage = components["schemas"]["HistoryPage"];
+
+export function getHistory(offset: number, signal: AbortSignal) {
+  const params = new URLSearchParams({ offset: String(offset), limit: "50" });
+  return request<HistoryPage>(`/api/history?${params}`, { signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]) });
+}
 
 function json(body: object) {
   return { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),

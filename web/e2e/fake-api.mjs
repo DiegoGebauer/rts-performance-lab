@@ -27,6 +27,21 @@ async function readJson(request) {
 
 const jobs = new Map();
 const completedHashes = new Map();
+let historyMode = "data";
+
+const historyMetric = (value, evidence = "observed", unit = null) => ({ value, evidence, unit, note: null });
+function historyResponse(offset, limit) {
+  if (historyMode === "empty") return { games: [], limit, offset, total: 0, wins: 0, losses: 0, unknown: 0 };
+  const games = [{ played_at: "2026-12-13T20:00:00", played_at_source: "file_name", result: "win", result_evidence: "reconstructed",
+    map: historyMetric("Arabia"), mode: historyMetric("ranked_1v1", "reconstructed"), my_civ: historyMetric("Britons"),
+    opponent_civs: [historyMetric("Franks")], rating: historyMetric(1200), duration_s: historyMetric(1200, "observed", "s"),
+    build: historyMetric(188329), me: 1, files: [{ match_id: completeId, player: 1, imported_at: "2026-12-14T00:00:00Z", analysis: "current" }] },
+  { played_at: null, played_at_source: null, result: "unknown", result_evidence: "unknown", map: historyMetric(null, "unknown"),
+    mode: historyMetric(null, "unknown"), my_civ: historyMetric(null, "unknown"), opponent_civs: null, rating: historyMetric(null, "unknown"),
+    duration_s: historyMetric(null, "unknown"), build: historyMetric(null, "unknown"), me: null,
+    files: [{ match_id: ids.outdated, player: null, imported_at: "2026-12-14T00:00:00Z", analysis: historyMode === "outdated" ? "outdated" : "current" }] }];
+  return { games: games.slice(offset, offset + limit), limit, offset, total: games.length, wins: 1, losses: 0, unknown: 1 };
+}
 
 function send(response, status, data) {
   response.writeHead(status, { "Content-Type": "application/json", ...cors });
@@ -94,6 +109,13 @@ async function route(request, response) {
   if (method === "OPTIONS") {
     response.writeHead(204, cors);
     return response.end();
+  }
+  if (url.pathname === "/__test/history" && method === "PUT") {
+    historyMode = url.searchParams.get("mode") || "data";
+    return send(response, 200, { mode: historyMode });
+  }
+  if (method === "GET" && url.pathname === "/api/history") {
+    return send(response, 200, historyResponse(Number(url.searchParams.get("offset") || 0), Number(url.searchParams.get("limit") || 50)));
   }
   if (["POST", "PUT", "DELETE"].includes(method) && request.headers.origin !== origin) return error(response, 400, "bad_request");
   if (method === "POST" && url.pathname === "/api/uploads") return upload(request, response);

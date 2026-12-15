@@ -21,6 +21,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get History */
+        get: operations["get_history_api_history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/icons/status": {
         parameters: {
             query?: never;
@@ -453,6 +470,66 @@ export interface components {
              * @constant
              */
             status: "ok";
+        };
+        /** HistoryFile */
+        HistoryFile: {
+            /**
+             * Analysis
+             * @enum {string}
+             */
+            analysis: "current" | "outdated";
+            /** Imported At */
+            imported_at: string;
+            /** Match Id */
+            match_id: string;
+            /** Player */
+            player: number | null;
+        };
+        /** HistoryGame */
+        HistoryGame: {
+            build: components["schemas"]["Metric"];
+            duration_s: components["schemas"]["Metric"];
+            /** Files */
+            files: components["schemas"]["HistoryFile"][];
+            map: components["schemas"]["Metric"];
+            /** Me */
+            me: number | null;
+            mode: components["schemas"]["Metric"];
+            my_civ: components["schemas"]["Metric"];
+            /** Opponent Civs */
+            opponent_civs: components["schemas"]["Metric"][] | null;
+            /** Played At */
+            played_at: string | null;
+            /** Played At Source */
+            played_at_source: "file_name" | null;
+            rating: components["schemas"]["Metric"];
+            /**
+             * Result
+             * @enum {string}
+             */
+            result: "win" | "loss" | "unknown";
+            /**
+             * Result Evidence
+             * @enum {string}
+             */
+            result_evidence: "reconstructed" | "unknown";
+        };
+        /** HistoryPage */
+        HistoryPage: {
+            /** Games */
+            games: components["schemas"]["HistoryGame"][];
+            /** Limit */
+            limit: number;
+            /** Losses */
+            losses: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+            /** Unknown */
+            unknown: number;
+            /** Wins */
+            wins: number;
         };
         /** IconStatus */
         IconStatus: {
@@ -1871,6 +1948,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Health"];
+                };
+            };
+        };
+    };
+    get_history_api_history_get: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryPage"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };

@@ -5,7 +5,7 @@ export default function Home() {
     <div className="upload-page">
       <header className="page-heading">
         <h1>Analizar grabación</h1>
-        <p>Sube una grabación de una partida terminada para consultar sus edades, órdenes e Idle TC.</p>
+        <p>Sube una o varias grabaciones de partidas terminadas para consultar sus edades, órdenes e Idle TC.</p>
       </header>
       <Upload />
     </div>

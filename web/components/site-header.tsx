@@ -11,12 +11,14 @@ export function SiteHeader() {
   return <header className="site-header">
     <div className="site-header-inner">
       <Link href="/" className="brand">RTS Performance Lab</Link>
-      <nav aria-label={id ? en.siteLinks : "Navegaci?n principal"}>
+      <nav aria-label={id ? en.siteLinks : "Navegación principal"}>
         {id ? <>
           <Link href="/" lang="en">{en.upload}</Link>
+          <Link href="/historial">Historial</Link>
           <Link href={matchPath(id) + "/data"} lang="en">{en.data}</Link>
         </> : <>
-          <Link href="/">Subir grabaci?n</Link>
+          <Link href="/">Subir grabación</Link>
+          <Link href="/historial">Historial</Link>
           <Link href="/ajustes">Ajustes</Link>
           <EvidenceLegend />
         </>}
