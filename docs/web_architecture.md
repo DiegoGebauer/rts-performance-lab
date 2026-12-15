@@ -8,7 +8,7 @@
 | El historial se llena solo vigilando la carpeta de replays (E4) | **Contradice los principios** (proceso en el equipo del usuario, instalación). La entrada es **la carga manual** (varios archivos a la vez, arrastrar una carpeta) y, en el futuro, sincronización **autorizada** si Microsoft/World's Edge la concede |
 | Resultados en JSON locales + índice SQLite derivado | Persistencia detrás de una interfaz (repositorio); SQLite en localhost, PostgreSQL cuando haya perfiles |
 | Streamlit como producto | Streamlit queda como **laboratorio interno**; el producto es la web |
-| Se guardan nombres reales de jugadores en el resultado | **No se persisten nombres ni IDs de rivales** (privacidad por diseño, `official_sources_matrix.md` §6) |
+| Se guardan nombres reales de jugadores en el resultado | Se guardan en local los nombres visibles; **los identificadores ajenos, solo como HMAC** (ver §4.6) |
 
 La meta funcional "termino una partida y aparece sola" se **reformula** como: "subo la partida (o varias) y el análisis aparece en segundos". Si en el futuro hay un mecanismo oficial de autorización, la sincronización se enchufa al mismo canal de ingesta.
 
@@ -55,7 +55,7 @@ Un `.aoe2record` subido es una **entrada no confiable** de un tercero.
 3. **Completitud (E1):** `assess()` clasifica `complete | awaiting_end | end_unverified | unreadable`; solo `complete` se analiza por defecto, el resto se muestra con motivo.
 4. **Análisis en subproceso** con tiempo y memoria acotados (el parseo ya consumió la fila entera de un postgame desconocido; un archivo hostil o corrupto no debe bloquear la API).
 5. **Resultado y versiones (E2):** se guarda el resultado con la versión del motor, parser, esquema y catálogo.
-6. **Privacidad:** nombres e IDs de rivales no se persisten (alias); el archivo original no se retiene por defecto.
+6. **Privacidad (estado del código a 2026-12-15):** la base local guarda los nombres visibles de los participantes; de los identificadores ajenos, solo un HMAC con sal local; el texto del chat no se guarda (se usa para las llegadas de edad); el archivo subido se borra al terminar de procesarlo. **Pendiente antes de compartir el producto:** borrado por partida y revisar si los nombres de rivales deben persistirse.
 7. **Cola:** en W1 un hilo/proceso local con tabla `jobs` (estados `queued/running/done/failed`, reintentos acotados); más adelante el mismo contrato con un worker independiente y la propia base de datos como cola. Sin Redis ni Celery.
 
 ## 5. Contrato de la API (primer incremento)
@@ -89,7 +89,7 @@ Un `.aoe2record` subido es una **entrada no confiable** de un tercero.
 |---|---|---|
 | **Game Content Usage Rules**: promover un negocio comercial con Game Content exige permiso, "hasta ahora no se lo han dado a nadie" | Puede bloquear el cobro del producto | Beta privada **gratuita**; texto, arte y cifras propios; propuesta de contacto preparada y sin enviar (`research/proposal_world_edge.md`); consulta legal |
 | Catálogo (costes, tiempos, nombres) derivado de archivos del juego (aoe2techtree/aocref) | Mismo bloqueo | Catálogo propio de cifras validadas por partida de control; alternativa: solicitar permiso explícito |
-| Datos personales de rivales dentro de cada replay | Privacidad (RGPD y similares) | Alias, sin persistencia de nombres/IDs ajenos, sin retención del original por defecto, borrado a petición, sin perfiles públicos |
+| Datos personales de rivales dentro de cada replay | Privacidad (RGPD y similares) | Hecho: IDs ajenos como HMAC, original borrado tras procesar, sin perfiles públicos. Pendiente: borrado por partida y decidir sobre los nombres guardados en local |
 | **Builds distintos** (los usuarios subirán replays de cualquier parche) | Costes y métricas erróneos | Matriz de compatibilidad (E5): sin catálogo validado se suprime el cálculo de costes y se avisa. **Es el riesgo técnico más alto de la beta** |
 | Archivos hostiles o corruptos | Caída o abuso | Subproceso con límites, tamaño máximo, validación estricta |
 | Reglas de Microsoft sobre scraping de Stats | Responsabilidad | No se automatiza nada contra Stats; solo carga manual |

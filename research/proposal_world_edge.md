@@ -10,11 +10,11 @@ No encontré formulario de socios ni programa para desarrolladores. Opciones, de
 
 Hello,
 
-I'm an independent developer building a web service that helps Age of Empires II: DE players improve **after** their games. It analyzes recorded game files that the player uploads themselves and returns an analysis and training recommendations. It is a post-game tool only.
+I'm an independent developer building an application that helps Age of Empires II: DE players improve **after** their games. It analyzes recorded game files that the player uploads themselves and returns an analysis and training recommendations. It is a post-game tool only. Today it runs locally on the player's machine; I would like to offer it as a web service.
 
-**What it does not do.** It has no client to install. It does not read game memory, inject code, take screenshots or monitor the player's computer. It does not ask for Steam or Microsoft credentials, does not scrape ageofempires.com, and gives no live or in-match assistance. It uses no unofficial or reverse-engineered interfaces.
+**What it does not do.** It does not read game memory, inject code, take screenshots or monitor the game. It does not ask for Steam or Microsoft credentials, does not scrape ageofempires.com or call any game service, and gives no live or in-match assistance. It reads the recorded game file with an open-source community parser whose knowledge of the format comes from reverse engineering that format.
 
-**How it handles data.** It processes only files the player provides. It does not store opponents' names or profile identifiers (they are replaced by aliases). It does not process chat. The original file is not retained by default. Deletion on request. No public profiles or comparisons of other players.
+**How it handles data.** It processes only files the player provides and deletes each uploaded file after processing it. It keeps the analysis, a hash of the file, the participants' in-game display names and salted hashes of the other participants' profile identifiers; the player's own identifier only if they set it. It reads in-game chat only to detect age-up announcements and does not store chat text. Deleting a single match is not built yet; I plan to add it before the service is shared with others. No public profiles or comparisons of other players.
 
 **What it needs to know.** Before charging anything or opening it beyond a free private beta, I'd like to understand what is permitted:
 1. Do the Game Content Usage Rules allow a commercial service of this kind to display game-derived numeric facts (unit and building costs, research times, names of units, buildings and technologies)? If not, may we use our own wording, our own art and numbers we validate ourselves?
@@ -29,7 +29,7 @@ Best regards,
 [Name] · [contact email]
 
 ## Antes de enviar
-- **No enviar tal cual:** tres afirmaciones de privacidad del texto no coinciden con el código (comprobado el 2026-12-14). La web guarda en local los nombres de los participantes (los identificadores, como HMAC); el parser lee mensajes de chat para obtener las llegadas de edad; y no hay borrado de una partida a petición. Además, el formato de grabación se lee con un parser de la comunidad obtenido por ingeniería inversa (`mgz`), lo que conviene explicar junto a «no unofficial or reverse-engineered interfaces». Se corrige el texto o el producto antes de enviarlo.
+- Las afirmaciones de privacidad se corrigieron el 2026-12-15 para describir el código de esa fecha (nombres guardados en local, identificadores ajenos como HMAC, chat leído solo para las llegadas de edad, sin borrado por partida, parser de la comunidad). Si el producto cambia, revísalas antes de enviar.
 - Decidir el canal y la identidad que firma (no incluye datos personales hasta que tú los añadas).
 - Confirmar que no hay otro contacto previo (por ejemplo, el tuyo con CaptureAge: no se mezcla).
 - Registrar la fecha y la respuesta en `research/official_sources_matrix.md` (§8). **No cambia lo implementado hasta tener respuesta escrita.**
