@@ -161,6 +161,7 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 | Fuente | Alcance | Qué demuestra |
 |---|---|---|
 | Identificador de partida, 2 grabaciones propias 68.9 (build 188329) | R2a, con autorización | Un solo candidato por archivo, estable entre lecturas y distinto entre las dos partidas; en la de V-R2 cae donde estaba el identificador que confirmó el servicio. Migración, versionado y deduplicación correctos en bases temporales. No cubre otra versión ni la grabación de otro jugador |
+| Cancelaciones, 1 grabación propia 68.9 (build 188329), con autorización | Contraste PI-3a, 2026-12-15 | Estructura sin discrepancias (3729 acciones, 0 sin decodificar). Caso observado (3 Centurions pedidos y cancelados en el mismo castillo): 3 pedidos, 3 cancelados, 0 netos. 15 cancelaciones: 6 emparejadas, 3 ambiguas (aldeanos), 6 sin ítem pendiente (un cuartel; apuntan contra «tanda de unidades iguales = un hueco» en 68.9). Una sola partida: no valida precisión, no habilita ninguna puerta y no cambió el algoritmo; el paso B7 de P1-B decide la hipótesis |
 | SAGE (CC0), 10 candidatas; 3 a 1 s | Build 175278, Arabia 1v1, ELO 2100–2300 | BUILD 900/900, colas 1 601/1 601, RESEARCH 251/251, edades 36/36, `amount` total; órdenes = 56–94 % de la producción real |
 | SAGE, desarrollo y regresión (1 + 9) | Build 175278; ya expuestas | T1–T14, RV1 y RV2 de [tactical_engine.md](tactical_engine.md) |
 | SAGE, evaluación independiente (20) | Build 175278, 8 mapas, ELO 1350–2500 | [Resultados](benchmark_results.md) y veredictos de producto, con [protocolo](benchmark_protocol.md) congelado. Ya **expuestas**: para cambios posteriores solo sirven de regresión |
@@ -231,7 +232,7 @@ El MAE de aldeanos **no superaba su criterio tal como se registró** (1,35; ped�
 
 **Cobertura de cancelaciones (30 muestras públicas, 175278; no es precisión):** 612 comandos, 221 emparejados, 288 ambiguos (286 de aldeano) y 103 sin ítem (17 %). Ninguna ambigüedad en unidades no aldeanas.
 
-**Sin verificar:** 68.9 / 188329 (incluido el formato de cancelación), ELO fuera de 2100–2300 y mapas distintos de Arabia.
+**Sin verificar:** 68.9 / 188329 (el formato de cancelación se leyó sin discrepancias en una partida, pero la precisión no está medida), ELO fuera de 2100–2300 y mapas distintos de Arabia.
 
 | Componente futuro | Qué necesita |
 |---|---|

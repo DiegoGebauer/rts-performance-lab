@@ -82,7 +82,8 @@
 6. **B4 (cola mixta):** pide 2 aldeanos, investiga **Loom** y pide 2 aldeanos más. Pausa y haz la captura de la cola. **Cancela solo Loom** y haz otra captura.
 7. **B5:** vuelve a investigar Loom y cancélala a los 10 s. Anota las dos horas.
 8. **B6 (construcción):** ordena una casa y, antes de que termine, **bórrala** (`Supr`). Anota la hora de la orden y la del borrado.
-9. Espera 30 s y ríndete.
+9. **B7 (unidades que no son aldeanos, añadido el 2026-12-15):** en un cuartel (o en un establo), pide 5 unidades iguales con `Shift` + clic, y después 1 unidad distinta. Pausa, haz la captura y **cuenta los iconos de la cola**: ¿un icono por unidad, o un icono con un número? **Cancela la unidad distinta** y anota el número de icono. Luego cancela **dos de las iguales**, anotando de nuevo los iconos. Esto decide cuántos huecos ocupa una tanda de unidades iguales: en una partida de 68.9 las cancelaciones sobre un cuartel apuntaron a huecos que el modelo no tiene.
+10. Espera 30 s y ríndete.
 
 Anota en qué icono hiciste clic contando desde el primero (1 = el que se está produciendo).
 
