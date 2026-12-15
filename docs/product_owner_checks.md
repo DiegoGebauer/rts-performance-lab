@@ -124,3 +124,17 @@ Todo es experimental y no está verificado en 188329. En PowerShell, desde la ca
 | PI2.6 | Cierra y abre sin la variable | no existen las capas de contacto, revisión, ventanas ni enlaces; el mapa de destinos sigue |
 
 Capturas sintéticas: [docs/design/pi2](design/pi2/). Anota, para E2, cuántos de los 5 momentos te parecieron relevantes.
+
+## Consolidación UX (2026-12-15)
+
+Todo es experimental. En PowerShell, con la web cerrada: `$env:RTSLAB_WEB_EXPERIMENTAL = "1"; .\run_web.bat`. Sube de nuevo una partida (las filas anteriores piden volver a subirse) y revisa en una pantalla de 1920×1080 o mayor.
+
+| Id | Comprobación | Pasa si |
+|---|---|---|
+| UX1 | Match map, «Moments» | la banda no crece con muchos eventos; los chips con número abren un listado y se puede elegir cada evento |
+| UX2 | Marcadores del mapa | los review moments son `R1`…`R5` y los Town Centers llevan una casa y el nombre del jugador |
+| UX3 | Map Replay: Play, 2×/16×, ±30 s, Previous/Next review moment, Expand map | avanza y salta sin mover unidades; al elegir evidencia o mover el slider se pausa |
+| UX4 | Military, «Net orders · Experimental» | las líneas totalmente canceladas desaparecen; las parciales muestran pedidas y canceladas; «Show gross orders» devuelve la vista bruta |
+| UX5 | «Cancellation details» | está cerrado por defecto y su contenido coincide con tus cancelaciones |
+| UX6 | Economy, línea «Villagers: N ordered · M net» | coherente con los aldeanos que pediste y cancelaste |
+| UX7 | Anchura | la página usa el ancho disponible en 1080p y 1440p sin desbordar; anota qué panel sigue sin gustarte |

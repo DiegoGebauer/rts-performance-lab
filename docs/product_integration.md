@@ -112,6 +112,14 @@ Las sugerencias se redactan como «Review this moment», nunca como error ni com
 - **Lenguaje:** una prueba unitaria impide las palabras de combate, daño o resultado en los textos nuevos; las ventanas se rotulan «Hypothesis · not validated» y sus tipos evitan «aggression» y «defensive» («Early movement», «Response»).
 - **Límites:** 188329 sin verificar; E1 y E2 pendientes; ninguna etiqueta de ventana está validada; no hay combates, daño ni posiciones.
 
+**Consolidación UX (2026-12-15, solo experimental):** tras la prueba del Product Owner con una partida real. [Capturas sintéticas](design/ux1/) y [de Military/Economy](design/ux2/); encargos [UX-1](tasks/ux_1_map.md), [corrección](tasks/ux_1_fix.md) y [UX-2](tasks/ux_2_review.md).
+- **Moments:** una banda horizontal de altura fija (≤ 9 rem) con tres carriles; los eventos cercanos de contacto e hipótesis se agrupan en chips con listado para elegir uno; los 5 review moments no se agrupan, se separan si se solapan. Lista «Moments · N» con filtro y paginación. Probado con 5, 40 y 190 eventos y ≈ 3 000 destinos en 62 min.
+- **Marcadores:** review moments `R1`…`R5` (bandera); Town Centers con glifo de casa y el nombre del jugador; ya no comparten números.
+- **Map Replay:** Play/Pause, 1×–16×, ±30 s, Previous/Next review moment, slider sincronizado y modo expandido (Fullscreen o CSS). Solo reproduce cuándo se registraron los datos; seleccionar evidencia o mover el slider pausa. No hay posiciones, trayectorias ni movimiento continuo.
+- **Órdenes netas (Military, Economy y timeline):** la composición tiene un control «Gross / Net · Experimental», bruta por defecto. En neta se ocultan las líneas totalmente canceladas, las parciales muestran «N ordered · M cancelled» con un tramo atenuado y la incertidumbre sale como «≤»; una línea cuya unidad no se pueda emparejar muestra «net unavailable», nunca 0. Los segmentos entre mejoras siguen en bruto. En Military hay además una serie acumulada neta (cancelaciones emparejadas restadas en el instante del comando). Economy añade «Villagers: N ordered · M net». Las tablas de cancelaciones son ahora el detalle desplegable «Cancellation details» (cerrado). Las retiradas por edificio eliminado no se restan de la serie (no tienen instante); sí del total.
+- **Layout:** `--page-width` fluido (1760 px desde 1600 px de ventana, 2100 px desde 2200); dos columnas de paneles secundarios desde 1500 px. A 1920 el contenido usa ≈ 94 % del ancho útil y a 2560 ≈ 89 %.
+- **Sin cambios:** capacidades y puertas, `CHECKS`, API, Coach y parser.
+
 ## Requisitos para PI-2
 1. **E1** del Product Owner en 68.9, registrada en `api/capabilities.py` ([protocolo](product_owner_checks.md)).
 2. **E2**: etiquetado a ciegas de 3 partidas, para llamar útiles a las sugerencias.

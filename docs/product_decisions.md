@@ -190,3 +190,8 @@
     - Las ventanas (agresión, respuesta, refuerzo, cambio de objetivo…) se publican siempre como `hypothesis` y `not_validated`, ocultas por defecto y con nombres neutros en la interfaz. Con las muestras SAGE ya expuestas superan al control desplazado, pero eso mide actividad hostil cerca, no que la etiqueta sea cierta.
     - El enlace de un edificio con órdenes hostiles separa «por id» (solo TC iniciales; 61 de 61) de «proximidad» (estimado). No se afirma que una orden atacara un edificio.
     - Ninguna señal justifica aún una recomendación estratégica en el Coach: lo seguro es dirigir la atención («Review this moment»). Ver [evaluación](pi2_coach_signals.md).
+86. **Consolidación UX tras la prueba del Product Owner** (2026-12-15). El mapa se mantiene como herramienta de revisión; la información redundante pasa a detalle.
+    - Las cancelaciones sirven a la composición, la inversión y la timeline: la vista neta es experimental dentro de Military y Economy, bruta por defecto, y la tabla queda como detalle cerrado. No sustituye métricas fiables ni abre puertas.
+    - Map Replay reproduce solo la evolución temporal de los datos registrados; no inventa posiciones ni combates.
+    - Match Review usa el ancho de pantalla en 1080p y 1440p (`--page-width` fluido).
+    - Conteos de pruebas: el núcleo tiene 444 pruebas descubiertas en Game State v4 y en PI-2; la API pasó de 85 a 87 (+2). Los informes de Codex contaban «pasadas» (sin omitidas) y los de Claude «ejecutadas».

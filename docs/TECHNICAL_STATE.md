@@ -242,7 +242,7 @@ El MAE de aldeanos **no superaba su criterio tal como se registró** (1,35; ped�
 | Recursos | Solo una cota inferior débil, por medir (P6) |
 | Bajas, daño, combates | Fuente autorizada o simulación; sin vía actual |
 
-## Tactical Intelligence (experimental; en la API y en el mapa tras puertas; PI-2 añade contacto, puntos de revisión, ventanas e hipótesis y enlaces a edificios en modo experimental)
+## Tactical Intelligence (experimental; en la API y en el mapa tras puertas; consolidación UX del 2026-12-15: Moments compactos, Map Replay y órdenes netas, ver [product_integration.md](product_integration.md); PI-2 añade contacto, puntos de revisión, ventanas e hipótesis y enlaces a edificios en modo experimental)
 `analysis/tactical.py`, `tactical_review.py` y `military.py` (**algoritmo 2**; reglas de entidad 2 opcionales como algoritmo 3), `ingest/unit_commands.py`, laboratorio `scripts/tactical_report.py`. Contrato `tactical.experimental/1`, resultados y límites: [tactical_engine.md](tactical_engine.md). La API guarda una proyección (`/tactical`); la web muestra de ella solo los destinos ordenados, en modo experimental. El Coach no la consume.
 
 | Capacidad | Evaluación (9 partidas SAGE 175278) | Veredicto |
