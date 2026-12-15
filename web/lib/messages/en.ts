@@ -754,6 +754,8 @@ export const mapText = {
     buildingLinks: "Rival orders related to this building", targeted: "Targeted by id", proximity: "Destination within 10 tiles",
     proximityOnly: "Proximity only · estimated", noId: "Orders cannot be tied to this building by target id.",
     linkUnavailable: "Building links unavailable", momentsCount: (count: number) => `Moments · ${count}`,
+    clusterLabel: (count: number) => `${count} moments`, clusterMembers: "Moments in this time range", filter: "Filter by type", allTypes: "All types", showMore: "Show more",
+    play: "Play", pause: "Pause", replaySpeed: "Replay speed", backThirty: "−30 s", forwardThirty: "+30 s", previousReview: "Previous review moment", nextReview: "Next review moment", expandMap: "Expand map", exitExpandedMap: "Exit expanded map", replayNote: "Replay shows when orders were recorded. Units are not tracked.",
     unlocatedOrder: "This order is not shown on the map because it has no recorded location or its player is hidden.",
     range: (from: string, to: string) => `${from}–${to}`, order: "Order", identifiedCount: (count: number) => `${count} identified IDs`,
     reason: {

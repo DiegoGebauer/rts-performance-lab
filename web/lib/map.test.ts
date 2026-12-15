@@ -2,11 +2,32 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { components } from "./api-types";
 import {
-  initialViewport, moveViewport, nearestMarker, momentsInView, orderDensity, orderInView, probableWater, project, relatedOrders, timelineRows, unproject, visibleCapabilities,
+  initialViewport, moveViewport, nearestMarker, momentsInView, orderDensity, orderInView, probableWater, project, relatedOrders, timelineRows, unproject, visibleCapabilities, clusterMoments, advanceReplay, seekReplay, nextReviewTime,
 } from "./map.ts";
 import { mapLimitationMessage, mapReasonMessage, mapText } from "./messages/en.ts";
 
 type Schema = components["schemas"];
+
+test("moment buckets group bursts while review moments remain individual and ordering is stable", () => {
+  const rows = [
+    { kind: "contact", row: { id: "c1", start_ms: 100, end_ms: 200 } },
+    { kind: "contact", row: { id: "c2", start_ms: 110, end_ms: 210 } },
+    { kind: "review", row: { id: "r1", t_ms: 115 } },
+  ] as unknown as Parameters<typeof clusterMoments>[0];
+  const groups = clusterMoments(rows, 10_000, 10);
+  assert.deepEqual(groups.map(({ moments }) => moments.length), [2, 1]);
+  assert.deepEqual(clusterMoments([], 10, 2), []);
+  assert.equal(clusterMoments([rows[0]], 10, 1).length, 1);
+});
+
+test("replay clock advances by measured time, clamps seeks and selects neighboring review times", () => {
+  assert.equal(advanceReplay(1000, 500, 4, 3000), 3000);
+  assert.equal(advanceReplay(0, 250, 2, 3000), 500);
+  assert.equal(seekReplay(10_000, -30_000, 20_000), 0);
+  assert.equal(seekReplay(10_000, 30_000, 20_000), 20_000);
+  assert.equal(nextReviewTime([100, 300, 200], 200, 1), 300);
+  assert.equal(nextReviewTime([100, 300, 200], 200, -1), 100);
+});
 
 test("the diamond preserves compass orientation and projection is invertible when zoomed and panned", () => {
   assert.deepEqual(project([16, 16], 32), [0.5, 0.5]);

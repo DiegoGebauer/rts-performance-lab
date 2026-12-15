@@ -1,11 +1,11 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useState, useEffect, useRef } from "react";
 import type { components } from "../../lib/api-types";
 import {
   actions, buildingGlyphs, buildingShapes, initialViewport, locateRows, orderDensity, orderInView, probableWater, project, visibleCapabilities,
   type Action, type Building, type BuildingCategory, type CellSize, type MapCapability, type Marker,
-  momentsInView, relatedOrders, type OrderMarker, type OrderWindow, type Orientation, type TacticalMoment,
+  momentsInView, relatedOrders, advanceReplay, seekReplay, nextReviewTime, type OrderMarker, type OrderWindow, type Orientation, type TacticalMoment,
 } from "../../lib/map";
 import { formatTime, mapText as t, playerMessage } from "../../lib/messages/en";
 import { useMatch, type Participant } from "../match";
@@ -211,11 +211,44 @@ function MapInteractive({ layers, players, duration, buildings }: {
   const [view, setView] = useState(initialViewport);
   const [selected, select] = useState<string | null>(null);
   const [selectedMoment, setSelectedMoment] = useState<TacticalMoment | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [speed, setSpeed] = useState(1);
+  const [expanded, setExpanded] = useState(false);
+  const mapRoot = useRef<HTMLDivElement>(null);
+  const clock = useRef<{ at: number; previous: number }>({ at: 0, previous: 0 });
+  const playStart = useRef(0);
   const help = useId();
   const slider = useId();
   // La duración de cabecera viene redondeada a segundos: no debe dejar fuera la última orden.
   const end = Math.max(latest, Math.round((duration ?? 0) * 1000));
   const instant = Math.min(time ?? end, end);
+  useEffect(() => {
+    if (!playing) return;
+    clock.current = { at: playStart.current, previous: performance.now() };
+    const tick = (now: number) => {
+      const elapsed = now - clock.current.previous;
+      clock.current.previous = now;
+      clock.current.at = advanceReplay(clock.current.at, elapsed, speed, end);
+      setTime(clock.current.at);
+      if (clock.current.at >= end) setPlaying(false);
+    };
+    const timer = globalThis.window.setInterval(() => tick(performance.now()), 50);
+    return () => globalThis.window.clearInterval(timer);
+  }, [playing, speed, end]);
+  useEffect(() => {
+    const onFullscreen = () => setExpanded(document.fullscreenElement === mapRoot.current);
+    document.addEventListener("fullscreenchange", onFullscreen);
+    return () => document.removeEventListener("fullscreenchange", onFullscreen);
+  }, []);
+  const seek = (value: number) => { const target = seekReplay(value, 0, end); playStart.current = target; setPlaying(false); setTime(target); };
+  const reviewTimes = (layers["tactical.review_suggestions"] ?? []).slice(0, 5).map(({ t_ms }) => t_ms);
+  const moveReview = (direction: -1 | 1) => { const target = nextReviewTime(reviewTimes, instant, direction); if (target !== undefined) seek(target); };
+  const toggleExpanded = async () => {
+    if (expanded && !document.fullscreenElement) { setExpanded(false); return; }
+    if (document.fullscreenElement) { await document.exitFullscreen?.(); setExpanded(false); return; }
+    try { await mapRoot.current?.requestFullscreen?.(); } catch { setExpanded(true); }
+    if (!document.fullscreenElement) setExpanded(true);
+  };
   const terrain = layers["map.terrain"] ?? null;
   const tactical = useMapTactical(layers);
   const moments = useMemo(() => momentsInView(tactical, instant, window, hiddenPlayers), [tactical, instant, window, hiddenPlayers]);
@@ -270,12 +303,12 @@ function MapInteractive({ layers, players, duration, buildings }: {
   const name = (id: number) => players.find(({ number }) => id === number)?.label ?? playerMessage(id);
   const hasLayer = Object.values(layers).some((layer) => layer != null);
 
-  return <div className="map-layout" data-canvas={hasLayer || undefined}
+  return <div className={`map-layout${expanded ? " map-expanded" : ""}`} ref={mapRoot} data-canvas={hasLayer || undefined}
     onKeyDown={(event) => { if (event.key === "Escape") select(null); }}>
     {hasLayer && <div className="map-primary">
       <MapCanvas terrain={terrain} terrainShown={terrainShown} water={water} waterShown={waterShown} dimension={dimension}
         markers={screenMarkers} players={players} orientation={orientation} density={density}
-        view={view} setView={setView} selected={active?.marker.key ?? null} select={(key) => { select(key); if (key) setSelectedMoment(null); }}
+        view={view} setView={setView} selected={active?.marker.key ?? null} select={(key) => { setPlaying(false); select(key); if (key) setSelectedMoment(null); }}
         overlays={{ contacts: tacticalVisible("tactical.contact") ? moments.contact : [],
           reviews: tacticalVisible("tactical.review_suggestions") ? moments.reviews : [],
           windows: tacticalVisible("tactical.windows") ? moments.windows : [] }} instant={instant} />
@@ -286,7 +319,7 @@ function MapInteractive({ layers, players, duration, buildings }: {
           if (order && order.point !== null) { if ("player" in order) setHiddenPlayers((previous) => { const next = new Set(previous); next.delete(order.player); return next; });
             setHiddenLayers((previous) => { const next = new Set(previous); next.delete("tactical.destinations"); return next; });
             if (order.layer === "tactical.destinations") setHiddenActions((previous) => { const next = new Set(previous); next.delete(order.action); return next; });
-            setTime(order.t_ms); select(order.key); setSelectedMoment(null); }
+          seek(order.t_ms); select(order.key); setSelectedMoment(null); }
         }} />}
       <MapEvidence moment={selectedMoment} data={tactical} name={name} clear={() => setSelectedMoment(null)} hiddenPlayers={hiddenPlayers}
         selectOrder={(seq) => {
@@ -294,12 +327,12 @@ function MapInteractive({ layers, players, duration, buildings }: {
           if (order && order.point !== null) { if ("player" in order) setHiddenPlayers((previous) => { const next = new Set(previous); next.delete(order.player); return next; });
             setHiddenLayers((previous) => { const next = new Set(previous); next.delete("tactical.destinations"); return next; });
             if (order.layer === "tactical.destinations") setHiddenActions((previous) => { const next = new Set(previous); next.delete(order.action); return next; });
-            setTime(order.t_ms); select(order.key); setSelectedMoment(null); }
+            seek(order.t_ms); select(order.key); setSelectedMoment(null); }
         }} />
       {tactical && <MapTimeline data={tactical} instant={instant} duration={end} name={name} selected={selectedMoment ? `${selectedMoment.kind}/${selectedMoment.row.id}` : null}
         hiddenPlayers={hiddenPlayers}
         windowsVisible={tacticalVisible("tactical.windows")} select={(moment) => {
-          setSelectedMoment(moment); select(null); setTime(moment.kind === "review" ? moment.row.t_ms : moment.row.start_ms);
+          seek(moment.kind === "review" ? moment.row.t_ms : moment.row.start_ms); setSelectedMoment(moment); select(null);
         }} />}
       <MapLegend layers={layers} water={water !== null} />
     </div>}
@@ -325,10 +358,18 @@ function MapInteractive({ layers, players, duration, buildings }: {
           onClick={() => setHiddenPlayers(toggle(hiddenPlayers, player.number))}>
           <i aria-hidden="true" style={{ background: player.color }} />{player.label}
         </button>)}</div></fieldset>}
+      {hasLayer && <div className="map-replay" aria-label={t.time}>
+        <div className="map-replay-buttons"><button type="button" className="button" aria-pressed={playing} onClick={() => { if (!playing) { const start = instant >= end ? 0 : instant; playStart.current = start; setTime(start); } setPlaying(!playing); }}>{playing ? t.tacticalText.pause : t.tacticalText.play}</button>
+          {[1, 2, 4, 8, 16].map((value) => <button type="button" className="button" key={value} aria-label={`${value}×`} aria-pressed={speed === value} onClick={() => setSpeed(value)}>{value}×</button>)}
+          <button type="button" className="button" onClick={() => seek(seekReplay(instant, -30_000, end))}>{t.tacticalText.backThirty}</button><button type="button" className="button" onClick={() => seek(seekReplay(instant, 30_000, end))}>{t.tacticalText.forwardThirty}</button>
+          <button type="button" className="button" aria-label={t.tacticalText.previousReview} disabled={nextReviewTime(reviewTimes, instant, -1) === undefined} onClick={() => moveReview(-1)}>{t.tacticalText.previousReview}</button><button type="button" className="button" aria-label={t.tacticalText.nextReview} disabled={nextReviewTime(reviewTimes, instant, 1) === undefined} onClick={() => moveReview(1)}>{t.tacticalText.nextReview}</button>
+          <button type="button" className="button" aria-pressed={expanded} onClick={toggleExpanded}>{expanded ? t.tacticalText.exitExpandedMap : t.tacticalText.expandMap}</button></div>
+        <p className="caption">{t.tacticalText.replayNote}</p>
+      </div>}
       {hasTime && <div className="map-time">
         <label htmlFor={slider}>{t.time}</label> <output htmlFor={slider}>{formatTime(instant / 1000)}</output>
           <input id={slider} type="range" min={0} max={end} value={instant} step={1} aria-describedby={help}
-            aria-valuetext={formatTime(instant / 1000)} onChange={(event) => setTime(event.currentTarget.valueAsNumber)}
+            aria-valuetext={formatTime(instant / 1000)} onChange={(event) => seek(event.currentTarget.valueAsNumber)}
             onKeyDown={(event) => {
               const delta = event.key === "ArrowRight" || event.key === "ArrowUp" ? 1000
                 : event.key === "ArrowLeft" || event.key === "ArrowDown" ? -1000 : 0;
@@ -359,7 +400,7 @@ function MapInteractive({ layers, players, duration, buildings }: {
       {hasTime && <details className="method map-order-list"><summary>{t.orders} · {orders.length}</summary>
         {listed.length ? <><p className="caption">{t.orderCount(listed.length, orders.length)}</p>
           <ul>{listed.map((marker) => <li key={marker.key}>
-            <button type="button" className="button" aria-pressed={marker.key === selected} onClick={() => select(marker.key)}>
+            <button type="button" className="button" aria-pressed={marker.key === selected} onClick={() => { seek(marker.t_ms); select(marker.key); setSelectedMoment(null); }}>
               {formatTime(marker.t_ms / 1000)} · {name(marker.player)} · {markerDetail(marker,
                 "building_id" in marker ? semantics.get(marker.building_id ?? -1) : undefined)} · {t.sequence} {marker.seq}
               {" "}<EvidenceTag evidence={marker.evidence} />
