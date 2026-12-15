@@ -74,6 +74,8 @@ La prioridad ordinal global empieza en 1. Los hechos observados preceden a las e
 
 ## CI-0 y límites
 
+CI-1a amplía esta gramática y la integra en un modelo de efectos con estado y fuentes: [ci1_effects.md](ci1_effects.md).
+
 CI-0 (`CIV_EFFECTS_VERSION=1`) lee `Catalog.civ_text(civ)` en esquema 4 y usa `knowledge.bonuses.lines()` para extraer viñetas de civilización y equipo. Las secciones de unidades y tecnologías únicas se excluyen del recuento. La gramática reconoce armadura melee o pierce, ataque, HP, alcance, velocidad de ataque, movimiento o entrenamiento y descuentos opcionalmente ligados a un recurso. La armadura doble da dos efectos y cuenta como una sola viñeta interpretada.
 
 Los objetivos son nombres exactos o plurales inequívocos, líneas del árbol, clases de armadura y grupos por edificio de entrenamiento (`Foot Archers` excluye la clase de los skirmishers). La resolución se hace con el árbol de la civilización. Una lista con un nombre ambiguo o irresoluble queda sin interpretar. Un escalar sin edad expresa el mismo valor para cada edad. Con “in” el valor se aplica a las edades enumeradas y con “starting in” desde la edad indicada. Una serie requiere una correspondencia completa con las edades expresadas. Los descuentos conservan signo negativo y recurso. “vs.” se conserva como condición y queda fuera de los hallazgos de combate general, al igual que los efectos de entrenamiento y coste.

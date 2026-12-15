@@ -195,3 +195,8 @@
     - Map Replay reproduce solo la evolución temporal de los datos registrados; no inventa posiciones ni combates.
     - Match Review usa el ancho de pantalla en 1080p y 1440p (`--page-width` fluido).
     - Conteos de pruebas: el núcleo tiene 444 pruebas descubiertas en Game State v4 y en PI-2; la API pasó de 85 a 87 (+2). Los informes de Codex contaban «pasadas» (sin omitidas) y los de Claude «ejecutadas».
+87. **CI-1a: disponibilidad coherente y modelo de efectos** (2026-12-15). Base determinista para estadísticas por civilización, edad y escenario de mejoras, sin simulador ni resultados.
+    - `verified` exige una observación independiente del DAT; dos fuentes del mismo DAT o de los mismos textos no cuentan. Una mejora sin efectos conocidos devuelve `unknown`, nunca la estadística base.
+    - Los efectos que dependen del rival se declaran como no aplicados en lugar de omitirse en silencio.
+    - Los efectos de tecnologías y los nombres de las clases de armadura dependen del DAT: pendiente de autorización específica de `genieutils-py` y de leer el archivo de la instalación. Sin Capability Gates nuevas.
+    - Registrado como pendiente: sincronizar las órdenes netas con Key moments, Investment, Strategy y Coach.
