@@ -1,7 +1,7 @@
 # UX-2: órdenes netas en Military y Economy, y Match Review desktop-first (web)
 
 Delegado por Claude. Plan aprobado por el usuario el 2026-12-15: este encargo es el plan, implementa directamente.
-Nivel: Feature (frontend). Modelo y esfuerzo: `gpt-6-luna` `medium`. Skills: ninguna de dominio.
+Nivel: Feature (frontend con lógica de datos: números netos que no pueden inducir a error). Modelo y esfuerzo: `gpt-6.2-sol` `medium` (subido desde Luna porque UX-1 con Luna necesitó una ronda de corrección completa). Skills: ninguna de dominio.
 Autorizaciones concedidas: escritura solo en el worktree y TEMP; implementación y pruebas dentro del alcance. Sin commits, sin red, sin datos privados. **Se ejecuta después de UX-1** (la rama ya contiene sus cambios en `map*`, `en.ts` `mapText` y reglas `map-*` de `globals.css`: no los toques).
 
 ## Contexto
@@ -60,7 +60,8 @@ Reutiliza los fixtures de `production.spec.ts` y amplíalos con una partida larg
    - 1920×1080 y 2560×1440: el contenido principal ocupa ≥ 88 % del ancho útil; dos columnas de paneles secundarios; capturas en ambas resoluciones (modo `RTSLAB_DOC_SHOTS`, en un spec de capturas nuevo o ampliado). A 1280, 768 y 360 px no hay desbordamiento horizontal.
    - La prueba de lenguaje prohibido cubre los textos nuevos.
 3. `npm run typecheck`, `npm run lint`, `npm run build`, `npm run test:unit` y **todos** los e2e (`npx playwright test`), sin servidores simultáneos.
-4. Las expectativas de pruebas existentes que dependan del panel principal de cancelaciones o del ancho 1140 se actualizan, explicando el motivo en el informe.
+4. `web/e2e/map-replay.spec.ts` ya contiene la comprobación «el canvas a 2560×1440 es más ancho que a 1920×1080»; falla hoy porque el ancho de página es fijo y debe pasar con el ancho fluido de esta tarea. Tampoco debes quitar `.map-layout` ni sus reglas: solo no reintroducir ningún truco de «romper el contenedor» para el mapa.
+5. Las expectativas de pruebas existentes que dependan del panel principal de cancelaciones o del ancho 1140 se actualizan, explicando el motivo en el informe.
 
 Archivos que puedes modificar: `web/components/obsidian/{military,economy,production-orders,match-data,index}.tsx` y los componentes de página de Match Review que necesiten columnas, `web/lib/net-orders.ts` (+ test), `web/lib/use-production.ts`, `web/lib/messages/en.ts` (solo `productionText` y textos de Military/Economy nuevos), `web/app/globals.css` (variables de página y reglas de Military/Economy/columnas; no `map-*`), `web/e2e/` (fixtures y specs de producción y revisión).
 Prohibido: commits, instalar dependencias, subagentes, tocar `api/`, `src/`, datos privados o `map*`.
