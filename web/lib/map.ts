@@ -5,7 +5,8 @@ export type EngineResponse = Schema["MapResponse"] | Schema["TacticalResponse"];
 export type Capability = Schema["EngineCapability"];
 export const mapCapabilities = [
   "map.terrain", "map.town_centers", "map.constructions", "map.fortifications",
-  "map.initial_resources", "tactical.destinations",
+  "map.initial_resources", "tactical.destinations", "tactical.contact", "tactical.review_suggestions",
+  "tactical.windows", "tactical.building_links",
 ] as const satisfies readonly Capability["id"][];
 export type MapCapability = typeof mapCapabilities[number];
 type VisibleCapability = { id: MapCapability; state: "enabled" | "experimental" };
@@ -133,5 +134,44 @@ export function locateRows<L extends Marker["layer"], R extends { point: Point |
 ) {
   return (rows ?? []).flatMap((row, index) => row.point === null ? [] :
     [{ ...row, layer, point: row.point, key: layer + "/" + index }]);
+}
+
+type Tactical = Schema["TacticalData"];
+export type TacticalMoment =
+  | { kind: "review"; row: NonNullable<Tactical["review_suggestions"]>[number] }
+  | { kind: "contact"; row: NonNullable<Tactical["contact"]>[number] }
+  | { kind: "window"; row: NonNullable<Tactical["windows"]>[number] };
+
+export function momentsInView(data: Tactical | null | undefined, instant: number, window: OrderWindow,
+  hiddenPlayers: ReadonlySet<number> = new Set()) {
+  const expanded = (start: number, end: number) => window === 0
+    ? start <= instant && instant <= end : start <= instant + window && end >= instant - window;
+  return {
+    contact: (data?.contact ?? []).filter((row) => !hiddenPlayers.has(row.player) && expanded(row.start_ms, row.end_ms)),
+    reviews: (data?.review_suggestions ?? []).slice(0, 5).filter((row) => row.players.some((player) => !hiddenPlayers.has(player))),
+    windows: (data?.windows ?? []).filter((row) => !hiddenPlayers.has(row.player) && row.start_ms <= instant && row.end_ms >= instant),
+  };
+}
+
+export function timelineRows(data: Tactical | null | undefined, hiddenPlayers: ReadonlySet<number> = new Set()) {
+  return [
+    ...(data?.review_suggestions ?? []).slice(0, 5).filter((row) => row.players.some((player) => !hiddenPlayers.has(player)))
+      .map((row) => ({ kind: "review" as const, row, time: row.t_ms })),
+    ...(data?.contact ?? []).filter((row) => !hiddenPlayers.has(row.player)).map((row) => ({ kind: "contact" as const, row, time: row.start_ms })),
+    ...(data?.windows ?? []).filter((row) => !hiddenPlayers.has(row.player)).map((row) => ({ kind: "window" as const, row, time: row.start_ms })),
+  ].sort((a, b) => a.time - b.time);
+}
+
+export function relatedOrders(destinations: readonly Schema["TacticalDestination"][] | null | undefined,
+  selected: Schema["MapConstruction"] | Schema["MapFortification"] | Schema["MapTownCenter"], rival: number,
+  hiddenPlayers: ReadonlySet<number> = new Set()) {
+  const orders = (destinations ?? []).filter((order) => !hiddenPlayers.has(order.player));
+  const buildingSeq = "seq" in selected ? selected.seq : null;
+  const initialTownCenter = "player" in selected && !("seq" in selected);
+  const targeted = initialTownCenter ? orders.filter((order) => order.player === rival && order.targets_initial_town_center === true) : [];
+  const nearby = orders.filter((order) => order.near_building !== null && order.player === rival &&
+    order.near_building.distance_tiles <= 10 &&
+    (initialTownCenter ? order.near_building.initial_town_center : order.near_building.seq === buildingSeq));
+  return { targeted, nearby };
 }
 

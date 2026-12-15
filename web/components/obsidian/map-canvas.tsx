@@ -11,6 +11,7 @@ import {
 import { mapText as t } from "../../lib/messages/en";
 
 type Terrain = components["schemas"]["MapTerrain"];
+type Tactical = components["schemas"]["TacticalData"];
 export type ScreenMarker = { marker: Marker; screen: Point; screenEnd?: Point; building?: Building };
 const terrainColors = ["--wood", "--player-green", "--gold-res", "--stone", "--player-gray", "--player-orange"];
 export const resourceColors = {
@@ -307,7 +308,7 @@ function drawSelection(ctx: CanvasRenderingContext2D, target: ScreenMarker, widt
 }
 
 export function MapCanvas({ terrain, terrainShown, water, waterShown, dimension, markers, players, orientation,
-  density, view, setView, selected, select }: {
+  density, view, setView, selected, select, overlays, instant }: {
   terrain: Terrain | null;
   terrainShown: boolean;
   water: ReadonlySet<number> | null;
@@ -321,6 +322,8 @@ export function MapCanvas({ terrain, terrainShown, water, waterShown, dimension,
   setView: Dispatch<SetStateAction<Viewport>>;
   selected: string | null;
   select: (key: string | null) => void;
+  overlays: { contacts: NonNullable<Tactical["contact"]>; reviews: NonNullable<Tactical["review_suggestions"]>; windows: NonNullable<Tactical["windows"]> };
+  instant: number;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const help = useId();
@@ -378,6 +381,20 @@ export function MapCanvas({ terrain, terrainShown, water, waterShown, dimension,
         ctx.stroke();
       }
       drawMarkers(ctx, markers, position, colorOf, width, height, ink, bg, token("--font-ui"), view.zoom, density !== null);
+      const overlay = (point: readonly [number, number], player: number, shape: "contact" | "review" | "window", label?: string,
+        active = false) => {
+        const [x, y] = position(point);
+        const radius = active ? 11 : 9;
+        ctx.save(); ctx.strokeStyle = playerColor(player); ctx.fillStyle = active ? playerColor(player) : bg; ctx.lineWidth = active ? 3 : 2;
+        if (shape === "contact") { ctx.setLineDash([2, 3]); ctx.beginPath(); ctx.arc(x, y, radius, 0, 2 * Math.PI); ctx.stroke(); }
+        if (shape === "window") { ctx.setLineDash([5, 3]); ctx.beginPath(); ctx.moveTo(x, y - radius); ctx.lineTo(x + radius, y); ctx.lineTo(x, y + radius); ctx.lineTo(x - radius, y); ctx.closePath(); ctx.stroke(); }
+        if (shape === "review") { ctx.setLineDash([]); ctx.beginPath(); ctx.arc(x, y, radius, 0, 2 * Math.PI); ctx.fill(); ctx.stroke(); ctx.fillStyle = active ? bg : ink; ctx.font = `bold 10px ${token("--font-ui")}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(label ?? "", x, y); }
+        ctx.restore();
+      };
+      overlays.contacts.forEach((row) => overlay(row.point, row.player, "contact"));
+      overlays.reviews.slice(0, 5).forEach((row) => overlay(row.point, row.players[0] ?? 0, "review", String(row.rank),
+        row.from_ms <= instant && instant <= row.to_ms));
+      overlays.windows.forEach((row) => { if (row.start_ms <= instant && row.end_ms >= instant) overlay(row.point, row.player, "window"); });
       const highlighted = selected && markers.find(({ marker }) => marker.key === selected);
       if (highlighted) drawSelection(ctx, highlighted, width, height, ink);
     };
@@ -385,7 +402,7 @@ export function MapCanvas({ terrain, terrainShown, water, waterShown, dimension,
     const observer = new ResizeObserver(draw);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [density, dimension, markers, orientation, players, selected, terrain, terrainShown, view, water, waterShown]);
+  }, [density, dimension, markers, orientation, players, selected, terrain, terrainShown, view, water, waterShown, overlays, instant]);
 
   useEffect(() => {
     const element = canvas.current!;
@@ -409,7 +426,9 @@ export function MapCanvas({ terrain, terrainShown, water, waterShown, dimension,
   }
 
   const counts = { "map.town_centers": 0, "map.initial_resources": 0, "map.constructions": 0,
-    "map.fortifications": 0, "tactical.destinations": 0 };
+    "map.fortifications": 0, "tactical.destinations": 0, "tactical.contact": overlays.contacts.length,
+    "tactical.review_suggestions": overlays.reviews.length, "tactical.windows": overlays.windows.length,
+    "tactical.building_links": 0 };
   for (const { marker } of markers) counts[marker.layer]++;
   return <div className="map-stage">
     <div className="map-zoom">

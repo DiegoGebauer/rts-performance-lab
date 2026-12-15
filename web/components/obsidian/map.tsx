@@ -5,14 +5,16 @@ import type { components } from "../../lib/api-types";
 import {
   actions, buildingGlyphs, buildingShapes, initialViewport, locateRows, orderDensity, orderInView, probableWater, project, visibleCapabilities,
   type Action, type Building, type BuildingCategory, type CellSize, type MapCapability, type Marker,
-  type OrderMarker, type OrderWindow, type Orientation,
+  momentsInView, relatedOrders, type OrderMarker, type OrderWindow, type Orientation, type TacticalMoment,
 } from "../../lib/map";
-import { formatTime, mapText as t, playerMessage, productionText } from "../../lib/messages/en";
+import { formatTime, mapText as t, playerMessage } from "../../lib/messages/en";
 import { useMatch, type Participant } from "../match";
 import { EvidenceTag, Panel } from "./index";
 import { numeric } from "./match-data";
 import { actionGlyph, MapCanvas, resourceColors } from "./map-canvas";
 import { EngineLimitations, EngineNotices, useMapEngines } from "./map-engines";
+import { MapTimeline } from "./map-timeline";
+import { MapEvidence } from "./map-evidence";
 
 type Schema = components["schemas"];
 
@@ -28,14 +30,28 @@ function mapLayers(spatial: Schema["MapResponse"] | null | undefined, tactical: 
     "map.constructions": visible.has("map.constructions") ? spatialData?.constructions ?? null : undefined,
     "map.fortifications": visible.has("map.fortifications") ? spatialData?.fortifications ?? null : undefined,
     "tactical.destinations": visible.has("tactical.destinations") ? tacticalData?.destinations ?? null : undefined,
+    "tactical.contact": visible.has("tactical.contact") ? tacticalData?.contact ?? null : undefined,
+    "tactical.review_suggestions": visible.has("tactical.review_suggestions") ? tacticalData?.review_suggestions ?? null : undefined,
+    "tactical.windows": visible.has("tactical.windows") ? tacticalData?.windows ?? null : undefined,
+    "tactical.building_links": visible.has("tactical.building_links") ? tacticalData?.destinations ?? null : undefined,
   };
 }
 
 type Layers = ReturnType<typeof mapLayers>;
-const layerIds = Object.keys(mapLayers(null, null)) as MapCapability[];
+const layerIds = (Object.keys(mapLayers(null, null)) as MapCapability[]).filter((id) => id !== "tactical.building_links");
 const glyph: Partial<Record<MapCapability, string>> = {
   "map.town_centers": "◯", "map.initial_resources": "■","map.constructions": "□", "map.fortifications": "⛨",
+  "tactical.contact": "◌", "tactical.review_suggestions": "①", "tactical.windows": "◇",
 };
+
+function useMapTactical(layers: Layers) {
+  return useMemo(() => ({
+    contact: layers["tactical.contact"] ?? null,
+    review_suggestions: layers["tactical.review_suggestions"] ?? null,
+    windows: layers["tactical.windows"] ?? null,
+    destinations: layers["tactical.destinations"] ?? null,
+  }), [layers]);
+}
 
 function markerTitle(marker: Marker) {
   switch (marker.layer) {
@@ -133,6 +149,31 @@ function MapSelection({ marker, name, building, clear }: {
   </div>;
 }
 
+function MapBuildingLinks({ marker, orders, players, hiddenPlayers, selectOrder }: {
+  marker: Marker | undefined; orders: Schema["TacticalDestination"][] | null | undefined;
+  players: Participant[]; hiddenPlayers: ReadonlySet<number>; selectOrder: (seq: number) => void;
+}) {
+  if (!marker || (marker.layer !== "map.town_centers" && marker.layer !== "map.constructions" && marker.layer !== "map.fortifications")) return null;
+  if (!orders) return <section className="map-selection"><h3>{t.tacticalText.buildingLinks}</h3><p>{t.tacticalText.linkUnavailable}</p></section>;
+  const owner = marker.player;
+  const rival = players.find((player) => player.number !== owner)?.number;
+  if (rival === undefined) return null;
+  const grouped = relatedOrders(orders, marker as Extract<Marker, { layer: "map.town_centers" | "map.constructions" | "map.fortifications" }>, rival, hiddenPlayers);
+  const list = (rows: Schema["TacticalDestination"][]) => rows.map((order) => <li key={order.seq}>
+    <button type="button" className="button" onClick={() => selectOrder(order.seq)}>
+      {formatTime(order.t_ms / 1000)} · {t.action[order.action]} · {order.target_class ? t.tacticalText.targetClass[order.target_class] : t.tacticalText.unavailable}
+      {" "}<EvidenceTag evidence={order.evidence} />
+    </button>{order.point === null && <p>{t.tacticalText.unlocatedOrder}</p>}
+  </li>);
+  return <section className="map-selection map-building-links"><h3>{t.tacticalText.buildingLinks}</h3>
+    {marker.layer === "map.town_centers" && <><h4>{t.tacticalText.targeted} · {grouped.targeted.length}</h4><ul>{list(grouped.targeted)}</ul></>}
+    {marker.layer !== "map.town_centers" && <p>{t.tacticalText.noId}</p>}
+    <details><summary>{t.tacticalText.proximity} · {grouped.nearby.length} · {t.tacticalText.proximityOnly}</summary>
+      <p>{t.tacticalText.proximityOnly}</p><ul>{list(grouped.nearby)}</ul>
+    </details>
+  </section>;
+}
+
 function geometry(layers: Layers) {
   const { "map.town_centers": towns, "map.initial_resources": resources, "map.terrain": terrain,
     "map.constructions": constructions, "map.fortifications": fortifications, "tactical.destinations": destinations } = layers;
@@ -157,7 +198,7 @@ function MapInteractive({ layers, players, duration, buildings }: {
   layers: Layers; players: Participant[]; duration: number | null; buildings: readonly Building[];
 }) {
   const { markers, latest, dimension } = useMemo(() => geometry(layers), [layers]);
-  const [hiddenLayers, setHiddenLayers] = useState<ReadonlySet<MapCapability>>(new Set());
+  const [hiddenLayers, setHiddenLayers] = useState<ReadonlySet<MapCapability>>(new Set(["tactical.windows"]));
   const [hiddenPlayers, setHiddenPlayers] = useState<ReadonlySet<number>>(new Set());
   const [hiddenActions, setHiddenActions] = useState<ReadonlySet<Action>>(new Set());
   const [hiddenCategories, setHiddenCategories] = useState<ReadonlySet<BuildingCategory>>(new Set());
@@ -169,17 +210,22 @@ function MapInteractive({ layers, players, duration, buildings }: {
   const [window, setWindow] = useState<OrderWindow>(60_000);
   const [view, setView] = useState(initialViewport);
   const [selected, select] = useState<string | null>(null);
+  const [selectedMoment, setSelectedMoment] = useState<TacticalMoment | null>(null);
   const help = useId();
   const slider = useId();
   // La duración de cabecera viene redondeada a segundos: no debe dejar fuera la última orden.
   const end = Math.max(latest, Math.round((duration ?? 0) * 1000));
   const instant = Math.min(time ?? end, end);
   const terrain = layers["map.terrain"] ?? null;
+  const tactical = useMapTactical(layers);
+  const moments = useMemo(() => momentsInView(tactical, instant, window, hiddenPlayers), [tactical, instant, window, hiddenPlayers]);
+  const tacticalVisible = (id: MapCapability) => layers[id] !== undefined && !hiddenLayers.has(id);
   const resources = layers["map.initial_resources"];
   const water = useMemo(() => terrain && resources ? probableWater(terrain, resources) : null, [terrain, resources]);
   const terrainShown = !hiddenLayers.has("map.terrain");
   const waterShown = !!water && showWater && terrainShown && !hiddenLayers.has("map.initial_resources");
-  const hasTime = layers["map.constructions"] != null || layers["map.fortifications"] != null || layers["tactical.destinations"] != null;
+  const hasTime = layers["map.constructions"] != null || layers["map.fortifications"] != null || layers["tactical.destinations"] != null ||
+    layers["tactical.contact"] != null || layers["tactical.review_suggestions"] != null || layers["tactical.windows"] != null;
   const hasPlayers = hasTime || layers["map.town_centers"] != null;
   const semantics = useMemo(() => new Map(buildings.map((building) => [building.building_id, building])), [buildings]);
   const categories = useMemo(() => {
@@ -229,8 +275,32 @@ function MapInteractive({ layers, players, duration, buildings }: {
     {hasLayer && <div className="map-primary">
       <MapCanvas terrain={terrain} terrainShown={terrainShown} water={water} waterShown={waterShown} dimension={dimension}
         markers={screenMarkers} players={players} orientation={orientation} density={density}
-        view={view} setView={setView} selected={active?.marker.key ?? null} select={select} />
+        view={view} setView={setView} selected={active?.marker.key ?? null} select={(key) => { select(key); if (key) setSelectedMoment(null); }}
+        overlays={{ contacts: tacticalVisible("tactical.contact") ? moments.contact : [],
+          reviews: tacticalVisible("tactical.review_suggestions") ? moments.reviews : [],
+          windows: tacticalVisible("tactical.windows") ? moments.windows : [] }} instant={instant} />
       <MapSelection marker={active?.marker} building={active?.building} name={name} clear={() => select(null)} />
+      {tacticalVisible("tactical.building_links") && <MapBuildingLinks marker={active?.marker} orders={layers["tactical.building_links"]}
+        players={players} hiddenPlayers={hiddenPlayers} selectOrder={(seq) => {
+          const order = markers.find((marker): marker is OrderMarker => "seq" in marker && marker.seq === seq);
+          if (order && order.point !== null) { if ("player" in order) setHiddenPlayers((previous) => { const next = new Set(previous); next.delete(order.player); return next; });
+            setHiddenLayers((previous) => { const next = new Set(previous); next.delete("tactical.destinations"); return next; });
+            if (order.layer === "tactical.destinations") setHiddenActions((previous) => { const next = new Set(previous); next.delete(order.action); return next; });
+            setTime(order.t_ms); select(order.key); setSelectedMoment(null); }
+        }} />}
+      <MapEvidence moment={selectedMoment} data={tactical} name={name} clear={() => setSelectedMoment(null)} hiddenPlayers={hiddenPlayers}
+        selectOrder={(seq) => {
+          const order = markers.find((marker): marker is OrderMarker => "seq" in marker && marker.seq === seq);
+          if (order && order.point !== null) { if ("player" in order) setHiddenPlayers((previous) => { const next = new Set(previous); next.delete(order.player); return next; });
+            setHiddenLayers((previous) => { const next = new Set(previous); next.delete("tactical.destinations"); return next; });
+            if (order.layer === "tactical.destinations") setHiddenActions((previous) => { const next = new Set(previous); next.delete(order.action); return next; });
+            setTime(order.t_ms); select(order.key); setSelectedMoment(null); }
+        }} />
+      {tactical && <MapTimeline data={tactical} instant={instant} duration={end} name={name} selected={selectedMoment ? `${selectedMoment.kind}/${selectedMoment.row.id}` : null}
+        hiddenPlayers={hiddenPlayers}
+        windowsVisible={tacticalVisible("tactical.windows")} select={(moment) => {
+          setSelectedMoment(moment); select(null); setTime(moment.kind === "review" ? moment.row.t_ms : moment.row.start_ms);
+        }} />}
       <MapLegend layers={layers} water={water !== null} />
     </div>}
     <div className="map-controls">
@@ -312,7 +382,7 @@ export function MatchMap() {
   return <Panel title={t.title} subtitle={t.subtitle}>
     <div className="match-map">
       <EngineNotices model={model} />
-      <p className="caption">{productionText.buildingOrders}</p>
+      <p className="caption">{t.buildingOrderNote}</p>
       {Object.values(layers).some((layer) => layer !== undefined) &&
         <MapInteractive key={id} layers={layers} players={players} buildings={spatial.response?.buildings ?? []}
           duration={numeric(match.header.duration_s)} />}

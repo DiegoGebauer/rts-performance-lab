@@ -71,7 +71,7 @@ test("experimental layers, time, player and action filters preserve order semant
   const map = panel(page);
   await expect(map.getByText("Experimental", { exact: true })).toBeVisible();
   await expect(map.getByText(/have not been verified for this build/)).toBeVisible();
-  await expect(map.getByText(/contact candidate|review suggestion|synthetic-group/i)).toHaveCount(0);
+  await expect(map.getByText(/synthetic-group/i)).toHaveCount(0);
   await expect(canvas(page)).toHaveAttribute("data-terrain", "1024");
   await expect(canvas(page)).toHaveAttribute("data-water", "224");
   await expect(canvas(page)).toHaveAttribute("data-town-centers", "2");
@@ -206,7 +206,8 @@ test("Data & Methodology shows provenance, visible gates and translated limitati
   await expect(engines.getByText("Available", { exact: true })).toHaveCount(2);
   await expect(engines.getByText("Starting Town Centers")).toBeVisible();
   await expect(engines.getByText("Ordered destinations")).toBeVisible();
-  await expect(engines.getByText(/contact|suggestion|groups/i)).toHaveCount(0);
+  await expect(engines.getByText("Contact candidates", { exact: true })).toBeVisible();
+  await expect(engines.getByText("Review moments", { exact: true })).toBeVisible();
   await engines.getByText("Spatial map · Limitations").click();
   await expect(engines.getByText("Effective range is unknown.")).toBeVisible();
   await expect(engines.getByText("effective_range_unknown")).toHaveCount(0);

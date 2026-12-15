@@ -6,7 +6,7 @@
 /** @type {MapResponse["capabilities"][number]["id"][]} */
 const spatialIds = ["map.terrain", "map.town_centers", "map.constructions", "map.fortifications", "map.initial_resources"];
 /** @type {TacticalResponse["capabilities"][number]["id"][]} */
-const tacticalIds = ["tactical.destinations", "tactical.contact", "tactical.review_suggestions", "tactical.groups"];
+const tacticalIds = ["tactical.destinations", "tactical.contact", "tactical.review_suggestions", "tactical.windows", "tactical.building_links", "tactical.groups"];
 const dimension = 32;
 const origin = { engine_version: 1, build: 188329, save_version: 68.9, catalog_id: null };
 /** @type {MapResponse} */
@@ -68,6 +68,12 @@ const destination = (seq, seconds, player, action, point) =>
   ({ seq, t_ms: seconds * 1000, player, action, point, group: "synthetic", evidence: "observed",
     target_id: null, target_class: null, signals: [], near_building: null, targets_initial_town_center: null });
 
+/** @param {Schema["TacticalDestination"]} row @returns {Schema["TacticalDestination"]} */
+const buildingLink = (row) => ({ ...row, target_id: 777, target_class: "enemy_military", signals: ["near_enemy_building"],
+  near_building: { building_id: 70, distance_tiles: 5, evidence: "estimated", initial_town_center: false, seq: 3 } });
+/** @param {Schema["TacticalDestination"]} row @returns {Schema["TacticalDestination"]} */
+const withTargetClass = (row) => ({ ...row, target_class: "own", targets_initial_town_center: false });
+
 /** @type {TacticalResponse} */
 const tactical = {
   ...gatedTactical, status: "ok",
@@ -75,20 +81,32 @@ const tactical = {
   limitations: ["catalog_unavailable", "ordered_destinations_only"],
   data: {
     destinations: [
-      destination(10, 842, 1, "ATTACK_GROUND", [17, 14]),
-      ...Array.from({ length: 2048 }, (_, i) =>
-        destination(20 + i, 1000 + Math.floor(i / 40), 1 + i % 2, "MOVE", [10 + i % 9, 8 + i % 4])),
+      { ...destination(10, 842, 1, "ATTACK_GROUND", [17, 14]), target_id: 501, target_class: "enemy_building", signals: ["hostile_target"], targets_initial_town_center: true,
+        near_building: { building_id: 109, distance_tiles: 4, evidence: "estimated", initial_town_center: true, seq: null } },
+      ...Array.from({ length: 2048 }, (_, i) => {
+        const row = destination(20 + i, 1000 + Math.floor(i / 40), 1 + i % 2, "MOVE", [10 + i % 9, 8 + i % 4]);
+        return row.seq === 20 ? buildingLink(row) : row;
+      }),
       destination(2999, 1800, 2, "DE_ATTACK_MOVE", [13, 17]),
       destination(3000, 2280, 1, "PATROL", [15, 15]),
-      destination(3001, 2380, 2, "ORDER", [20, 18]),
-      destination(3002, 2400, 1, "MOVE", [18, 16]),
+      withTargetClass(destination(3001, 2380, 2, "ORDER", [20, 18])),
+      withTargetClass(destination(3002, 2400, 2, "MOVE", [18, 16])),
     ],
-    contact: [{ id: "synthetic-contact", seq: 3000, t_ms: 2280000, type: "contact_candidate", claim: "order_pattern",
-      player: 1, start_ms: 2270000, end_ms: 2280000, point: [15, 15], order_seqs: [3000], evidence: "estimated",
-      targets: [], contradicting: ["no_identified_hostile_target"], supporting: [], zone: null }],
-    review_suggestions: [{ id: "synthetic-suggestion", seq: 3000, t_ms: 2280000, rank: 1, claim: "review_suggestion",
-      point: [15, 15], players: [1, 2], from_ms: 2270000, to_ms: 2280000, order_seqs: [3000],
-      reasons: ["rival_orders_nearby"], evidence: "estimated" }],
+    contact: [
+      { id: "synthetic-contact-1", seq: 3000, t_ms: 2280000, type: "contact_candidate", claim: "order_pattern",
+        player: 1, start_ms: 2270000, end_ms: 2280000, point: [15, 15], order_seqs: [3000, 3001], evidence: "estimated",
+        targets: [], contradicting: ["no_identified_hostile_target"], supporting: ["near_enemy_building"], zone: "forward" },
+      { id: "synthetic-contact-2", seq: 2999, t_ms: 1800000, type: "contact_candidate", claim: "order_pattern",
+        player: 1, start_ms: 1790000, end_ms: 1800000, point: [13, 17], order_seqs: [2999], evidence: "reconstructed",
+        targets: [{ id: 777, target_class: "enemy_military" }], contradicting: [], supporting: ["near_enemy_building"], zone: "intermediate" },
+    ],
+    review_suggestions: Array.from({ length: 5 }, (_, i) => ({ id: `synthetic-review-${i + 1}`, seq: 3000, t_ms: 2100000 + i * 30000,
+      rank: i + 1, claim: "review_suggestion", point: [15 + i, 15], players: [1, 2], from_ms: 2070000 + i * 30000,
+      to_ms: 2130000 + i * 30000, order_seqs: [3000, 3001], reasons: ["rival_orders_nearby", "first_identified_target"], evidence: "estimated" })),
+    windows: /** @type {const} */ (["early_aggression", "defensive_response", "reinforcement"]).map((type, i) => ({ id: `synthetic-window-${i + 1}`,
+      seq: 2999 + i, t_ms: 1800000 + i * 100000, type, claim: "hypothesis", validation: "not_validated", player: 1,
+      related_player: 2, start_ms: 1790000 + i * 100000, end_ms: 1810000 + i * 100000, point: [13 + i, 17 + i],
+      order_seqs: [2999 + i], related_seqs: [3001], supporting: ["nearby_rival_orders"], contradicting: [], zone: "intermediate", evidence: "estimated" })),
     groups: [{ id: "synthetic-group", player: 1, first_seq: 3000, first_ms: 2280000, last_seq: 3002,
       last_ms: 2400000, members: [], last_members: [], evidence: "reconstructed" }],
   },
@@ -106,6 +124,8 @@ export const mapIds = {
   catalogChanged: "c3000000000000000000000000000009",
   semantic: "c3000000000000000000000000000010",
   stress: "c3000000000000000000000000000011",
+  linksGated: "c3000000000000000000000000000012",
+  contactGated: "c3000000000000000000000000000013",
 };
 
 /** @type {MapResponse} */
@@ -168,6 +188,11 @@ const cases = {
     tactical: { ...tactical, data: { destinations: Array.from({ length: 5000 }, (_, i) =>
       destination(1000 + i, i / 5, 1 + i % 2, i % 2 ? "MOVE" : "ORDER", [i % 32, i * 13 % 31])) } },
   },
+  [mapIds.linksGated]: { map: spatial, tactical: { ...tactical, capabilities: tactical.capabilities.map((capability) =>
+    capability.id === "tactical.windows" || capability.id === "tactical.building_links" ? { ...capability, state: "gated" } : capability) } },
+  [mapIds.contactGated]: { map: spatial, tactical: { ...tactical, capabilities: tactical.capabilities.map((capability) =>
+    capability.id === "tactical.contact" ? { ...capability, state: "gated" }
+      : capability.id === "tactical.windows" || capability.id === "tactical.building_links" ? { ...capability, state: "gated" } : capability) } },
 };
 
 /** @param {string} id @param {"map" | "tactical"} endpoint */

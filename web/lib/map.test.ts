@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { components } from "./api-types";
 import {
-  initialViewport, moveViewport, nearestMarker, orderDensity, orderInView, probableWater, project, unproject, visibleCapabilities,
+  initialViewport, moveViewport, nearestMarker, momentsInView, orderDensity, orderInView, probableWater, project, relatedOrders, timelineRows, unproject, visibleCapabilities,
 } from "./map.ts";
-import { mapLimitationMessage, mapReasonMessage } from "./messages/en.ts";
+import { mapLimitationMessage, mapReasonMessage, mapText } from "./messages/en.ts";
 
 type Schema = components["schemas"];
 
@@ -78,10 +78,12 @@ test("the capability filter ignores gated layers and later PI capabilities regar
     status: "failed", reason: "engine_timeout", limitations: [], data: {},
     capabilities: [{ id: "tactical.contact", state: "enabled" }, { id: "tactical.destinations", state: "gated" }],
   };
-  assert.deepEqual(visibleCapabilities(tactical), []);
+  assert.deepEqual(visibleCapabilities(tactical), [{ id: "tactical.contact", state: "enabled" }]);
   const destinations = { id: "tactical.destinations", state: "experimental" } as const;
-  assert.deepEqual(visibleCapabilities({ ...tactical, capabilities: [...tactical.capabilities.slice(0, 1), destinations] }), [destinations]);
-  assert.deepEqual(visibleCapabilities({ ...tactical, capabilities: [{ ...destinations, state: "enabled" }] }), [
+  assert.deepEqual(visibleCapabilities({ ...tactical, capabilities: [...tactical.capabilities, destinations] }), [
+    { id: "tactical.contact", state: "enabled" }, destinations,
+  ]);
+  assert.deepEqual(visibleCapabilities({ ...tactical, capabilities: [{ id: "tactical.contact", state: "gated" }, { ...destinations, state: "enabled" }] }), [
     { ...destinations, state: "enabled" },
   ]);
 });
@@ -96,5 +98,53 @@ test("a missing catalog reads as a gap for the map and as design for tactical", 
   assert.equal(mapLimitationMessage("catalog_unavailable", "tactical"),
     "Tactical destinations run without a game catalog by design.");
   assert.equal(mapLimitationMessage("ordered_destinations_only", "tactical"), "Destinations come from recorded orders.");
+});
+
+test("tactical moments filter by time, keep review moments, and handle null blocks", () => {
+  const review = { id: "r", rank: 1, t_ms: 100, from_ms: 50, to_ms: 150, point: [1, 1], players: [1],
+    order_seqs: [1], reasons: ["rival_orders_nearby"], evidence: "estimated", seq: 1, claim: "review_suggestion" };
+  const contact = { id: "c", start_ms: 100, end_ms: 200, point: [2, 2], player: 1, order_seqs: [], supporting: [],
+    contradicting: [], targets: [], evidence: "estimated", seq: 1, t_ms: 200, claim: "order_pattern", type: "contact_candidate", zone: null };
+  const hypothesis = { id: "w", start_ms: 90, end_ms: 110, point: [3, 3], player: 1, related_player: null,
+    order_seqs: [], related_seqs: [], supporting: [], contradicting: [], evidence: "estimated", seq: 1, t_ms: 100,
+    claim: "hypothesis", validation: "not_validated", type: "reinforcement", zone: null };
+  const data = { review_suggestions: [review], contact: [contact], windows: [hypothesis] } as unknown as Schema["TacticalData"];
+  assert.equal(momentsInView(null, 100, 0).reviews.length, 0);
+  assert.equal(momentsInView(data, 50, 0).reviews.length, 1);
+  assert.equal(momentsInView(data, 50, 0).contact.length, 0);
+  assert.equal(momentsInView(data, 100, 0).contact.length, 1);
+  assert.equal(momentsInView(data, 80, 60_000).contact.length, 1);
+  assert.equal(momentsInView(data, 80, 0).windows.length, 0);
+  assert.equal(momentsInView(data, 100, 0, new Set([1])).reviews.length, 0);
+  assert.deepEqual(timelineRows(data).map(({ kind }) => kind), ["window", "review", "contact"]);
+  assert.deepEqual(timelineRows(data, new Set([1])), []);
+  assert.deepEqual(timelineRows(null), []);
+});
+
+test("building order links use target ids only for an initial town center and isolate rival orders", () => {
+  const tc: Schema["MapTownCenter"] = { player: 2, point: [1, 1], evidence: "reconstructed" };
+  const construction: Schema["MapConstruction"] = { seq: 7, t_ms: 1, player: 2, building_id: 70,
+    point: [2, 2], end: null, evidence: "observed" };
+  const order = (seq: number, player: number, targeted: boolean, near: Schema["TacticalNearBuilding"] | null) => ({
+    seq, player, t_ms: 1, action: "ORDER", point: null, group: "x", evidence: "observed", target_id: null,
+    target_class: null, signals: [], targets_initial_town_center: targeted, near_building: near,
+  }) as Schema["TacticalDestination"];
+  const nearTc: Schema["TacticalNearBuilding"] = { building_id: 109, distance_tiles: 4, evidence: "estimated", initial_town_center: true, seq: null };
+  const nearBuild: Schema["TacticalNearBuilding"] = { building_id: 70, distance_tiles: 4, evidence: "estimated", initial_town_center: false, seq: 7 };
+  const farBuild = { ...nearBuild, distance_tiles: 11 };
+  const orders = [order(1, 1, true, nearTc), order(2, 2, true, nearTc), order(3, 1, false, nearBuild), order(4, 1, false, farBuild)];
+  assert.deepEqual(relatedOrders(null, tc, 1), { targeted: [], nearby: [] });
+  assert.deepEqual(relatedOrders(orders, tc, 1), { targeted: [orders[0]], nearby: [orders[0]] });
+  assert.deepEqual(relatedOrders(orders, construction, 1), { targeted: [], nearby: [orders[2]] });
+  assert.deepEqual(relatedOrders(orders, tc, 1, new Set([1])), { targeted: [], nearby: [] });
+});
+
+test("new map copy avoids prohibited claims outside the explicitly approved limitation", () => {
+  const copy = [mapText.tacticalText, mapText.layer, mapText.layerNote, mapText.buildingOrderNote];
+  const strings = (value: unknown): string[] => typeof value === "string" ? [value]
+    : typeof value === "object" && value !== null ? Object.values(value).flatMap(strings) : [];
+  const allowed = new Set([mapText.tacticalText.fixedNote]);
+  const forbidden = /combat|battle|fight|kill|casualt|damage|destroy|won|lost|victory|defeat/i;
+  assert.deepEqual(strings(copy).filter((value) => forbidden.test(value) && !allowed.has(value)), []);
 });
 
