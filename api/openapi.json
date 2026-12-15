@@ -257,6 +257,104 @@
         "title": "BuildPage",
         "type": "object"
       },
+      "Cancellation": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence": {
+            "enum": [
+              "observed",
+              "reconstructed",
+              "estimated",
+              "unknown"
+            ],
+            "title": "Evidence",
+            "type": "string"
+          },
+          "match_evidence": {
+            "enum": [
+              "observed",
+              "reconstructed",
+              "estimated",
+              "unknown"
+            ],
+            "title": "Match Evidence",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "order_seq": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Seq"
+          },
+          "player": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Player"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "matched",
+              "ambiguous_slot",
+              "no_pending_item"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "t_ms": {
+            "title": "T Ms",
+            "type": "integer"
+          },
+          "unit_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Id"
+          }
+        },
+        "required": [
+          "evidence",
+          "seq",
+          "t_ms",
+          "player",
+          "unit_id",
+          "status",
+          "order_seq",
+          "match_evidence"
+        ],
+        "title": "Cancellation",
+        "type": "object"
+      },
       "CapacityPoint": {
         "additionalProperties": false,
         "properties": {
@@ -2908,6 +3006,48 @@
         "title": "OrdersSeries",
         "type": "object"
       },
+      "ParticipantUnitOrders": {
+        "additionalProperties": false,
+        "properties": {
+          "cancel_commands": {
+            "$ref": "#/components/schemas/ProductionCount"
+          },
+          "net_is_upper_bound": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Is Upper Bound"
+          },
+          "player": {
+            "title": "Player",
+            "type": "integer"
+          },
+          "units": {
+            "items": {
+              "$ref": "#/components/schemas/UnitOrders"
+            },
+            "title": "Units",
+            "type": "array"
+          },
+          "unmatched_cancellations": {
+            "$ref": "#/components/schemas/ProductionCount"
+          }
+        },
+        "required": [
+          "player",
+          "units",
+          "cancel_commands",
+          "unmatched_cancellations",
+          "net_is_upper_bound"
+        ],
+        "title": "ParticipantUnitOrders",
+        "type": "object"
+      },
       "Player": {
         "additionalProperties": false,
         "properties": {
@@ -3237,6 +3377,30 @@
               }
             ],
             "title": "Producers"
+          },
+          "unit_estimates": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/UnitEstimate"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Estimates"
+          },
+          "unit_orders": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UnitOrderSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "title": "ProductionData",
@@ -5371,6 +5535,138 @@
           "kind"
         ],
         "title": "TimelineEvent",
+        "type": "object"
+      },
+      "UnitEstimate": {
+        "additionalProperties": false,
+        "properties": {
+          "estimated_produced": {
+            "$ref": "#/components/schemas/ProductionCount"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "player": {
+            "title": "Player",
+            "type": "integer"
+          },
+          "unit_id": {
+            "title": "Unit Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "player",
+          "unit_id",
+          "estimated_produced"
+        ],
+        "title": "UnitEstimate",
+        "type": "object"
+      },
+      "UnitOrderSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "cancellations": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Cancellation"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancellations"
+          },
+          "participants": {
+            "items": {
+              "$ref": "#/components/schemas/ParticipantUnitOrders"
+            },
+            "title": "Participants",
+            "type": "array"
+          }
+        },
+        "required": [
+          "participants",
+          "cancellations"
+        ],
+        "title": "UnitOrderSummary",
+        "type": "object"
+      },
+      "UnitOrders": {
+        "additionalProperties": false,
+        "properties": {
+          "cancelled": {
+            "$ref": "#/components/schemas/ProductionCount"
+          },
+          "cancelled_ambiguous": {
+            "$ref": "#/components/schemas/ProductionCount"
+          },
+          "group": {
+            "anyOf": [
+              {
+                "enum": [
+                  "villager",
+                  "military",
+                  "non_military"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "net_ordered": {
+            "$ref": "#/components/schemas/ProductionCount"
+          },
+          "ordered": {
+            "$ref": "#/components/schemas/ProductionCount"
+          },
+          "removed_with_building": {
+            "$ref": "#/components/schemas/ProductionCount"
+          },
+          "unit_id": {
+            "title": "Unit Id",
+            "type": "integer"
+          },
+          "unqueued": {
+            "$ref": "#/components/schemas/ProductionCount"
+          }
+        },
+        "required": [
+          "unit_id",
+          "group",
+          "ordered",
+          "cancelled",
+          "cancelled_ambiguous",
+          "removed_with_building",
+          "net_ordered",
+          "unqueued"
+        ],
+        "title": "UnitOrders",
         "type": "object"
       },
       "UploadResult": {

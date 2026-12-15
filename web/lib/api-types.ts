@@ -354,6 +354,36 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** Cancellation */
+        Cancellation: {
+            /**
+             * Evidence
+             * @enum {string}
+             */
+            evidence: "observed" | "reconstructed" | "estimated" | "unknown";
+            /**
+             * Match Evidence
+             * @enum {string}
+             */
+            match_evidence: "observed" | "reconstructed" | "estimated" | "unknown";
+            /** Name */
+            name?: string | null;
+            /** Order Seq */
+            order_seq: number | null;
+            /** Player */
+            player: number | null;
+            /** Seq */
+            seq: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "matched" | "ambiguous_slot" | "no_pending_item";
+            /** T Ms */
+            t_ms: number;
+            /** Unit Id */
+            unit_id: number | null;
+        };
         /** CapacityPoint */
         CapacityPoint: {
             /**
@@ -1178,6 +1208,17 @@ export interface components {
             /** Points */
             points: components["schemas"]["OrdersPoint"][];
         };
+        /** ParticipantUnitOrders */
+        ParticipantUnitOrders: {
+            cancel_commands: components["schemas"]["ProductionCount"];
+            /** Net Is Upper Bound */
+            net_is_upper_bound: boolean | null;
+            /** Player */
+            player: number;
+            /** Units */
+            units: components["schemas"]["UnitOrders"][];
+            unmatched_cancellations: components["schemas"]["ProductionCount"];
+        };
         /** Player */
         Player: {
             /** Alias */
@@ -1265,6 +1306,9 @@ export interface components {
             population_capacity?: components["schemas"]["ProductionSeries_CapacityPoint_"][] | null;
             /** Producers */
             producers?: components["schemas"]["Producer"][] | null;
+            /** Unit Estimates */
+            unit_estimates?: components["schemas"]["UnitEstimate"][] | null;
+            unit_orders?: components["schemas"]["UnitOrderSummary"] | null;
         };
         /** ProductionResponse */
         ProductionResponse: {
@@ -1907,6 +1951,38 @@ export interface components {
             t_s: number;
             /** What */
             what: string | null;
+        };
+        /** UnitEstimate */
+        UnitEstimate: {
+            estimated_produced: components["schemas"]["ProductionCount"];
+            /** Name */
+            name?: string | null;
+            /** Player */
+            player: number;
+            /** Unit Id */
+            unit_id: number;
+        };
+        /** UnitOrderSummary */
+        UnitOrderSummary: {
+            /** Cancellations */
+            cancellations: components["schemas"]["Cancellation"][] | null;
+            /** Participants */
+            participants: components["schemas"]["ParticipantUnitOrders"][];
+        };
+        /** UnitOrders */
+        UnitOrders: {
+            cancelled: components["schemas"]["ProductionCount"];
+            cancelled_ambiguous: components["schemas"]["ProductionCount"];
+            /** Group */
+            group: ("villager" | "military" | "non_military") | null;
+            /** Name */
+            name?: string | null;
+            net_ordered: components["schemas"]["ProductionCount"];
+            ordered: components["schemas"]["ProductionCount"];
+            removed_with_building: components["schemas"]["ProductionCount"];
+            /** Unit Id */
+            unit_id: number;
+            unqueued: components["schemas"]["ProductionCount"];
         };
         /** UploadResult */
         UploadResult: {

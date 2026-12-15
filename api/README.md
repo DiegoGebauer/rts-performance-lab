@@ -127,6 +127,18 @@ versión de guardado, y el mismo uso de catálogo con el que se evaluó la capac
 revisión sin él; la producción con él). El registro empieza vacío. Con `RTSLAB_WEB_EXPERIMENTAL=1` las capacidades pendientes
 se pueden consultar como `experimental`. El servidor aplica este filtro al leer.
 
+En `/production`, `production.ordered` gobierna `unit_orders` (entradas por participante y unidad,
+comandos de cancelación y enlaces reconstruidos) y `production.estimates` gobierna `unit_estimates`
+(unidades estimadas a partir de trabajos completados). Los nombres se resuelven al leer. La identidad
+`queues/2+bounds/3+unit-orders/1`, con payload 2, deja los resultados anteriores de Production en
+`not_computed` con motivo `reupload_required`.
+
+Con `production.ordered` en `enabled`, el Coach verifica la identidad de cada orden retirada contra
+las órdenes guardadas y ajusta las cantidades de unidad de la revisión. El límite
+`orders_net_of_reconstructed_cancellations` registra que se aplicó ese ajuste. Los hallazgos que
+dependen de las órdenes ajustadas llevan evidencia reconstruida. La inversión nominal
+y la lectura estratégica conservan sus propias magnitudes.
+
 Una proyección ausente u obsoleta devuelve `not_computed`. Reenviar la grabación recalcula únicamente
 los motores ausentes, obsoletos o con `failed` si el análisis principal sigue vigente. Un resultado
 `unsupported` se reutiliza mientras conserve su identidad. La vigencia depende del catálogo efectivo

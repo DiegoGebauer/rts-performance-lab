@@ -162,6 +162,14 @@ async function route(request, response) {
     const payload = engineFixture(id, subroute);
     return payload ? send(response, 200, payload) : error(response, 500, "analysis_failed");
   }
+  if (method === "GET" && subroute === "production") {
+    return send(response, 200, {
+      engine: "production", engine_version: 3, configuration: "synthetic", build: 188329, save_version: 68.9,
+      catalog_id: null, status: "gated", reason: null, limitations: [], data: {},
+      capabilities: ["producers", "ordered", "estimates", "lower_bounds", "population_capacity"]
+        .map((key) => ({ id: "production." + key, state: "gated" })),
+    });
+  }
 
   if ((subroute === "identity" || subroute === "profile") && method === "PUT") {
     const { player } = await readJson(request);

@@ -1,6 +1,6 @@
 # Game State Engine: reconstrucción temporal (experimental, algoritmos 2 y 3)
 
-Fase 1 integrada el 2026-12-13 (`ee7522f`, algoritmo 1) y fase 2 el mismo día (algoritmo 2). **No está conectado** a la API, la web, Strategy, Investment, Idle TC ni el Coach. Especificaciones y criterios, fijados antes de medir: [tasks/game_state_1.md](tasks/game_state_1.md) y [tasks/game_state_2.md](tasks/game_state_2.md). Antecedentes: [../research/game_state_engine.md](../research/game_state_engine.md).
+Fase 1 integrada el 2026-12-13 (`ee7522f`, algoritmo 1) y fase 2 el mismo día (algoritmo 2). La API y la web consumen proyecciones del algoritmo 3 según sus puertas de publicación. PI-3a incorpora el resumen por unidad a Military y Economy. El Coach puede descontar entradas retiradas con la puerta validada. Especificaciones y criterios, fijados antes de medir: [tasks/game_state_1.md](tasks/game_state_1.md) y [tasks/game_state_2.md](tasks/game_state_2.md). Antecedentes: [../research/game_state_engine.md](../research/game_state_engine.md).
 
 Un replay contiene comandos, no estado. El motor no simula el juego: representa en el tiempo qué se **observa**, qué se **corrobora**, qué se **reconstruye**, qué se **estima** y qué es **desconocido**.
 
@@ -172,3 +172,15 @@ No son una validación cuantitativa del formato ni de las estimaciones.
 | 2026-12-13 | Informe del algoritmo 2, la misma partida | 253 órdenes (4 sin estimación); 28 de 122 `BUILD` enlazadas; 12 cancelaciones (7 reconstruidas, 1 ambigua, 4 sin ítem pendiente); 316 muestras `SYNC`; 1 `SPECIAL` no reconocido. Producción, Gantt, construcción, tecnologías y capacidad se visualizan |
 
 Las 4 cancelaciones sin ítem pendiente (un tercio) son un aviso: la cola simulada puede no coincidir con la real, o el formato de 68.9 puede diferir. P1 (partida B) lo decide.
+
+## Resumen de cancelaciones y órdenes netas por unidad (PI-3a)
+
+La proyección usa las órdenes y los trabajos de Game State v3. Conserva el `unit_id` de la orden original aunque el motor agrupe variantes internamente. `ordered` suma `amount` en entradas pedidas, como Military. `cancelled` cuenta las entradas retiradas por `SPECIAL` orden 4 e incluye el subconjunto `cancelled_ambiguous`. `removed_with_building` cuenta las entradas de cola retiradas por `DELETE` de su productor. El saldo `net_ordered = ordered − cancelled − removed_with_building` incluye `unqueued`, las entradas para las que el motor no pudo formar una cola. Una retirada de cola se reconstruye a partir del comando y la cola simulada.
+
+`cancel_commands` cuenta los `seq` distintos por participante. La lista conserva un registro por destino de cada comando, con el estado de enlace y el `seq` de la orden retirada cuando se conoce. `unmatched_cancellations` cuenta comandos con al menos un destino sin ítem identificable. Un enlace ambiguo o un destino sin ítem activa `net_is_upper_bound`. La tabla presenta una cota reconstruida: repone en el saldo las entradas descontadas por enlaces ambiguos para esa unidad, porque podrían pertenecer a otra. Los comandos sin enlace no reducen la cota.
+
+Si falla la lectura complementaria de comandos, las magnitudes que dependen de esa lectura quedan desconocidas. Si hay comandos `SPECIAL` con formato sin resolver, el resumen conserva los comandos decodificados y marca el saldo como cota para todos los participantes, ya que se desconoce a quién corresponden los comandos restantes.
+
+`estimated_produced` suma las unidades de trabajos que el motor da por completados hasta el final de la partida. Una entrada doble cuenta como una sola al pedirla o retirarla y como dos unidades si se completa en la simulación. La cifra queda desconocida si faltan trabajos, si algún trabajo tiene resolución desconocida o si la cobertura de comandos de cancelación es incompleta. Las bonificaciones que generan unidades gratis siguen fuera de esta proyección de entradas.
+
+**Cobertura medida (2026-12-15), no precisión:** 30 muestras públicas SAGE (build 175278; 29 con resultado, 1 incompleta): 612 comandos de cancelación, todos de un solo destino; 221 emparejados, 288 ambiguos (286 retiran un aldeano) y 103 sin ítem (17 %). Las cancelaciones de unidades no aldeanas no tuvieron ambigüedad (128 de 128 emparejadas), pero el «≤» se marca por participante y aparece en 45 de 58. Las 496 retiradas coinciden una a una con las órdenes que recibe el Coach (0 desajustes).

@@ -1,20 +1,57 @@
 from typing import Any, Literal, TypeVar
 
 from rtslab.knowledge.catalog import load as load_catalog
+from rtslab.knowledge.refdata import NON_MILITARY
+from rtslab.knowledge.names import resolve
 
 from .capabilities import capabilities
 from .catalogs import checks_catalog, engine_catalog, name_build
 from .engine_schemas import (
-    ENGINE_OUTPUTS, Engine, Limitation, MapData, MapResponse, ProductionResponse, Reason, ResultStatus, TacticalResponse,
+    ENGINE_OUTPUTS, Engine, EngineOutput, Limitation, MapData, MapResponse, OrderRemoval, ProductionResponse,
+    Reason, ResultStatus, StoredProductionData, TacticalResponse,
 )
 from .errors import ApiError
 from .map_buildings import map_buildings
-from .repo import Repository, engine_build
+from .repo import EngineRecord, Repository, engine_build
+from .schemas import StoredAnalysis
 from .settings import Settings
 from .transport import MAX_ENGINE_PAYLOAD, unpack_zlib
 from .version import engine_identities, signature
 
 Response = TypeVar("Response", MapResponse, TacticalResponse, ProductionResponse)
+
+
+def _engine_output(engine: Engine, stored: EngineRecord) -> EngineOutput:
+    try:
+        if stored.payload is None or not 0 < stored.payload_bytes <= MAX_ENGINE_PAYLOAD:
+            raise ValueError
+        raw = unpack_zlib(stored.payload, stored.payload_bytes)
+        if len(raw) != stored.payload_bytes:
+            raise ValueError
+        return ENGINE_OUTPUTS[engine].model_validate_json(raw)
+    except Exception:
+        raise ApiError("analysis_failed") from None
+
+
+def coach_removals(repo: Repository, match_id: str, analysis: StoredAnalysis, config: Settings
+                   ) -> list[OrderRemoval] | None:
+    build, save = engine_build(analysis)
+    # Evita leer el resultado privado del motor cuando el build carece de las comprobaciones.
+    gates = capabilities("production", build, save, None, catalog=True, experimental=False)
+    if not any(g.id == "production.ordered" and g.state == "enabled" for g in gates):
+        return None
+    _, stored = repo.get_engine_result(match_id, signature(), "production")
+    if (stored is None or stored.status != "ok" or stored.identity != engine_identities()["production"]
+            or stored.catalog_id is None or (stored.build, stored.save_version) != (build, save)):
+        return None
+    catalog = engine_catalog("production", build, config.catalog_dir)
+    if catalog is None or catalog.id != stored.catalog_id:
+        return None
+    try:
+        data = _engine_output("production", stored).data
+    except ApiError:
+        return None
+    return data.order_removals if isinstance(data, StoredProductionData) else None
 
 
 def engine_view(repo: Repository, match_id: str, engine: Engine, config: Settings,
@@ -46,22 +83,38 @@ def engine_view(repo: Repository, match_id: str, engine: Engine, config: Setting
     gates = capabilities(engine, build, save, start,
                          catalog=stored is not None and catalog_id is not None, experimental=config.experimental)
     if stored is not None and stored.status == "ok":
-        try:
-            if stored.payload is None or not 0 < stored.payload_bytes <= MAX_ENGINE_PAYLOAD:
-                raise ValueError
-            raw = unpack_zlib(stored.payload, stored.payload_bytes)
-            if len(raw) != stored.payload_bytes:
-                raise ValueError
-            result = ENGINE_OUTPUTS[engine].model_validate_json(raw)
-            if result.data is None:
-                raise ValueError
-        except Exception:
-            raise ApiError("analysis_failed") from None
+        result = _engine_output(engine, stored)
+        if result.data is None:
+            raise ApiError("analysis_failed")
         limitations = result.limitations
         visible = {gate.id.split(".")[1] for gate in gates if gate.state != "gated"}
+        if engine == "production":
+            if "ordered" in visible:
+                visible.add("unit_orders")
+            if "estimates" in visible:
+                visible.add("unit_estimates")
         data = result.data.model_dump(include=visible)
         if all(value is None for value in data.values()):
             status = "gated"
+
+    if engine == "production" and (data.get("unit_orders") is not None or data.get("unit_estimates") is not None):
+        names_build = name_build(analysis)
+        if names_build is None:
+            catalog = None
+        elif catalog is None or catalog.data["build"] != names_build:
+            catalog, _ = load_catalog(names_build, config.catalog_dir)
+        if data.get("unit_orders") is not None:
+            summary = data["unit_orders"]
+            for participant in summary["participants"]:
+                for unit in participant["units"]:
+                    name = resolve(catalog, "unit", unit["unit_id"]).name
+                    unit["name"] = name
+                    if unit["group"] == "military":
+                        unit["group"] = "non_military" if name in NON_MILITARY else "military" if name else None
+            for row in summary["cancellations"] or []:
+                row["name"] = resolve(catalog, "unit", row["unit_id"]).name
+        for row in data.get("unit_estimates") or []:
+            row["name"] = resolve(catalog, "unit", row["unit_id"]).name
 
     payload: dict[str, Any] = dict(engine=engine, engine_version=identity.engine_version,
                                   configuration=identity.configuration, build=build, save_version=save,

@@ -7,7 +7,7 @@ import {
   type Action, type Building, type BuildingCategory, type CellSize, type MapCapability, type Marker,
   type OrderMarker, type OrderWindow, type Orientation,
 } from "../../lib/map";
-import { formatTime, mapText as t, playerMessage } from "../../lib/messages/en";
+import { formatTime, mapText as t, playerMessage, productionText } from "../../lib/messages/en";
 import { useMatch, type Participant } from "../match";
 import { EvidenceTag, Panel } from "./index";
 import { numeric } from "./match-data";
@@ -312,6 +312,7 @@ export function MatchMap() {
   return <Panel title={t.title} subtitle={t.subtitle}>
     <div className="match-map">
       <EngineNotices model={model} />
+      <p className="caption">{productionText.buildingOrders}</p>
       {Object.values(layers).some((layer) => layer !== undefined) &&
         <MapInteractive key={id} layers={layers} players={players} buildings={spatial.response?.buildings ?? []}
           duration={numeric(match.header.duration_s)} />}

@@ -51,5 +51,5 @@ def engine_identities() -> dict[Engine, EngineIdentity]:
     return {
         "spatial": EngineIdentity(spatial["ALGORITHM_VERSION"], "spatial/2+view/3", 1),
         "tactical": EngineIdentity(tactical["ALGORITHM_VERSION"], "hostile_target/1+review/1", 1),
-        "production": EngineIdentity(production["VERSION"], "queues/2+bounds/3", 1),
+        "production": EngineIdentity(production["VERSION"], "queues/2+bounds/3+unit-orders/1", 2),
     }

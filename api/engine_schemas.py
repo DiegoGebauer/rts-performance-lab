@@ -200,16 +200,72 @@ class ProductionSeries(ContractModel, Generic[SeriesPoint]):
     points: list[SeriesPoint]
 
 
+class UnitOrders(ContractModel):
+    unit_id: int
+    name: str | None = None
+    group: Literal["villager", "military", "non_military"] | None
+    ordered: ProductionCount
+    cancelled: ProductionCount
+    cancelled_ambiguous: ProductionCount
+    removed_with_building: ProductionCount
+    net_ordered: ProductionCount
+    unqueued: ProductionCount
+
+
+class ParticipantUnitOrders(ContractModel):
+    player: int
+    units: list[UnitOrders]
+    cancel_commands: ProductionCount
+    unmatched_cancellations: ProductionCount
+    net_is_upper_bound: bool | None
+
+
+class Cancellation(EngineOrder):
+    player: int | None
+    unit_id: int | None
+    name: str | None = None
+    status: Literal["matched", "ambiguous_slot", "no_pending_item"]
+    order_seq: int | None
+    match_evidence: Evidence
+
+
+class UnitOrderSummary(ContractModel):
+    participants: list[ParticipantUnitOrders]
+    cancellations: list[Cancellation] | None
+
+
+class UnitEstimate(ContractModel):
+    player: int
+    unit_id: int
+    name: str | None = None
+    estimated_produced: ProductionCount
+
+
 class ProductionData(ContractModel):
     producers: list[Producer] | None = None
     ordered: list[ProductionSeries[OrderedPoint]] | None = None
     estimates: list[ProductionSeries[EstimatePoint]] | None = None
     lower_bounds: list[ProductionSeries[LowerBoundPoint]] | None = None
     population_capacity: list[ProductionSeries[CapacityPoint]] | None = None
+    unit_orders: UnitOrderSummary | None = None
+    unit_estimates: list[UnitEstimate] | None = None
 
 
-Data = TypeVar("Data", MapData, TacticalData, ProductionData)
-EngineData = MapData | TacticalData | ProductionData
+class OrderRemoval(ContractModel):
+    seq: int
+    player: int
+    unit_id: int
+    t_ms: int
+    amount: int
+    removed: int
+
+
+class StoredProductionData(ProductionData):
+    order_removals: list[OrderRemoval] | None = None
+
+
+Data = TypeVar("Data", MapData, TacticalData, ProductionData, StoredProductionData)
+EngineData = MapData | TacticalData | StoredProductionData
 
 
 class EngineRun(ContractModel, Generic[Data]):
@@ -230,11 +286,11 @@ class EngineRun(ContractModel, Generic[Data]):
         return self
 
 
-EngineOutput = EngineRun[MapData] | EngineRun[TacticalData] | EngineRun[ProductionData]
+EngineOutput = EngineRun[MapData] | EngineRun[TacticalData] | EngineRun[StoredProductionData]
 ENGINE_OUTPUTS: dict[Engine, type[EngineOutput]] = {
     "spatial": EngineRun[MapData],
     "tactical": EngineRun[TacticalData],
-    "production": EngineRun[ProductionData],
+    "production": EngineRun[StoredProductionData],
 }
 
 

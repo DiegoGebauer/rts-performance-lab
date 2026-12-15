@@ -5,9 +5,46 @@ from collections import defaultdict
 from rtslab.analysis.strategy import classify
 from rtslab.knowledge.catalog import Catalog
 
+from .engine_schemas import OrderRemoval
 from .investment import age_arrivals
 from .schemas import BuildEvent, Identity, Metric, StoredAnalysis
 from .views import AGES, Row
+
+
+UNIT_ORDER_FINDINGS = {
+    "finding.age_click_gap", "finding.age_followthrough", "finding.age_window", "finding.early_military_gap",
+    "finding.line_upgrade_not_ordered", "finding.line_upgrade_on_time", "finding.upgrade_denied",
+}
+
+
+def net_unit_orders(orders: list[Row], removals: list[OrderRemoval]) -> list[Row] | None:
+    units = {row["seq"]: row for row in orders if row["kind"] == "unit"}
+    by_seq = {}
+    for removal in removals:
+        row = units.get(removal.seq)
+        if (row is None or removal.seq in by_seq
+                or (row["player"], row["id"], row["t_ms"], row["amount"])
+                != (removal.player, removal.unit_id, removal.t_ms, removal.amount)
+                or not 0 < removal.removed <= removal.amount):
+            return None
+        by_seq[removal.seq] = removal.removed
+    adjusted = []
+    for row in orders:
+        removed = by_seq.get(row["seq"]) if row["kind"] == "unit" else None
+        if removed is None:
+            adjusted.append(row)
+        elif removed < row["amount"]:
+            adjusted.append(dict(row, amount=row["amount"] - removed))
+    return adjusted
+
+
+def mark_net_unit_orders(report: Row, *, entries_removed: bool) -> None:
+    report["limits"] = sorted([*report["limits"], "orders_net_of_reconstructed_cancellations"])
+    if entries_removed:
+        for finding in report["findings"]:
+            source = finding["params"].get("finding_id", finding["id"])
+            if source in UNIT_ORDER_FINDINGS and finding["evidence"] == "observed":
+                finding["evidence"] = "reconstructed"
 
 
 def _number(metric: Metric, evidence: str | None = None) -> int | float | None:

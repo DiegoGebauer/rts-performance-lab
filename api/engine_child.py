@@ -11,7 +11,7 @@ from rtslab.knowledge import catalog as knowledge
 
 from .catalogs import engine_catalog
 from .engine_schemas import (
-    ENGINE_OUTPUTS, Engine, EngineOutput, MapData, ProductionData, TacticalData,
+    ENGINE_OUTPUTS, Engine, EngineOutput, MapData, StoredProductionData, TacticalData,
 )
 
 Row = dict[str, Any]
@@ -154,9 +154,9 @@ def _lower_bound_point(row: Row) -> Row:
 
 
 def production_projection(path: Path, replay: Row, initial: Row, catalog: knowledge.Catalog | None,
-                          *, reference_duel: bool = False) -> tuple[ProductionData, str | None, list[str]]:
+                          *, reference_duel: bool = False) -> tuple[StoredProductionData, str | None, list[str]]:
     """Game State admite equipos y duelos con las mismas reglas."""
-    from rtslab.analysis import game_state_v3
+    from rtslab.analysis import game_state_v3, production_summary
     from rtslab.ingest import queue_commands
 
     civs = {p["number"]: p["civ"] for p in replay["players"] if p.get("civ") is not None}
@@ -173,12 +173,13 @@ def production_projection(path: Path, replay: Row, initial: Row, catalog: knowle
         for q in state["queues"] if q["instance_id"] in by_building
     ]
     rows = state["production"]
-    data = ProductionData.model_validate(dict(
+    data = StoredProductionData.model_validate(dict(
         producers=producers or None,  # Sin productor identificado no equivale a «ninguno».
         ordered=_production_series(rows, _ordered_point) or None,
         estimates=_production_series(rows, _estimate_point) or None,
         lower_bounds=_production_series(rows, _lower_bound_point) or None,
         population_capacity=_production_series(rows, lambda row: _count(row["population_capacity"])) or None,
+        **production_summary.summarize(state),
     ))
     return data, None, [*state["warnings"], "retrospective_bounds"]
 

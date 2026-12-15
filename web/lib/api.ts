@@ -129,3 +129,8 @@ export function getTactical(id: string, signal: AbortSignal) {
   return request<components["schemas"]["TacticalResponse"]>(`/api${matchPath(id)}/tactical`,
     { signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]) });
 }
+
+export function getProduction(id: string, signal: AbortSignal) {
+  return request<components["schemas"]["ProductionResponse"]>(`/api${matchPath(id)}/production`,
+    { signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]) });
+}

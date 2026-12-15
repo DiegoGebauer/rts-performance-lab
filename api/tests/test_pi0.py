@@ -10,16 +10,20 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 from rtslab.analysis import game_state_v3, tactical, threat
+from rtslab.analysis.review import review
 from rtslab.knowledge import catalog as knowledge
 from rtslab.knowledge.catalog import Catalog
+from rtslab.metrics.metrics import orders as observed_orders
 
 from api.adapter import adapt
 from api.capabilities import Checks, capabilities
 from api.catalogs import engine_catalog
 from api.engine_child import compute_engine, production_projection
 from api.engine_schemas import ENGINE_OUTPUTS, Engine, EngineOutput
+from api.investment import order_rows
 from api.main import create_app
 from api.repo import SCHEMA, SQLiteRepository
+from api.review import mark_net_unit_orders
 from api.sandbox import run_engine
 from api.settings import OUTPUT_LIMIT, Settings
 from api.transport import MAX_ENGINE_PAYLOAD
@@ -104,6 +108,79 @@ class EngineAPITests(TestCase):
         self.assertEqual(list(source.parent.iterdir()), [])
         self.assertEqual(list(app.state.worker.settings.tmp.iterdir()), [])
         return "/api/matches/" + job["match_id"]
+
+    def test_unit_cancellations_gates_identity_and_coach(self):
+        replay, _, _, initial, catalog = projection_fixture()
+        for row in replay["events"][2:]:
+            row["seq"] += 1
+        cancel = dict(seq=3, t_ms=500, action="SPECIAL", player=1, p={})
+        replay["events"].insert(2, cancel)
+        queue = dict(status="ok", actions=len(replay["events"]), layout_mismatch={}, by_seq={
+            2: dict(action="DE_QUEUE", player=1, queue=dict(unit_id=83, amount=2, building_type=109, building_ids=[90])),
+            3: dict(action="SPECIAL", object_ids=[90], cancel=dict(building_ids=[90], player=1, slot=0)),
+        })
+        with patch("rtslab.ingest.queue_commands.read", return_value=queue):
+            production, _, _ = production_projection(self.root, replay, initial, catalog)
+        orders = order_rows(*observed_orders(replay), {1, 2})
+        assert production.order_removals is not None
+        removal, = production.order_removals
+        order = next(row for row in orders if row["kind"] == "unit")
+        self.assertEqual((order["seq"], order["t_ms"], order["player"], order["id"], order["amount"]),
+                         (removal.seq, removal.t_ms, removal.player, removal.unit_id, removal.amount))
+        self.assertEqual(removal.removed, 1)
+
+        def analyse(*_args):
+            return adapt(replay, "complete", engine_tables(), investment_orders=orders)
+
+        def engine(engine: Engine, *_args) -> EngineOutput:
+            if engine != "production":
+                return fake_engine(engine)
+            return ENGINE_OUTPUTS[engine].model_validate(dict(status="ok", reason=None, start="town_center",
+                catalog_id=catalog.id, limitations=[], data=production))
+
+        app, client = self.setup_app(runner=analyse, engine_runner=engine)
+        _, experimental = self.setup_app(experimental=True)
+        checks: Checks = {(BUILD, 68.9): {"E1", "P1-B", "P1-C"}}
+        with (client, patch("api.engine_views.engine_catalog", return_value=catalog),
+              patch("api.capabilities.CHECKS", {})):
+            match = self.finish(app, client, self.upload(client))
+            endpoint = match + "/production"
+            gated = client.get(endpoint).raise_for_status().json()
+            self.assertEqual(gated["status"], "gated")
+            self.assertIsNone(gated["data"]["unit_orders"])
+            self.assertIsNone(gated["data"]["unit_estimates"])
+            baseline = client.get(match).raise_for_status().json()["review"]
+        with (experimental, patch("api.engine_views.engine_catalog", return_value=catalog),
+              patch("api.capabilities.CHECKS", {})):
+            self.assertEqual(json.dumps(experimental.get(match).raise_for_status().json()["review"]),
+                             json.dumps(baseline))
+            visible = experimental.get(endpoint).raise_for_status().json()["data"]
+            self.assertEqual(visible["unit_orders"]["cancellations"][0]["name"], "Villager")
+            self.assertEqual(visible["unit_estimates"][0]["estimated_produced"]["value"], 1)
+            self.assertNotIn("order_removals", visible)
+
+        with client, patch("api.engine_views.engine_catalog", return_value=catalog):
+            with patch("api.capabilities.CHECKS", checks), patch("api.main.review", wraps=review) as coach:
+                enabled = client.get(endpoint).raise_for_status().json()
+                states = {entry["id"]: entry["state"] for entry in enabled["capabilities"]}
+                self.assertEqual(states["production.ordered"], "enabled")
+                self.assertEqual(states["production.estimates"], "gated")
+                self.assertEqual(enabled["data"]["unit_orders"], visible["unit_orders"])
+                self.assertIsNone(enabled["data"]["unit_estimates"])
+                adjusted = client.get(match).raise_for_status().json()["review"]
+                self.assertIn("orders_net_of_reconstructed_cancellations", adjusted["limits"])
+                assert coach.call_args is not None
+                fact_orders = coach.call_args.args[0]["orders"]
+                self.assertEqual(next(row["amount"] for row in fact_orders if row["seq"] == removal.seq), 1)
+            with app.state.repo.connect() as db:
+                db.execute("""UPDATE engine_results SET configuration = 'queues/2+bounds/3', payload_version = 1
+                              WHERE engine = 'production'""")
+            with patch("api.capabilities.CHECKS", checks):
+                self.assertEqual(client.get(match).raise_for_status().json()["review"], baseline)
+        with experimental:
+            stale = experimental.get(endpoint).raise_for_status().json()
+            self.assertEqual((stale["status"], stale["reason"]), ("not_computed", "reupload_required"))
+            self.assertIsNone(stale["data"]["unit_orders"])
 
     def test_cache_stale_failed_and_disabled(self):
         app, client = self.setup_app()
@@ -418,6 +495,7 @@ class EngineAPITests(TestCase):
         self.assertTrue(all(r["claim"] == "review_suggestion" for r in suggestions))
 
         production = public["production"]["data"]
+        self.assertEqual(production["unit_orders"]["cancellations"], [])
         self.assertEqual(production["producers"][0]["orders"][0],
                          dict(seq=2, t_ms=200, kind="unit", id=83, ordered_id=83, amount=2, evidence="observed"))
         direct_p = game_state_v3.build(replay, catalog, initial, commands=queue)
@@ -434,7 +512,7 @@ class EngineAPITests(TestCase):
         self.assertTrue(any(pt["t_ms"] % 1 and pt["villager"]["value"] > 0 for pt in p1_estimates))
         combined = json.dumps(public) + "".join(payload.decode("utf8") for payload in stored)
         for marker in (*SEEDS, DEMO_BLUE, '"entities"', '"moments"', '"review_moments"', '"target_class"',
-                       '"target_id"', '"population_alive"', '"economic_pressure_candidate"', '"cancellations"'):
+                       '"target_id"', '"population_alive"', '"economic_pressure_candidate"'):
             self.assertNotIn(marker, combined)
         self.assertEqual({p.name for p in (self.root / "web").iterdir()},
                          {"tmp", "uploads", "worker.lock", "web.sqlite3"})
@@ -488,6 +566,16 @@ def projection_fixture():
 
 
 class ProjectionTests(TestCase):
+    def test_coach_unit_order_findings_and_linked_recommendations_are_reconstructed(self):
+        report = dict(limits=[], findings=[
+            dict(id="finding.line_upgrade_on_time", params={}, evidence="observed"),
+            dict(id="recommendation.review_window", params={"finding_id": "finding.age_window"}, evidence="observed"),
+            dict(id="finding.age_timing", params={}, evidence="observed"),
+        ])
+        mark_net_unit_orders(report, entries_removed=True)
+        self.assertEqual([finding["evidence"] for finding in report["findings"]],
+                         ["reconstructed", "reconstructed", "observed"])
+
     def test_check_registry_and_nomad(self):
         for engine in ROUTES:
             with self.subTest(engine=engine):

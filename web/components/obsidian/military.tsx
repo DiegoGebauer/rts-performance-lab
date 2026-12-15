@@ -4,7 +4,7 @@ import { resourceValue } from "../../lib/investment";
 import {
   availabilityMessage, counterNameMessage, en, eventNameMessage, findingMessage, formatNumber, formatTime,
   keyUpgradeNames, militaryLineMessage, orderedUpgradeMessage, orderSegmentLimit, orderSegmentMessage, orderSegmentTime, progressionUnavailableMessage, signalMessage,
-  tech, unorderedUpgradesMessage, upgradeOrderCountMessage,
+  productionText, tech, unorderedUpgradesMessage, upgradeOrderCountMessage,
 } from "../../lib/messages/en";
 import { groupComposition, otherUpgrades, visibleSegments } from "../../lib/progression";
 import { EvidenceTag, Panel, PlayerKey, UnitIcon, playerColor } from "./index";
@@ -12,6 +12,7 @@ import { LocalIcon } from "../local-icon";
 import { ComparisonTable, type ComparisonRow } from "./comparisons";
 import { Coverage, InvestmentDetails, OrdersTable } from "./economy";
 import { DataTable, Datum, DetailPanel, numeric, totalResources, useReviewData } from "./match-data";
+import { ProductionOrders } from "./production-orders";
 
 export function Military() {
   const { match, all, visible, pair, duel, context } = useReviewData();
@@ -71,6 +72,7 @@ export function Military() {
   return <div className="obsidian-content" lang="en">
     {/* Which units did each participant order most? */}
     <Panel title={en.units} evidence={composition.some(({ units, lines }) => units.length || lines.length) ? "reconstructed" : "unknown"}>
+      <p className="caption">{productionText.grossOrders}</p>
       <div className="obsidian-columns">{composition.map(({ player, units, lines, ready, standalone }) => <section key={player.id}>
         <h3><PlayerKey player={player} /></h3>
         {standalone.length || lines.length ? <ul className="composition-list">
@@ -127,6 +129,7 @@ export function Military() {
       {hasSegments && <p className="caption composition-note">{orderSegmentLimit}</p>}
       {progression.status !== "ready" && <p className="caption composition-note">{progressionUnavailableMessage(progression.reason)}</p>}
     </Panel>
+    <ProductionOrders group="military" />
     {/* When did the key military orders and age-ups happen? */}
     <Panel title={en.timings}>
       <ComparisonTable label={en.milestone} players={all} pair={pair} duelConfirmed={duel} rows={timings} />

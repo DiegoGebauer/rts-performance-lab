@@ -42,6 +42,7 @@ export const typeMessage = (id: string) => lookup(types, id, "Finding");
 
 const limits = {
   orders_not_execution: "The replay records orders. Their execution is outside this analysis.",
+  orders_net_of_reconstructed_cancellations: "The review deducts queue entries reconstructed as cancelled or removed with their production building from unit orders.",
   civ_specific_rules_not_modelled: "Most civilization-specific bonuses are outside this model.",
   civ_effects_described_only: "Civilization bonuses come from the game description and are not verified in game.",
   civ_effects_partial: "Only part of each civilization description could be interpreted.",
@@ -58,6 +59,29 @@ const limits = {
   unique_unit_by_castle_building: "The Castle production building is used as a signal for unique units.",
 };
 export const limitMessage = (id: string) => lookup(limits, id, "A limit applies to this analysis.");
+
+export const productionText = {
+  title: "Cancellations and net orders",
+  experimental: "Experimental · not verified on this game build",
+  reupload: "Upload the recording again to see cancellations and net orders.",
+  unavailable: "Cancellation data is unavailable for this match.",
+  empty: "No queue entries were reconstructed as cancelled or removed with a production building for these units.",
+  unit: "Unit",
+  ordered: "Ordered",
+  cancelled: "Cancelled",
+  removed: "Removed with building",
+  net: "Net ordered",
+  estimated: "Estimated produced",
+  grossOrders: "Ordered units include orders that were later cancelled.",
+  buildingOrders: "The map shows buildings where they were ordered. The recording does not say whether they were later destroyed.",
+  upperBound: "≤ means at most: some cancellations could not be tied to one queued item for certain, so the real net may be lower.",
+  partialDecode: "Some queue commands could not be decoded. Counts reflect the commands that were decoded.",
+  entries: "Orders count queue entries. One entry can yield multiple units in the production estimate.",
+  commands: (recorded: number, unmatched: number) =>
+    `${formatNumber(recorded)} cancel ${recorded === 1 ? "command" : "commands"} recorded; ${formatNumber(unmatched)} could not be matched to a queued item.`,
+  netValue: (value: number, upperBound: boolean, ambiguous: number) =>
+    upperBound ? `≤ ${formatNumber(value + ambiguous)}` : formatNumber(value),
+};
 
 const labels = {
   "opening.drush": "Militia ordered in Dark Age", "opening.fast_castle": "Fast Castle",

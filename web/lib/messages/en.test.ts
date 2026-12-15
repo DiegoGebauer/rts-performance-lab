@@ -4,9 +4,19 @@ import { test } from "node:test";
 import type { components } from "../api-types";
 import { considerMessage, counterNameMessage, evidenceMessage, findingMessage, findingEvidence, formatDifference, formatTime, habitMessage,
   headlineEmptyMessage, levelMessage, limitMessage, possessive, practiceEmptyMessage, signalMessage, strategyLabelMessage,
-  reviewFindingMessage, strategyMessage, strategyStatusMessage, typeMessage } from "./en.ts";
+  productionText, reviewFindingMessage, strategyMessage, strategyStatusMessage, typeMessage } from "./en.ts";
 
 type Finding = components["schemas"]["ReviewFinding"];
+
+test("production copy separates cancellation commands, net entries and production estimates", () => {
+  assert.equal(productionText.commands(3, 1), "3 cancel commands recorded; 1 could not be matched to a queued item.");
+  assert.equal(productionText.commands(1, 0), "1 cancel command recorded; 0 could not be matched to a queued item.");
+  assert.equal(productionText.experimental, "Experimental · not verified on this game build");
+  assert.equal(productionText.netValue(2, true, 1), "≤ 3");
+  assert.equal(productionText.netValue(2, false, 0), "2");
+  assert.match(limitMessage("orders_net_of_reconstructed_cancellations"), /deducts queue entries/);
+  assert.doesNotMatch(productionText.removed, /loss|destroyed|killed/i);
+});
 const fixtures = JSON.parse(readFileSync(new URL("../../e2e/coach-fixtures.json", import.meta.url), "utf8"));
 const example = (id: string, params: Finding["params"] = {}): Finding => ({
   id, params, players: [1, 2], type: "fact", evidence: "observed", priority: 1, sources: [], section: null, t_s: null,

@@ -16,14 +16,14 @@ from rtslab.knowledge.catalog import load as load_catalog
 from . import icons
 from .catalogs import name_build
 from .engine_schemas import MapResponse, ProductionResponse, TacticalResponse
-from .engine_views import engine_view
+from .engine_views import coach_removals, engine_view
 from .errors import ApiError
 from .history import HistoryPage
 from .investment import project_investment, summarize_investment
 from .names import named_event, named_military
 from .progression import build_progression
 from .repo import Repository, SQLiteRepository
-from .review import build_facts, build_strategy
+from .review import build_facts, build_strategy, mark_net_unit_orders, net_unit_orders
 from .sandbox import run_analysis, run_engine
 from .schemas import (
     API_VERSION, CONTRACT_VERSION, ID_PATTERN, AnalysisFields, BuildPage, ErrorResponse, Health, Identity,
@@ -146,15 +146,21 @@ def create_app(settings: Settings | None = None, *, runner: AnalysisRunner = run
         orders = [order.model_dump() for order in investment_orders]
         investment = summarize_investment(analysis, orders, catalog, catalog_state)
         strategy = build_strategy(analysis, orders, investment, catalog, catalog_state)
-        facts = build_facts(analysis, identity, orders, investment, strategy, catalog, catalog_state,
+        removals = coach_removals(repo, match_id, analysis, config)
+        adjusted = net_unit_orders(orders, removals) if removals is not None else None
+        facts = build_facts(analysis, identity, adjusted if adjusted is not None else orders,
+                            investment, strategy, catalog, catalog_state,
                             build_rows=build_rows)
+        report = review(facts)
+        if adjusted is not None:
+            mark_net_unit_orders(report, entries_removed=bool(removals))
         payload = {field: getattr(analysis, field) for field in AnalysisFields.model_fields}
         payload.update(military=named_military(analysis.military, catalog, orders),
                        timeline=[named_event(event, catalog) for event in analysis.timeline])
         return MatchAnalysis(**payload, contract_version=CONTRACT_VERSION, identity=identity,
                              investment=Investment.model_validate(project_investment(investment)),
                              progression=build_progression(analysis, orders, catalog, investment),
-                             review=Review.model_validate(review(facts)),
+                             review=Review.model_validate(report),
                              strategy=Strategy.model_validate(dict(strategy, experimental=True)))
 
     @app.get("/api/matches/{match_id}/map", responses={404: ERROR, 409: ERROR, 422: ERROR, 500: ERROR})

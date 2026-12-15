@@ -385,6 +385,11 @@ time { color:var(--ink); white-space:nowrap; }
 .comparison-wrap { max-width:100%; overflow-x:auto; }
 .obsidian-content table { width:100%; }
 .detail-table :is(th,td) { padding:7px 9px; text-align:start; }
+/* Seis columnas con etiqueta de evidencia: en pantallas estrechas se desplaza, no se parten palabras. */
+.production-orders { min-width:0; }
+.production-orders .detail-table { table-layout:auto; }
+.production-orders .detail-table :is(th,td) { white-space:nowrap; }
+.production-orders .evidence-tag { display:block; }
 .comparison-note { display:block; color:var(--muted); }
 .detail-stack, .fact-list { display:grid; gap:6px; }
 .fact-list > div { display:grid; grid-template-columns:minmax(7rem, 1fr) 2fr; gap:12px; }

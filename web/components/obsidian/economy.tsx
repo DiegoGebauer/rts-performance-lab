@@ -1,6 +1,7 @@
 ﻿"use client";
 
 import { categories, resourceValue, resources, type Resource } from "../../lib/investment";
+import { ProductionOrders } from "./production-orders";
 import { ageMessages, categoryMessages, en, eventNameMessage, formatNumber, formatTime, signalMessage } from "../../lib/messages/en";
 import { LocalIcon } from "../local-icon";
 import { EvidenceTag, Methodology, Panel } from "./index";
@@ -149,6 +150,7 @@ export function Economy() {
   const tcs = match.timeline.filter((row) => row.kind === "build" && row.what === "Town Center");
 
   return <div className="obsidian-content" lang="en">
+    <ProductionOrders group="villager" />
     {/* How much of each resource do the recorded orders represent? */}
     <Panel title={en.invested} subtitle={en.baseCosts}>
       {status === "ready" ? <>
