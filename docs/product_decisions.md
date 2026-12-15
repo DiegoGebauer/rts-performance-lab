@@ -160,3 +160,9 @@
     - El esquema 4 del build 188329 está activado en la instalación local. Spatial y Game State lo usan; Tactical se calcula sin catálogo por diseño y la web lo dice así.
     - SYNC queda descartado como fuente de altas y bajas. Se conserva el experimento con sus resultados negativos y no se investiga más este detector.
     - `feature/alpha-03-p0` es la rama por defecto en GitHub. `main` no se modifica ni se fusiona.
+80. **R2a: historial local e identidad de partida** (2026-12-14).
+    - V-R2 queda cerrada con GO técnico para la grabación propia reciente; las restricciones de uso de las fuentes online siguen vigentes.
+    - Partida, perspectiva, archivo y versión del análisis se guardan por separado. El SHA-256 identifica el archivo; la partida se agrupará solo si coinciden identificador de cabecera, build y participantes.
+    - El extractor del identificador se entrega apagado hasta validarlo con una grabación real.
+    - La grabación subida no se conserva: reanalizar exige volver a subirla. Cambiarlo es una decisión de privacidad y retención.
+    - R2b, R2c, sondeo y servicios cloud siguen fuera.

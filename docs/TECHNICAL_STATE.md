@@ -6,7 +6,7 @@ Actualizado: 2026-12-14. Contrastado con el repositorio local; los resultados de
 | Elemento | Estado |
 |---|---|
 | Rama activa | `feature/alpha-03-p0`, con los commits de la fase 0.3 por delante de `main`; rama por defecto del repositorio desde el 2026-12-14 (público, sin licencia), así que la portada muestra su `README.md`. Se publica en `origin` al cerrar cada bloque auditado |
-| Último commit de código | Catálogo por motor (`263e93a`) y laboratorio SYNC, descartado (`4311642`). Antes, PI-1.1 (`f987b54`): mapa semántico, nombres, líneas de mejora, Strategy 4, Coach 4 e invalidación por catálogo; antes, PI-1 (`87c9b39`) y PI-0 (`dd5fb7c`, `a453488`) |
+| Último commit de código | R2a: historial local (`a18f9fc` datos y API, `cb59329` web). Antes, catálogo por motor (`263e93a`), laboratorio SYNC, descartado (`4311642`) y PI-1.1 (`f987b54`); antes, PI-1 (`87c9b39`) y PI-0 (`dd5fb7c`, `a453488`) |
 | Integraciones recientes | C2b.5a en `1b40afc`, C2b.5b en `c4a3730`, GS-T nivel 2 en `8632dfc`, #27 en `8e26ae4`, PoC espacial en `85272fa`, recursos y mapa en `eab46f5`, Knowledge esquema 4 en `c3fc248`, espacial fase 3 en `d908cfd`, Game State fase 1 en `ee7522f` |
 | `main` | `f8a6503`, baseline de Alpha 0.1, igual que `origin/main` |
 | Alpha 0.2 | `feature/alpha-02-ui` (`611b8e9`, publicada). PR #1 abierto según ROADMAP; no se consultó GitHub |
@@ -141,12 +141,15 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 - **Catálogo por motor:** con un esquema 4 activo lo usan Spatial y Game State; Tactical se calcula siempre sin catálogo, como en su benchmark. La vigencia y las puertas siguen la configuración efectiva de cada motor. La web distingue la ausencia de catálogo por diseño (Tactical) de una carencia (Spatial y Game State). Al activarlo, el aviso `catalog_unavailable` de Tactical sonará a carencia aunque sea por diseño (texto por ajustar).
 - Contrato en `api/openapi.json` (PI-0 solo añade rutas y componentes); los tipos web se regeneran con `npm run gen:api`. Guía: [api/README.md](../api/README.md).
 - El laboratorio usa otra persistencia: JSON en `data/app/results/` y CSV en `data/processed/`.
+- **Historial local (R2a):** `GET /api/history`. SQLite separa la partida (`games`), el archivo y su perspectiva (`recordings`) y la versión del análisis (filas de `matches` por firma; resultados de motor anteriores en `engine_results_history`). `external_refs` queda preparada para proveedores online, sin nadie que escriba en ella. La primera apertura de una base existente la migra sin reescribir filas y deja `web.sqlite3.v0.bak`.
+- **Identidad de partida:** el extractor del identificador de cabecera está implementado y **apagado** (`VALIDATED_IDENTIFIER_SAVE` vacío) hasta contrastarlo con una grabación real de 68.9. Mientras tanto cada archivo forma su propia partida. Al activarlo hay que subir `IDENTITY_VERSION`. Agrupar exigirá identificador, build y participantes iguales; que dos perspectivas compartan identificador no está comprobado.
 
 ## Frontend
 - Rutas de partida: Match Review, `economy`, `military`, `strategy`, `performance` y `data`; las rutas españolas antiguas redirigen.
 - Textos de partida en inglés (`web/lib/messages/en.ts`). La portada y Ajustes siguen en español (backlog #17), igual que varios avisos que genera la API.
 - Estudio visual y capturas sintéticas: `docs/design/`. Inventario de bloques: [web_capabilities.md](web_capabilities.md).
 - Military agrupa la composición por línea, con sus mejoras ordenadas; el resto queda en «Other upgrades».
+- **R2a:** subida de hasta 50 grabaciones por tanda, una a una y con estado por archivo, y página `/historial` (totales, fecha, mapa, civilizaciones, rating, resultado y enlace al análisis). La fecha sale del nombre del archivo; sin ese patrón es desconocida. Comprobada a 1366 y 390 px con API simulada.
 - **Match map (PI-1), al final de Match Review:** terreno, TC iniciales, recursos iniciales, órdenes de construcción y fortificación y destinos ordenados, con capas, filtros por jugador y acción, deslizador temporal, zoom e inspección. Consume `/map` y `/tactical`; no muestra contacto, sugerencias, grupos ni producción. Canvas 2D sin dependencias nuevas.
 - **PI-1.1:** nombres y categorías de edificios con símbolos propios, TC ordenados distintos del inicial, murallas y puertas seleccionables, filtros por categoría, orientación isométrica o cenital y densidad de órdenes. «At a glance» muestra el subtotal conocido de inversión. Capturas sintéticas en `docs/design/pi1_1/`.
 - **Solo se ve con la API en modo experimental**, porque ninguna capacidad está habilitada. Con todo `gated`, Match Review y Data & Methodology no cambian. La web no tiene interruptor propio.
@@ -167,15 +170,16 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 Sin demostrar: equivalencia entre los builds 175278 y 188329, validez para 800–1600 de ELO, precisión de S1 y del Coach. SAGE es referencia experimental y vive fuera de Git en `data/external/`.
 
 ## Estado de las pruebas
-Núcleo, API y Pyright: bloque de SYNC y catálogo por motor (2026-12-14). Web: PI-1.1 (no cambió). La fila de motores es la de PI-0:
+Núcleo, API y web: bloque R2a (2026-12-14). La fila de motores es la de PI-0:
 
 | Suite | Resultado | Registro |
 |---|---|---|
-| Núcleo | 406 ejecutadas, 5 omitidas, sin fallos (en el worktree) | SYNC |
-| API | 74 ejecutadas en `.venv-web`, 4 de paridad omitidas que pasan en `.venv`; sin fallos | Catálogo por motor |
-| Web | typecheck, lint y `build` sin errores; unitarias 37 pasan; e2e 55 pasan y 1 omitida (captura 4v4, excluida con `RTSLAB_SHOTS=none`). API simulada. Cifras de typecheck, unitarias y e2e repetidas el 2026-12-14 con el texto de Tactical. Redibujado del mapa con 5 000 destinos, 500 construcciones y densidad: mediana 72–74 ms | PI-1.1 |
+| Núcleo | 410 ejecutadas, 5 omitidas, sin fallos (en el worktree) | R2a |
+| API | 82 ejecutadas en `.venv-web`, 4 de paridad omitidas que pasan en `.venv`; sin fallos | R2a |
+| Web | typecheck, lint y `build` sin errores; unitarias 37 pasan; e2e 59 pasan con API simulada | R2a |
 | Web contra la API real, muestras públicas | Base temporal creada con el código anterior a PI-0: `not_computed` y, tras volver a subir, mapa completo. Sin modo experimental no aparece nada. Mover el deslizador tarda 22–46 ms con hasta 2 000 destinos (Edge, un equipo) | PI-1 |
-| Pyright | `src`, `tests` y `scripts`: 109, igual que la base. `api`: 3 preexistentes, 0 nuevos | SYNC y catálogo |
+| Pyright | `src`, `tests` y `scripts`: 109 en la base; en los archivos Python cambiados por R2a, 0 diagnósticos | R2a |
+| Migración desde el código anterior y muestras públicas | Base temporal creada con el código previo: filas intactas, copia de seguridad, 8 partidas, duplicados reconocidos y ningún nombre en el historial. Con 67.2, mapa y civilización quedan desconocidos | R2a |
 | Motores en la API, 30 muestras públicas | Subproceso aislado: máximo 3,1 s y 110 MB por motor; 91 KB comprimidos por partida; respuesta máxima 870 KB; 0 fallos; 29 `ok` y 1 `incomplete_match`; Tactical y Game State iguales al motor directo | PI-0 |
 
 - El núcleo se ejecuta en el worktree o en una copia limpia, nunca en el repositorio principal. Las pruebas con partidas reales se omiten salvo `RTSLAB_ALLOW_PRIVATE_RECORDINGS=1`, que solo define el usuario.
@@ -184,7 +188,8 @@ Núcleo, API y Pyright: bloque de SYNC y catálogo por motor (2026-12-14). Web: 
 
 ## Limitaciones y deuda técnica
 - Cabecera propia atada a 68.9: un parche puede degradar el análisis (E5, compatibilidad por build, pendiente).
-- Versionado y reanálisis parcial (E2): hay firmas en la web; el catálogo solo invalida las proyecciones de motores (lo demás se calcula al leer).
+- Versionado (E2), mínimo hecho en R2a: se conservan los análisis de firmas anteriores y los resultados de motor sustituidos. La web no conserva la grabación, así que reanalizar exige volver a subirla; un análisis antiguo aparece en el historial como desactualizado.
+- R2a: no hay borrado desde la interfaz, y la copia `web.sqlite3.v0.bak` contiene los mismos datos que la base (a tener en cuenta en la política de retención).
 - Persistencia duplicada entre web y laboratorio. Sin CI ni `pyproject.toml`.
 - PI-0: sin catálogo de esquema 4 la producción no estima tipos en parte de los edificios ni capacidad; los límites por `rlimit` (no Windows) no se han ejecutado; el análisis de una subida puede alargarse hasta 90 s si los tres motores agotan su plazo.
 - PI-1 y PI-1.1: el mapa no está comprobado en un dispositivo táctil y solo parcialmente con una grabación 68.9 (TC y recursos, por el Product Owner); con ×1 las casas, granjas y «otros» se distinguen poco; el color del terreno solo separa tipos; «Probable water» es una estimación a partir de los peces iniciales; sin catálogo de esquema 4 no hay alcances de fortificaciones.
@@ -266,9 +271,9 @@ El MAE de aldeanos **no superaba su criterio tal como se registró** (1,35; ped�
 | Ampliar la validación de Military (GS-T nivel 2) a otras líneas y civilizaciones | Partidas ya analizadas por el usuario |
 | Validación funcional de #27 en Strategy y Match Review | Product Owner, con la partida de referencia |
 | Validar S1 y Coach con partidas etiquetadas | Autorización de cada grabación |
-| E2 / E5: versionado y compatibilidad por build | Antes de R2a y de la beta |
-| R2a historial local | C2b.5 y E2 |
-| V-R2: fuentes online ([informe](../research/online_sources_vr2.md), 2026-12-14). Metadatos y grabaciones disponibles; una descarga propia idéntica al archivo local y vinculada por identificador de 16 bytes. Sin estado de partida ni permiso de producto. Nada integrado | Tu decisión sobre el bloque R2a con identidad de partida y los cambios al roadmap (informe §12) |
+| E5: compatibilidad por build | Antes de la beta |
+| R2a: validar y activar el identificador de partida | Autorización del Product Owner para leer grabaciones concretas |
+| V-R2: fuentes online ([informe](../research/online_sources_vr2.md), 2026-12-14). Cerrada con GO técnico y sin permiso de producto. Nada integrado | R2b y R2c sin autorizar; convendría pedir permiso a World's Edge antes |
 | R3 Coach v0 ampliado → R4 beta privada | Datos validados, privacidad y retención |
 | Efectos verificados por civ desde el DAT (`genieutils-py`) | Autorización de dependencia y de lectura de la instalación |
 | Aplicar bonificaciones a cálculos | Verificación una a una y un encargo nuevo |
