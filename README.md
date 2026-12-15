@@ -8,7 +8,7 @@ Análisis y coaching para **Age of Empires II: Definitive Edition** a partir de 
 Un replay de DE guarda los **comandos** de los jugadores, no el estado del juego. No contiene recursos, bajas ni aldeanos ociosos. Muchas métricas que los jugadores quieren (idle TC, housed, K/D) son estimaciones o no se pueden obtener de esta fuente. El proyecto las separa explícitamente en vez de presentarlo todo como cifra exacta.
 
 ## Qué hace hoy
-Una web local (Next.js + FastAPI + SQLite): subes una grabación y revisas la partida. Las pantallas de partida están en inglés; la portada y Ajustes, todavía en español.
+Una web local (Next.js + FastAPI + SQLite): subes una o varias grabaciones, revisas cada partida y consultas tu historial local. Las pantallas de partida están en inglés; la portada y Ajustes, todavía en español.
 
 | Pantalla | Contenido | Evidencia |
 |---|---|---|
