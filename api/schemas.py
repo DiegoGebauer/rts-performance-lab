@@ -645,6 +645,7 @@ class ChildAnalysis(ContractModel):
     build_order: list[BuildEvent]
     participants: list[Participant]
     investment_orders: list[InvestmentOrder]
+    game_identifier: str | None = Field(default=None, pattern=ID_PATTERN, repr=False)
 
     @model_validator(mode="after")
     def check_rows(self) -> Self:

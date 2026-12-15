@@ -121,6 +121,8 @@ class Worker:
         try:
             try:
                 match_id = self.repo.find_match(work.sha, work.signature)
+                if work.identity_only and match_id is not None:
+                    self.refresh_identity(work, match_id, source)
                 if match_id is None:
                     with analysis_directory(self.settings.tmp) as folder:
                         result = self.runner(source, folder, self.settings)
@@ -151,6 +153,20 @@ class Worker:
             if not retain:
                 with suppress(OSError):
                     source.unlink(missing_ok=True)
+
+    def refresh_identity(self, work: Work, match_id: str, source: Path) -> None:
+        result = None
+        try:
+            with analysis_directory(self.settings.tmp) as folder:
+                candidate = self.runner(source, folder, self.settings)
+                if isinstance(candidate, ChildAnalysis):
+                    result = candidate
+        except Exception:
+            pass  # El análisis existente sigue disponible si la identificación falla.
+        try:
+            self.repo.refresh_recording_identity(work, match_id, result)
+        except Exception:
+            LOGGER.error("No se pudo completar la identidad de la grabación.")
 
     def process_engines(self, match_id: str, analysis: StoredAnalysis, source: Path):
         for engine in self.repo.pending_engines(match_id):

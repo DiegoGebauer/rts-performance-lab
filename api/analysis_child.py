@@ -44,6 +44,7 @@ def analyse(path: Path):
     from api.schemas import State
     from rtslab.events.parse import age_arrivals
     from rtslab.ingest.completeness import assess
+    from rtslab.ingest.header import HeaderError, parse_game_identifier, read_header
     from rtslab.metrics.metrics import compute, orders
 
     replay = parse(path)
@@ -63,7 +64,15 @@ def analyse(path: Path):
                 {"player": player, "age": age, "arrival_ms": arrival}
                 for (player, age), arrival in age_arrivals(replay["chat"]).items() if age in AGES[1:]
             ]}
-    return adapt(replay, cast(State, completeness.state), tables, investment_orders=investment_orders)
+    result = adapt(replay, cast(State, completeness.state), tables, investment_orders=investment_orders)
+    if meta.get("header_validated") is True:
+        try:
+            _, raw, _, save = read_header(path)
+        except (HeaderError, OSError):
+            pass
+        else:
+            result.game_identifier = parse_game_identifier(raw, save)
+    return result
 
 
 def main():

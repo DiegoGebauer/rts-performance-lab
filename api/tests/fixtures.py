@@ -18,7 +18,7 @@ def recording(raw: bytes | None = None, body: bytes = b"record") -> bytes:
     return struct.pack("<II", len(stream) + 8, 0) + stream + body
 
 
-def complete_recording() -> bytes:
+def complete_recording(header_suffix: bytes = b"") -> bytes:
     from mgz import fast
     from mgz.fast.enums import Operation
     from rtslab.ingest.header import CIV_ANCHOR, DE_STR
@@ -37,7 +37,7 @@ def complete_recording() -> bytes:
     tail = bytes(8) + struct.pack(">IIII", 1, 1, fast.Postgame.WORLD_TIME.value, 4)
     tail += struct.pack("<I", duration)[::-1]
     body += struct.pack("<I", Operation.POSTGAME.value) + tail[::-1]
-    return recording(raw, body)
+    return recording(raw + header_suffix, body)
 
 
 def engine_replay(case: str, *, with_events: bool = False) -> dict:

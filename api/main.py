@@ -18,6 +18,7 @@ from .catalogs import name_build
 from .engine_schemas import MapResponse, ProductionResponse, TacticalResponse
 from .engine_views import engine_view
 from .errors import ApiError
+from .history import HistoryPage
 from .investment import project_investment, summarize_investment
 from .names import named_event, named_military, named_review
 from .progression import build_progression
@@ -102,10 +103,11 @@ def create_app(settings: Settings | None = None, *, runner: AnalysisRunner = run
         source = config.uploads / job_id
         retained = False
         try:
-            sha, size = await receive_upload(request, source, config.max_upload_bytes)
+            sha, size, played_at = await receive_upload(request, source, config.max_upload_bytes)
             await run_in_threadpool(validate_header, source, size, config.max_header_inflated_bytes)
             repo: Repository = request.app.state.repo
-            result = await run_in_threadpool(repo.create_job, job_id, sha, signature(), engines=config.engines)
+            result = await run_in_threadpool(repo.create_job, job_id, sha, signature(), engines=config.engines,
+                                             played_at=played_at)
             retained = result.job_id == job_id
             if retained:
                 request.app.state.worker.notify()
@@ -123,6 +125,12 @@ def create_app(settings: Settings | None = None, *, runner: AnalysisRunner = run
         if job is None:
             raise ApiError("not_found")
         return job
+
+    @app.get("/api/history", responses={422: ERROR, 500: ERROR})
+    def get_history(request: Request, offset: Annotated[int, Query(ge=0)] = 0,
+                    limit: Annotated[int, Query(ge=1, le=100)] = 50) -> HistoryPage:
+        repo: Repository = request.app.state.repo
+        return repo.get_history(signature(), offset, limit)
 
     @app.get("/api/matches/{match_id}", responses={404: ERROR, 409: ERROR, 422: ERROR, 500: ERROR})
     def get_match(match_id: Identifier, request: Request) -> MatchAnalysis:

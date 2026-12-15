@@ -34,6 +34,34 @@ sin reanalizar. Los formatos guardados 1 y 2 devuelven `409 outdated_analysis`. 
 `409 outdated_analysis` para una partida que solo tiene análisis de una firma anterior. Reenviar la misma
 grabación encola un análisis con la firma vigente. SQLite conserva los resultados bajo sus firmas originales.
 
+### Historial local
+
+`GET /api/history?offset=0&limit=50` devuelve `games` ordenadas por fecha jugada descendente,
+con las fechas desconocidas al final. El límite máximo es 100. `total`, `wins`, `losses` y
+`unknown` abarcan todas las partidas. Cada partida incluye un resumen con la evidencia del análisis
+y una lista de archivos con su `match_id`, perspectiva validada, fecha de importación y estado
+`current` u `outdated` según la firma del resumen. Los resultados y las civilizaciones rivales
+requieren un duelo confirmado y una identidad resuelta.
+
+El resumen usa el archivo de tu perspectiva cuando está disponible y el más reciente en los demás casos.
+La fecha jugada procede de `@AAAA.MM.DD HHMMSS` en el nombre subido y se devuelve con origen
+`file_name`, con la hora escrita en el nombre y sin zona horaria. Si el archivo representativo carece de fecha,
+se usa el archivo fechado más reciente de la misma partida. El nombre del archivo se descarta.
+
+Por cada SHA-256 se guarda un archivo en `recordings`. Las perspectivas se agrupan en `games` al
+coincidir el HMAC del identificador de cabecera, el build y la huella de todos los participantes.
+El extractor del identificador está **apagado** hasta validarlo con una grabación real de save 68.9
+(`VALIDATED_IDENTIFIER_SAVE` vacío): mientras tanto, cada archivo forma su propia partida. `external_refs` queda reservada
+para enlaces de proveedores futuros. La respuesta expone el `match_id` público de cada archivo.
+El identificador de cabecera, los HMAC, los nombres y las rutas quedan fuera del historial.
+
+La migración de SQLite guarda `web.sqlite3.v0.bak` junto a la base si contiene datos y conserva
+las filas de los análisis previos. Cada archivo anterior empieza en su propia partida con el
+último resumen legible. Al subir un archivo cuyo análisis sigue vigente y cuya identidad aún está
+pendiente, el trabajo actualiza la agrupación y la perspectiva conservando el análisis anterior,
+incluso si la extracción falla. La siguiente subida con la misma firma devuelve `duplicate`
+cuando los motores habilitados tienen resultados vigentes.
+
 ### Persistencia local
 
 - `settings(key, value)` guarda la clave local de 32 bytes y el perfil recordado (`profile_hash`) o el ID configurado manualmente.
@@ -43,6 +71,8 @@ grabación encola un análisis con la firma vigente. SQLite conserva los resulta
 - `investment_orders(match_id, signature, position, player, row_json)` guarda las órdenes de unidad, tecnología y edificio. Se guardan en la transacción del análisis y se borran con la partida.
 - `engine_results(match_id, engine)` guarda una proyección JSON comprimida por motor, con su identidad
   `(engine_version, configuration, payload_version)`. Se elimina al borrar la última versión de la partida.
+- `engine_results_history` conserva el resultado anterior al cambiar la identidad, el catálogo o el estado
+  del motor. El borrado de la última versión del archivo también elimina su historial de motores.
 
 El Informe se calcula en cada lectura. Para comprobar las reglas del árbol, usa el catálogo de esquema 3 o
 superior de la misma build en `data/knowledge/`.

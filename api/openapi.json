@@ -625,6 +625,205 @@
         "title": "Health",
         "type": "object"
       },
+      "HistoryFile": {
+        "additionalProperties": false,
+        "properties": {
+          "analysis": {
+            "enum": [
+              "current",
+              "outdated"
+            ],
+            "title": "Analysis",
+            "type": "string"
+          },
+          "imported_at": {
+            "title": "Imported At",
+            "type": "string"
+          },
+          "match_id": {
+            "title": "Match Id",
+            "type": "string"
+          },
+          "player": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Player"
+          }
+        },
+        "required": [
+          "match_id",
+          "player",
+          "analysis",
+          "imported_at"
+        ],
+        "title": "HistoryFile",
+        "type": "object"
+      },
+      "HistoryGame": {
+        "additionalProperties": false,
+        "properties": {
+          "build": {
+            "$ref": "#/components/schemas/Metric"
+          },
+          "duration_s": {
+            "$ref": "#/components/schemas/Metric"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/HistoryFile"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "map": {
+            "$ref": "#/components/schemas/Metric"
+          },
+          "me": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Me"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/Metric"
+          },
+          "my_civ": {
+            "$ref": "#/components/schemas/Metric"
+          },
+          "opponent_civs": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Metric"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opponent Civs"
+          },
+          "played_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Played At"
+          },
+          "played_at_source": {
+            "anyOf": [
+              {
+                "const": "file_name",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Played At Source"
+          },
+          "rating": {
+            "$ref": "#/components/schemas/Metric"
+          },
+          "result": {
+            "enum": [
+              "win",
+              "loss",
+              "unknown"
+            ],
+            "title": "Result",
+            "type": "string"
+          },
+          "result_evidence": {
+            "enum": [
+              "reconstructed",
+              "unknown"
+            ],
+            "title": "Result Evidence",
+            "type": "string"
+          }
+        },
+        "required": [
+          "played_at",
+          "played_at_source",
+          "map",
+          "mode",
+          "duration_s",
+          "build",
+          "me",
+          "my_civ",
+          "opponent_civs",
+          "rating",
+          "result",
+          "result_evidence",
+          "files"
+        ],
+        "title": "HistoryGame",
+        "type": "object"
+      },
+      "HistoryPage": {
+        "additionalProperties": false,
+        "properties": {
+          "games": {
+            "items": {
+              "$ref": "#/components/schemas/HistoryGame"
+            },
+            "title": "Games",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "losses": {
+            "title": "Losses",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "unknown": {
+            "title": "Unknown",
+            "type": "integer"
+          },
+          "wins": {
+            "title": "Wins",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "wins",
+          "losses",
+          "unknown",
+          "offset",
+          "limit",
+          "games"
+        ],
+        "title": "HistoryPage",
+        "type": "object"
+      },
       "IconStatus": {
         "additionalProperties": false,
         "properties": {
@@ -5245,6 +5444,69 @@
           }
         },
         "summary": "Health"
+      }
+    },
+    "/api/history": {
+      "get": {
+        "operationId": "get_history_api_history_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Get History"
       }
     },
     "/api/icons/status": {

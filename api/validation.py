@@ -2,6 +2,7 @@ import hashlib
 import re
 import struct
 import zlib
+from datetime import datetime
 from pathlib import Path
 from typing import BinaryIO
 
@@ -15,6 +16,18 @@ from .errors import ApiError
 BLOCK = 64 * 1024
 MULTIPART_OVERHEAD = 16 * 1024
 HEADER_BYTES = 8 * 1024
+PLAYED_AT = re.compile(rb"@([0-9]{4}\.[0-9]{2}\.[0-9]{2} [0-9]{6})(?![0-9])")
+
+
+def played_at_from_filename(filename: bytes) -> str | None:
+    basename = re.split(rb"[/\\]", filename)[-1]
+    dates = PLAYED_AT.findall(basename)
+    if len(dates) == 1:
+        try:
+            return datetime.strptime(dates[0].decode("ascii"), "%Y.%m.%d %H%M%S").isoformat()
+        except ValueError:
+            pass
+    return None
 
 
 class Upload:
@@ -29,6 +42,7 @@ class Upload:
         self.field = bytearray()
         self.value = bytearray()
         self.header_bytes = 0
+        self.played_at: str | None = None
 
     def begin(self):
         self.parts += 1
@@ -62,6 +76,7 @@ class Upload:
             raise ApiError("bad_request")
         if not options[b"filename"].lower().endswith(b".aoe2record"):
             raise ApiError("bad_extension")
+        self.played_at = played_at_from_filename(options[b"filename"])
 
     def data(self, data: bytes, start: int, end: int):
         self.size += end - start
@@ -75,7 +90,7 @@ class Upload:
         self.finished = True
 
 
-async def receive_upload(request: Request, path: Path, limit: int) -> tuple[str, int]:
+async def receive_upload(request: Request, path: Path, limit: int) -> tuple[str, int, str | None]:
     """Escribe el contenido del archivo mientras llega el multipart."""
     max_body = limit + MULTIPART_OVERHEAD
     length = request.headers.get("content-length")
@@ -116,7 +131,7 @@ async def receive_upload(request: Request, path: Path, limit: int) -> tuple[str,
             raise ApiError("bad_request")
         if upload.size == 0:
             raise ApiError("empty_file")
-        return upload.digest.hexdigest(), upload.size
+        return upload.digest.hexdigest(), upload.size, upload.played_at
 
 
 def validate_header(path: Path, size: int, limit: int):

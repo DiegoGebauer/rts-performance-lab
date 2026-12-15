@@ -13,7 +13,11 @@ DE_STR = b"\x60\x0a"
 BLOCK = re.compile(rb"\x60\x0a\x00\x00\x00\x60\x0a\x00\x00\x60\x0a")
 CIV_ANCHOR = 1249084052        # u32 constante observada antes de [flag][civ][nº custom][custom...]
 VALIDATED_SAVE = {68.9}        # versiones donde civ/mapa se han contrastado con el juego
+# Vacío hasta contrastar el extractor con una grabación real. Al activar una versión,
+# subir IDENTITY_VERSION en api/repo.py para que se reevalúe lo ya guardado.
+VALIDATED_IDENTIFIER_SAVE: set[float] = set()
 SCAN_LIMIT = 4000              # los bloques de jugador están en los primeros bytes
+IDENTIFIER_SCAN_LIMIT = 40_000
 
 
 class HeaderError(ValueError):
@@ -39,13 +43,18 @@ def read_header(path):
     return hl, raw, raw[:7].decode("ascii", "replace"), round(save_raw / 65536, 2)
 
 
-def _str(raw, i):
+def _string_end(raw: bytes, i: int) -> int:
     if raw[i:i + 2] != DE_STR or i + 4 > len(raw):
         raise HeaderError(f"de_string inválido en {i}")
     n, = struct.unpack("<H", raw[i + 2:i + 4])
     if i + 4 + n > len(raw):
         raise HeaderError(f"de_string excede la cabecera en {i}")
-    return raw[i + 4:i + 4 + n].decode("utf8", "replace"), i + 4 + n
+    return i + 4 + n
+
+
+def _str(raw: bytes, i: int) -> tuple[str, int]:
+    end = _string_end(raw, i)
+    return raw[i + 4:end].decode("utf8", "replace"), end
 
 
 def _u32(raw, p):
@@ -86,27 +95,66 @@ def civ_field(raw, s):
     return None, ("not_found" if not hits else "ambiguous")
 
 
+def _player_blocks(raw: bytes, limit: int = SCAN_LIMIT):
+    for m in BLOCK.finditer(raw, 0, limit):
+        i = m.start()
+        try:
+            i = _string_end(raw, i) + 1  # bandera tras el primer string
+            i = _string_end(raw, _string_end(raw, i))
+            name_start = i
+            i = _string_end(raw, i)
+        except HeaderError:
+            continue
+        if i + 16 <= len(raw):
+            yield m.start(), name_start, i
+
+
 def parse_players(raw, save=None):
     """Jugadores humanos. civ solo si la versión está validada; números de jugador únicos."""
     out = []
-    for m in BLOCK.finditer(raw, 0, SCAN_LIMIT):
-        s = m.start(); i = s; strs = []
-        try:
-            for n in range(4):
-                t, i = _str(raw, i); strs.append(t); i += (n == 0)  # 1 byte de bandera tras el 1.er string
-        except HeaderError:
-            continue  # coincidencia casual del patrón: no es un bloque de jugador
-        if i + 16 > len(raw):
-            continue
+    for s, name_start, i in _player_blocks(raw):
         typ, prof = struct.unpack("<II", raw[i:i + 8]); number, = struct.unpack("<i", raw[i + 12:i + 16])
         if typ != 2:  # 2 = humano; huecos vacíos = tipo 1
             continue
         civ, st = civ_field(raw, s) if save in VALIDATED_SAVE else (None, "version_no_validada")
-        out.append(dict(number=number, name=strs[3], profile_id=prof, civ_id=civ, civ_status=st, type=typ))
+        name, _ = _str(raw, name_start)
+        out.append(dict(number=number, name=name,
+                        profile_id=prof, civ_id=civ, civ_status=st, type=typ))
     nums = [p["number"] for p in out]
     if len(set(nums)) != len(nums):
         raise HeaderError(f"números de jugador duplicados: {sorted(nums)}")
     return out
+
+
+def locate_game_identifier(raw: bytes) -> int | None:
+    """Devuelve el desplazamiento de los 16 bytes si la estructura es inequívoca."""
+    end_players = max((end + 16 for _, _, end in _player_blocks(raw, IDENTIFIER_SCAN_LIMIT)), default=0)
+    if not end_players:
+        return None
+    hit = None
+    # La primera cadena empieza 36 bytes después del inicio de la secuencia.
+    for match in re.finditer(DE_STR, raw[end_players + 36:IDENTIFIER_SCAN_LIMIT]):
+        start = end_players + match.start()
+        if raw[start:start + 12] != bytes(12):
+            continue
+        try:
+            _string_end(raw, _string_end(raw, start + 36) + 8)
+        except HeaderError:
+            continue
+        if hit is not None:
+            return None
+        hit = start + 20
+    return hit
+
+
+def parse_game_identifier(raw: bytes, save: float) -> str | None:
+    if not isinstance(raw, bytes) or not isinstance(save, (int, float)) or save not in VALIDATED_IDENTIFIER_SAVE:
+        return None
+    offset = locate_game_identifier(raw)
+    if offset is None:
+        return None
+    identifier = raw[offset:offset + 16]
+    return identifier.hex() if len(set(identifier)) > 1 else None
 
 
 def parse_map(raw, save=None):

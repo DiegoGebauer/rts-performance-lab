@@ -1,5 +1,6 @@
 import hashlib
 import json
+import sqlite3
 import time
 import unittest
 from pathlib import Path
@@ -13,7 +14,7 @@ from rtslab.knowledge import catalog
 
 from api.analysis_child import analyse
 from api.main import create_app
-from api.repo import SQLiteRepository, Work
+from api.repo import SCHEMA, SQLiteRepository, Work
 from api.schemas import ChildAnalysis
 from api.settings import ROOT, Settings
 from api.version import signature
@@ -323,12 +324,15 @@ class InvestmentAPITests(unittest.TestCase):
                 ChildAnalysis.model_validate(payload)
 
     def test_persistence_and_delete_trigger_migration(self):
-        repo = SQLiteRepository(self.db_path)
-        with repo.connect() as db:
-            db.execute("DROP TRIGGER delete_match_details")
+        db = sqlite3.connect(self.db_path)
+        try:
+            db.executescript(SCHEMA)
             db.execute("""CREATE TRIGGER delete_match_details BEFORE DELETE ON matches BEGIN
                           DELETE FROM build_order WHERE match_id = OLD.match_id AND signature = OLD.signature;
                           END""")
+        finally:
+            db.close()
+        repo = SQLiteRepository(self.db_path)
         result = analyse_synthetic()
         mid = repo.save_match(Work("demo", "c" * 64, signature(), 1), result)
         repo = SQLiteRepository(self.db_path)
