@@ -11,7 +11,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(1, str(Path(__file__).resolve().parent))
 
-from rtslab.analysis import game_state, game_state_v2, game_state_v3
+from rtslab.analysis import game_state, game_state_v2, game_state_v3, game_state_v4
 from rtslab.events.parse import parse_replay
 from rtslab.ingest import initial_objects, queue_commands, sync_samples
 from rtslab.knowledge import catalog as knowledge, refdata
@@ -48,7 +48,7 @@ def _shown(row):
 
 
 def _inspect(state, t_ms):
-    engine = {1: game_state, 2: game_state_v2, 3: game_state_v3}[state["algorithm"]["version"]]
+    engine = {1: game_state, 2: game_state_v2, 3: game_state_v3, 4: game_state_v4}[state["algorithm"]["version"]]
     return engine.state_at(state, t_ms)
 
 

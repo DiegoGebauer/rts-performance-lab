@@ -53,7 +53,7 @@ def decode(action, data) -> dict[str, Any] | None:
             return None
         if raw[24] == 4:
             slot, = unpack_from("<I", raw, 20)
-            result["cancel"] = dict(building_ids=ids, slot=slot, player=player)
+            result["cancel"] = dict(building_ids=ids, slot=slot, player=player, extend=bool(raw[25]))
     return result
 
 

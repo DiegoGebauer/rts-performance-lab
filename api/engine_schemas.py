@@ -227,6 +227,8 @@ class Cancellation(EngineOrder):
     status: Literal["matched", "ambiguous_slot", "no_pending_item"]
     order_seq: int | None
     match_evidence: Evidence
+    multiple_unverified: bool = False
+    slot_semantics: Literal["group", "unit"]
 
 
 class UnitOrderSummary(ContractModel):
@@ -261,6 +263,7 @@ class OrderRemoval(ContractModel):
 
 
 class StoredProductionData(ProductionData):
+    cancel_slots: Literal["group", "unit"]
     order_removals: list[OrderRemoval] | None = None
 
 

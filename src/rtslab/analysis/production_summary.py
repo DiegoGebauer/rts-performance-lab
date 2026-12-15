@@ -19,12 +19,16 @@ def summarize(state: Row) -> Row:
     commands: dict[int, set[int]] = defaultdict(set)
     unmatched: dict[int, set[int]] = defaultdict(set)
     ambiguous: set[int] = set()
+    multiple_cancels_unverified: set[int] = set()
     ambiguous_entries = set()
     cancellations = []
     orders = {order["seq"]: order for order in state["orders"]}
     for row in state["cancellations"]:
         player, seq, status = (row[k] for k in ("player", "seq", "status"))
         item = row["item"]["value"]
+        multiple_unverified = row.get("multiple_unverified", False)
+        if multiple_unverified:
+            multiple_cancels_unverified.add(player)
         order_seq = item["order_seq"] if item is not None else None
         commands[player].add(seq)
         if status == "no_pending_item":
@@ -37,6 +41,7 @@ def summarize(state: Row) -> Row:
             seq=seq, t_ms=row["t_ms"], player=player, status=status, order_seq=order_seq,
             unit_id=order["ordered_id"] if order is not None and order["kind"] == "unit" else None,
             evidence="observed", match_evidence=row["item"]["evidence"],
+            multiple_unverified=multiple_unverified, slot_semantics=row["slot_semantics"],
         ))
 
     units: dict[int, dict[int, Row]] = {player: {} for player in participants}
@@ -104,7 +109,8 @@ def summarize(state: Row) -> Row:
             player=player, units=rows,
             cancel_commands=_count(len(commands[player]) if available else None, "observed"),
             unmatched_cancellations=_count(len(unmatched[player]) if available else None, "reconstructed"),
-            net_is_upper_bound=bool(special_gaps or unmatched[player] or player in ambiguous) if available else None,
+            net_is_upper_bound=(bool(special_gaps or unmatched[player] or player in ambiguous
+                                     or player in multiple_cancels_unverified) if available else None),
         ))
     return dict(unit_orders=dict(participants=summaries, cancellations=cancellations if available else None),
                 unit_estimates=estimates, order_removals=removals if available else None)

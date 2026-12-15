@@ -27,7 +27,7 @@ from api.review import mark_net_unit_orders
 from api.sandbox import run_engine
 from api.settings import OUTPUT_LIMIT, Settings
 from api.transport import MAX_ENGINE_PAYLOAD
-from api.version import signature
+from api.version import EngineIdentity, engine_identities, signature
 
 from .fixtures import DEMO_BLUE, SEEDS, complete_recording, engine_replay, engine_tables, recording
 
@@ -40,7 +40,7 @@ def fake_engine(engine: Engine, *_args) -> EngineOutput:
     data = {
         "spatial": dict(terrain=dict(dimension=1, terrain=[8], elevation=[3], evidence="reconstructed")),
         "tactical": dict(destinations=[]),
-        "production": dict(producers=[]),
+        "production": dict(producers=[], cancel_slots="unit"),
     }
     return ENGINE_OUTPUTS[engine].model_validate(dict(status="ok", reason=None, start="town_center",
                                                      catalog_id=None, limitations=["catalog_unavailable"],
@@ -110,6 +110,7 @@ class EngineAPITests(TestCase):
         return "/api/matches/" + job["match_id"]
 
     def test_unit_cancellations_gates_identity_and_coach(self):
+        self.assertEqual(engine_identities()["production"], EngineIdentity(4, "queues/3+bounds/3+unit-orders/2", 3))
         replay, _, _, initial, catalog = projection_fixture()
         for row in replay["events"][2:]:
             row["seq"] += 1
@@ -117,10 +118,11 @@ class EngineAPITests(TestCase):
         replay["events"].insert(2, cancel)
         queue = dict(status="ok", actions=len(replay["events"]), layout_mismatch={}, by_seq={
             2: dict(action="DE_QUEUE", player=1, queue=dict(unit_id=83, amount=2, building_type=109, building_ids=[90])),
-            3: dict(action="SPECIAL", object_ids=[90], cancel=dict(building_ids=[90], player=1, slot=0)),
+            3: dict(action="SPECIAL", object_ids=[90], cancel=dict(building_ids=[90], player=1, slot=1, extend=True)),
         })
         with patch("rtslab.ingest.queue_commands.read", return_value=queue):
             production, _, _ = production_projection(self.root, replay, initial, catalog)
+        self.assertEqual(production.cancel_slots, "unit")
         orders = order_rows(*observed_orders(replay), {1, 2})
         assert production.order_removals is not None
         removal, = production.order_removals
@@ -147,17 +149,20 @@ class EngineAPITests(TestCase):
             endpoint = match + "/production"
             gated = client.get(endpoint).raise_for_status().json()
             self.assertEqual(gated["status"], "gated")
-            self.assertIsNone(gated["data"]["unit_orders"])
-            self.assertIsNone(gated["data"]["unit_estimates"])
+            self.assertTrue(all(value is None for value in gated["data"].values()))
             baseline = client.get(match).raise_for_status().json()["review"]
         with (experimental, patch("api.engine_views.engine_catalog", return_value=catalog),
               patch("api.capabilities.CHECKS", {})):
             self.assertEqual(json.dumps(experimental.get(match).raise_for_status().json()["review"]),
                              json.dumps(baseline))
             visible = experimental.get(endpoint).raise_for_status().json()["data"]
-            self.assertEqual(visible["unit_orders"]["cancellations"][0]["name"], "Villager")
+            cancellation, = visible["unit_orders"]["cancellations"]
+            self.assertEqual(cancellation["name"], "Villager")
+            self.assertTrue(cancellation["multiple_unverified"])
+            self.assertEqual(cancellation["slot_semantics"], "unit")
             self.assertEqual(visible["unit_estimates"][0]["estimated_produced"]["value"], 1)
             self.assertNotIn("order_removals", visible)
+            self.assertNotIn("cancel_slots", visible)
 
         with client, patch("api.engine_views.engine_catalog", return_value=catalog):
             with patch("api.capabilities.CHECKS", checks), patch("api.main.review", wraps=review) as coach:
@@ -173,7 +178,8 @@ class EngineAPITests(TestCase):
                 fact_orders = coach.call_args.args[0]["orders"]
                 self.assertEqual(next(row["amount"] for row in fact_orders if row["seq"] == removal.seq), 1)
             with app.state.repo.connect() as db:
-                db.execute("""UPDATE engine_results SET configuration = 'queues/2+bounds/3', payload_version = 1
+                db.execute("""UPDATE engine_results
+                              SET engine_version = 3, configuration = 'queues/2+bounds/3+unit-orders/1', payload_version = 2
                               WHERE engine = 'production'""")
             with patch("api.capabilities.CHECKS", checks):
                 self.assertEqual(client.get(match).raise_for_status().json()["review"], baseline)

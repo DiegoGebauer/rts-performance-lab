@@ -1,6 +1,6 @@
 from unittest import TestCase
 
-from rtslab.analysis import game_state_v3, production_summary
+from rtslab.analysis import game_state_v3, game_state_v4, production_summary
 from test_game_state import INITIAL, event, queue, research
 from test_game_state_v2 import V2Catalog, commands, replay, special, special_bytes
 
@@ -80,3 +80,22 @@ class ProductionSummaryTests(TestCase):
         self.assertTrue(participant["net_is_upper_bound"])
         self.assertEqual(result["unit_orders"]["cancellations"][0]["status"], "matched")
         self.assertIsNone(result["unit_estimates"][0]["estimated_produced"]["value"])
+
+    def test_extend_marks_only_the_cancelling_participants_net_as_upper_bound(self):
+        events = [queue(1, 0, [100], amount=5), queue(2, 0, [101], amount=2, player=2),
+                  special(3, 1000), special(4, 2000)]
+        events[3]["player"] = 2
+        source = replay(events)
+        source["players"].append(dict(number=2))
+        raw = commands(events, (3, "SPECIAL", special_bytes(100, slot=4, extend=True)),
+                       (4, "SPECIAL", special_bytes(101, slot=1, player=2)))
+        result = production_summary.summarize(game_state_v4.build(source, V2Catalog(), INITIAL, commands=raw))
+        first, second = result["unit_orders"]["participants"]
+        self.assertTrue(first["net_is_upper_bound"])
+        self.assertFalse(second["net_is_upper_bound"])
+        for participant, net in ((first, 4), (second, 1)):
+            unit, = participant["units"]
+            self.assertEqual([unit[key]["value"] for key in ("cancelled", "cancelled_ambiguous", "net_ordered")],
+                             [1, 0, net])
+        self.assertEqual([(row["slot_semantics"], row["multiple_unverified"])
+                          for row in result["unit_orders"]["cancellations"]], [("unit", True), ("unit", False)])

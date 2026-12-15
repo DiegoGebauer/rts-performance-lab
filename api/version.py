@@ -47,9 +47,9 @@ class EngineIdentity:
 def engine_identities() -> dict[Engine, EngineIdentity]:
     spatial = _constants("analysis/spatial.py", "ALGORITHM_VERSION")
     tactical = _constants("analysis/tactical.py", "ALGORITHM_VERSION")
-    production = _constants("analysis/game_state_v3.py", "VERSION")
+    production = _constants("analysis/game_state_v4.py", "VERSION")
     return {
         "spatial": EngineIdentity(spatial["ALGORITHM_VERSION"], "spatial/2+view/3", 1),
         "tactical": EngineIdentity(tactical["ALGORITHM_VERSION"], "hostile_target/1+review/1", 1),
-        "production": EngineIdentity(production["VERSION"], "queues/2+bounds/3+unit-orders/1", 2),
+        "production": EngineIdentity(production["VERSION"], "queues/3+bounds/3+unit-orders/2", 3),
     }

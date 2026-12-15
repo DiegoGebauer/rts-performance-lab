@@ -33,9 +33,9 @@ def queue_bytes(*ids, building=109, unit=83, amount=1):
     return frame(pack("<h4xhhh4x", len(ids), building, unit, amount) + pack(f"<{len(ids)}I", *ids))
 
 
-def special_bytes(*ids, slot=0, order=4):
+def special_bytes(*ids, slot=0, order=4, extend=False, player=1):
     return frame(pack("<IiffIIB", len(ids), -1, 0.0, 0.0, 0xffffffff, slot, order)
-                 + b"\0\0\1\0" + pack(f"<{len(ids)}I", *ids))
+                 + bytes((extend, 0, 1, 0)) + pack(f"<{len(ids)}I", *ids), player=player)
 
 
 def ungar_bytes(*ids):
@@ -76,7 +76,8 @@ class BinaryCommandsTests(TestCase):
         self.assertEqual((wire.decode("DE_QUEUE", q) or {})["queue"],
                          dict(building_type=87, unit_id=2579, amount=3, building_ids=[100, 101]))
         self.assertEqual(wire.decode("SPECIAL", special_bytes(100, 101, slot=7)),
-                         dict(object_ids=[100, 101], cancel=dict(building_ids=[100, 101], slot=7, player=1)))
+                         dict(object_ids=[100, 101], cancel=dict(building_ids=[100, 101], slot=7, player=1,
+                                                                extend=False)))
         self.assertEqual(wire.decode("SPECIAL", special_bytes(321, order=5)), dict(object_ids=[321]))
         self.assertEqual(wire.decode("UNGARRISON", ungar_bytes(400, 345)), dict(object_ids=[400, 345]))
         for action, data in (("DE_QUEUE", q[:-1]), ("DE_QUEUE", frame(pack("<h14x", -1))),
@@ -87,10 +88,10 @@ class BinaryCommandsTests(TestCase):
                 self.assertIsNone(wire.decode(action, data))
 
     def test_special_extend_byte(self):
-        base = special_bytes(100, slot=7)
-        payload = bytearray(base[3:])
-        payload[25] = 1
-        self.assertEqual(wire.decode("SPECIAL", frame(bytes(payload))), wire.decode("SPECIAL", base))
+        extended = special_bytes(100, slot=7, extend=True)
+        payload = extended[3:]
+        self.assertEqual(wire.decode("SPECIAL", extended),
+                         dict(object_ids=[100], cancel=dict(building_ids=[100], slot=7, player=1, extend=True)))
         for offset, value in ((25, 2), (26, 1), (27, 0), (28, 1), (16, 0)):
             broken = bytearray(payload)
             broken[offset] = value

@@ -280,6 +280,11 @@
             "title": "Match Evidence",
             "type": "string"
           },
+          "multiple_unverified": {
+            "default": false,
+            "title": "Multiple Unverified",
+            "type": "boolean"
+          },
           "name": {
             "anyOf": [
               {
@@ -317,6 +322,14 @@
             "title": "Seq",
             "type": "integer"
           },
+          "slot_semantics": {
+            "enum": [
+              "group",
+              "unit"
+            ],
+            "title": "Slot Semantics",
+            "type": "string"
+          },
           "status": {
             "enum": [
               "matched",
@@ -350,7 +363,8 @@
           "unit_id",
           "status",
           "order_seq",
-          "match_evidence"
+          "match_evidence",
+          "slot_semantics"
         ],
         "title": "Cancellation",
         "type": "object"

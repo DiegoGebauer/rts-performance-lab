@@ -366,6 +366,11 @@ export interface components {
              * @enum {string}
              */
             match_evidence: "observed" | "reconstructed" | "estimated" | "unknown";
+            /**
+             * Multiple Unverified
+             * @default false
+             */
+            multiple_unverified: boolean;
             /** Name */
             name?: string | null;
             /** Order Seq */
@@ -374,6 +379,11 @@ export interface components {
             player: number | null;
             /** Seq */
             seq: number;
+            /**
+             * Slot Semantics
+             * @enum {string}
+             */
+            slot_semantics: "group" | "unit";
             /**
              * Status
              * @enum {string}

@@ -299,8 +299,26 @@ def _locate_slot(groups, slot) -> tuple[int, bool] | None:
     return len(groups) - 1 if expected is None else expected, merged != split
 
 
+def _group_cancel_slot(pending, slot) -> tuple[int, bool] | None:
+    groups: list[tuple[tuple[str, int | None], int, int]] = []
+    for index, job in enumerate(pending):
+        key = job["kind"], job["id"]
+        if not groups or groups[-1][0] != key:
+            groups.append((key, index, index))
+        else:
+            groups[-1] = (key, groups[-1][1], index)
+    located = _locate_slot(groups, slot)
+    if located is None:
+        return None
+    position, ambiguous = located
+    return groups[position][2], ambiguous
+
+
 class _Queues:
-    def __init__(self, orders, arrivals, buildings, owners, effects, civs, duplicate_rule, *, cancellations):
+    def __init__(self, orders, arrivals, buildings, owners, effects, civs, duplicate_rule, *, cancellations,
+                 cancel_slots="group"):
+        if cancel_slots not in ("group", "unit"):
+            raise ValueError(f"Semántica de hueco de cancelación inválida: {cancel_slots!r}")
         self.orders = orders
         self.arrivals = arrivals
         self.buildings = buildings
@@ -309,6 +327,7 @@ class _Queues:
         self.civs = civs
         self.duplicate_rule = duplicate_rule
         self.cancellations_enabled = cancellations
+        self.cancel_slots = cancel_slots
         self.pending = defaultdict(deque)
         self.jobs = defaultdict(list)
         self.deleted = {}
@@ -445,23 +464,24 @@ class _Queues:
         if job["kind"] == "tech":
             self.research.pop((job["player"], job["id"]), None)
 
-    def _cancel(self, event, building, slot):
-        now, pending = event["t_ms"], self.pending[building]
-        row: Row = dict(**_ref(event), building_instance_id=building, slot=slot)
+    def _cancel(self, event, building, cancel):
+        now, slot = event["t_ms"], cancel["slot"]
+        row: Row = dict(**_ref(event), building_instance_id=building, slot=slot, slot_semantics=self.cancel_slots)
+        if self.cancel_slots == "unit" and cancel.get("extend"):
+            row["multiple_unverified"] = True
         self.cancelled.append(row)
-        groups: list[tuple[tuple[str, int | None], int, int]] = []
-        for index, job in enumerate(pending):
-            key = job["kind"], job["id"]
-            if not groups or groups[-1][0] != key:
-                groups.append((key, index, index))
-            else:
-                groups[-1] = (key, groups[-1][1], index)
-        located = _locate_slot(groups, slot)
+        if building is None:
+            row.update(status="no_pending_item", item=_unknown("production_building_unresolved"))
+            return
+        pending = self.pending[building]
+        if self.cancel_slots == "unit":
+            located = (slot, False) if slot < len(pending) else None
+        else:
+            located = _group_cancel_slot(pending, slot)
         if located is None:
             row.update(status="no_pending_item", item=_unknown("no_pending_item"))
             return
-        position, ambiguous = located
-        index = groups[position][2]
+        index, ambiguous = located
         job = pending[index]
         del pending[index]
         self._remove(job, now, "cancelled", seq=event["seq"])
@@ -499,12 +519,8 @@ class _Queues:
             if seq in self.orders:
                 self._enqueue(self.orders[seq])
             elif self.cancellations_enabled and (cancel := event.get("cancel")):
-                if event["ids"]:
-                    for building in event["ids"]:
-                        self._cancel(event, building, cancel["slot"])
-                else:
-                    self.cancelled.append(dict(**_ref(event), building_instance_id=None, slot=cancel["slot"],
-                                               status="no_pending_item", item=_unknown("production_building_unresolved")))
+                for building in event["ids"] or [None]:
+                    self._cancel(event, building, cancel)
             elif self.cancellations_enabled and event["action"] == "DELETE":
                 for building in event["ids"]:
                     self.deleted.setdefault(building, now)
@@ -711,7 +727,8 @@ def _sync(sync):
 
 def _build(replay, catalog, initial, sync=None, *, commands=None, civs=None, duplicate_rule=False,
            id_order_bound=True, modifiers=True, dynamic_builders=False, calibration=None, cancellations=True,
-           exclude_effects=(), arrivals_override=None, bounds_rule=None, reliability_horizon=None) -> Row:
+           exclude_effects=(), arrivals_override=None, bounds_rule=None, reliability_horizon=None,
+           cancel_slots="group") -> Row:
     if calibration is not None and any(group not in v1.GROUPS or type(alpha) not in (int, float)
                                        or not isfinite(alpha) for group, alpha in calibration.items()):
         raise ValueError("Calibración inválida.")
@@ -754,7 +771,8 @@ def _build(replay, catalog, initial, sync=None, *, commands=None, civs=None, dup
     arrivals = v1.age_arrivals(replay.get("chat", [])) if arrivals_override is None else arrivals_override
     effects = [effect for effect in pm.registry(catalog) if effect["status"] == pm.VERIFIED
                and effect["id"] not in exclude_effects] if modifiers else []
-    sim = _Queues(orders, arrivals, types, owners, effects, civs, duplicate_rule, cancellations=cancellations)
+    sim = _Queues(orders, arrivals, types, owners, effects, civs, duplicate_rule, cancellations=cancellations,
+                  cancel_slots=cancel_slots)
     sim.run(events)
     technologies = _technologies(list(orders.values()), arrivals, prerequisites, transitions)
     queues = []
@@ -793,6 +811,7 @@ def _build(replay, catalog, initial, sync=None, *, commands=None, civs=None, dup
                        validation=dict(reference_build=pm.BUILD, status="experimental"),
                        rules=dict(L1=True, L2=True, queue="fifo_shortest_by_entry_count", duplicate_rule=duplicate_rule,
                                   id_order_bound=id_order_bound, modifiers=modifiers, cancellations=cancellations,
+                                  cancel_slots=cancel_slots,
                                   dynamic_builders=dynamic_builders, calibration=calibration,
                                   retrospective=True, chained_builder_orders="treated_as_immediate",
                                   excluded_effects=list(exclude_effects), external_age_arrivals=arrivals_override is not None)),

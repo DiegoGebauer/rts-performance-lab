@@ -156,11 +156,11 @@ def _lower_bound_point(row: Row) -> Row:
 def production_projection(path: Path, replay: Row, initial: Row, catalog: knowledge.Catalog | None,
                           *, reference_duel: bool = False) -> tuple[StoredProductionData, str | None, list[str]]:
     """Game State admite equipos y duelos con las mismas reglas."""
-    from rtslab.analysis import game_state_v3, production_summary
+    from rtslab.analysis import game_state_v4, production_summary
     from rtslab.ingest import queue_commands
 
     civs = {p["number"]: p["civ"] for p in replay["players"] if p.get("civ") is not None}
-    state = game_state_v3.build(replay, catalog, initial, commands=queue_commands.read(path), civs=civs)
+    state = game_state_v4.build(replay, catalog, initial, commands=queue_commands.read(path), civs=civs)
     by_building: dict[int, list[Row]] = defaultdict(list)
     for order in state["orders"]:
         projected = {k: order[k] for k in ("seq", "t_ms", "kind", "id", "ordered_id", "amount", "evidence")}
@@ -174,6 +174,7 @@ def production_projection(path: Path, replay: Row, initial: Row, catalog: knowle
     ]
     rows = state["production"]
     data = StoredProductionData.model_validate(dict(
+        cancel_slots=state["algorithm"]["rules"]["cancel_slots"],
         producers=producers or None,  # Sin productor identificado no equivale a «ninguno».
         ordered=_production_series(rows, _ordered_point) or None,
         estimates=_production_series(rows, _estimate_point) or None,

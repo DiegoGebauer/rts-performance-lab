@@ -49,8 +49,12 @@ def _selection(ids):
 
 
 def diagnose(replay, commands, unit_rows=None):
-    state = game_state_v2.build(replay, _ControlTimes(), None, commands=commands)
+    catalog = _ControlTimes()
+    state = game_state_v2.build(replay, catalog, None, commands=commands)
+    unit_state = game_state_v2._build(replay, catalog, None, commands=commands, cancel_slots="unit")
     events, _, _ = game_state_v2._event_rows(replay, commands)
+    unit_cancellations = {(row["seq"], row["building_instance_id"]): row for row in unit_state["cancellations"]}
+    extended_count = sum(bool(event.get("cancel", {}).get("extend")) for event in events)
     cancellations = {}
     for cancel in state["cancellations"]:
         cancellations.setdefault(cancel["seq"], []).append(cancel)
@@ -73,15 +77,20 @@ def diagnose(replay, commands, unit_rows=None):
         f"- Formatos no reconocidos ({mismatches}).",
         f"- Acciones sin decodificar {sum(undecoded.values())}" +
         (" (" + ", ".join(f"{key} {n}" for key, n in sorted(undecoded.items())) + ")." if undecoded else "."),
-        "", "La columna «Ítem» de la cancelación usa la cola nominal, con tiempos de TC de refdata.",
-        "", "| Reloj | Jugador | Acción | Productor o edificio | Ítem | Cantidad | Selección | Hueco | Recursos | Cola en pantalla | Notas |",
-        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+        f"- Cancelaciones con extend=1: {extended_count}.",
+        "", "«Ítem» usa huecos por grupo. Ambas lecturas usan tiempos nominales de TC de refdata.",
+        "", "| Reloj | Jugador | Acción | Productor o edificio | Ítem | Cantidad | Selección | Hueco | Hueco individual | Recursos | Cola en pantalla | Notas |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
 
-    def append(event, action, building="—", item="—", amount="—", ids=None, slot="—"):
+    def cancellation_item(row):
+        value = row["item"]["value"]
+        return _named(value["kind"], value["id"]) if value is not None else "—"
+
+    def append(event, action, building="—", item="—", amount="—", ids=None, slot="—", unit_slot="—", notes=""):
         player = event["player"] if type(event["player"]) is int else "—"
         fields = (_clock(event["t_ms"]), player, action, building, item, amount,
-                  _selection(event["ids"] if ids is None else ids), slot, "", "", "")
+                  _selection(event["ids"] if ids is None else ids), slot, unit_slot, "", "", notes)
         lines.append("| " + " | ".join(str(v).replace("|", r"\|").replace("\n", " ") for v in fields) + " |")
 
     for event in events:
@@ -92,11 +101,12 @@ def diagnose(replay, commands, unit_rows=None):
             append(event, action, _named("building", order["building_type"]), _named("unit", order["ordered_id"]), amount)
         elif seq in cancellations:
             for row in cancellations[seq]:
-                value = row["item"]["value"]
-                item = _named(value["kind"], value["id"]) if value is not None else "—"
                 ident = row["building_instance_id"]
+                unit_row = unit_cancellations[seq, ident]
                 append(event, f'SPECIAL / {row["status"]}', _named("building", buildings.get(ident)),
-                       item=item, ids=[ident] if ident is not None else [], slot=row["slot"])
+                       item=cancellation_item(row), ids=[ident] if ident is not None else [], slot=row["slot"],
+                       unit_slot=f'{cancellation_item(unit_row)} / {unit_row["status"]}',
+                       notes="extend=1" if event["cancel"].get("extend") else "")
         elif action == "RESEARCH":
             append(event, action, item=_named("tech", orders[seq]["id"]))
         elif action == "BUILD":
