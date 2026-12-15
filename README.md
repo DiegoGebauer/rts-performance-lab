@@ -12,7 +12,7 @@ Una web local (Next.js + FastAPI + SQLite): subes una o varias grabaciones, revi
 
 | Pantalla | Contenido | Evidencia |
 |---|---|---|
-| Match Review | Hasta 3 hallazgos y 2 puntos de práctica por reglas, con su justificación | Reglas experimentales; su precisión no está validada |
+| Match Review | Qué hiciste bien, qué mejorar, lectura estratégica y qué practicar, con la evidencia de cada punto | Reglas experimentales; su precisión no está validada |
 | Economy | Inversión nominal por recurso según lo ordenado | **Estimada** (coste base, sin bonificaciones) |
 | Military | Composición **ordenada** por línea y sus mejoras, tiempos clave | Observada y reconstruida |
 | Strategy | Apertura, transición y plan; build order | Estimada; build order observado |

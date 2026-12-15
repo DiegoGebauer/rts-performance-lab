@@ -170,3 +170,8 @@
     - Validado con dos grabaciones propias autorizadas expresamente; sin red y sin publicar identificadores.
     - Sustituye al punto «apagado» de la decisión 80. Otra `save_version` exige su propia validación y subir `IDENTITY_VERSION`.
     - La agrupación de perspectivas de jugadores distintos no se declara validada.
+82. **La prioridad pasa a recomendaciones accionables: Coach 5 y CI-0** (2026-12-15).
+    - Match Review muestra fortalezas, mejoras, lectura estratégica, momentos y práctica; las estadísticas quedan en sus pestañas y se retira «At a glance».
+    - Una recomendación exige evidencia de la partida. Si no la hay, no se rellena.
+    - Las bonificaciones de civilización se interpretan desde las descripciones del catálogo como efectos «descritos», no verificados en juego. No hay simulador de combate.
+    - `genieutils-py` y la lectura de la instalación del juego siguen sin autorizar. Sin integración online, SYNC ni Machine Learning en este bloque.

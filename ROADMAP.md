@@ -178,6 +178,8 @@ Origen: la prueba funcional de PI-1; el producto describe lo ocurrido pero no pr
 
 Orden sugerido: Civilization Intelligence alimenta a las otras dos.
 
+**Estado (2026-12-15):** CI-0 (efectos descritos de civilización) y el primer Coach con fortalezas, mejoras y práctica están integrados ([coach_engine.md](docs/coach_engine.md), decisión 82). Siguiente: que el Product Owner lo pruebe con partidas propias ([comprobaciones](docs/product_owner_checks.md)); después, ampliar la gramática de CI-0 y verificar efectos desde el DAT, que requiere autorizar `genieutils-py`.
+
 ## Entrenador personal (posterior, sobre datos validados)
 **Visión de producto (decidida el 2026-12-09):** no existe una única forma correcta de jugar AoE2. El entrenador adaptará sus recomendaciones a: nivel de habilidad y ELO · estilo de juego · civilización · mapa y matchup · estrategia de la partida · fortalezas y debilidades individuales · historial de rendimiento · objetivos de entrenamiento. **Nivel de habilidad y estilo estratégico son cosas distintas** y no se confunden. Audiencia inicial de validación: aproximadamente **800 a 1600 de ELO**, sin excluir otros niveles; se quiere ayudar tanto a quien comete errores fundamentales como al jugador competitivo que optimiza decisiones.
 

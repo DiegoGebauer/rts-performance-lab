@@ -77,3 +77,18 @@ Anota sí o no:
 | R2a.6 | Si consigues la grabación de otro jugador de una partida tuya, subirla | la fila pasa a «Grabaciones 2», sin fila nueva |
 
 R2a.6 es la única que puede descubrir algo no probado: si aparece una fila nueva, anótalo. No envíes el archivo.
+
+## Coach 5 (2026-12-15)
+
+Unos 15 minutos. Cierra las ventanas de la API y la web si estaban abiertas, ejecuta `run_web.bat` y abre desde «Historial» partidas ya subidas: no hace falta volver a subirlas. Elige al menos una ganada, una perdida y una corta.
+
+| Id | Comprobación | Pasa si |
+|---|---|---|
+| C5.1 | Abrir Match Review | se ven las cinco secciones y lo principal se entiende en menos de un minuto |
+| C5.2 | Leer cada tarjeta de «What to improve» y abrir «Evidence» | las horas y órdenes coinciden con lo que hiciste |
+| C5.3 | Juzgar cada mejora | anota por tarjeta: útil, obvia, equivocada o injusta, y por qué |
+| C5.4 | Leer «Practice next» | es algo que podrías intentar en tu próxima partida |
+| C5.5 | Revisar las bonificaciones citadas de tu civilización y la rival | son correctas |
+| C5.6 | Ver «Key moments» | las etiquetas no se pisan |
+
+C5.3 es la que decide los umbrales: con 3 a 5 partidas anotadas se ajustan las reglas con criterio. No envíes grabaciones; bastan tus notas.

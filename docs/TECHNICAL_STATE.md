@@ -1,12 +1,12 @@
 # RTS Performance Lab: estado técnico
 
-Actualizado: 2026-12-14. Contrastado con el repositorio local; los resultados de pruebas y validaciones son los del último bloque funcional (ver «Estado de las pruebas»). El cierre de R2a leyó dos grabaciones propias autorizadas; no se accedió a la base local. Producto: [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md). Plan: [ROADMAP.md](../ROADMAP.md). Agentes: [agent_workflow.md](agent_workflow.md).
+Actualizado: 2026-12-15. Contrastado con el repositorio local; los resultados de pruebas y validaciones son los del último bloque funcional (ver «Estado de las pruebas»). El bloque Coach 5 no accedió a grabaciones privadas ni a la base local. Producto: [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md). Plan: [ROADMAP.md](../ROADMAP.md). Agentes: [agent_workflow.md](agent_workflow.md).
 
 ## Rama e integración
 | Elemento | Estado |
 |---|---|
 | Rama activa | `feature/alpha-03-p0`, con los commits de la fase 0.3 por delante de `main`; rama por defecto del repositorio desde el 2026-12-14 (público, sin licencia), así que la portada muestra su `README.md`. Se publica en `origin` al cerrar cada bloque auditado |
-| Último commit de código | R2a: historial local (`a18f9fc` datos y API, `cb59329` web). Antes, catálogo por motor (`263e93a`), laboratorio SYNC, descartado (`4311642`) y PI-1.1 (`f987b54`); antes, PI-1 (`87c9b39`) y PI-0 (`dd5fb7c`, `a453488`) |
+| Último commit de código | Coach 5 y CI-0 (`0427c70` motor y API, `6bbb9bb` web). Antes, R2a: historial local (`a18f9fc`, `cb59329`); catálogo por motor (`263e93a`), laboratorio SYNC, descartado (`4311642`), PI-1.1 (`f987b54`), PI-1 (`87c9b39`) y PI-0 (`dd5fb7c`, `a453488`) |
 | Integraciones recientes | C2b.5a en `1b40afc`, C2b.5b en `c4a3730`, GS-T nivel 2 en `8632dfc`, #27 en `8e26ae4`, PoC espacial en `85272fa`, recursos y mapa en `eab46f5`, Knowledge esquema 4 en `c3fc248`, espacial fase 3 en `d908cfd`, Game State fase 1 en `ee7522f` |
 | `main` | `f8a6503`, baseline de Alpha 0.1, igual que `origin/main` |
 | Alpha 0.2 | `feature/alpha-02-ui` (`611b8e9`, publicada). PR #1 abierto según ROADMAP; no se consultó GitHub |
@@ -121,12 +121,12 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 - Límites: cancelaciones y órdenes rechazadas no se distinguen; la composición oculta filas sueltas por nombre de unidad, así que dos unidades con el mismo nombre podrían dar un total corto (caso no observado); la edad de desbloqueo viaja en el contrato pero no se muestra; la tabla «Timings» sigue repitiendo algunos tiempos de mejora.
 
 ## Competitive Coach y Match Review
-- `analysis/review.py`, algoritmo 4 y reglas 4. Detalle: [coach_engine.md](coach_engine.md).
+- `analysis/review.py`, algoritmo 5 y reglas 5; contrato de API 7. Detalle: [coach_engine.md](coach_engine.md).
 - **PI-1.1:** Idle TC solo se compara con filas comparables; en Castle el umbral es por Town Center; en Imperial no hay hallazgos ni consejos de aldeanos; el hábito de la cola del TC solo en Dark y Feudal; no se propone revisar tramos de más de 600 s; la diferencia de clic de Imperial queda como hecho sin recomendación.
-- Emite identificadores con parámetros, evidencia y procedencia: diferencias de clic de edad, inversión militar en Feudal, mejora de línea no ordenada, comprobación de counter, Idle TC alto, y recomendaciones de revisar un tramo o practicar un hábito.
-- Prioriza hasta 3 hallazgos principales y 2 de práctica. Puede no producir ninguna recomendación; la web explica el motivo en general.
+- Emite identificadores con parámetros, evidencia, procedencia, veredicto (`strength`, `improvement`, `context`) y tema: uso de la edad alcanzada, ventaja de timing, clic de edad, mejoras de línea (ausentes o a tiempo), counters (acertados u omitidos), primera unidad militar, Idle TC (alto o bajo), bonificaciones de civilización y mejoras no disponibles.
+- Entrega hasta 2 fortalezas, 3 mejoras, 4 lecturas estratégicas y 2 objetivos de práctica. No fuerza hallazgos: una partida puede no tener nada que mejorar. Se calcula al leer, así que las partidas ya guardadas muestran el informe nuevo sin volver a subirlas.
 - La comprobación de un mismo counter se agrupa en un hallazgo que cita las edades.
-- Absorbe los hallazgos de inversión (I1.4, decisión 75).
+- **CI-0** (`analysis/civ_effects.py`): interpreta las descripciones de civilización del catálogo de esquema 4 (armadura, ataque, HP, alcance, velocidades y coste). Los efectos son «descritos», no verificados en juego. En el catálogo 188329 interpreta 45 de 281 líneas y 25 de 56 civilizaciones tienen algún efecto de combate; los bonus de equipo no se propagan a aliados.
 
 ## Backend, persistencia y contrato de API
 - Versiones: API `1`, **contrato `6`** (tramos de progresión; `buildings` en `/map` y razón `catalog_changed`), formato almacenado `3`, esquema de resultado `4`, motor `alpha-0.2` (etiqueta sin actualizar).
@@ -150,8 +150,9 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 - Estudio visual y capturas sintéticas: `docs/design/`. Inventario de bloques: [web_capabilities.md](web_capabilities.md).
 - Military agrupa la composición por línea, con sus mejoras ordenadas; el resto queda en «Other upgrades».
 - **R2a:** subida de hasta 50 grabaciones por tanda, una a una y con estado por archivo, y página `/historial` (totales, fecha, mapa, civilizaciones, rating, resultado y enlace al análisis). La fecha sale del nombre del archivo; sin ese patrón es desconocida. Comprobada a 1366 y 390 px con API simulada.
+- **Match Review (Coach 5):** «What you did well», «What to improve», «Strategic review», «Key moments» y «Practice next», con la evidencia de cada tarjeta desplegable. Los mismos textos se usan en Military y Performance. Se retiró «At a glance»: esas cifras ya están en sus pestañas.
 - **Match map (PI-1), al final de Match Review:** terreno, TC iniciales, recursos iniciales, órdenes de construcción y fortificación y destinos ordenados, con capas, filtros por jugador y acción, deslizador temporal, zoom e inspección. Consume `/map` y `/tactical`; no muestra contacto, sugerencias, grupos ni producción. Canvas 2D sin dependencias nuevas.
-- **PI-1.1:** nombres y categorías de edificios con símbolos propios, TC ordenados distintos del inicial, murallas y puertas seleccionables, filtros por categoría, orientación isométrica o cenital y densidad de órdenes. «At a glance» muestra el subtotal conocido de inversión. Capturas sintéticas en `docs/design/pi1_1/`.
+- **PI-1.1:** nombres y categorías de edificios con símbolos propios, TC ordenados distintos del inicial, murallas y puertas seleccionables, filtros por categoría, orientación isométrica o cenital y densidad de órdenes. Capturas sintéticas en `docs/design/pi1_1/`.
 - **Solo se ve con la API en modo experimental**, porque ninguna capacidad está habilitada. Con todo `gated`, Match Review y Data & Methodology no cambian. La web no tiene interruptor propio.
 - En modo experimental, Data & Methodology añade «Map engines» (versión, configuración, catálogo, puertas y límites).
 - Validado para escritorio; ultrawide, 4K, tablet y móvil sin auditar (del mapa solo se comprobó que no desborda a 390 px).
@@ -171,15 +172,16 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 Sin demostrar: equivalencia entre los builds 175278 y 188329, validez para 800–1600 de ELO, precisión de S1 y del Coach. SAGE es referencia experimental y vive fuera de Git en `data/external/`.
 
 ## Estado de las pruebas
-Núcleo, API y web: bloque R2a (2026-12-14). La fila de motores es la de PI-0:
+Núcleo, API y web: bloque Coach 5 (2026-12-15). La fila de motores es la de PI-0 y la de migración, la de R2a:
 
 | Suite | Resultado | Registro |
 |---|---|---|
-| Núcleo | 410 ejecutadas, 5 omitidas, sin fallos (en el worktree) | R2a |
-| API | 83 ejecutadas en `.venv-web`, 4 de paridad omitidas que pasan en `.venv`; sin fallos | R2a |
-| Web | typecheck, lint y `build` sin errores; unitarias 37 pasan; e2e 59 pasan con API simulada | R2a |
+| Núcleo | 430 ejecutadas, 5 omitidas, sin fallos (en el worktree) | Coach 5 |
+| API | 83 ejecutadas en `.venv-web`, 4 de paridad omitidas que pasan en `.venv`; sin fallos | Coach 5 |
+| Web | typecheck, lint y `build` sin errores; unitarias 41 pasan; e2e 63 pasan con API simulada | Coach 5 |
+| Ruido del Coach, 30 muestras públicas | 58 informes: 44 sin nada que mejorar; mejoras restantes, 16. Mide cuántas veces salta cada regla, no su acierto ([detalle](coach_engine.md)) | Coach 5 |
 | Web contra la API real, muestras públicas | Base temporal creada con el código anterior a PI-0: `not_computed` y, tras volver a subir, mapa completo. Sin modo experimental no aparece nada. Mover el deslizador tarda 22–46 ms con hasta 2 000 destinos (Edge, un equipo) | PI-1 |
-| Pyright | `src`, `tests` y `scripts`: 109 en la base; en los archivos Python cambiados por R2a, 0 diagnósticos | R2a |
+| Pyright | `src`, `tests` y `scripts`: 109 en la base; en los archivos Python cambiados del Coach, 0 diagnósticos | Coach 5 |
 | Migración desde el código anterior y muestras públicas | Base temporal creada con el código previo: filas intactas, copia de seguridad, 8 partidas, duplicados reconocidos y ningún nombre en el historial. Con 67.2, mapa y civilización quedan desconocidos | R2a |
 | Motores en la API, 30 muestras públicas | Subproceso aislado: máximo 3,1 s y 110 MB por motor; 91 KB comprimidos por partida; respuesta máxima 870 KB; 0 fallos; 29 `ok` y 1 `incomplete_match`; Tactical y Game State iguales al motor directo | PI-0 |
 
@@ -196,6 +198,7 @@ Núcleo, API y web: bloque R2a (2026-12-14). La fila de motores es la de PI-0:
 - PI-1 y PI-1.1: el mapa no está comprobado en un dispositivo táctil y solo parcialmente con una grabación 68.9 (TC y recursos, por el Product Owner); con ×1 las casas, granjas y «otros» se distinguen poco; el color del terreno solo separa tipos; «Probable water» es una estimación a partir de los peces iniciales; sin catálogo de esquema 4 no hay alcances de fortificaciones.
 - `aocref` sin licencia: sustituir antes de distribuir o comercializar.
 - Defectos abiertos de las pruebas reales ([backlog C2b.5](tasks/c2b_5_estabilizacion_backlog.md)): #15–#26 y #28–#36. El #27 está corregido, pendiente de validación funcional.
+- **Coach 5:** umbrales sin validar con partidas etiquetadas; no conoce recursos, bajas, combates ni posiciones; las mejoras ausentes dependen de los requisitos del catálogo (según su fuente, Husbandry exige Bloodlines, así que no se sugiere a civilizaciones sin Bloodlines).
 - Calidad de datos del Knowledge Engine: resuelta en el esquema 4, activo en local. Sigue: huella de edificios desconocida, efectos de tecnologías y bonificaciones sin ejecutar, y fuentes que derivan del mismo DAT (no hay validación independiente en 188329).
 - Pendientes tras C2b.5b: precisión estratégica sin validar con partidas etiquetadas; refuerzos con Skirmishers sin Spearmen sin clasificar; sin aviso de final temprano si la partida acaba antes de Feudal; la ausencia de recomendaciones se explica solo en general; cobertura visual parcial de los mensajes nuevos.
 - Pendientes tras GS-T nivel 2: ver «Progression Engine».
