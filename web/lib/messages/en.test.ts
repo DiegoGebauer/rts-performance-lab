@@ -2,14 +2,15 @@
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import type { components } from "../api-types";
-import { counterNameMessage, evidenceMessage, findingMessage, formatDifference, formatTime, habitMessage,
+import { considerMessage, counterNameMessage, evidenceMessage, findingMessage, findingEvidence, formatDifference, formatTime, habitMessage,
   headlineEmptyMessage, levelMessage, limitMessage, possessive, practiceEmptyMessage, signalMessage, strategyLabelMessage,
-  strategyMessage, strategyStatusMessage, typeMessage } from "./en.ts";
+  reviewFindingMessage, strategyMessage, strategyStatusMessage, typeMessage } from "./en.ts";
 
 type Finding = components["schemas"]["ReviewFinding"];
 const fixtures = JSON.parse(readFileSync(new URL("../../e2e/coach-fixtures.json", import.meta.url), "utf8"));
 const example = (id: string, params: Finding["params"] = {}): Finding => ({
   id, params, players: [1, 2], type: "fact", evidence: "observed", priority: 1, sources: [], section: null, t_s: null,
+  verdict: "context", theme: "timing",
 });
 
 test("the engine identifiers in the fixtures all have English messages", () => {
@@ -31,8 +32,9 @@ test("the engine identifiers in the fixtures all have English messages", () => {
 });
 
 test("English copy describes observed orders and historical review windows", () => {
-  assert.match(findingMessage(example("finding.line_upgrade_not_ordered", { tech_id: 435, line: "knight", line_units: 8 })),
-    /no Bloodlines order was recorded alongside 8 Knights ordered/i);
+  assert.equal(findingMessage(example("finding.line_upgrade_not_ordered",
+    { age: "Castle Age", line: "knight", line_units: 8, missing: [{ tech_name: "Bloodlines" }] })),
+    "Player 1 ordered 8 Knight units in Castle Age and never ordered Bloodlines.");
   assert.equal(findingMessage(example("recommendation.review_window", { t_start: 50, t_end: 97 })),
     "Review your recorded orders from 00:50 to 01:37.");
   assert.equal(formatDifference(-1420), "−1,420 less");
@@ -43,7 +45,7 @@ test("English copy describes observed orders and historical review windows", () 
     for (const finding of match.review?.findings ?? []) {
       const phrase = findingMessage(finding);
       assert.doesNotMatch(phrase, /failed|mistake|because you lost|\bby\s+\d+:\d+/i);
-      if (finding.type === "recommendation") assert.match(phrase, /^(Review|Practise)\b/);
+      if (finding.type === "recommendation") assert.match(phrase, /^(Review|Practise|Keep|When|Scout|Choose)\b/);
     }
   }
 });
@@ -57,9 +59,9 @@ test("counter options use readable interface labels with a fallback", () => {
 test("counter messages list all affected ages and accept a single legacy age", () => {
   const params = { ordered_line: "skirmisher", opposing_line: "archer", age: "Feudal Age" };
   const finding = { ...example("finding.counter_check", params), t_s: 800 };
-  assert.match(findingMessage(finding), /at 13:20 .* in Feudal Age\.$/);
+  assert.match(findingMessage(finding), /at 13:20 in Feudal Age while /);
   assert.match(findingMessage({ ...finding, params: { ...params, ages: ["Feudal Age", "Castle Age"] } }),
-    /in Feudal Age and Castle Age \(first at 13:20\)\.$/);
+    /in Feudal Age and Castle Age \(first at 13:20\) while /);
 });
 
 test("strategy messages describe Dark Age orders and explain truncated windows", () => {
@@ -93,7 +95,75 @@ test("possessive uses second person for the selected player", () => {
   assert.equal(possessive("Opponent"), "Opponent’s");
   assert.equal(findingMessage(example("finding.counter_check", { ordered_line: "archer", opposing_line: "militia" }),
     { playerName: (id) => id === 2 ? "You" : "Opponent" }),
-    "Opponent ordered Archers during your Militia line window in this age.");
+    "Your opponent ordered a unit in this age while you were ordering Militia units.");
+});
+
+test("Coach 5 finding messages cover every rule and requested variant", () => {
+  const me = { playerName: (player: number) => player === 1 ? "You" : "Opponent" };
+  const named = { playerName: (player: number) => `Player ${player}` };
+  const render = (id: string, params: Finding["params"], verdict: Finding["verdict"] = "context",
+    ctx: Parameters<typeof reviewFindingMessage>[1] = me) =>
+    reviewFindingMessage({ ...example(id, params), players: ["finding.age_click_gap", "finding.age_window", "finding.early_military_gap"].includes(id) ? [1, 2] : [1], verdict }, ctx);
+  const cases: [string, string][] = [
+    [render("finding.age_followthrough", { age: "Castle Age", first_name: "Knight", delay_s: 20 }, "strength"), "You used Castle Age right away: Knight ordered 00:20 after you arrived."],
+    [render("finding.age_click_gap", { age: "Feudal Age", gap_s: 45, click_s: [470, 515], villagers_at_click: [18, 20] }), "You clicked Feudal Age 00:45 before your opponent (18 vs 20 Villagers ordered)."],
+    [render("finding.age_followthrough", { age: "Castle Age", first_name: "Knight", delay_s: 130 }, "improvement"), "Your first Castle Age order came 02:10 after you arrived: Knight."],
+    [render("finding.age_followthrough", { age: "Castle Age", arrival_s: 900, elapsed_s: 240, delay_s: null }, "improvement"), "You ordered nothing from Castle Age in the 04:00 after arriving at 15:00."],
+    [render("finding.age_window", { age: "Castle Age", gap_s: 90, user_side: "earlier", use: "military", orders: [{ name: "Knight", amount: 2, t_s: 910 }] }, "strength"), "You reached Castle Age 01:30 before your opponent and used the window: Knight ×2 at 15:10."],
+    [render("finding.age_window", { age: "Castle Age", gap_s: 90, user_side: "earlier", use: "expansion", orders: [] }), "You reached Castle Age 01:30 before your opponent and put the window into Town Centers."],
+    [render("finding.age_window", { age: "Castle Age", gap_s: 90, user_side: "earlier", use: "none", orders: [] }, "improvement"), "You reached Castle Age 01:30 before your opponent and ordered no Castle Age military unit or upgrade in that window."],
+    [render("finding.age_window", { age: "Castle Age", gap_s: 90, user_side: "later", use: "military", orders: [{ name: "Knight", amount: 2, t_s: 910 }] }), "Your opponent reached Castle Age 01:30 before you and ordered Knight ×2 at 15:10 in that window."],
+    [render("finding.age_click_gap", { age: "Feudal Age", gap_s: 45, click_s: [470, 515], villagers_at_click: [20, 18] }, "strength"), "You clicked Feudal Age 00:45 before your opponent with at least as many Villagers ordered (20 vs 18)."],
+    [render("finding.age_click_gap", { age: "Feudal Age", gap_s: 45, click_s: [515, 470], villagers_at_click: [18, 20] }, "improvement"), "You clicked Feudal Age 00:45 after your opponent without ordering more Villagers (18 vs 20)."],
+    [render("finding.line_upgrade_not_ordered", { age: "Castle Age", line: "knight", line_units: 8, missing: [{ tech_name: "Bloodlines" }] }, "improvement"), "You ordered 8 Knight units in Castle Age and never ordered Bloodlines."],
+    [render("finding.line_upgrade_on_time", { age: "Castle Age", line: "knight", tech_name: "Bloodlines", after_arrival_s: 30 }), "You backed your Knights with Bloodlines, ordered 00:30 after reaching Castle Age."],
+    [render("finding.counter_check", { ordered_root_name: "Spearman", opposing_line: "scout" }, "strength"), "You ordered Spearman in this age while your opponent was ordering Scout units: a recognised answer."],
+    [reviewFindingMessage({ ...example("finding.counter_check", { ordered_root_name: "Knight", opposing_line: "archer", age: "Castle Age" }),
+      players: [2, 1], t_s: 900 }, me), "Your opponent ordered Knight at 15:00 in Castle Age while you were ordering Archer units."],
+    [render("finding.counter_option", { age: "Castle Age", opposing_units: 8, opposing_line: "knight", options: [{ unit_name: "Camel Rider", required_tech_name: "Bloodlines" }] }, "improvement"), "Your opponent ordered 8 Knight units in Castle Age and you ordered none of the usual answers."],
+    [render("finding.early_military_gap", { gap_s: 95, user_side: "later", first_s: [595, 500], first_name: ["Archer", "Scout Cavalry"] }, "improvement"), "Your first military unit (Archer at 09:55) came 01:35 after your opponent’s (Scout Cavalry at 08:20)."],
+    [render("finding.early_military_gap", { gap_s: 95, user_side: "earlier", first_s: [500, 595], first_name: ["Scout Cavalry", "Archer"] }), "Your first military unit (Scout Cavalry at 08:20) came 01:35 before your opponent’s (Archer at 09:55)."],
+    [render("finding.villager_production_gap", { age: "Feudal Age", idle_tc_s: 95 }, "improvement"), "Your Town Center was idle for an estimated 95 TC-seconds in Feudal Age."],
+    [render("finding.villager_production_steady", { idle_tc_s: { "Dark Age": 10, "Feudal Age": 20 } }, "strength"), "You kept the Town Center busy through Dark and Feudal (estimated idle 10 s and 20 s)."],
+    [render("finding.civ_edge", { target_text: "Knights", kind: "armor", damage: "melee", value: 2, age: "Castle Age", units: 8 }), "Your Knights: +2 melee armor in Castle Age from the civilization bonus; 8 ordered."],
+    [render("finding.civ_edge_unused", { target_text: "Archers", kind: "attack_speed", value: 20, age: "Feudal Age" }), "Your civilization also gives Archers attacks 20% faster from Feudal Age; none were ordered this game."],
+    [render("finding.upgrade_denied", { tech_names: ["Bracer"], line: "archer" }), "Your civilization does not get Bracer, which matters for your Archers plan."],
+    [render("finding.age_click_gap", { age: "Feudal Age", gap_s: 45, click_s: [470, 515], villagers_at_click: [20, 18] }, "context", named), "Player 1 clicked Feudal Age 00:45 before Player 2 (20 vs 18 Villagers ordered)."],
+  ];
+  for (const [actual, expected] of cases) assert.equal(actual, expected);
+  const sources = findingEvidence({ ...example("finding.civ_edge", { value: 2 }), sources: ["catalog", "metrics"], evidence: "observed" });
+  assert.deepEqual(sources.sources, ["game data catalog", "recorded orders", "civilization description, not verified in game"]);
+  assert.equal(sources.limitation, "The bonus comes from the civilization description and is not verified in game.");
+});
+
+test("Coach 5 Consider and Practice messages cover all supported habits", () => {
+  const context = { playerName: (player: number) => player === 1 ? "You" : "Opponent" };
+  const make = (id: string, params: Finding["params"], verdict: Finding["verdict"] = "improvement"): Finding => ({
+    ...example(id, params), players: [1], verdict, theme: "timing",
+  });
+  const considerations = [
+    ["finding.age_followthrough", { age: "Castle Age" }, "Decide what Castle Age is for before you click up: an upgrade, a new unit or another Town Center."],
+    ["finding.age_window", { age: "Castle Age" }, "Turn an age lead into something: a Castle Age unit or upgrade, or an extra Town Center if you are booming."],
+    ["finding.age_click_gap", {}, "Check what delayed the click: the openings were in the same family."],
+    ["finding.line_upgrade_not_ordered", { line: "knight", missing: [{ tech_name: "Bloodlines" }] }, "Research Bloodlines once you commit to Knights, before adding more of them."],
+    ["finding.counter_option", { options: [{ unit_name: "Camel Rider", required_tech_name: "Bloodlines" }] }, "Options your civilization had: Camel Rider (needs Bloodlines)."],
+    ["finding.early_military_gap", {}, "Scout early in Feudal and decide whether you need a defence before their units arrive."],
+    ["finding.villager_production_gap", {}, "Queue Villagers first, then give army orders."],
+  ] as const;
+  for (const [id, params, expected] of considerations) {
+    assert.equal(considerMessage(make(id, params), context), expected, id);
+  }
+  assert.equal(considerMessage(make("finding.civ_edge", {}), { playerName: () => "Opponent" }),
+    "Account for this bonus before taking an even fight.");
+  for (const [habit, params, expected] of [
+    ["queue_age_action", { age: "Castle Age" }, "When you click up to Castle Age, decide your first Castle Age order and queue it as you arrive."],
+    ["use_age_window", { age: "Castle Age" }, "When you reach Castle Age first, commit the lead to one thing before your opponent arrives."],
+    ["match_upgrade_with_line", { line: "knight", tech_name: "Bloodlines" }, "Next time you go Knights, queue Bloodlines once you commit."],
+    ["prepare_counter", { opposing_line: "knight", options: [{ unit_name: "Camel Rider" }, { unit_name: "Spearman" }] }, "When you scout Knight units, pick an answer early: Camel Rider, Spearman."],
+    ["keep_tc_queue", {}, "Keep a Villager queued at your Town Center through the age-up."],
+    ["scout_first_military", {}, "Scout at the start of Feudal and set up a defence before their first units."],
+    ["plan_age_click", { age: "Castle Age" }, "Choose a Villager count for your Castle Age click before the game and check it afterwards."],
+  ] as const) assert.equal(habitMessage(habit, params), expected, habit);
 });
 
 test("message catalog never calls villager orders production", async () => {

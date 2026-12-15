@@ -1,0 +1,42 @@
+import { expect, test } from "@playwright/test";
+import { coachIds } from "./fixtures.mjs";
+
+test("Match Review presents its five sections and keeps the map last", async ({ page }) => {
+  await page.goto(`/matches/${coachIds.investReady}`);
+  const titles = ["What you did well", "What to improve", "Strategic review", "Key moments", "Practice next"];
+  await expect(page.getByRole("heading", { name: "Practice next" })).toBeVisible();
+  const headings = await page.locator(".obsidian-content h2").allTextContents();
+  expect(headings.filter((title) => titles.includes(title))).toEqual(titles);
+});
+
+test("finding evidence expands with the keyboard", async ({ page }) => {
+  await page.goto(`/matches/${coachIds.strategyComparable}`);
+  const evidence = page.locator(".finding-evidence").first();
+  await expect(evidence).toBeVisible();
+  await evidence.locator("summary").focus();
+  await page.keyboard.press("Enter");
+  await expect(evidence).toHaveAttribute("open", "");
+  await expect(evidence).toContainText("Source:");
+  await expect(evidence).toContainText(/\d\d:\d\d/);
+  await expect(evidence).not.toContainText(/_|true|false/);
+});
+
+test("all insufficient strategy levels collapse to one message", async ({ page }) => {
+  await page.goto(`/matches/${coachIds.victory}`);
+  await expect(page.getByText("Not enough recorded orders to read openings or plans in this game.")).toBeVisible();
+  await expect(page.locator(".strategy-summary")).toHaveCount(0);
+  await expect(page.getByText("Insufficient signals", { exact: true })).toHaveCount(0);
+});
+
+test("unknown identity gets neutral personal-finding messages", async ({ page }) => {
+  await page.goto(`/matches/${coachIds.absent}`);
+  await expect(page.getByText("Choose which player you are to get personal findings.").first()).toBeVisible();
+  await expect(page.locator(".review-findings")).toHaveCount(0);
+});
+
+test("Match Review fits a 390px viewport without horizontal scrolling", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/matches/${coachIds.investReady}`);
+  await expect(page.getByRole("heading", { name: "Practice next" })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});

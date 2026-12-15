@@ -22,7 +22,7 @@ test("existing matches show no map or engines while loading or with every gate c
     await route.continue();
   });
   await page.goto(review(ids.complete));
-  await expect(page.getByRole("heading", { name: "At a glance" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "What you did well" })).toBeVisible();
   await expect(panel(page)).toHaveCount(0);
   const gated = page.waitForResponse((response) => response.url().endsWith("/tactical"));
   release();
@@ -181,7 +181,7 @@ test("request errors are hidden without visible capabilities and retry independe
   await page.route("**/api/matches/" + ids.complete + "/tactical", (route) =>
     route.fulfill({ status: 503, json: {}, headers: { "Access-Control-Allow-Origin": "*" } }));
   await page.goto(review(ids.complete));
-  await expect(page.getByRole("heading", { name: "At a glance" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "What you did well" })).toBeVisible();
   await expect(panel(page)).toHaveCount(0);
   await page.goto(review(mapIds.requestError));
   const map = panel(page);

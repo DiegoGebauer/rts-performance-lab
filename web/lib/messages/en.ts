@@ -42,7 +42,9 @@ export const typeMessage = (id: string) => lookup(types, id, "Finding");
 
 const limits = {
   orders_not_execution: "The replay records orders. Their execution is outside this analysis.",
-  civ_specific_rules_not_modelled: "Civilization-specific bonuses are outside this model.",
+  civ_specific_rules_not_modelled: "Most civilization-specific bonuses are outside this model.",
+  civ_effects_described_only: "Civilization bonuses come from the game description and are not verified in game.",
+  civ_effects_partial: "Only part of each civilization description could be interpreted.",
   investment_partial_coverage: "Only orders with known costs contribute to the nominal investment.",
   strategy_unavailable: "Strategy signals are unavailable for this replay.",
   idle_tc_not_comparable: "Some Idle TC estimates lack the context needed for a comparison.",
@@ -92,10 +94,16 @@ export const en = {
   description: "Local review of completed Age of Empires II matches.",
   complete: "Complete match", awaiting_end: "Recording incomplete", end_unverified: "Ending unverified",
   unvalidated: "Unvalidated game version", quality: "Recording quality",
-  stoodOut: "What stood out", practise: "Practise next", strategyRead: "Strategy read",
+  strengths: "What you did well", improvements: "What to improve",
+  practise: "Practice next", strategyRead: "Strategy read", strategicReview: "Strategic review",
   experimental: "Experimental", opening: "Opening", transition: "Transition", plan: "Plan",
-  keyMoments: "Key moments", glance: "At a glance", metric: "Metric",
+  keyMoments: "Key moments", metric: "Metric",
   noReview: "There are too few signals for a match review.", noFindings: "No headline findings for this match.",
+  noStrengths: "Nothing in this recording met the bar for a clear strength.",
+  noImprovements: "No improvement met the bar. A recording cannot show every part of play.",
+  noIdentityFindings: "Choose which player you are to get personal findings.",
+  noStrategyRead: "No clear read",
+  insufficientStrategy: "Not enough recorded orders to read openings or plans in this game.",
   villagers: "Villagers ordered", idle: "Idle TC estimated", nominal: "Nominal investment",
   ageArrival: "Age reached", ageClick: "Age clicked", firstLine: "First order of a unit line",
   momentsByPlayer: "Key moments by participant", resigned: "Resigned",
@@ -311,6 +319,11 @@ const lineNames: Record<string, string> = {
   militia: "Militia line", camel: "Camels", cavalry_archer: "Cavalry Archers", eagle: "Eagles",
   elephant: "Elephants", monk: "Monks", siege: "Siege", tower: "Towers",
 };
+const lineSingularNames: Record<string, string> = {
+  archer: "Archer", knight: "Knight", scout: "Scout", skirmisher: "Skirmisher", spear: "Spear",
+  militia: "Militia", camel: "Camel", cavalry_archer: "Cavalry Archer", eagle: "Eagle",
+  elephant: "Elephant", monk: "Monk", siege: "Siege", tower: "Tower",
+};
 const upgradeNames: Record<number, string> = { 199: "Fletching", 435: "Bloodlines" };
 const text = (value: unknown, fallback: string) => typeof value === "string" && value ? value : fallback;
 const count = (value: unknown) => typeof value === "number" ? formatNumber(value) : "—";
@@ -322,9 +335,265 @@ export function tech(value: unknown, context: MessageContext = {}) {
 }
 
 export function habitMessage(id: string, params: Params = {}, context: MessageContext = {}) {
-  if (id === "keep_tc_queue") return "Practise keeping your Town Center queue active through the age-up.";
-  if (id === "match_upgrade_with_line") return `Review where ${text(params.tech_name, tech(params.tech_id, context))} fits into your ${line(params.line)} plan.`;
+  const age = text(params.age, "next age");
+  const lineName = line(params.line);
+  if (id === "queue_age_action") return `When you click up to ${age}, decide your first ${age} order and queue it as you arrive.`;
+  if (id === "use_age_window") return `When you reach ${age} first, commit the lead to one thing before your opponent arrives.`;
+  if (id === "match_upgrade_with_line") return `Next time you go ${lineName}, queue ${text(params.tech_name, tech(params.tech_id, context))} once you commit.`;
+  if (id === "prepare_counter") return `When you scout ${lookup(lineSingularNames, String(params.opposing_line ?? ""), "military")} units, pick an answer early: ${counterOptions(params.options)}.`;
+  if (id === "keep_tc_queue") return "Keep a Villager queued at your Town Center through the age-up.";
+  if (id === "scout_first_military") return "Scout at the start of Feudal and set up a defence before their first units.";
+  if (id === "plan_age_click") return `Choose a Villager count for your ${age} click before the game and check it afterwards.`;
   return "Review the orders behind this finding.";
+}
+
+function counterOptions(value: unknown) {
+  const options = records(value).slice(0, 2).map((item) => {
+    const needs = typeof item.required_tech_name === "string" ? ` (needs ${item.required_tech_name})` : "";
+    const [bonus] = records(item.civ_effects);
+    return `${text(item.unit_name, "an available unit")}${needs}${bonus ? `; civ bonus: ${effectMessage(bonus)}` : ""}`;
+  });
+  return options.join(", ") || "an available answer";
+}
+
+function records(value: unknown): Params[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is Params => typeof item === "object" && item !== null) : [];
+}
+const values = (value: unknown): unknown[] => Array.isArray(value) ? value : [];
+const names = (value: unknown) => values(value).filter((item): item is string => typeof item === "string").join(", ");
+
+function effectMessage(params: Params) {
+  const value = typeof params.value === "number" ? formatNumber(params.value) : null;
+  if (value === null) return "a described combat bonus";
+  if (params.kind === "hp") return `+${value}% HP`;
+  if (params.kind === "attack_speed") return `attacks ${value}% faster`;
+  if (params.kind === "move_speed") return `moves ${value}% faster`;
+  if (params.kind === "armor") return `+${value} ${params.damage === "melee" ? "melee" : "pierce"} armor`;
+  if (params.kind === "attack" || params.kind === "range") return `+${value} ${params.kind}`;
+  return "a described combat bonus";
+}
+
+const unitLine = (value: unknown) => lookup(lineSingularNames, text(value, ""), "military");
+const orderList = (value: unknown) => records(value).map((order) =>
+  `${text(order.name, "an order")}${typeof order.amount === "number" && order.amount > 1 ? ` ×${order.amount}` : ""} at ${time(order.t_s)}`,
+).join(", ");
+
+// Sujeto de cada frase: «You», «Your opponent» o el nombre del participante.
+function people(finding: Finding, context: MessageContext) {
+  const raw = (index: number) => {
+    const id = finding.players[index];
+    return context.playerName?.(id) ?? `Player ${id}`;
+  };
+  const me = finding.players.findIndex((id) => context.playerName?.(id) === "You");
+  const who = (index: number) => raw(index) === "You" ? "You" : raw(index) === "Opponent" ? "Your opponent" : raw(index);
+  const lower = (index: number) => who(index).replace(/^You/, "you");
+  const whose = (index: number) => raw(index) === "You" ? "Your" : `${who(index)}’s`;
+  return { me, who, lower, whose };
+}
+
+export function reviewFindingMessage(finding: Finding, context: MessageContext = {}): string {
+  const p = finding.params;
+  const { me, who, lower, whose } = people(finding, context);
+  const other = me === 0 ? 1 : 0;
+  const age = text(p.age, "this age");
+  switch (finding.id) {
+    case "finding.age_followthrough": {
+      const after = me === 0 ? "you arrived" : "arriving";
+      if (finding.verdict === "strength") {
+        return `${who(0)} used ${age} right away: ${text(p.first_name, "an order")} ordered ${time(p.delay_s)} after ${after}.`;
+      }
+      if (typeof p.delay_s !== "number") {
+        return `${who(0)} ordered nothing from ${age} in the ${time(p.elapsed_s)} after arriving at ${time(p.arrival_s)}.`;
+      }
+      const at = typeof p.arrival_s === "number" ? ` at ${time(p.arrival_s + p.delay_s)}` : "";
+      return `${whose(0)} first ${age} order came ${time(p.delay_s)} after ${after}: ${text(p.first_name, "an order")}${at}.`;
+    }
+    case "finding.age_window": {
+      const action = p.use === "military" ? orderList(p.orders)
+        : p.use === "expansion" ? "Town Centers" : `no ${age} military unit or upgrade`;
+      // Sin identidad los parámetros no dicen quién llegó antes: no se afirma.
+      if (me < 0) return `${who(0)} and ${who(1)} reached ${age} ${time(p.gap_s)} apart. The first to arrive ordered ${action} in that window.`;
+      if (p.user_side === "later") return `Your opponent reached ${age} ${time(p.gap_s)} before you and ordered ${action} in that window.`;
+      const lead = `You reached ${age} ${time(p.gap_s)} before your opponent`;
+      if (p.use === "military") return `${lead} and used the window: ${action}.`;
+      if (p.use === "expansion") return `${lead} and put the window into Town Centers.`;
+      return `${lead} and ordered ${action} in that window.`;
+    }
+    case "finding.age_click_gap": {
+      const clicks = values(p.click_s);
+      const counts = values(p.villagers_at_click);
+      const own = me < 0 ? 0 : me;
+      const rival = 1 - own;
+      const side = Number(clicks[own]) < Number(clicks[rival]) ? "before" : "after";
+      const lead = `${who(own)} clicked ${age} ${time(p.gap_s)} ${side} ${lower(rival)}`;
+      const known = typeof counts[own] === "number" && typeof counts[rival] === "number";
+      const pair = known ? `(${count(counts[own])} vs ${count(counts[rival])})` : "";
+      if (finding.verdict === "strength") return `${lead} with at least as many Villagers ordered ${pair}.`;
+      if (finding.verdict === "improvement") return `${lead} without ordering more Villagers ${pair}.`;
+      return `${lead}${known ? ` ${pair.slice(0, -1)} Villagers ordered)` : ""}.`;
+    }
+    case "finding.line_upgrade_not_ordered":
+      return `${who(0)} ordered ${count(p.line_units)} ${unitLine(p.line)} units in ${age} and never ordered ${records(p.missing).map((item) => text(item.tech_name, "an upgrade")).join(", ") || "the upgrade"}.`;
+    case "finding.line_upgrade_on_time":
+      return `${who(0)} backed ${me === 0 ? "your" : "their"} ${line(p.line)} with ${text(p.tech_name, "an upgrade")}, ordered ${time(p.after_arrival_s)} after reaching ${age}.`;
+    case "finding.counter_check": {
+      // players: quien responde y quien recibe la respuesta.
+      const unit = text(p.ordered_root_name, "a unit");
+      const threat = unitLine(p.opposing_line);
+      const ages = values(p.ages).filter((item): item is string => typeof item === "string");
+      const at = finding.t_s == null ? "" : ` at ${time(finding.t_s)}`;
+      const when = ages.length > 1
+        ? ` in ${new Intl.ListFormat("en").format(ages)}${at ? ` (first${at})` : ""}` : `${at} in ${ages[0] ?? age}`;
+      if (me === 0) return `You ordered ${unit}${when} while your opponent was ordering ${threat} units: a recognised answer.`;
+      return `${who(0)} ordered ${unit}${when} while ${lower(1)} ${me === 1 ? "were" : "was"} ordering ${threat} units.`;
+    }
+    case "finding.counter_option":
+      return `${who(1)} ordered ${count(p.opposing_units)} ${unitLine(p.opposing_line)} units in ${age} and ${lower(0)} ordered none of the usual answers.`;
+    case "finding.early_military_gap": {
+      const own = me < 0 ? 0 : me;
+      const rival = 1 - own;
+      const times = values(p.first_s);
+      const units = values(p.first_name);
+      const side = Number(times[own]) > Number(times[rival]) ? "after" : "before";
+      const unit = (index: number) => `${text(units[index], "a unit")} at ${time(times[index])}`;
+      return `${whose(own)} first military unit (${unit(own)}) came ${time(p.gap_s)} ${side} ${me < 0 ? whose(rival) : "your opponent’s"} (${unit(rival)}).`;
+    }
+    case "finding.villager_production_gap": {
+      const amount = p.per_tc === true ? "seconds per Town Center" : "TC-seconds";
+      const more = typeof p.gap_s === "number" && p.gap_s > 0 && finding.players.length > 1
+        ? `, ${formatNumber(p.gap_s)} more than ${me === other ? "you" : lower(1)}` : "";
+      return `${whose(0)} Town Center was idle for an estimated ${count(p.idle_tc_s)} ${amount} in ${age}${more}.`;
+    }
+    case "finding.villager_production_steady": {
+      const idle = (p.idle_tc_s ?? {}) as Params;
+      return `${who(0)} kept the Town Center busy through Dark and Feudal (estimated idle ${count(idle["Dark Age"])} s and ${count(idle["Feudal Age"])} s).`;
+    }
+    case "finding.civ_edge":
+      return `${whose(0)} ${text(p.target_text, "units")}: ${effectMessage(p)} in ${age} from the civilization bonus; ${count(p.units)} ordered.`;
+    case "finding.civ_edge_unused":
+      return `${whose(0)} civilization also gives ${text(p.target_text, "units")} ${effectMessage(p)} from ${age}; none were ordered this game.`;
+    case "finding.upgrade_denied":
+      return `${whose(0)} civilization does not get ${names(p.tech_names) || "some upgrades"}, which matters for ${me === 0 ? "your" : "their"} ${line(p.line)} plan.`;
+    case "finding.feudal_military_investment_gap": {
+      const amounts = values(p.military_amount);
+      const shares = values(p.military_share);
+      const entry = (index: number) => `${lower(index)} ${count(amounts[index])}${typeof shares[index] === "number" ? ` (${percent(shares[index])} of the total)` : ""}`;
+      return `Nominal Feudal military investment: ${entry(0)}, ${entry(1)}.`;
+    }
+    default:
+      return catalogMessage(finding, context);
+  }
+}
+
+export function considerMessage(finding: Finding, context: MessageContext = {}) {
+  const p = finding.params;
+  const { me, who } = people(finding, context);
+  if (finding.id === "finding.civ_edge") {
+    return who(0) === "Your opponent" ? "Account for this bonus before taking an even fight." : undefined;
+  }
+  // Solo hay alternativa cuando el motor pide mejorar y el jugador es el usuario.
+  if (finding.verdict !== "improvement" || me < 0) return undefined;
+  const age = text(p.age, "that age");
+  switch (finding.id) {
+    case "finding.age_followthrough": return `Decide what ${age} is for before you click up: an upgrade, a new unit or another Town Center.`;
+    case "finding.age_window": return `Turn an age lead into something: a ${age} unit or upgrade, or an extra Town Center if you are booming.`;
+    case "finding.age_click_gap": return "Check what delayed the click: the openings were in the same family.";
+    case "finding.line_upgrade_not_ordered": {
+      const [first] = records(p.missing);
+      return `Research ${text(first?.tech_name, "the first upgrade")} once you commit to ${line(p.line)}, before adding more of them.`;
+    }
+    case "finding.counter_option": return `Options your civilization had: ${counterOptions(p.options)}.`;
+    case "finding.early_military_gap": return "Scout early in Feudal and decide whether you need a defence before their units arrive.";
+    case "finding.villager_production_gap": return "Queue Villagers first, then give army orders.";
+    default: return undefined;
+  }
+}
+
+const ESTIMATE_LIMIT = "Estimate from recorded queues, not a measurement.";
+const CIVILIZATION_LIMIT = "The bonus comes from the civilization description and is not verified in game.";
+const COUNTER_LIMIT = "Counters are general guidance. The recording does not show fights.";
+
+export function findingEvidence(finding: Finding, context: MessageContext = {}) {
+  const p = finding.params;
+  const { who, whose, lower, me } = people(finding, context);
+  const age = text(p.age, "this age");
+  const rows: (string | false)[] = [];
+  let limitation = "Orders show intent, not units produced.";
+  switch (finding.id) {
+    case "finding.age_followthrough":
+      rows.push(`Arrived in ${age} at ${time(p.arrival_s)}.`,
+        typeof p.delay_s === "number" && typeof p.arrival_s === "number"
+          ? `First ${age} order: ${text(p.first_name, "an order")} at ${time(p.arrival_s + p.delay_s)}.`
+          : `No ${age} order in the ${time(p.elapsed_s)} that followed.`);
+      break;
+    case "finding.age_window":
+      rows.push(`${age} window: ${time(p.start_s)} to ${time(p.end_s)} (${time(p.gap_s)} between arrivals).`,
+        records(p.orders).length ? `Ordered in the window: ${orderList(p.orders)}.` : `No ${age} military unit or upgrade was ordered.`);
+      break;
+    case "finding.age_click_gap":
+      values(p.click_s).forEach((click, index) => {
+        const villagers = values(p.villagers_at_click)[index];
+        rows.push(`${who(index)} clicked at ${time(click)}${typeof villagers === "number" ? ` with ${count(villagers)} Villagers ordered` : ""}.`);
+      });
+      limitation = "Civilization bonuses to Villager production are not accounted for.";
+      break;
+    case "finding.line_upgrade_not_ordered":
+      rows.push(`${count(p.line_units)} ${unitLine(p.line)} units ordered in ${age}, which started at ${time(p.start_s)}.`,
+        ...records(p.missing).map((item) => `${text(item.tech_name, "An upgrade")} (from ${text(item.unlock_age, "an earlier age")}) does not appear in the recorded orders.`));
+      break;
+    case "finding.line_upgrade_on_time":
+      rows.push(`${text(p.tech_name, "The upgrade")} ordered at ${time(p.ordered_s)}.`, `${count(p.line_units)} ${unitLine(p.line)} units ordered.`);
+      break;
+    case "finding.counter_check":
+      rows.push(`${text(p.ordered_root_name, "The answer")} first ordered at ${time(finding.t_s)}.`,
+        `Ages: ${names(p.ages) || age}.`);
+      limitation = COUNTER_LIMIT;
+      break;
+    case "finding.counter_option":
+      rows.push(`${count(p.opposing_units)} ${unitLine(p.opposing_line)} units ordered by ${lower(1)} in ${age}, from ${time(p.start_s)}.`,
+        `No order since then of: ${records(p.options).map((item) => text(item.unit_name, "an answer")).join(", ")}.`);
+      limitation = COUNTER_LIMIT;
+      break;
+    case "finding.early_military_gap":
+      values(p.first_s).forEach((first, index) => rows.push(
+        `${whose(index)} first military order: ${text(values(p.first_name)[index], "a unit")} at ${time(first)}.`));
+      break;
+    case "finding.villager_production_gap":
+      rows.push(`Estimated Idle TC in ${age}: ${count(p.idle_tc_s)} ${p.per_tc === true ? "seconds per Town Center" : "TC-seconds"}.`,
+        typeof p.opponent_idle_tc_s === "number" && `${me === 1 ? "Your" : "Other participant’s"} estimate: ${count(p.opponent_idle_tc_s)}.`);
+      limitation = ESTIMATE_LIMIT;
+      break;
+    case "finding.villager_production_steady": {
+      const idle = (p.idle_tc_s ?? {}) as Params;
+      rows.push(`Estimated Idle TC in Dark Age: ${count(idle["Dark Age"])} s.`, `Estimated Idle TC in Feudal Age: ${count(idle["Feudal Age"])} s.`);
+      limitation = ESTIMATE_LIMIT;
+      break;
+    }
+    case "finding.civ_edge":
+      rows.push(`Civilization bonus: ${text(p.target_text, "units")}, ${effectMessage(p)}.`,
+        `Ordered while it applied: ${count(p.units)} (${names(p.unit_names)}).`);
+      limitation = CIVILIZATION_LIMIT;
+      break;
+    case "finding.civ_edge_unused":
+      rows.push(`Units with the bonus that were reachable in ${age}: ${names(p.unit_names)}.`,
+        `Other military units ordered: ${count(p.other_units)}.`);
+      limitation = CIVILIZATION_LIMIT;
+      break;
+    case "finding.upgrade_denied":
+      rows.push(`${count(p.line_units)} ${unitLine(p.line)} units ordered.`, `Not in the technology tree: ${names(p.tech_names)}.`);
+      limitation = "Availability comes from the game data catalog.";
+      break;
+    case "finding.feudal_military_investment_gap":
+      values(p.military_amount).forEach((amount, index) => rows.push(`${who(index)}: ${count(amount)} nominal military resources in Feudal Age.`));
+      limitation = "Nominal cost of orders: cancellations and civilization discounts are not visible.";
+      break;
+  }
+  const sources: string[] = finding.sources.map((source) => source === "catalog" ? "game data catalog"
+    : source === "metrics" ? "recorded orders" : "estimate");
+  if (finding.evidence === "estimated" && finding.sources.includes("metrics") && finding.id.startsWith("finding.villager")) sources.push("estimate");
+  if (finding.id.startsWith("finding.civ_")) sources.push("civilization description, not verified in game");
+  return { values: rows.filter((row): row is string => !!row), sources: [...new Set(sources)], limitation };
 }
 
 type Render = (params: Params, names: string[], context: MessageContext, finding: Finding) => string;
@@ -336,41 +605,6 @@ const messages: Record<string, Render> = {
     const events = [typeof p.click_s === "number" && `clicked ${age} at ${time(p.click_s)}`,
       typeof p.arrival_s === "number" && `reached ${age} at ${time(p.arrival_s)}`].filter(Boolean);
     return events.length ? `${name} ${events.join(" and ")}.` : "Age timing unavailable.";
-  },
-  "finding.age_click_gap": (p, [first, second]) => {
-    const [a, b] = Array.isArray(p.click_s) ? p.click_s : [];
-    const age = text(p.age, "the next age");
-    if (typeof a !== "number" || typeof b !== "number") return `${age} click difference unavailable.`;
-    return second === "You"
-      ? `You clicked ${age} ${formatDifference(b - a, "time")} than your opponent (${time(b)} vs ${time(a)}) with the same opening family.`
-      : `${first} clicked ${age} ${formatDifference(a - b, "time")} than ${second === "Opponent" ? "your opponent" : second} (${time(a)} vs ${time(b)}) with the same opening family.`;
-  },
-  "finding.feudal_military_investment_gap": (p, [first, second]) => {
-    const [a, b] = Array.isArray(p.military_amount) ? p.military_amount : [];
-    const [sa, sb] = Array.isArray(p.military_share) ? p.military_share : [];
-    const share = typeof sa === "number" && typeof sb === "number"
-      ? ` (${percent(sa)} and ${percent(sb)} of their respective totals)` : "";
-    return `Nominal Feudal military investment was ${count(a)} for ${first} and ${count(b)} for ${second}${share}.`;
-  },
-  "finding.line_upgrade_not_ordered": (p, [name], context) =>
-    `For ${name}, no ${text(p.tech_name, tech(p.tech_id, context))} order was recorded alongside ${count(p.line_units)} ${line(p.line)} ordered in ${text(p.age, "this age")} (worth reviewing).`,
-  "finding.counter_check": (p, [first, second], context, finding) => {
-    const ordered = typeof p.ordered_root_name === "string" ? p.ordered_root_name
-      : typeof p.ordered_root_id === "number" ? context.unitName?.(p.ordered_root_id) : undefined;
-    const rival = second === "You" ? "your" : `${second}’s`;
-    const ages = Array.isArray(p.ages) ? p.ages.filter((age): age is string => typeof age === "string" && !!age) : [];
-    const when = finding.t_s == null ? "" : ` at ${time(finding.t_s)}`;
-    if (ages.length > 1) {
-      const ageList = new Intl.ListFormat("en").format(ages);
-      return `${first} ordered ${ordered ?? line(p.ordered_line)} during ${rival} ${line(p.opposing_line)} windows in ${ageList}${when ? ` (first${when})` : ""}.`;
-    }
-    return `${first} ordered ${ordered ?? line(p.ordered_line)}${when} during ${rival} ${line(p.opposing_line)} window in ${ages[0] ?? text(p.age, "this age")}.`;
-  },
-  "finding.villager_production_gap": (p, [name, rival]) => {
-    const unit = p.per_tc === true ? "seconds per Town Center" : "TC-seconds";
-    const gap = typeof p.gap_s === "number"
-      ? ` (${formatNumber(Math.abs(p.gap_s))} ${unit} ${p.gap_s < 0 ? "less" : "more"} than ${rival === "Opponent" ? "your opponent" : rival})` : "";
-    return `Estimated Idle TC for ${name} in ${text(p.age, "this age")} was ${count(p.idle_tc_s)} ${unit}${gap}.`;
   },
   "finding.investment_overview": (p, [first, second]) => {
     const [a, b] = Array.isArray(p.amount) ? p.amount : [];
@@ -390,6 +624,10 @@ const messages: Record<string, Render> = {
 };
 
 export function findingMessage(finding: Finding, context: MessageContext = {}) {
+  return Object.hasOwn(messages, finding.id) ? catalogMessage(finding, context) : reviewFindingMessage(finding, context);
+}
+
+function catalogMessage(finding: Finding, context: MessageContext) {
   const names = finding.players.map((id) => context.playerName?.(id) ?? `Player ${id}`);
   const render = Object.hasOwn(messages, finding.id) ? messages[finding.id] : undefined;
   return render?.(finding.params, names, context, finding) ?? "Details are unavailable for this finding.";

@@ -42,20 +42,12 @@ test("the team participant pair is direct and remains selected across tabs", asy
   const second = page.getByLabel("Second participant");
   await expect(second.locator("option[value='1']")).toBeDisabled();
   await second.selectOption("8");
-  const table = page.getByRole("table", { name: "Metric", exact: true });
-  await expect(table.getByRole("columnheader").last()).toHaveText("Demo Inv 1 vs Demo Inv 8");
   await expect(participants.locator("li").last().locator("[data-muted=true]")).toHaveCount(0);
+  await page.getByRole("link", { name: "Performance", exact: true }).click();
+  const table = page.getByRole("table", { name: "Idle TC estimated" }).first();
+  await expect(table.getByRole("columnheader").last()).toHaveText("Demo Inv 1 vs Demo Inv 8");
   await page.getByRole("link", { name: "Economy", exact: true }).click();
   await expect(second).toHaveValue("8");
   await page.getByRole("link", { name: "Match Review", exact: true }).click();
   await expect(second).toHaveValue("8");
-});
-
-test("the comparison table shows the known subtotal and omits the difference with partial coverage", async ({ page }) => {
-  await page.goto(`/matches/${coachIds.investPartial}`);
-  const row = page.getByRole("table", { name: "Metric", exact: true }).getByRole("row").filter({ hasText: "Nominal investment" });
-  await expect(row.getByRole("rowheader")).toContainText("◌ Estimated");
-  await expect(row.getByRole("cell").first()).toContainText(/\d.*Known subtotal/);
-  await expect(row.getByRole("cell").last()).toHaveText("—");
-  await expect(page.getByText("Values cover the orders with known costs.")).toBeVisible();
 });

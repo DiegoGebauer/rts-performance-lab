@@ -153,9 +153,9 @@ const unavailableProgression = (reason) => ({
 });
 
 const complete = {
-  contract_version: "6",
-  review: { state: "limited", findings: [], headline: [], practice: [], limits: ["orders_not_execution"],
-    strategy: [], thresholds: {}, review_algorithm_version: 4, review_rules_version: 4 },
+  contract_version: "7",
+  review: { state: "limited", findings: [], strengths: [], improvements: [], strategic: [], practice: [], limits: ["orders_not_execution"],
+    strategy: [], thresholds: {}, review_algorithm_version: 5, review_rules_version: 5 },
   strategy: { experimental: true, algorithm_version: 4, rules_version: 4, catalog_id: null,
     thresholds: {}, context: { map_name: null, map_class: "unknown", game_type: "1v1" }, participants: [], limits: [] },
   investment: unavailableInvestment("no_orders"),

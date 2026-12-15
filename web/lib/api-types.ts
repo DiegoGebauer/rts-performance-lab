@@ -1037,7 +1037,7 @@ export interface components {
              * Contract Version
              * @constant
              */
-            contract_version: "6";
+            contract_version: "7";
             economy: components["schemas"]["Economy"];
             header: components["schemas"]["Header"];
             identity: components["schemas"]["Identity"];
@@ -1483,8 +1483,8 @@ export interface components {
         Review: {
             /** Findings */
             findings: components["schemas"]["ReviewFinding"][];
-            /** Headline */
-            headline: number[];
+            /** Improvements */
+            improvements: number[];
             /** Limits */
             limits: string[];
             /** Practice */
@@ -1498,8 +1498,12 @@ export interface components {
              * @enum {string}
              */
             state: "ready" | "limited" | "insufficient";
+            /** Strategic */
+            strategic: number[];
             /** Strategy */
             strategy: components["schemas"]["ReviewStrategy"][];
+            /** Strengths */
+            strengths: number[];
             /** Thresholds */
             thresholds: {
                 [key: string]: number;
@@ -1529,10 +1533,20 @@ export interface components {
             /** T S */
             t_s: number | null;
             /**
+             * Theme
+             * @enum {string}
+             */
+            theme: "timing" | "upgrades" | "economy" | "military" | "matchup" | "civ";
+            /**
              * Type
              * @enum {string}
              */
             type: "fact" | "estimate" | "difference" | "hypothesis" | "recommendation";
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "strength" | "improvement" | "context";
         };
         /** ReviewStrategy */
         ReviewStrategy: {

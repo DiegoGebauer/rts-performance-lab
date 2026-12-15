@@ -18,9 +18,7 @@ test("the Obsidian destinations preserve the capability inventory", async ({ pag
   await expect(page.locator(".lanes-diagram")).toBeVisible();
   await expand(page, "Key moments by participant");
   await expect(page.locator(".lanes-description li").first()).toBeVisible();
-  await expect(page.getByRole("table", { name: "Metric" }).getByRole("rowheader")).toHaveText([
-    /Villagers ordered/, /Idle TC estimated/, /Nominal investment/,
-  ]);
+  await expect(page.getByRole("heading", { name: "What you did well" })).toBeVisible();
 
   await page.goto(`${invested}/economy`);
   await expect(page.getByRole("table", { name: "Resource", exact: true })).toBeVisible();

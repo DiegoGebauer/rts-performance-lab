@@ -30,7 +30,7 @@ test("sube directo, muestra progreso y abre un análisis que se puede volver a v
   await expect(page.getByText("Listo", { exact: true })).toBeVisible();
   await expect(page).toHaveURL(complete);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Victory");
-  await expect(page.getByRole("table", { name: "Metric" })).toContainText("Idle TC estimated");
+  await expect(page.getByRole("heading", { name: "What to improve" })).toBeVisible();
   await expect(page.getByText(/No affiliation with Microsoft/)).toBeVisible();
   await page.reload();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Victory");

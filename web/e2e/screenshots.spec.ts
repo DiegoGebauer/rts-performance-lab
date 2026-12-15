@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { coachIds, ids } from "./fixtures.mjs";
 
 const sections = [
-  ["review", "", "What stood out"], ["economy", "/economy", "Resources invested"],
+  ["review", "", "What you did well"], ["economy", "/economy", "Resources invested"],
   ["military", "/military", /Units ordered/], ["strategy", "/strategy", "Build order"],
   ["performance", "/performance", "Activity"], ["data", "/data", "Data & Methodology"],
 ] as const;

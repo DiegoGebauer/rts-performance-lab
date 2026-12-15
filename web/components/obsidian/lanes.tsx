@@ -2,6 +2,7 @@ import { en, formatTime } from "../../lib/messages/en";
 import { EvidenceTag, PlayerKey, playerColor } from "./index";
 import type { ChartPlayer } from "./comparisons";
 import type { Evidence } from "../metric";
+import { placeLaneLabels } from "../../lib/lane-layout";
 
 const kinds = {
   arrival: { glyph: "◆", label: en.ageArrival }, click: { glyph: "◇", label: en.ageClick },
@@ -27,18 +28,19 @@ export function Lanes({ lanes, duration }: { lanes: readonly Lane[]; duration: n
       </g>)}
       {lanes.map(({ player, events }, index) => {
         const y = 64 + index * 76;
-        const slots = [-Infinity, -Infinity, -Infinity];
+        const ordered = [...events].sort((a, b) => a.seconds - b.seconds);
+        const labelSlots = placeLaneLabels(ordered.map((event) =>
+          ({ x: position(event.seconds), text: `${event.label} ${formatTime(event.seconds)}` })), start + width);
         return <g key={player.id}>
           <text x="0" y={y + 4} fill="var(--ink)">{player.name.length > 17 ? player.name.slice(0, 16) + "…" : player.name}</text>
           <line x1={start} x2={start + width} y1={y} y2={y} stroke={playerColor(player)} opacity=".7" />
-          {[...events].sort((a, b) => a.seconds - b.seconds).map((event, i) => {
+          {ordered.map((event, i) => {
             const x = position(event.seconds);
-            const slot = slots.findIndex((previous) => x - previous > 142);
-            if (slot !== -1) slots[slot] = x;
+            const slot = labelSlots[i];
             return <g key={i}>
               <title>{`${event.label} ${formatTime(event.seconds)}`}</title>
               <text x={x} y={y + 5} textAnchor="middle" fontSize="18" fill={playerColor(player)}>{kinds[event.kind].glyph}</text>
-              {slot !== -1 && <text x={x} y={y - 16 - 15 * slot} textAnchor={x > 870 ? "end" : "start"}
+              {slot && <text x={slot.x} y={y - 16 - 15 * slot.row} textAnchor={slot.anchor}
                 fill="var(--ink)">{event.label} {formatTime(event.seconds)}</text>}
             </g>;
           })}
