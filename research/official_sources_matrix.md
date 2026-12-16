@@ -53,7 +53,7 @@ No se usó ningún identificador personal, credencial ni acceso con sesión inic
 | 10 | Dataset SAGE | sí (HF) | sí | CC0 para las partes no textuales; los `.aoe2record` originales y las cadenas siguen las reglas de Microsoft | **Solo validación interna y local**; no se redistribuye ni forma parte del producto |
 
 ## 5. Qué hace falta para automatizar la obtención en un producto comercial [H]
-1. **Autorización escrita** de Microsoft / World's Edge para (a) acceder a los datos o replays de los jugadores por un canal que no sea el manual y (b) usar contenido del juego en un servicio comercial. No hay programa público: habría que pedirla (ver `research/proposal_world_edge.md`, **sin enviar**).
+1. **Autorización escrita** de Microsoft / World's Edge para (a) acceder a los datos o replays de los jugadores por un canal que no sea el manual y (b) usar contenido del juego en un servicio comercial. No hay programa público: habría que pedirla (hay un borrador privado en `research/_private/`, **sin enviar**).
 2. **Consentimiento del jugador** para cada sincronización, por un mecanismo oficial de autorización (tipo OAuth) **si existiera**; hoy no existe. Por eso no se piden credenciales.
 3. Respeto a la **visibilidad del perfil**: hoy no hay ajuste oficial documentado; hasta entonces no se publican perfiles ni comparaciones de otros jugadores, solo el análisis de las partidas que cada usuario sube.
 4. Política de privacidad, base legal y borrado (rivales: nombres e identificadores presentes en el archivo).

@@ -87,7 +87,7 @@ Un `.aoe2record` subido es una **entrada no confiable** de un tercero.
 ## 7. Riesgos para un producto comercial
 | Riesgo | Efecto | Mitigación |
 |---|---|---|
-| **Game Content Usage Rules**: promover un negocio comercial con Game Content exige permiso, "hasta ahora no se lo han dado a nadie" | Puede bloquear el cobro del producto | Beta privada **gratuita**; texto, arte y cifras propios; propuesta de contacto preparada y sin enviar (`research/proposal_world_edge.md`); consulta legal |
+| **Game Content Usage Rules**: promover un negocio comercial con Game Content exige permiso, "hasta ahora no se lo han dado a nadie" | Puede bloquear el cobro del producto | Beta privada **gratuita**; texto, arte y cifras propios; propuesta de contacto preparada y sin enviar (privada, en `research/_private/`); consulta legal |
 | Catálogo (costes, tiempos, nombres) derivado de archivos del juego (aoe2techtree/aocref) | Mismo bloqueo | Catálogo propio de cifras validadas por partida de control; alternativa: solicitar permiso explícito |
 | Datos personales de rivales dentro de cada replay | Privacidad (RGPD y similares) | Hecho: IDs ajenos como HMAC, original borrado tras procesar, sin perfiles públicos. Pendiente: borrado por partida y decidir sobre los nombres guardados en local |
 | **Builds distintos** (los usuarios subirán replays de cualquier parche) | Costes y métricas erróneos | Matriz de compatibilidad (E5): sin catálogo validado se suprime el cálculo de costes y se avisa. **Es el riesgo técnico más alto de la beta** |

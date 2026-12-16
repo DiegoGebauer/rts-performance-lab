@@ -168,7 +168,7 @@ En este proyecto las implementaciones se delegan así, con `codex exec`, y no co
 Restricciones por ejecución, sin tocar la configuración global:
 - Escritura solo en el worktree y en las carpetas temporales; sin red; `approval_policy="never"`, así que Codex no puede pedir más permisos.
 - La API web (W1) usa `.venv-web` del repositorio principal, como `.venv`: el preflight comprueba que Codex **no** puede escribir en ninguno de los dos. Las instalaciones de dependencias (npm, pip) las hace Claude con aprobación; Codex no tiene red.
-- Lectura denegada a `data/`, `config.local.toml`, `research/_local/`, `.playwright-cli/` y `.env` del repositorio principal.
+- Lectura denegada a `data/`, `config.local.toml`, `research/_local/`, `research/_private/`, `.playwright-cli/` y `.env` del repositorio principal.
 - Sin MCP, plugins, conectores, búsqueda web, navegador, control del escritorio, subagentes, hooks, `notify` ni reglas de aprobación propias.
 - Se retiran del entorno las variables cuyo nombre contiene KEY, SECRET, TOKEN, PASSWORD o CREDENTIAL.
 - Solo se admiten los pares modelo/esfuerzo del lanzador y encargos de `docs/tasks/`. Las skills de `~/.agents/skills` siguen disponibles.

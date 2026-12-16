@@ -290,7 +290,7 @@ El MAE de aldeanos **no superaba su criterio tal como se registró** (1,35; ped�
 | V-R2: fuentes online ([informe](../research/online_sources_vr2.md), 2026-12-14). Cerrada con GO técnico y sin permiso de producto. Nada integrado | R2b y R2c sin autorizar; convendría pedir permiso a World's Edge antes |
 | R3 Coach v0 ampliado → R4 beta privada | Datos validados, privacidad y retención |
 | Efectos verificados por civ desde el DAT (`genieutils-py`) | Autorización de dependencia y de lectura de la instalación |
-| Game State Provider externo ([estudio](../research/full_game_state_discovery.md)): hoy NO-GO; contactar y vigilar `librematch/genie` | Product Owner: enviar o descartar los [borradores](../research/contact_drafts.md) |
+| Game State Provider externo ([estudio](../research/full_game_state_discovery.md)): hoy NO-GO; contactar y vigilar `librematch/genie` | Product Owner: enviar o descartar los borradores privados (`research/_private/`) |
 | Aplicar bonificaciones a cálculos | Verificación una a una y un encargo nuevo |
 | Comprobar lo espacial en 188329 | Product Owner: partida de referencia y otra |
 | Comprobar el informe de estado temporal v2 en 68.9 | Product Owner: una partida propia ([cómo](game_state_engine.md)). El informe v1 ya se ejecutó sin errores en una partida de 35:18 (comprobación funcional, no de precisión) |

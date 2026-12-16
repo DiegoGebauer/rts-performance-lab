@@ -91,7 +91,7 @@ No se crea ninguna interfaz ahora: no hay proveedor real contra el que diseñarl
 - Su versión formaría parte de la identidad del resultado, para recalcular cuando cambie.
 
 ## 6. Siguientes pasos propuestos (ninguno hecho)
-1. Revisar y enviar, si quieres, los borradores de [contact_drafts.md](contact_drafts.md). Orden sugerido: SAGE (bajo riesgo, respuesta probable), CaptureAge, World's Edge, LibreMatch.
+1. Revisar y enviar, si quieres, los borradores privados de contacto (`research/_private/`). Orden sugerido: SAGE (bajo riesgo, respuesta probable), CaptureAge, World's Edge, LibreMatch.
 2. Abrir `captureage.nolt.io/98` en tu navegador y pegarme el texto.
 3. Volver a mirar genie cuando anuncie soporte de un build reciente (su banco de pruebas publica JSON estables).
 4. Seguir con lo que sí controlamos: órdenes netas de cancelaciones y su validación en 68.9.

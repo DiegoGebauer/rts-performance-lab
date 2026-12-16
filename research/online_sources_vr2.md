@@ -180,7 +180,7 @@ Fuera del bloque: consultas online, descargas, sondeo y cuentas.
 2. **R2a:** guardar el identificador desde el principio, para no reprocesar después.
 3. **R2b y R2c:** limitarlos al perfil propio, a petición; R2c adquiere en cuanto se sincroniza, porque las grabaciones desaparecen.
 4. **Motores analíticos:** ninguna fuente online los adelanta ni los sustituye. V-R2 no cambia el orden de Civilization Intelligence, PI-2 y PI-3.
-5. **Contacto con World's Edge:** antes de R2b conviene pedir permiso para usar `/community/` y `getReplayFiles` con el perfil del usuario. El borrador necesita antes la corrección señalada en [proposal_world_edge.md](proposal_world_edge.md).
+5. **Contacto con World's Edge:** antes de R2b conviene pedir permiso para usar `/community/` y `getReplayFiles` con el perfil del usuario. El borrador necesita antes una corrección, anotada en el borrador privado (`research/_private/`).
 
 **Observación aparte:** el mapeo del rating del postgame (`number = player_id-1`), marcado en el código como sin contrastar, coincidió con el servicio en esta partida. Una muestra no basta para cambiar la marca.
 

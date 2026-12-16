@@ -12,6 +12,7 @@ Lee `README.md` y `ARCHITECTURE.md` antes de tocar código. No dupliques su cont
 
 ## Privacidad
 No leas ni imprimas `config.local.toml`, `data/`, `research/_local/`, `.env`, credenciales. No incluyas SteamID, profile IDs, nombres de jugadores ni rutas personales en código, docs, tests ni mensajes. Los resultados y datos derivados de grabaciones propias, agregados incluidos, no se publican. Busca con `git grep`/`git ls-files` o en rutas autorizadas, nunca recorriendo el disco desde la raíz.
+`research/_private/` (ignorada por Git) guarda las investigaciones de competidores, precios, diferenciación comercial y borradores de contacto: las nuevas van ahí. Claude puede leerlas y editarlas; Codex no. Su contenido no se traslada a archivos versionados ni a encargos.
 
 ## Flujo con agentes
 Se trabaja por bloques funcionales: la autorización del usuario aprueba el plan y lo que nombre (incluidos, si constan, commit e integración local). Claude orquesta y audita; Codex implementa en un worktree, sin commits. La calidad y la fiabilidad van antes que el ahorro de cuota: modelos, escalado y prioridades en `docs/agent_workflow.md`.

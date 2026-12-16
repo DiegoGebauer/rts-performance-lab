@@ -13,7 +13,7 @@ MAIN = Path(__file__).resolve().parents[1]
 WORKTREE = MAIN.parent / f"{MAIN.name}-codex"
 PROFILE = "rtslab"
 ALLOWED = {"gpt-6-luna": ("low", "medium"), "gpt-6.2-sol": ("medium", "high")}
-PRIVATE = ("data", "config.local.toml", "research/_local", ".playwright-cli", ".env")  # relativas al repo principal
+PRIVATE = ("data", "config.local.toml", "research/_local", "research/_private", ".playwright-cli", ".env")  # relativas al repo principal
 OFF = ("apps", "remote_plugin", "plugins", "browser_use", "browser_use_external", "browser_use_full_cdp_access",
        "in_app_browser", "computer_use", "image_generation", "multi_agent", "goals", "hooks", "tool_suggest",
        "skill_mcp_dependency_install")

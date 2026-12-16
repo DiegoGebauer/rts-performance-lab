@@ -237,7 +237,7 @@ Veredicto: una **prueba de visión acotada sí merece la pena, pero no como prod
 2. **Siguiente investigación barata:** lectura manual de los tooltips de CaptureAge (definición de idle TC y housed) y 5–10 capturas manuales para la prueba de visión de la sección 3.
 3. **Visión por computador:** prueba de calibración acotada tras tu aprobación; **no** como parte del producto comercial.
 4. **Posponer:** idle de aldeanos, housed fiable, recursos, bajas, daño, composición efectiva, control de mapa, colas visibles, cualquier cifra de estado del motor. Y cualquier dependencia de CaptureAge, gRPC o código AGPL.
-5. **Contacto:** borradores en `research/contact_drafts.md`; no se han enviado.
+5. **Contacto:** borradores privados en `research/_private/`; no se han enviado.
 
 ### Métricas maduras para un primer frontend local
 | Mostrar como firme | Mostrar con etiqueta "estimado" | No mostrar |
