@@ -16,7 +16,8 @@ from .views import AGES, Row
 
 UNIT_ORDER_FINDINGS = {
     "finding.age_click_gap", "finding.age_followthrough", "finding.age_window", "finding.early_military_gap",
-    "finding.line_upgrade_not_ordered", "finding.line_upgrade_on_time", "finding.upgrade_denied",
+    "finding.line_upgrade_not_ordered", "finding.line_upgrade_on_time", "finding.line_upgrade_late",
+    "finding.upgrade_denied",
 }
 
 

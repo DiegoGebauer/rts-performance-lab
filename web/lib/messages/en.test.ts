@@ -5,7 +5,7 @@ import type { components } from "../api-types";
 import { performanceHabit, performanceMessages, performanceMode, performancePercent } from "./en.ts";
 import { considerMessage, counterNameMessage, evidenceMessage, findingMessage, findingEvidence, formatDifference, formatTime, habitMessage,
   headlineEmptyMessage, levelMessage, limitMessage, possessive, practiceEmptyMessage, signalMessage, strategyLabelMessage,
-  productionText, reviewFindingMessage, strategyMessage, strategyStatusMessage, typeMessage } from "./en.ts";
+  matchupMessage, productionText, reviewFindingMessage, strategyMessage, strategyStatusMessage, typeMessage } from "./en.ts";
 
 type Finding = components["schemas"]["ReviewFinding"];
 
@@ -171,7 +171,7 @@ test("Coach 5 Consider and Practice messages cover all supported habits", () => 
       "Turn an age lead into something: a Castle Age unit or upgrade, or an extra Town Center if you are booming. Options in your tree: Knight, Camel Rider (needs Bloodlines)."],
     ["finding.age_click_gap", {}, "Check what delayed the click: the openings were in the same family."],
     ["finding.line_upgrade_not_ordered", { line: "knight", missing: [{ tech_name: "Bloodlines" }] }, "Research Bloodlines once you commit to Knights, before adding more of them."],
-    ["finding.counter_option", { options: [{ unit_name: "Camel Rider", required_tech_name: "Bloodlines" }] }, "Options your civilization had: Camel Rider (needs Bloodlines)."],
+    ["finding.counter_option", { options: [{ unit_name: "Camel Rider", required_tech_name: "Bloodlines" }] }, "Options in your civilization’s tree: Camel Rider (needs Bloodlines)."],
     ["finding.early_military_gap", {}, "Scout early in Feudal and decide whether you need a defence before their units arrive."],
     ["finding.villager_production_gap", {}, "Queue Villagers first, then give army orders."],
   ] as const;
@@ -189,7 +189,8 @@ test("Coach 5 Consider and Practice messages cover all supported habits", () => 
     ["queue_age_action", { age: "Castle Age" }, "When you click up to Castle Age, decide your first Castle Age order and queue it as you arrive."],
     ["use_age_window", { age: "Castle Age" }, "When you reach Castle Age first, commit the lead to one thing before your opponent arrives."],
     ["match_upgrade_with_line", { line: "knight", tech_name: "Bloodlines" }, "Next time you go Knights, queue Bloodlines once you commit."],
-    ["prepare_counter", { opposing_line: "knight", options: [{ unit_name: "Camel Rider" }, { unit_name: "Spearman" }] }, "When you scout Knight units, pick an answer early: Camel Rider, Spearman."],
+    ["prepare_counter", { opposing_line: "knight", options: [{ unit_name: "Camel Rider" }, { unit_name: "Spearman" }] },
+      "Review the orders and the options in your tree. For Knights, consider Camel Rider, Spearman."],
     ["keep_tc_queue", {}, "Keep a Villager queued at your Town Center through the age-up."],
     ["scout_first_military", {}, "Scout at the start of Feudal and set up a defence before their first units."],
     ["plan_age_click", { age: "Castle Age" }, "Choose a Villager count for your Castle Age click before the game and check it afterwards."],
@@ -208,15 +209,45 @@ test("estimated arrivals and counter timing are never worded as observed", () =>
     prior_orders: [{ unit_id: 7, unit_name: "Skirmisher", amount: 5, last_t_s: 650 }] });
   assert.match(reviewFindingMessage(counter), /had already ordered Skirmisher ×5\./);
   assert.doesNotMatch(reviewFindingMessage(counter), /none of the usual answers/);
-  assert.ok(findingEvidence(counter).values.includes("No order since then of: Skirmisher, Knight (available from 13:20)."));
-  assert.ok(findingEvidence(counter).values.includes("Ordered before then: Skirmisher ×5 (last at 10:50)."));
+  assert.ok(findingEvidence(counter).values.includes("Options in the tree: Skirmisher, Knight (available from 13:20)."));
+  assert.ok(findingEvidence(counter).values.includes("Ordered before the opposing line reached the threshold: Skirmisher ×5 (last at 10:50)."));
   const idle = example("finding.villager_production_gap", { age: "Feudal Age", idle_tc_s: 95, age_boundary: "estimated" });
   assert.match(findingEvidence(idle).limitation, /arrival time is also estimated/);
   const late = example("finding.counter_option", { options: [{ unit_name: "Knight", available_from_s: 800 },
     { unit_name: "Skirmisher", available_from_s: 700 }, { unit_name: "Spearman", available_from_s: 700 }] });
   assert.equal(considerMessage({ ...late, verdict: "improvement" }, { playerName: (id) => id === 1 ? "You" : "Opponent" }),
-    "Options your civilization had: Skirmisher, Spearman.");
+    "Options in your civilization’s tree: Skirmisher, Spearman.");
   assert.doesNotMatch(limitMessage("age_arrivals_estimated"), /A limit applies/);
+});
+
+test("timed matchup and upgrade messages give order times, counts and evidence", () => {
+  const context = { playerName: (id: number) => id === 1 ? "You" : "Opponent" };
+  const params = {
+    age: "Castle Age", opposing_line: "knight", opposing_units: 11, threat_units: 6, threat_s: 1120, ready_s: 1120,
+    response_s: 1450, response_unit_name: "Pikeman", delay_s: 330, end_s: 1450, age_basis: "estimated",
+    instead: { units: [{ name: "Archer", amount: 9 }], techs: ["Wheelbarrow"], town_centers: 1 },
+  };
+  const finding = { ...example("finding.counter_late", params), verdict: "improvement" } as const;
+  const message = reviewFindingMessage(finding, context);
+  assert.match(message, /Knight orders in Castle Age reached 6 at 18:40.*Pikeman order came at 24:10, 05:30/);
+  assert.match(message, /Archer ×9, Wheelbarrow, and Town Center ×1.*estimated age arrival/);
+  const evidence = findingEvidence(finding, context);
+  assert.match(evidence.limitation, /first had information.*unknown/);
+  const matchup = matchupMessage({ opposing_line: "knight", status: "late", threat_s: 1120,
+    ready_s: 1120, response_s: 1450, age_basis: "estimated", prior_units: 0 });
+  assert.match(matchup, /Counter ordered after the window.*estimated age arrival/);
+  const absent = reviewFindingMessage(example("finding.counter_option", { ...params, response_s: null }), context);
+  assert.match(absent, /No counter order followed.*through 24:10/);
+  const upgrade = reviewFindingMessage(example("finding.line_upgrade_late", {
+    tech_name: "Fletching", ordered_s: 1000, relevant_s: 600, delay_s: 400, line: "archer",
+    units_meanwhile: 8, techs_meanwhile: ["Wheelbarrow"], age_basis: "estimated",
+  }), context);
+  assert.match(upgrade, /Fletching at 16:40.*at 10:00.*8 more Archer units.*Wheelbarrow.*estimated/);
+  const habit = habitMessage("prepare_counter", params, context);
+  assert.match(habit, /Review 18:40–24:10/);
+  for (const copy of [message, matchup, absent, upgrade, habit, evidence.limitation]) {
+    assert.doesNotMatch(copy, /\b(?:you|your .*?)\s+(?:saw|noticed|ignored|scouted|reacted)\b|nominal|resources/i);
+  }
 });
 
 test("message catalog never calls villager orders production", async () => {

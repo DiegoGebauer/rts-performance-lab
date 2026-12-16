@@ -6,7 +6,7 @@ import { performanceHabit, performanceMessages as m, performanceMode, performanc
 import { matrixTone, missingDecisions, type PerformanceReport } from "../../lib/performance";
 
 export function WorkOn({ report }: { report: PerformanceReport }) {
-  const { habits, observations, groups_examined: examined, thresholds } = report;
+  const { habits, rules, observations, groups_examined: examined, thresholds } = report;
   const improvements = habits.filter((habit) => habit.verdict === "improvement");
   const strengths = habits.filter((habit) => habit.verdict === "strength");
   return <section className="progress-panel" aria-labelledby="progress-work">
@@ -15,24 +15,32 @@ export function WorkOn({ report }: { report: PerformanceReport }) {
       <ul className="progress-list">
         {improvements.map((habit) => <li key={habit.finding_id}>
           <strong>{performanceHabit(habit.finding_id, habit.verdict)}</strong>
-          <span>{m.frequency(habit.flagged, habit.reviewed)} · {performancePercent(habit.share)}</span>
-          <span className="muted">{habit.recent_flagged !== null && habit.recent_reviewed !== null &&
-            habit.earlier_flagged !== null && habit.earlier_reviewed !== null
-            ? m.trend(m.frequency(habit.recent_flagged, habit.recent_reviewed), m.frequency(habit.earlier_flagged, habit.earlier_reviewed))
-            : m.noTrend}</span>
+          <HabitCoverage habit={habit} />
         </li>)}
       </ul>
-      <p className="muted">{m.lowerBound}</p>
     </>}
     {strengths.length > 0 && <>
       <h3>{m.doneWell}</h3>
       <ul className="progress-list">
         {strengths.map((habit) => <li key={habit.finding_id}>
           <strong>{performanceHabit(habit.finding_id, habit.verdict)}</strong>
-          <span>{m.frequency(habit.flagged, habit.reviewed)} · {performancePercent(habit.share)}</span>
+          <HabitCoverage habit={habit} />
         </li>)}
       </ul>
     </>}
+    <details className="method progress-checks">
+      <summary>{m.whatCouldBeChecked}</summary>
+      {rules.length > 0 ? <div className="progress-scroll" tabIndex={0} role="region" aria-label={m.whatCouldBeChecked}>
+        <table className="progress-table" aria-label={m.whatCouldBeChecked}>
+          <thead><tr>{[m.rule, m.checked, m.flagged, m.insufficient, m.noOpportunity]
+            .map((title) => <th key={title} scope="col">{title}</th>)}</tr></thead>
+          <tbody>{rules.map((rule) => <tr key={`${rule.id}:${rule.verdict}`}>
+            <th scope="row">{performanceHabit(rule.id, rule.verdict)}</th>
+            <td>{rule.evaluable}</td><td>{rule.flagged}</td><td>{rule.insufficient}</td><td>{rule.no_opportunity}</td>
+          </tr>)}</tbody>
+        </table>
+      </div> : <p>{m.noChecks}</p>}
+    </details>
     {(["difficulty", "strength", "underused"] as const).map((group) => {
       const items = observations.filter((item) => item.kind === group);
       return items.length > 0 && <div key={group}>
@@ -52,6 +60,18 @@ export function WorkOn({ report }: { report: PerformanceReport }) {
     {observations.some((item) => item.confidence === "exploratory") && <p className="muted">{m.exploratoryNote}</p>}
     <p className="muted">{m.examined(examined)}</p>
   </section>;
+}
+
+function HabitCoverage({ habit }: { habit: PerformanceReport["habits"][number] }) {
+  const { flagged, evaluable, share, insufficient, recent_flagged, recent_evaluable, earlier_flagged, earlier_evaluable } = habit;
+  return <>
+    <span>{m.frequency(flagged, evaluable)} · {performancePercent(share)}</span>
+    {insufficient > 0 && <span className="muted">{m.missingData(insufficient)}</span>}
+    <span className="muted">{recent_flagged !== null && recent_evaluable !== null &&
+      earlier_flagged !== null && earlier_evaluable !== null
+      ? m.trend(m.frequency(recent_flagged, recent_evaluable), m.frequency(earlier_flagged, earlier_evaluable))
+      : m.noTrend}</span>
+  </>;
 }
 
 export function GroupResults({ title, groups, label = (key) => key }: {

@@ -7,6 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from rtslab.analysis.age_estimate import IDLE_BOUND_EXCEEDED_ISSUE, IDLE_ESTIMATED_BOUNDARY_ISSUE
+from rtslab.analysis.review_rules import CHECK_VERDICTS
 from rtslab.knowledge.catalog import Catalog
 from rtslab.metrics.metrics import compute
 
@@ -26,6 +27,7 @@ class CoachEvalTests(unittest.TestCase):
         store = root / "store"
         store.mkdir()
         repo = SQLiteRepository(store / "web.sqlite3", catalog_dir=catalog_dir)
+        repo.set_profile(str(PROFILE))
         ids = [save_fixture(repo, case).rsplit("/", 1)[-1]
                for case in ("victory", "fastCastle", "missingCounter")]
         return store, catalog_dir, ids
@@ -54,15 +56,19 @@ class CoachEvalTests(unittest.TestCase):
                 "review_rules_version", "strategy_algorithm_version", "strategy_rules_version",
                 "idle_tc_version", "signature", "catalog_id", "matches", "excluded", "hidden_arrivals")))
             self.assertEqual(len(ids), left["meta"]["matches"])
-            self.assertTrue(all("match_id" in row and "findings" in row and "invariants" in row
-                                for row in left["matches"]))
+            self.assertEqual(left["meta"]["procedure_version"], 3)
+            for row in left["matches"]:
+                self.assertTrue({"match_id", "findings", "invariants", "checks", "matchups"} <= row.keys())
+                self.assertTrue(all({"t_s", "params"} <= item.keys() for item in row["findings"]
+                                    if item["verdict"] in ("strength", "improvement")))
+            self.assertTrue(coach_eval._summary(left)["checks"])
             self.assertEqual(coach_eval.compare(left, left)["appeared"], [])
             changed = json.loads(json.dumps(left))
             changed["matches"][0]["findings"].append(
-                {"id": "finding.synthetic", "verdict": "improvement", "evidence": "observed", "players": [2]})
+                {"id": "finding.synthetic", "verdict": "improvement", "evidence": "observed", "players": [1]})
             reverted = json.loads(json.dumps(left))
             reverted["matches"][0]["findings"].append(
-                {"id": "finding.synthetic", "verdict": "improvement", "evidence": "observed", "players": [2]})
+                {"id": "finding.synthetic", "verdict": "improvement", "evidence": "observed", "players": [1]})
             changed["matches"][0]["findings"].pop()
             disappeared = coach_eval.compare(reverted, changed)["disappeared"]
             self.assertEqual(disappeared, [{"id": "finding.synthetic", "verdict": "improvement", "count": 1}])
@@ -99,16 +105,18 @@ class CoachEvalTests(unittest.TestCase):
                                 for value in ages.values()))
 
     def test_compare_self_and_disappearance(self):
-        baseline = {"meta": {"procedure_version": 1, "signature": "x", "catalog_id": "c"}, "matches": [
+        baseline = {"meta": {"procedure_version": 2, "signature": "x", "catalog_id": "c"}, "matches": [
             {"match_id": "m", "me": 1, "arrivals_observed": 2,
              "findings": [{"id": "f", "verdict": "improvement", "players": [1]}]}]}
         same = coach_eval.compare(baseline, baseline)
         self.assertEqual(same["appeared"], [])
         self.assertEqual(same["disappeared"], [])
         changed = json.loads(json.dumps(baseline))
+        changed["meta"]["procedure_version"] = 3
         changed["matches"][0]["findings"] = []
         result = coach_eval.compare(baseline, changed)
         self.assertEqual(result["disappeared"], [{"id": "f", "verdict": "improvement", "count": 1}])
+        self.assertIn("procedure_version", result["warnings"])
 
     def test_age_estimates_and_agreement_on_synthetic_store(self):
         with TemporaryDirectory() as folder:
@@ -148,12 +156,12 @@ class CoachEvalTests(unittest.TestCase):
         unreached = dict(facts, duration_s=150, ages={1: {"Feudal Age": {"click_s": 100, "arrival_s": None}}},
                          idle_tc={1: {"Dark Age": {"idle_s": 125, "n_tcs": 1}}})
         self.assertFalse(bound({}, unreached))
-        late = coach_eval.INVARIANTS["counter_option_option_unavailable_at_threat"]
+        ready = coach_eval.INVARIANTS["counter_ready"]
         finding = {"id": "finding.counter_option", "verdict": "improvement",
-                   "params": {"threat_s": 750, "options": [{"available_from_s": 800}]}}
-        self.assertTrue(late({"findings": [finding]}, {}))
-        finding["params"]["options"][0]["available_from_s"] = 700
-        self.assertFalse(late({"findings": [finding]}, {}))
+                   "params": {"threat_s": 750, "ready_s": 750, "options": [{"available_from_s": 800}]}}
+        self.assertTrue(ready({"findings": [finding]}, {}))
+        finding["params"]["ready_s"] = 800
+        self.assertFalse(ready({"findings": [finding]}, {}))
 
     def test_age_speed_table_is_compared_with_catalog_text(self):
         def catalog(malay):
@@ -189,20 +197,32 @@ class CoachEvalTests(unittest.TestCase):
         self.assertIsNone(rows[2, "Dark Age"].idle_s.value)
 
     def test_invariants_and_clean_case(self):
-        clean = {"findings": []}
+        checks = [dict(id=id_, verdict=verdict, status="clear")
+                  for id_, verdicts in CHECK_VERDICTS.items() for verdict in verdicts]
+        clean = {"findings": [], "checks": checks}
         facts = {"me": 1, "orders": []}
         self.assertFalse(any(check(clean, facts) for check in coach_eval.INVARIANTS.values()))
-        option = {"unit_id": 7, "age": "Castle Age"}
         finding = {"id": "finding.counter_option", "players": [1], "verdict": "improvement",
-                   "params": {"age": "Feudal Age", "start_s": 600, "options": [option]}}
+                   "params": {"prior_orders": [{"unit_id": 7}]}}
         report = {"findings": [finding]}
-        self.assertTrue(coach_eval.INVARIANTS["counter_option_option_not_available"](report, facts))
-        self.assertTrue(coach_eval.INVARIANTS["counter_option_prior_orders"](
-            report, {"me": 1, "orders": [{"player": 1, "kind": "unit", "id": 7, "t_ms": 599000}]}))
+        self.assertTrue(coach_eval.INVARIANTS["checks_incoherent"](dict(report, checks=checks), facts))
+        self.assertTrue(coach_eval.INVARIANTS["counter_option_prior_orders"](report, facts))
         for key in ("estimated_arrival_as_observed", "improvement_on_estimated_arrival"):
             marker = {"id": "finding.test", "players": [1], "verdict": "improvement",
                       "evidence": "observed", "params": {"arrival_basis": "estimated"}}
             self.assertTrue(coach_eval.INVARIANTS[key]({"findings": [marker]}, facts))
+
+    def test_late_finding_invariants(self):
+        for rule, name, delay, quantity in (
+            ("counter_late", "counter_late_below_threshold", 180, 0),
+            ("line_upgrade_late", "line_upgrade_late_below_threshold", 300, 6),
+            ("line_upgrade_late", "line_upgrade_late_below_threshold", 301, 5),
+        ):
+            check = coach_eval.INVARIANTS[name]
+            item = {"id": f"finding.{rule}", "params": {"delay_s": delay, "units_meanwhile": quantity}}
+            self.assertTrue(check({"findings": [item]}, {}))
+            item["params"] = {"delay_s": delay + 1, "units_meanwhile": 6}
+            self.assertFalse(check({"findings": [item]}, {}))
 
     def test_run_report_stdout_contains_only_aggregates(self):
         with TemporaryDirectory() as folder:

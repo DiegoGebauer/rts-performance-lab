@@ -226,12 +226,15 @@ class CounterOptionTimingTests(unittest.TestCase):
         item, = entries(review(self.facts()), "finding.counter_option")
         params = item["params"]
         self.assertEqual((item["verdict"], params["threat_s"], params["prior_orders"]), ("improvement", 750, []))
-        self.assertEqual({option["available_from_s"] for option in params["options"]}, {700})
+        self.assertEqual({option["available_from_s"] for option in params["options"]}, {600})
 
-    def test_abstains_when_no_option_existed_at_the_threat(self):
+    def test_margin_starts_at_access_when_no_option_existed_at_the_threat(self):
         report = review(self.facts(own_feudal=800))
-        self.assertEqual(entries(report, "finding.counter_option"), [])
-        self.assertIn("counter_option_no_option_at_threat", report["limits"])
+        item, = entries(report, "finding.counter_option")
+        self.assertEqual((item["params"]["threat_s"], item["params"]["ready_s"]), (750, 800))
+        short = review(dict(self.facts(own_feudal=800), duration_s=979))
+        self.assertEqual(short["matchups"][0]["status"], "too_short")
+        self.assertEqual(entries(short, "finding.counter_option"), [])
 
     def test_earlier_orders_of_the_response_turn_it_into_context(self):
         report = review(self.facts(orders=[unit(SKIRM, 620, 2), unit(SKIRM, 650, 3)]))

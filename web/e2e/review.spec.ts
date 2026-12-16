@@ -1,5 +1,31 @@
 import { expect, test } from "@playwright/test";
 import { coachIds } from "./fixtures.mjs";
+import { engineFixture, mapIds } from "./map-fixtures.mjs";
+
+for (const withMap of [false, true]) {
+  test(`review interval follows the keyboard action ${withMap ? "with the map" : "without the map"}`, async ({ page }) => {
+    if (withMap) {
+      for (const endpoint of ["map", "tactical"] as const) {
+        await page.route(`**/api/matches/${coachIds.timedCounter}/${endpoint}`, (route) => route.fulfill({
+          json: engineFixture(mapIds.complete, endpoint),
+          headers: { "access-control-allow-origin": "http://localhost:3000" },
+        }));
+      }
+    }
+    await page.goto(`/matches/${coachIds.timedCounter}`);
+    const slider = page.getByRole("slider", { name: "Match time" });
+    if (withMap) await expect(slider).toBeVisible();
+    await expect(page.getByRole("list", { name: "Matchups" })).toContainText("Counter ordered after the window");
+    const button = page.getByRole("button", { name: "Show 12:30–16:50" }).first();
+    await button.focus();
+    await page.keyboard.press("Enter");
+    const moments = page.getByRole("region", { name: "Key moments" });
+    await expect(moments).toBeFocused();
+    await expect(moments.getByRole("status")).toHaveText("Review interval 12:30–16:50");
+    if (withMap) await expect(slider).toHaveValue("750000");
+    else await expect(slider).toHaveCount(0);
+  });
+}
 
 test("Match Review presents its five sections and keeps the map last", async ({ page }) => {
   await page.goto(`/matches/${coachIds.investReady}`);

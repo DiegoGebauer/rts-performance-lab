@@ -3,6 +3,7 @@ from dataclasses import replace
 from datetime import date, timedelta
 
 from rtslab.analysis.player_performance import Filters, Game, ReviewSignals, aggregate, stat
+from rtslab.analysis.review_rules import CheckStatus, Verdict
 
 
 def sample(wins, losses, *, prefix="g", **fields):
@@ -90,26 +91,35 @@ class PerformanceTests(unittest.TestCase):
         self.assertIn("strength", {row.kind for row in aggregate(tied).observations})
 
     def test_habit_count_share_and_review_windows(self):
-        flag = ("finding.age_followthrough", "improvement")
-        strength = ("finding.age_window", "strength")
-        sparse = ("finding.early_military_gap", "improvement")
+        flag: tuple[str, Verdict] = ("finding.age_followthrough", "improvement")
+        strength: tuple[str, Verdict] = ("finding.age_window", "strength")
+        sparse: tuple[str, Verdict] = ("finding.early_military_gap", "improvement")
         games = []
-        for i in range(30):
-            flags = frozenset(
-                [flag] * (i in (0, 1, 10, 11, 12)) + [strength] * (i < 3) + [sparse] * (i < 2))
+        for i in range(35):
+            checks: tuple[tuple[str, Verdict, CheckStatus], ...] = (
+                (*flag, "flagged" if i in (0, 1, 10, 11, 12) else "insufficient" if i >= 30 else "clear"),
+                (*strength, "flagged" if i < 3 else "clear" if i < 8 else "no_opportunity"),
+                (*sparse, "flagged" if i < 3 else "clear" if i == 3 else "no_opportunity"),
+            )
+            flags: frozenset[tuple[str, Verdict]] = frozenset(
+                (id_, verdict) for id_, verdict, status in checks if status == "flagged")
             games.append(Game(str(i), "synthetic", played_at=(date(2026, 1, 1) + timedelta(days=i)).isoformat(),
-                              review=ReviewSignals(flags=flags, reviewed=True)))
-        games += [Game("unreviewed", "synthetic", review=ReviewSignals(flags=frozenset({flag})))]
-        habit, = aggregate(games).habits
-        self.assertEqual((habit.flagged, habit.reviewed, habit.recent_flagged, habit.earlier_flagged), (5, 30, 3, 2))
-        self.assertEqual((habit.recent_reviewed, habit.earlier_reviewed), (20, 10))
-        shorter = aggregate(games[:-2]).habits[0]
-        self.assertIsNone(shorter.recent_reviewed)
+                              review=ReviewSignals(flags=flags, reviewed=True, checks=checks)))
+        games.append(Game("unreviewed", "synthetic", review=ReviewSignals(flags=frozenset({flag}))))
+        report = aggregate(games)
+        self.assertEqual(report.coverage.reviewed, 35)
+        habit, positive = report.habits
+        self.assertEqual((habit.flagged, habit.evaluable, habit.insufficient, habit.share), (5, 30, 5, 5 / 30))
+        self.assertEqual((habit.recent_flagged, habit.earlier_flagged), (3, 2))
+        self.assertEqual((habit.recent_evaluable, habit.earlier_evaluable), (20, 10))
+        shorter = aggregate(games[:29]).habits[0]
+        self.assertIsNone(shorter.recent_evaluable)
         self.assertIsNone(shorter.earlier_flagged)
-        boundary = aggregate(games[:20]).habits
-        self.assertIn(strength[0], {item.finding_id for item in boundary})
-        self.assertNotIn(sparse[0], {item.finding_id for item in boundary})
-        self.assertNotIn(strength[0], {item.finding_id for item in aggregate(games[:21]).habits})
+        self.assertEqual((positive.finding_id, positive.evaluable, positive.share), (strength[0], 8, 3 / 8))
+        stats = {(rule.id, rule.verdict): rule for rule in report.rules}
+        self.assertEqual((stats[sparse].evaluable, stats[sparse].flagged, stats[sparse].no_opportunity), (4, 3, 31))
+        self.assertEqual(stats[strength].no_opportunity, 27)
+        self.assertEqual(stats[flag].insufficient, 5)
 
     def test_timeline_iso_week_month_boundary_and_ratings(self):
         games = [Game("a", "synthetic", played_at="2021-01-01T12:00:00", rating=1000, mode="ranked_1v1"),

@@ -3,7 +3,7 @@
 from typing import Literal, NamedTuple
 
 
-REVIEW_RULES_VERSION = 7
+REVIEW_RULES_VERSION = 8
 DEFAULT_THRESHOLDS: dict[str, int | float] = {
     "age_gap_min_s": 30,
     "feudal_military_share_gap_min": 0.20,
@@ -20,6 +20,8 @@ DEFAULT_THRESHOLDS: dict[str, int | float] = {
     "age_window_idle_min_s": 90,
     "upgrade_on_time_s": 90,
     "counter_threat_units_min": 6,
+    "counter_response_late_s": 180,
+    "upgrade_late_s": 300,
     "early_military_gap_s": 90,
     "idle_tc_low_s": 30,
 }
@@ -68,10 +70,14 @@ RULES = {rule.id: rule for rule in (
          verdict="improvement", practice_habit="match_upgrade_with_line"),
     Rule("finding.line_upgrade_on_time", "fact", "observed", ("metrics", "catalog"), "military", "upgrades",
          verdict="strength"),
+    Rule("finding.line_upgrade_late", "fact", "observed", ("metrics", "catalog"), "military", "upgrades",
+         verdict="improvement", review_window="known_window", practice_habit="match_upgrade_with_line"),
     Rule("finding.counter_check", "hypothesis", "estimated", ("metrics", "catalog"), "military", "matchup",
          strategic=True),
     Rule("finding.counter_option", "hypothesis", "estimated", ("metrics", "catalog"), "military", "matchup",
-         verdict="improvement", practice_habit="prepare_counter"),
+         verdict="improvement", review_window="known_window", practice_habit="prepare_counter"),
+    Rule("finding.counter_late", "hypothesis", "estimated", ("metrics", "catalog"), "military", "matchup",
+         verdict="improvement", review_window="known_window", practice_habit="prepare_counter"),
     Rule("finding.early_military_gap", "difference", "observed", ("metrics",), "military", "military",
          strategic=True, practice_habit="scout_first_military"),
     Rule("finding.villager_production_gap", "estimate", "estimated", ("metrics",), "performance", "economy",
@@ -85,3 +91,46 @@ RULES = {rule.id: rule for rule in (
     Rule("recommendation.review_window", "recommendation", None, (), None, "timing"),
     Rule("recommendation.practice_habit", "recommendation", None, (), None, "timing"),
 )}
+
+Verdict = Literal["strength", "improvement"]
+CheckStatus = Literal["flagged", "clear", "insufficient", "no_opportunity"]
+MatchupStatus = Literal["already_ordered", "composition", "answered", "late", "not_ordered", "too_short", "unknown"]
+AgeBasis = Literal["observed", "estimated"]
+
+CHECK_VERDICTS: dict[str, tuple[Verdict, ...]] = {
+    "finding.age_click_gap": ("strength", "improvement"),
+    "finding.age_followthrough": ("strength", "improvement"),
+    "finding.age_window": ("strength", "improvement"),
+    "finding.counter_check": ("strength",),
+    "finding.counter_option": ("improvement",),
+    "finding.counter_late": ("improvement",),
+    "finding.early_military_gap": ("improvement",),
+    "finding.line_upgrade_not_ordered": ("improvement",),
+    "finding.line_upgrade_on_time": ("strength",),
+    "finding.line_upgrade_late": ("improvement",),
+    "finding.villager_production_gap": ("improvement",),
+    "finding.villager_production_steady": ("strength",),
+}
+
+
+class Checks:
+    """Acumula las oportunidades de la perspectiva propia a medida que se evalúan."""
+
+    def __init__(self):
+        self.status: dict[tuple[str, str], CheckStatus] = {
+            (id_, verdict): "no_opportunity" for id_, verdicts in CHECK_VERDICTS.items() for verdict in verdicts
+        }
+
+    def record(self, id_: str, status: CheckStatus, verdict: Verdict | None = None) -> None:
+        order = ("no_opportunity", "insufficient", "clear", "flagged")
+        for side in CHECK_VERDICTS[id_] if verdict is None else (verdict,):
+            key = (id_, side)
+            if order.index(status) > order.index(self.status[key]):
+                self.status[key] = status
+
+    def report(self, findings: list[dict], me: int | None) -> list[dict]:
+        if me is None:
+            return []
+        flagged = {(row["id"], row["verdict"]) for row in findings if me in row["players"]}
+        return [dict(id=id_, verdict=verdict, status="flagged" if (id_, verdict) in flagged else status)
+                for (id_, verdict), status in sorted(self.status.items())]

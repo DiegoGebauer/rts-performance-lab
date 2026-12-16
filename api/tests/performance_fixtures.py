@@ -8,6 +8,7 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 from rtslab.analysis.player_performance import Filters, Game, OpeningBasis, Result, ReviewSignals, Verdict, aggregate
+from rtslab.analysis.review_rules import CheckStatus
 
 
 def synthetic_games() -> list[Game]:
@@ -22,12 +23,17 @@ def synthetic_games() -> list[Game]:
             basis: OpeningBasis = "estimated_arrival" if n % 4 == 0 else "observed_arrival"
             flag: tuple[str, Verdict] = ("finding.villager_production_gap", "improvement")
             steady: tuple[str, Verdict] = ("finding.villager_production_steady", "strength")
-            flags = frozenset({flag}) if n % 3 == 0 else frozenset({steady}) if n % 3 == 1 else frozenset()
+            checks: tuple[tuple[str, Verdict, CheckStatus], ...] = (
+                (*flag, "flagged" if n % 3 == 0 else "insufficient" if n % 5 == 1 else "clear"),
+                (*steady, "flagged" if n % 3 == 1 else "clear"),
+                ("finding.counter_late", "improvement", "no_opportunity"),
+            )
+            flags = frozenset((id_, verdict) for id_, verdict, state in checks if state == "flagged")
             games.append(Game(
                 key=f"fixture-{n:02d}", person=person, played_at=(day + timedelta(days=n * 2)).isoformat(),
                 mode=mode, map="Arena" if n % 4 == 0 else "Arabia", build=build, civ=civ,
                 opponent_civ=opponent if mode == "ranked_1v1" else None, rating=1100 + n * 3,
-                result=result, review=ReviewSignals((opening,), basis, flags=flags, reviewed=True),
+                result=result, review=ReviewSignals((opening,), basis, flags=flags, reviewed=True, checks=checks),
             ))
 
     append("Britons", "Franks", "opening.archers", 9, 1)

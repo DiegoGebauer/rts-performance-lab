@@ -15,7 +15,7 @@ from api.main import create_app
 from api.settings import Settings
 from api.version import signature, versions
 
-from .coach_fixtures import BUILD, ORIGIN, install_investment_catalog, save_investment_fixture
+from .coach_fixtures import BUILD, ORIGIN, install_catalog, install_investment_catalog, save_fixture, save_investment_fixture
 
 
 class ReviewRoutesTests(TestCase):
@@ -111,7 +111,7 @@ class ReviewRoutesTests(TestCase):
         ])
         self.assertNotIn("combat_advantage_not_quantified", report["limits"])
 
-    def test_contract_seven_reads_existing_signature_without_rewriting(self):
+    def test_contract_eight_reads_existing_signature_without_rewriting(self):
         path = self.match("strategyComparable")
         match_id = path.rsplit("/", 1)[1]
         info = versions()
@@ -125,15 +125,15 @@ class ReviewRoutesTests(TestCase):
         self.assertNotIn('"strategy"', stored)
         self.assertNotIn('"progression"', stored)
         response = self.client.get(path).raise_for_status().json()
-        self.assertEqual(response["contract_version"], "7")
+        self.assertEqual(response["contract_version"], "8")
         report = response["review"]
-        self.assertEqual((report["review_algorithm_version"], report["review_rules_version"]), (7, 7))
+        self.assertEqual((report["review_algorithm_version"], report["review_rules_version"]), (8, 8))
         self.assertNotIn("headline", report)
-        self.assertTrue({"strengths", "improvements", "strategic", "practice"} <= report.keys())
+        self.assertTrue({"strengths", "improvements", "strategic", "practice", "checks", "matchups"} <= report.keys())
         self.assertTrue(all({"verdict", "theme"} <= item.keys() for item in report["findings"]))
         self.assertIn("strategy", response)
         self.assertEqual(response["progression"]["status"], "ready")
-        self.assertEqual(self.client.get("/api/version").json()["contract"], "7")
+        self.assertEqual(self.client.get("/api/version").json()["contract"], "8")
         with self.repo.connect() as db:
             self.assertEqual(db.execute("SELECT result_json FROM matches WHERE match_id = ?",
                                         (match_id,)).fetchone()[0], stored)
@@ -146,3 +146,18 @@ class ReviewRoutesTests(TestCase):
                            (legacy_id, old * 64, old_signature, '{"contract_version":"' + old + '"}'))
             response = self.client.get(f"/api/matches/{legacy_id}")
             self.assertEqual((response.status_code, response.json()["error"]["code"]), (409, "outdated_analysis"))
+
+    def test_timing_and_coverage_are_serialized_for_the_selected_player(self):
+        with TemporaryDirectory() as directory:
+            install_catalog(Path(directory), timed_counter=True)
+            knowledge, state = catalog.load(BUILD, Path(directory))
+        path = save_fixture(self.repo, "timedCounter")
+        self.client.put(path + "/identity", json={"player": 1}, headers=ORIGIN).raise_for_status()
+        with patch("api.main.load_catalog", return_value=(knowledge, state)):
+            report = self.client.get(path).raise_for_status().json()["review"]
+        matchup, = report["matchups"]
+        self.assertEqual(matchup, dict(opposing_line="archer", status="late", threat_s=750,
+                                       ready_s=750, response_s=1010, age_basis="observed", prior_units=0))
+        finding, = [row for row in report["findings"] if row["id"] == "finding.counter_late"]
+        self.assertEqual(finding["params"]["instead"]["units"], [{"name": "Villager", "amount": 4}])
+        self.assertIn(dict(id=finding["id"], verdict="improvement", status="flagged"), report["checks"])

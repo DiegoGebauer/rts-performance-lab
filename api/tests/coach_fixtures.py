@@ -26,7 +26,7 @@ BUILD = 188329
 PROFILE = 1001
 ORIGIN = {"Origin": "http://localhost:3000"}
 CASES = ("victory", "recorder", "absent", "noResign", "unvalidated", "fastCastle", "wheelbarrow",
-         "noCatalog", "missingCounter", "limitedData", "realShape")
+         "noCatalog", "missingCounter", "limitedData", "realShape", "timedCounter")
 INVESTMENT_CASES = ("investReady", "investTeam", "investPartial", "investNoCatalog", "investUnavailable")
 STRATEGY_CASES = ("strategyComparable", "strategyFastCastle", "strategySignals")
 PROGRESSION_CASE = "progression"
@@ -38,7 +38,7 @@ UPGRADED_COUNTER_ORDERS = {
 
 
 def install_catalog(root: Path, *, missing_counter: bool = False, real_shape: bool = False,
-                    fast_castle: bool = False, upgraded_counters: bool = False):
+                    fast_castle: bool = False, upgraded_counters: bool = False, timed_counter: bool = False):
     unit_ages = {4: 2, 7: 2, 280: 3, 448: 2, 38: 3, 93: 2, 358: 3, 125: 3,
                  329: 3, 546: 3, 74: 1, 75: 2, 77: 3, 2550: 1}
     tech_ages = {22: 1, 213: 2, 249: 3, 202: 2, 203: 3, 14: 2}
@@ -52,6 +52,8 @@ def install_catalog(root: Path, *, missing_counter: bool = False, real_shape: bo
             allowed = {7, 38, 93, 125, 280, 358, 448}
         if upgraded_counters:
             allowed = {74, 75, 77, 448, 546}
+        if timed_counter and civ == "Britons":
+            allowed = {4}
         if missing_counter:
             allowed = set()
         if real_shape and civ == "Britons":
@@ -62,7 +64,8 @@ def install_catalog(root: Path, *, missing_counter: bool = False, real_shape: bo
             prior = upgrades[ident][0] if ident in upgrades else 74 if ident == 2550 else None
             relation = "UnitUpgrade" if prior in upgrades else "Unit" if prior else "BuildingNonTech"
             status = "ResearchRequired" if ident in upgrades else "ResearchedCompleted"
-            units.append(dict(use_type="Unit", node_id=ident, name=f"Unit {ident}", building_id=12,
+            name = {4: "Archer", 7: "Skirmisher"}.get(ident, f"Unit {ident}") if timed_counter else f"Unit {ident}"
+            units.append(dict(use_type="Unit", node_id=ident, name=name, building_id=12,
                               age_id={77: 2, 93: 1, 358: 2}.get(ident, age) if exception else age,
                               node_status=status if ident in allowed else "NotAvailable",
                               link_id=prior or 12, link_node_type=relation))
@@ -71,9 +74,12 @@ def install_catalog(root: Path, *, missing_counter: bool = False, real_shape: bo
                       link_id=prerequisites.get(ident, 12),
                       link_node_type="Research" if ident in prerequisites else "BuildingTech")
                  for ident, age in tech_ages.items()]
-        trees[civ] = dict(units_techs=units + techs, buildings=[])
-        civs[civ] = dict(Unit=sorted(allowed), Tech=sorted(tech_ages), Building=[])
-    entities = dict(Unit={str(n): {} for n in unit_ages}, Building={}, Tech={str(n): {} for n in tech_ages},
+        buildings = [dict(use_type="Building", node_id=12, name="Barracks", age_id=1,
+                          node_status="ResearchedCompleted")] if timed_counter else []
+        trees[civ] = dict(units_techs=units + techs, buildings=buildings)
+        civs[civ] = dict(Unit=sorted(allowed), Tech=sorted(tech_ages), Building=[12] if timed_counter else [])
+    entities = dict(Unit={str(n): {} for n in unit_ages}, Building={"12": {}} if timed_counter else {},
+                    Tech={str(n): {} for n in tech_ages},
                     unit_upgrades={str(target): {"ID": tech} for target, (_, tech) in upgrades.items()})
     with TemporaryDirectory() as directory:
         source = Path(directory)
@@ -105,6 +111,11 @@ def save_fixture(repo: SQLiteRepository, case: str) -> str:
     def order(player, seconds, kind, name):
         rows.append(dict(player=player, t_ms=seconds * 1000, kind=kind, what=name))
 
+    def train(player, seconds, ident, name, amount):
+        order(player, seconds, "train", f"{name} x{amount}")
+        events.append(dict(player=player, action="DE_QUEUE", t_ms=seconds * 1000,
+                           p=dict(unit_id=ident, amount=amount, object_ids=[player])))
+
     rival_castle = 1000 if early_rules else 1310
     for player, f, c in [(1, 600, 905 if case == "fastCastle" else 1300), (2, 615 if real_shape else 655, rival_castle)]:
         if case == "limitedData" and player == 2:
@@ -125,6 +136,14 @@ def save_fixture(repo: SQLiteRepository, case: str) -> str:
                 (player == 2 or case not in ("wheelbarrow", "noCatalog", "limitedData"))):
             order(player, f + 180, "research", "Wheelbarrow")
         order(player, c + 22, "build", "Town Center")
+        if case == "timedCounter":
+            if player == 1:
+                train(1, 810, 83, "Villager", 4)
+                train(1, 1010, 7, "Skirmisher", 1)
+            else:
+                train(2, 710, 4, "Archer", 3)
+                train(2, 750, 4, "Archer", 3)
+            continue
         if case in UPGRADED_COUNTER_ORDERS:
             own_unit, rival_unit, reply = UPGRADED_COUNTER_ORDERS[case]
             order(player, reply if player == 1 else reply - 30, "train",
@@ -158,8 +177,15 @@ def save_fixture(repo: SQLiteRepository, case: str) -> str:
             order(player, 1340, "train", "Knight x1")
     idle = [dict(player=1, age=age, batch_exponent=1.0, idle_s=seconds, n_tcs=1)
             for age, seconds in [("Dark Age", 10), ("Feudal Age", 50)]] if case == "missingCounter" else []
-    result = adapt(dict(meta=meta, players=players, events=events), "complete",
-                   dict(age_ups=ages, build_order=rows, idle_tc=idle))
+    if case == "timedCounter":
+        events.sort(key=lambda row: int(str(row["t_ms"])))
+        for seq, row in enumerate(events, 1):
+            row["seq"] = seq
+            row.setdefault("p", {})
+    replay = dict(meta=meta, players=players, events=events)
+    adjusted_orders = order_rows(*orders(replay), {1, 2}) if case == "timedCounter" else []
+    result = adapt(replay, "complete", dict(age_ups=ages, build_order=rows, idle_tc=idle),
+                   investment_orders=adjusted_orders)
     sha = hashlib.sha256(case.encode("ascii")).hexdigest()
     return "/api/matches/" + repo.save_match(Work("fixture", sha, signature(), 1), result)
 
@@ -325,9 +351,9 @@ def write_web_fixtures(target: Path):
         with TemporaryDirectory() as directory:
             root = Path(directory)
             catalog_dir = root / "catalog"
-            if case in ("wheelbarrow", "missingCounter", "victory", "realShape", "fastCastle"):
+            if case in ("wheelbarrow", "missingCounter", "victory", "realShape", "fastCastle", "timedCounter"):
                 install_catalog(catalog_dir, missing_counter=case == "missingCounter", real_shape=case == "realShape",
-                                fast_castle=case == "fastCastle")
+                                fast_castle=case == "fastCastle", timed_counter=case == "timedCounter")
             elif case in ("investReady", "investTeam", "investPartial", *STRATEGY_CASES):
                 install_investment_catalog(catalog_dir)
             elif case == PROGRESSION_CASE:

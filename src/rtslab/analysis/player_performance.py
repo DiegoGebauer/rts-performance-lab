@@ -8,11 +8,11 @@ from math import sqrt
 from typing import Literal
 
 from .review import REVIEW_ALGORITHM_VERSION
-from .review_rules import REVIEW_RULES_VERSION
+from .review_rules import REVIEW_RULES_VERSION, CheckStatus, Verdict as ReviewVerdict
 from .strategy import ALGORITHM_VERSION as STRATEGY_ALGORITHM_VERSION
 from .strategy_rules import RULES_VERSION as STRATEGY_RULES_VERSION
 
-ALGORITHM_VERSION = 1
+ALGORITHM_VERSION = 2
 MIN_EXPLORATORY = 5
 MIN_CONSISTENT = 10
 GAP = 0.15
@@ -26,7 +26,7 @@ KNOWN_MODES = ("ranked_1v1", "ranked_team")
 
 Result = Literal["win", "loss", "unknown"]
 OpeningBasis = Literal["observed_arrival", "estimated_arrival", "unknown"]
-Verdict = Literal["improvement", "strength"]
+Verdict = ReviewVerdict
 Dimension = Literal["civ", "opening", "map", "opponent"]
 ObservationKind = Literal["strength", "difficulty", "underused"]
 Confidence = Literal["consistent", "exploratory"]
@@ -41,6 +41,7 @@ class ReviewSignals:
     flags: frozenset[tuple[str, Verdict]] = frozenset()
     reviewed: bool = False
     outdated: bool = False
+    checks: tuple[tuple[str, Verdict, CheckStatus], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -134,12 +135,23 @@ class Habit:
     finding_id: str
     verdict: Verdict
     flagged: int
-    reviewed: int
+    evaluable: int
+    insufficient: int
     share: float
     recent_flagged: int | None
-    recent_reviewed: int | None
+    recent_evaluable: int | None
     earlier_flagged: int | None
-    earlier_reviewed: int | None
+    earlier_evaluable: int | None
+
+
+@dataclass(frozen=True)
+class RuleCoverage:
+    id: str
+    verdict: Verdict
+    evaluable: int
+    flagged: int
+    insufficient: int
+    no_opportunity: int
 
 
 @dataclass(frozen=True)
@@ -209,6 +221,7 @@ class PerformanceReport:
     observations: list[Observation]
     groups_examined: int
     habits: list[Habit]
+    rules: list[RuleCoverage]
     coverage: Coverage
     warnings: list[Warning]
     thresholds: Thresholds
@@ -307,21 +320,32 @@ def _observations(
     return observations, examined
 
 
-def _habits(reviewed: list[Game]) -> list[Habit]:
-    counts = Counter(flag for game in reviewed for flag in game.review.flags)
-    dated = sorted((game for game in reviewed if game.day is not None),
-                   key=lambda game: (game.played_at or "", game.key), reverse=True)
-    recent, earlier = dated[:RECENT_REVIEWS], dated[RECENT_REVIEWS:]
-    comparable = min(len(recent), len(earlier)) >= MIN_TREND_REVIEWS
-    recent_flags = Counter(flag for game in recent for flag in game.review.flags) if comparable else Counter()
-    earlier_flags = Counter(flag for game in earlier for flag in game.review.flags) if comparable else Counter()
-    return [
-        Habit(*flag, flagged, len(reviewed), flagged / len(reviewed),
-              recent_flags[flag] if comparable else None, len(recent) if comparable else None,
-              earlier_flags[flag] if comparable else None, len(earlier) if comparable else None)
-        for flag, flagged in sorted(counts.items(), key=lambda item: (item[0][1], -item[1], item[0][0]))
-        if flagged >= MIN_FLAGGED and flagged / len(reviewed) >= MIN_FLAG_SHARE
-    ]
+def _rule_history(reviewed: list[Game]) -> tuple[list[RuleCoverage], list[Habit]]:
+    groups: dict[tuple[str, Verdict], list[tuple[Game, CheckStatus]]] = defaultdict(list)
+    for game in reviewed:
+        for id_, verdict, status in game.review.checks:
+            groups[id_, verdict].append((game, status))
+    rules, habits = [], []
+    for (id_, verdict), rows in sorted(groups.items()):
+        counts = Counter(status for _, status in rows)
+        flagged = counts["flagged"]
+        evaluable = flagged + counts["clear"]
+        insufficient = counts["insufficient"]
+        rules.append(RuleCoverage(id_, verdict, evaluable, flagged, insufficient, counts["no_opportunity"]))
+        if evaluable < MIN_EXPLORATORY or flagged < MIN_FLAGGED or flagged / evaluable < MIN_FLAG_SHARE:
+            continue
+        dated = sorted(((game, status) for game, status in rows
+                        if status in ("flagged", "clear") and game.day is not None),
+                       key=lambda row: (row[0].played_at or "", row[0].key), reverse=True)
+        recent, earlier = dated[:RECENT_REVIEWS], dated[RECENT_REVIEWS:]
+        comparable = min(len(recent), len(earlier)) >= MIN_TREND_REVIEWS
+        habits.append(Habit(id_, verdict, flagged, evaluable, insufficient, flagged / evaluable,
+                            sum(status == "flagged" for _, status in recent) if comparable else None,
+                            len(recent) if comparable else None,
+                            sum(status == "flagged" for _, status in earlier) if comparable else None,
+                            len(earlier) if comparable else None))
+    habits.sort(key=lambda item: (item.verdict, -item.flagged, item.finding_id))
+    return rules, habits
 
 
 def aggregate(games: list[Game], filters: Filters = Filters(), *, profile: str | None = None,
@@ -382,6 +406,7 @@ def aggregate(games: list[Game], filters: Filters = Filters(), *, profile: str |
     rated = sorted((Rating(game.played_at, game.rating) for _, game in dated
                     if game.played_at is not None and game.rating is not None), key=lambda item: item.played_at)
     reviewed = [game for game in filtered if game.review.reviewed]
+    rules, habits = _rule_history(reviewed)
     bases = Counter(game.review.opening_basis for game in filtered)
     coverage = Coverage(
         len(games), len(games) - sum(map(len, people.values())), sum(map(len, people.values())) - len(player_games),
@@ -408,7 +433,7 @@ def aggregate(games: list[Game], filters: Filters = Filters(), *, profile: str |
     return PerformanceReport(
         Filters(player, mode, build, map_filter), options, overall, civs, _rows(opening_groups),
         _rows(map_groups), _rows(opponent_groups), civ_openings, builds, modes, _timeline(dated),
-        [] if mixed_modes else rated, observations, examined, _habits(reviewed), coverage, warnings,
+        [] if mixed_modes else rated, observations, examined, habits, rules, coverage, warnings,
         Thresholds(MIN_EXPLORATORY, MIN_CONSISTENT, GAP),
         Versions(ALGORITHM_VERSION, STRATEGY_ALGORITHM_VERSION, STRATEGY_RULES_VERSION,
                  REVIEW_ALGORITHM_VERSION, REVIEW_RULES_VERSION),

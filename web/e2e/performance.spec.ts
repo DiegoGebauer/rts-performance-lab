@@ -43,6 +43,20 @@ test("empty library explains what is missing", async ({ page }) => {
   await expect(page.getByText(/At least 10 more decided games/)).toBeVisible();
 });
 
+test("habits use rule-specific denominators and disclose why checks were skipped", async ({ page }) => {
+  await page.goto("/performance");
+  await expect(page.getByText("14 of 36 games where this could be checked", { exact: false })).toBeVisible();
+  await expect(page.getByText("6 games could not be checked because data was missing.")).toBeVisible();
+  const disclosure = page.getByText("What could be checked", { exact: true });
+  await disclosure.focus();
+  await page.keyboard.press("Enter");
+  const table = page.getByRole("table", { name: "What could be checked" });
+  await expect(table.getByRole("columnheader", { name: "Missing data" })).toBeVisible();
+  await expect(table.getByRole("columnheader", { name: "Situation did not occur" })).toBeVisible();
+  const counter = table.getByRole("row", { name: /Review when you ordered an option/ });
+  await expect(counter.getByRole("cell").last()).toHaveText("42");
+});
+
 test("performance fits a 390 px viewport", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/performance");

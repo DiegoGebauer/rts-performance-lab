@@ -21,7 +21,7 @@ from rtslab.analysis.age_estimate import (
     AgeEstimate, estimate_arrivals, idle_age_bound,
 )
 from rtslab.analysis.review import REVIEW_ALGORITHM_VERSION
-from rtslab.analysis.review_rules import REVIEW_RULES_VERSION
+from rtslab.analysis.review_rules import CHECK_VERDICTS, DEFAULT_THRESHOLDS, REVIEW_RULES_VERSION
 from rtslab.analysis.strategy import ALGORITHM_VERSION as STRATEGY_ALGORITHM_VERSION
 from rtslab.analysis.strategy_rules import RULES_VERSION as STRATEGY_RULES_VERSION
 from rtslab.knowledge.bonuses import lines
@@ -35,42 +35,19 @@ from api.schemas import StoredAnalysis
 from api.settings import Settings
 from api.version import signature
 
-PROCEDURE_VERSION = 2
+PROCEDURE_VERSION = 3
 AGE_ORDER = {age: index for index, age in enumerate(AGE_NAMES)}
 LEVELS = ("opening", "transition", "plan")
 
 
-def _counter_option_not_available(report: dict, facts: dict) -> bool:
-    me = facts.get("me")
-    for finding in report.get("findings", []):
-        if finding.get("id") != "finding.counter_option" or me not in finding.get("players", []):
-            continue
-        finding_age = finding.get("params", {}).get("age")
-        for option in finding.get("params", {}).get("options", []):
-            if AGE_ORDER.get(option.get("age"), 99) > AGE_ORDER.get(finding_age, -1):
-                return True
-    return False
-
-
-def _counter_prior_orders(report: dict, facts: dict) -> bool:
-    me = facts.get("me")
-    for finding in report.get("findings", []):
-        if (finding.get("id") != "finding.counter_option" or finding.get("verdict") != "improvement"
-                or me not in finding.get("players", [])):
-            continue
-        params = finding.get("params", {})
-        options = {option.get("unit_id") for option in params.get("options", [])}
-        start = params.get("start_s")
-        if start is None:
-            continue
-        if any(row.get("player") == me and row.get("kind") == "unit" and row.get("id") in options
-               and row.get("t_ms", 0) / 1000 < start for row in facts.get("orders", [])):
-            return True
-    return False
+def _counter_prior_orders(report: dict, _facts: dict) -> bool:
+    return any(item["id"] == "finding.counter_option" and item["verdict"] == "improvement"
+               and item["params"].get("prior_orders") for item in report.get("findings", []))
 
 
 def _estimated_observed(report: dict, _facts: dict) -> bool:
-    return any(item.get("params", {}).get("arrival_basis") == "estimated"
+    return any((item.get("params", {}).get("arrival_basis") == "estimated"
+                or item.get("params", {}).get("age_basis") == "estimated")
                and item.get("evidence") == "observed" for item in report.get("findings", []))
 
 
@@ -112,14 +89,39 @@ def _idle_exceeds_bound(_report: dict, facts: dict) -> bool:
     return False
 
 
-def _counter_unavailable_at_threat(report: dict, _facts: dict) -> bool:
+def _counter_ready(report: dict, _facts: dict) -> bool:
     for finding in report.get("findings", []):
-        if finding.get("id") != "finding.counter_option" or finding.get("verdict") != "improvement":
+        if finding.get("id") not in ("finding.counter_option", "finding.counter_late") or finding.get("verdict") != "improvement":
             continue
         params = finding["params"]
-        threat = params.get("threat_s")
-        if threat is None or not any(option.get("available_from_s", float("inf")) <= threat
-                                    for option in params.get("options", [])):
+        threat, ready = params.get("threat_s"), params.get("ready_s")
+        arrivals = [option.get("available_from_s", float("inf")) for option in params.get("options", [])]
+        if threat is None or not arrivals or ready != max(threat, min(arrivals)):
+            return True
+    return False
+
+
+def _checks_incoherent(report: dict, facts: dict) -> bool:
+    me = facts.get("me")
+    checks = report.get("checks", [])
+    keys = {(row["id"], row["verdict"]) for row in checks}
+    expected = {(id_, verdict) for id_, verdicts in CHECK_VERDICTS.items() for verdict in verdicts}
+    flagged = {(row["id"], row["verdict"]) for row in checks if row["status"] == "flagged"}
+    actual = {(row["id"], row["verdict"]) for row in report.get("findings", [])
+              if me in row["players"] and row["verdict"] in ("strength", "improvement")}
+    return keys != (expected if me is not None else set()) or len(checks) != len(keys) or actual != flagged
+
+
+def _timing_below_threshold(report: dict, rule: str, threshold: str) -> bool:
+    thresholds = DEFAULT_THRESHOLDS | report.get("thresholds", {})
+    for item in report.get("findings", []):
+        if item["id"] != rule:
+            continue
+        params = item["params"]
+        delay = params.get("delay_s")
+        if delay is None or delay <= thresholds[threshold]:
+            return True
+        if rule == "finding.line_upgrade_late" and params.get("units_meanwhile", 0) < thresholds["line_units_min"]:
             return True
     return False
 
@@ -154,12 +156,16 @@ def _age_speeds_match(catalog: Catalog) -> bool:
 
 
 INVARIANTS = {
-    "counter_option_option_not_available": _counter_option_not_available,
     "counter_option_prior_orders": _counter_prior_orders,
     "estimated_arrival_as_observed": _estimated_observed,
     "improvement_on_estimated_arrival": _improvement_estimated,
     "idle_exceeds_physical_bound": _idle_exceeds_bound,
-    "counter_option_option_unavailable_at_threat": _counter_unavailable_at_threat,
+    "counter_ready": _counter_ready,
+    "checks_incoherent": _checks_incoherent,
+    "counter_late_below_threshold": lambda report, _: _timing_below_threshold(
+        report, "finding.counter_late", "counter_response_late_s"),
+    "line_upgrade_late_below_threshold": lambda report, _: _timing_below_threshold(
+        report, "finding.line_upgrade_late", "upgrade_late_s"),
 }
 
 
@@ -191,6 +197,8 @@ def _summary(run: dict) -> dict:
     frequency = Counter()
     abstentions = Counter()
     incoherence = Counter()
+    checks = defaultdict(Counter)
+    matchups = Counter()
     for match in matches:
         levels = match["strategy_labels"]
         for level, ids in levels.items():
@@ -212,6 +220,9 @@ def _summary(run: dict) -> dict:
         if not any(level_ids for level_ids in levels.values()):
             abstentions["no_strategy_labels"] += 1
         incoherence.update(match["invariants"])
+        for check in match.get("checks", []):
+            checks[check["id"], check["verdict"]][check["status"]] += 1
+        matchups.update(row["status"] for row in match.get("matchups", []))
     return {
         "matches": n,
         "coverage": {key: {"count": count, "fraction": count / n if n else 0}
@@ -221,6 +232,10 @@ def _summary(run: dict) -> dict:
                       for key, count in sorted(frequency.items())],
         "abstentions": dict(sorted(abstentions.items())),
         "incoherences": dict(sorted(incoherence.items())),
+        "checks": [{"id": id_, "verdict": verdict, **{status: counts[status]
+                    for status in ("flagged", "clear", "no_opportunity", "insufficient")}}
+                   for (id_, verdict), counts in sorted(checks.items())],
+        "matchups": dict(sorted(matchups.items())),
         "note": "La frecuencia de un hallazgo no mide su precisión ni su utilidad",
     }
 
@@ -258,7 +273,7 @@ def run_eval(store: Path, catalog_dir: Path, label: str, out: Path,
         composed = compose_review(analysis, identity, orders, build_rows, catalog, catalog_state,
                                   transform=_transform if hide_arrivals else None)
         report, facts = composed.report, composed.facts
-        me = identity.me if identity.me is not None else None
+        me = facts.get("me")
         player_arrivals = [entry for entry in analysis.age_ups if entry.player == me]
         arrivals_observed = (0 if hide_arrivals else
                              sum(entry.arrival_s.evidence == "observed" for entry in player_arrivals))
@@ -266,7 +281,10 @@ def run_eval(store: Path, catalog_dir: Path, label: str, out: Path,
         labels = {level: [label["id"] for label in (strat.get(level) or {}).get("labels", [])]
                   for level in LEVELS}
         findings = [{"id": item["id"], "verdict": item["verdict"], "evidence": item["evidence"],
-                     "players": item["players"]} for item in report["findings"]]
+                     "players": item["players"], **(
+                         {"t_s": item["t_s"], "params": item["params"]}
+                         if item["verdict"] in ("strength", "improvement") else {}
+                     )} for item in report["findings"]]
         bad = sorted(key for key, check in INVARIANTS.items() if check(report, facts))
         mode = analysis.header.mode.value if analysis.header.mode.evidence != "unknown" else None
         result_matches.append({"match_id": match_id, "mode": "1v1" if mode == "ranked_1v1" else "equipos",
@@ -274,7 +292,8 @@ def run_eval(store: Path, catalog_dir: Path, label: str, out: Path,
                                "arrivals_observed": arrivals_observed, "findings": findings,
                                "all_arrivals_observed": bool(player_arrivals) and not hide_arrivals and
                                all(entry.arrival_s.evidence == "observed" for entry in player_arrivals),
-                               "strategy_labels": labels, "limits": report["limits"], "invariants": bad})
+                               "strategy_labels": labels, "limits": report["limits"], "invariants": bad,
+                               "checks": report["checks"], "matchups": report["matchups"]})
     try:
         commit = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True,
                                 check=True).stdout.strip()
@@ -428,6 +447,8 @@ def compare(a: dict, b: dict, *, agreement: bool = False) -> dict:
     for key in ("procedure_version", "signature", "catalog_id"):
         if a["meta"].get(key) != b["meta"].get(key):
             warnings.append(key)
+    if "procedure_version" not in warnings and a["meta"].get("procedure_version") == 2:
+        warnings.append("procedure_version")
     result = {"common_matches": len(common), "appeared": [{"id": k[0], "verdict": k[1], "count": v}
              for k, v in sorted(appeared.items())], "disappeared": [{"id": k[0], "verdict": k[1], "count": v}
              for k, v in sorted(disappeared.items())], "changed_with_all_arrivals_observed": changed,
