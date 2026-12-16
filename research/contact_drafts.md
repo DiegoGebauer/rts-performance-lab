@@ -2,7 +2,7 @@
 
 Los revisas y envías tú; **no se envía nada sin tu aprobación**. Sin datos personales, identificadores, rutas ni grabaciones: añade nombre y correo al enviarlos. Contexto y grados de certeza: [full_game_state_discovery.md](full_game_state_discovery.md). Las frases sobre privacidad describen el código a 2026-12-15; si el producto cambia, revísalas antes de enviar.
 
-El borrador comercial largo a World's Edge (permisos para cobrar) sigue en [proposal_world_edge.md](proposal_world_edge.md). El 2 de abajo es la pregunta corta de acceso a estado; no envíes los dos a la vez.
+El borrador comercial largo a World's Edge (permisos para cobrar) sigue en [proposal_world_edge.md](proposal_world_edge.md). El 2 de abajo es la pregunta corta de acceso a estado; no envíes los dos a la vez. La pregunta 6 del borrador comercial pide una fuente estructurada autorizada de estadísticas, efectos y bonificaciones por build.
 
 ## Datos, por si piden más detalle
 Los borradores 1 y 2 llevan un resumen. El detalle: la aplicación corre hoy en el equipo del usuario; guarda en local el análisis, una huella de cada archivo, los nombres visibles de los participantes y, de sus identificadores de perfil, una huella con sal local (el identificador propio, solo si el usuario lo configura). Borra el archivo subido al terminar de procesarlo. Lee el chat solo para detectar los avisos de cambio de edad y no guarda su texto. **Todavía no permite borrar una partida concreta.** No llama a ningún servicio del juego.
