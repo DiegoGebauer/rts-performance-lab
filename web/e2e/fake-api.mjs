@@ -3,10 +3,11 @@ import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { fixtureBuildOrders, fixtures, fullBuild, ids } from "./fixtures.mjs";
 import { engineFixture, mapIds } from "./map-fixtures.mjs";
-import { showcaseBuild, showcaseId, showcaseMatch } from "./showcase-fixtures.mjs";
+import { denseId, denseMatch, showcaseBuild, showcaseId, showcaseMatch } from "./showcase-fixtures.mjs";
 
 fixtures.set(showcaseId, showcaseMatch);
 fixtureBuildOrders.set(showcaseId, showcaseBuild);
+fixtures.set(denseId, denseMatch);
 
 const completeId = ids.complete;
 const performanceFixture = JSON.parse(readFileSync(new URL("./performance-fixture.json", import.meta.url), "utf8"));

@@ -93,3 +93,10 @@ Implementado por Codex y auditado por Claude, que corrigió en una pasada:
 - Partida de demostración con inversión, producción, estrategia y una segunda ventana de revisión.
 
 Aserciones cambiadas respecto a `9b377fe`: las que lista el informe de Codex (pista HTML en vez de SVG, «Execution», orden de secciones, ancho y altura de gráficos) y el selector de columnas de Military en `review.spec.ts`.
+
+## Corrección tras la validación con una partida real (2026-12-16)
+Hecha directamente por Claude, dentro del alcance aprobado:
+- **Timeline:** fichas con icono y `×n` ordenadas en lugar de círculos con recuento; una marca por orden; sin solapes (e2e con órdenes densas a 1280 y 1920).
+- **Economy y Military:** los paneles ya no se estiran; en Military, unidades a la izquierda y tiempos y mejoras a la derecha.
+- **Mapa:** no era una regresión ([diagnóstico](visual_1_diagnostico.md)); se corrigió el rótulo final de su eje, que se partía en vertical.
+- Aserciones cambiadas: el selector de columnas de Economy en `review.spec.ts`; la prueba de tooltip espera a que cargue el mapa (falló una vez en la suite completa y pasó 8 de 8 a solas).

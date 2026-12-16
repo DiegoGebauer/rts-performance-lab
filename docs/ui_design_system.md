@@ -5,7 +5,8 @@
 - **Tipografía** del sistema: `Palatino Linotype` en marca, títulos de página, civilizaciones y edades; `Bahnschrift` en el resto, con cifras tabulares. 14 px de base, 12 px mínimo, sin texto escalado dentro de SVG.
 - **Densidad:** «Comfortable» y «Compact» (13 px), recordada en el navegador.
 - **Anchos:** diseñado para 1920×1080 y 2560×1440 y comprobado a 1536×864 (1080p con escalado 125 %), 1280×720 y 390 px. Al ensanchar caben más bloques; el texto no crece.
-- **Timeline:** el rival va en espejo respecto a la regla de tiempo. Las bandas de edad empiezan solo en una llegada observada. Todo lo demás son órdenes; no se dibujan duraciones ni finalizaciones. Cantidad = `×n`; órdenes agrupadas = círculo con recuento. Los hallazgos sobre el mismo intervalo comparten número, y su trazo es discontinuo si la ventana es estimada.
+- **Timeline:** el rival va en espejo respecto a la regla de tiempo. Las bandas de edad empiezan solo en una llegada observada. Todo lo demás son órdenes; no se dibujan duraciones ni finalizaciones. Cada ficha lleva el icono (o las iniciales) y `×n` unidades **ordenadas**; las órdenes cercanas se suman en una ficha apilada, con una marca por orden en su instante. Las fichas no se pisan. Los hallazgos sobre el mismo intervalo comparten número, y su trazo es discontinuo si la ventana es estimada.
+- **Paneles:** cada uno mide lo que su contenido; no se estiran a la altura del vecino.
 - **Evidencia:** si un bloque entero comparte evidencia, se indica en su cabecera; si difiere, por fila.
 - Antes y después: [design/visual1](design/visual1/README.md).
 

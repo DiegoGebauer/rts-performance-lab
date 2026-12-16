@@ -26,13 +26,18 @@ const orders = fullBuild.map((row) => {
 export const showcaseBuild = [...orders, ...additionalOrders].sort((a, b) => a.t_s - b.t_s);
 
 const militaryRows = showcaseBuild.filter(({ kind, what }) => kind === "train" && !what.startsWith("Villager"));
-const militaryUnits = base.players.flatMap(({ number: player }) => {
-  const groups = Object.groupBy(militaryRows.filter((row) => row.player === player), (row) => row.what.replace(/ x\d+$/, ""));
+const unitsFrom = (orderRows) => base.players.flatMap(({ number: player }) => {
+  const groups = Object.groupBy(orderRows.filter((row) => row.player === player), (row) => row.what.replace(/ x\d+$/, ""));
   return Object.entries(groups).map(([unit, rows]) => ({
     player, unit, first_order_s: rows[0].t_s, evidence: "reconstructed",
     ordered_total: rows.reduce((sum, row) => sum + row.qty_total, 0),
     ordered_per_building: rows.reduce((sum, row) => sum + row.qty_per_building, 0),
   }));
+});
+const militaryUnits = unitsFrom(militaryRows);
+const toTimeline = ({ player, t_s, kind, what, age, evidence, qty_total, qty_per_building }) => ({
+  player, t_s, kind, age, evidence,
+  what: qty_total === qty_per_building ? what : what.replace(/ x\d+$/, ` x${qty_total} o ${qty_per_building}`),
 });
 const militarySeries = base.players.flatMap(({ number: player }) => {
   let total = 0;
@@ -81,11 +86,19 @@ export const showcaseMatch = {
     }) };
   }),
   timeline: [...base.timeline.filter((row) => row.kind !== "train"),
-    ...militaryRows.map(({ player, t_s, kind, what, age, evidence, qty_total, qty_per_building }) => ({
-      player, t_s, kind, age, evidence,
-      what: qty_total === qty_per_building ? what : what.replace(/ x\d+$/, ` x${qty_total} o ${qty_per_building}`),
-    }))].sort((a, b) => a.t_s - b.t_s),
+    ...militaryRows.map(toTimeline)].sort((a, b) => a.t_s - b.t_s),
   military: { ...base.military, units: militaryUnits, series: { ...base.military.series, points: militarySeries } },
   build_order_totals: Object.fromEntries(base.players.map(({ number }) =>
     [number, showcaseBuild.filter((row) => row.player === number).length])),
+};
+
+// Órdenes muy seguidas, como en una partida larga: las fichas deben agrupar sin pisarse.
+export const denseId = "d9".repeat(16);
+const denseRows = militaryRows.flatMap((row) => [0, 7, 15, 24].map((offset) => ({ ...row, t_s: row.t_s + offset })))
+  .filter((row) => row.t_s <= base.header.duration_s.value).sort((a, b) => a.t_s - b.t_s);
+export const denseMatch = {
+  ...showcaseMatch,
+  timeline: [...base.timeline.filter((row) => row.kind !== "train"), ...denseRows.map(toTimeline)]
+    .sort((a, b) => a.t_s - b.t_s),
+  military: { ...showcaseMatch.military, units: unitsFrom(denseRows) },
 };

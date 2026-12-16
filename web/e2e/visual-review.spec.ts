@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { showcaseId } from "./showcase-fixtures.mjs";
+import { denseId, showcaseId } from "./showcase-fixtures.mjs";
 
 const path = `/matches/${showcaseId}`;
 const moments = (page: Page) => page.getByRole("region", { name: "Key moments" });
@@ -11,6 +11,9 @@ test("event tooltip, grouping, keyboard zoom, pointer zoom and Fit", async ({ pa
   await page.goto(path);
   const tape = moments(page).locator(".review-timeline-scroll");
   await expect.poll(() => tape.evaluate((node) => node.scrollWidth === node.clientWidth)).toBe(true);
+  // El mapa carga aparte y recoloca la página; un cursor puesto antes pierde el tooltip.
+  await expect(page.getByRole("heading", { name: "Match map" })).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
   const arrival = moments(page).getByRole("button", { name: /^09:35 · You · Observed arrival/ });
   await arrival.hover();
   await expect(page.getByRole("tooltip")).toContainText(/You.*Observed arrival.*Feudal Age.*Observed/i);
@@ -97,6 +100,29 @@ test("timeline layers, Coach selection, and map time work in both directions", a
   await page.getByRole("button", { name: "Play", exact: true }).click();
   await expect.poll(async () => Number(await cursor.getAttribute("data-time"))).toBeGreaterThan(576);
 });
+
+for (const width of [1280, 1920]) {
+  test(`dense orders keep unit identity and never overlap at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.request.put("http://localhost:8100/__test/icons?enabled=1", { headers: { Origin: "http://localhost:3000" } });
+    await page.goto(`/matches/${denseId}`);
+    const plots = moments(page).locator(':is([data-layer="military"], [data-layer="technologies"]) .review-track-plot');
+    const marks = plots.locator(".review-mark");
+    await expect(marks.first().locator("img")).toBeVisible();
+    const overlaps = await plots.evaluateAll((rows) => rows.flatMap((row) => {
+      const boxes = [...row.querySelectorAll(".review-mark")].map((node) => node.getBoundingClientRect())
+        .sort((a, b) => a.left - b.left);
+      return boxes.slice(1).filter((box, index) => box.left < boxes[index].right - .5);
+    }).length);
+    expect(overlaps).toBe(0);
+    expect(await marks.evaluateAll((nodes) => nodes.filter((node) => !node.querySelector("img")).length)).toBe(0);
+    await expect(plots.locator('.review-mark[data-kind="group"]').first()).toContainText(/×\d+/);
+    expect(await plots.locator(".review-order-tick").count()).toBeGreaterThan(await marks.count());
+    const tape = moments(page).locator(".review-timeline-scroll");
+    expect(await tape.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0);
+    await page.request.put("http://localhost:8100/__test/icons?enabled=0", { headers: { Origin: "http://localhost:3000" } });
+  });
+}
 
 test("Execution keeps its route and Compact survives reload without hiding timeline rows", async ({ page }) => {
   await page.goto(path);

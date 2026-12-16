@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { createPortal } from "react-dom";
 import type { components } from "../../lib/api-types";
 import { en, eventNameMessage, evidenceMessage, formatTime, highlightedReviewWindow } from "../../lib/messages/en";
-import { ageRoman, groupTimelineEvents, timelineRows, timelineTicks, timeScale,
+import { ageRoman, chipNames, chipWidth, groupTimelineEvents, summarizeOrders, timelineRows, timelineTicks, timeScale,
   type ReviewWindow, type TrackEvent, type TrackPlayer, type TrackRow } from "../../lib/review-timeline";
 import { LocalIcon } from "../local-icon";
 import { EvidenceTag, PlayerKey } from "./index";
@@ -24,6 +24,19 @@ const describe = (event: TrackEvent, player: string) => [
   event.quantity ? `Quantity ${event.quantity}` : event.kind === "unit" ? "Quantity unavailable" : null,
   evidenceMessage(event.evidence), event.detail,
 ].filter(Boolean).join(" · ");
+
+// Margen entre el instante de la primera orden y el borde izquierdo de su ficha (igual que en el CSS).
+const chipAnchor = 11;
+const describeGroup = (events: TrackEvent[], player: string, row: string) => {
+  const tech = events[0].kind === "tech";
+  const items = summarizeOrders(events).map((item) => {
+    const name = eventNameMessage(item.name);
+    return tech ? name : `${name} ×${item.quantity ?? "?"} ordered`;
+  });
+  return [`${player} · ${events.length} orders`, events[0].kind === "unit" || tech ? items.join(", ") : row,
+    `${formatTime(events[0].seconds)}–${formatTime(events.at(-1)!.seconds)}`,
+    evidenceMessage(events[0].kind === "unit" ? "reconstructed" : events[0].evidence)].join(" · ");
+};
 
 type Group = { player: TrackPlayer; events: TrackEvent[] };
 type Tooltip = { text: string; x: number; y: number };
@@ -167,7 +180,12 @@ export function ReviewTimeline({ match, players, duration, windows, selection, s
     };
     return <div className="review-track" key={player.id} data-player={player.name} style={{ "--track-player": player.color } as CSSProperties}>
       {!mirror && <div className="review-track-heading"><PlayerKey player={player} showCiv /></div>}
-      {(mirror ? [...visible].reverse() : visible).map((row) => <div className="review-track-row" data-layer={row.layer} key={row.name}>
+      {(mirror ? [...visible].reverse() : visible).map((row) => {
+        const chips = row.layer !== "ages";
+        const groups = chips
+          ? groupTimelineEvents(row.events, scale.position, (events) => chipWidth(events) + 2, width + chipAnchor)
+          : groupTimelineEvents(row.events, scale.position);
+        return <div className="review-track-row" data-layer={row.layer} key={row.name}>
         <div className="review-track-label">
           {row.totals?.length === 1 && <LocalIcon category="units" name={row.totals[0].unit} size={18}
             fallback={<span className="track-initials">{initials(row.name)}</span>} />}
@@ -182,14 +200,15 @@ export function ReviewTimeline({ match, players, duration, windows, selection, s
             data-age={ageNumber(arrival.name)} key={`${arrival.name}-${arrival.seconds}`}
             style={{ left: scale.position(arrival.seconds), right: arrivals[index + 1]
               ? width - scale.position(arrivals[index + 1].seconds) : 0 }} />)}
-          {groupTimelineEvents(row.events, scale.position).map(({ x, events }) => {
+          {chips && row.events.map((event, index) => <i aria-hidden="true" className="review-order-tick"
+            key={index} style={{ left: scale.position(event.seconds) }} />)}
+          {groups.map(({ x, events }) => {
             const first = events[0];
             const multiple = events.length > 1;
-            const message = multiple
-              ? `${player.name} · ${events.length} events · ${row.name} · ${formatTime(first.seconds)}–${formatTime(events.at(-1)!.seconds)}`
+            const message = multiple ? describeGroup(events, player.name, row.name)
               : [describe(first, player.name), lead(first)].filter(Boolean).join(" · ");
             return <button key={`${first.seconds}-${first.kind}-${first.name}`} type="button"
-              className="review-mark" data-kind={multiple ? "group" : first.kind}
+              className="review-mark" data-kind={multiple ? "group" : first.kind} data-chip={chips || undefined}
               data-military={events.some((event) => event.military) || undefined}
               data-edge={first.kind === "arrival" && !multiple && width - x < (lead(first) ? 190 : 80) ? "end" : undefined}
               style={{ left: x }}
@@ -205,11 +224,13 @@ export function ReviewTimeline({ match, players, duration, windows, selection, s
                   setGroup({ player, events });
                 } else { setGroup(null); activate(first); }
               }}>
-              {multiple ? events.length : <><Mark event={first} />{lead(first) && <span className="review-lead">{lead(first)}</span>}</>}
+              {chips ? <Chip events={events} /> : multiple ? events.length
+                : <><Mark event={first} />{lead(first) && <span className="review-lead">{lead(first)}</span>}</>}
             </button>;
           })}
         </div>
-      </div>)}
+      </div>;
+      })}
       {mirror && <div className="review-track-heading"><PlayerKey player={player} showCiv /></div>}
     </div>;
   };
@@ -266,7 +287,7 @@ export function ReviewTimeline({ match, players, duration, windows, selection, s
         </div>
       </div>
     </div>
-    <p className="caption review-track-key">◇ Advance order · ◆ Observed arrival · ■ Military research · × Order quantity · ● Grouped orders · │ Map time</p>
+    <p className="caption review-track-key">◇ Advance order · ◆ Observed arrival · ×n Units ordered, not produced (cancellations are not subtracted) · Small marks: each order · Stacked chip: several orders, select to list them · Double border: military research · │ Map time</p>
     <p className="caption">Age bands begin at observed arrivals. An advance order alone leaves the age band unchanged.</p>
     {!hidden.includes("military") && tracks.some(({ rows }) => rows.some((row) => row.totals)) &&
       <p className="caption review-totals">Unit row totals <EvidenceTag evidence="reconstructed" /></p>}
@@ -281,7 +302,7 @@ export function ReviewTimeline({ match, players, duration, windows, selection, s
       </details>;
     })}
     {group && <div className="review-group" ref={groupList} tabIndex={-1} role="group" aria-label="Grouped events">
-      <div className="review-tools"><strong>{group.player.name} · {group.events.length} events</strong>
+      <div className="review-tools"><strong>{group.player.name} · {group.events.length} orders</strong>
         <button type="button" className="button" onClick={() => {
           setGroup(null);
           groupTrigger.current?.focus({ preventScroll: true });
@@ -298,9 +319,20 @@ export function ReviewTimeline({ match, players, duration, windows, selection, s
 
 function Mark({ event }: { event: TrackEvent }) {
   if (event.kind === "click") return <>◇</>;
-  if (event.kind === "arrival") return <>◆ <LocalIcon category="techs" name={event.name} size={16}
+  return <>◆ <LocalIcon category="techs" name={event.name} size={16}
     fallback={<span className="review-age-roman">{ageNumber(event.name)}</span>} /> <time>{formatTime(event.seconds)}</time></>;
-  if (event.kind === "tech") return <LocalIcon category="techs" name={event.name} size={18}
-    fallback={<span className="track-initials">{initials(event.name)}</span>} />;
-  return <>{event.quantity ? `×${event.quantity}` : "○"}</>;
+}
+
+function Chip({ events }: { events: TrackEvent[] }) {
+  const tech = events[0].kind === "tech";
+  const items = summarizeOrders(events);
+  const shown = items.slice(0, chipNames(events[0].kind));
+  return <>
+    {shown.map((item) => <span className="review-chip" key={item.name}>
+      <LocalIcon category={tech ? "techs" : "units"} name={item.name} size={18}
+        fallback={<span className="track-initials">{initials(item.name)}</span>} />
+      {!tech && <span>×{item.quantity ?? "?"}</span>}
+    </span>)}
+    {items.length > shown.length && <span>+{items.length - shown.length}</span>}
+  </>;
 }

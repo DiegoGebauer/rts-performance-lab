@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { groupTimelineEvents, orderLabel, timelineRows, timelineTicks, timeScale } from "./review-timeline.ts";
+import { chipWidth, groupTimelineEvents, orderLabel, summarizeOrders, timelineRows, timelineTicks, timeScale } from "./review-timeline.ts";
 
 test("time scale uses pixels, pads edges and clamps the domain", () => {
   const scale = timeScale(120, 400);
@@ -65,4 +65,24 @@ test("six military tracks retain every unit when the least ordered types share o
   assert.equal(rows.length, 6);
   assert.equal(rows.at(-1)?.name, "Other units");
   assert.deepEqual(rows.at(-1)?.events.map(({ name }) => name), ["Unit 3", "Unit 2", "Unit 1"]);
+});
+
+const order = (name: string, quantity: string | undefined, seconds = 0) =>
+  ({ name, quantity, seconds, kind: "unit" as const, evidence: "observed" as const });
+
+test("a group adds ordered quantities per unit and keeps both readings", () => {
+  assert.deepEqual(summarizeOrders([order("Knight", "2"), order("Archer", "1"), order("Knight", "2 or 4")]), [
+    { name: "Knight", orders: 2, quantity: "4 or 6" }, { name: "Archer", orders: 1, quantity: "1" },
+  ]);
+  assert.deepEqual(summarizeOrders([order("Knight", "2"), order("Knight", undefined)]),
+    [{ name: "Knight", orders: 2, quantity: undefined }]);
+});
+
+test("chips grow with their label and the last one stays inside the tape", () => {
+  assert.ok(chipWidth([order("Knight", "14 or 22")]) > chipWidth([order("Knight", "1")]));
+  const events = [{ seconds: 0 }, { seconds: 100 }, { seconds: 190 }];
+  const groups = groupTimelineEvents(events, (x) => x, () => 50, 200);
+  assert.deepEqual(groups.map((group) => [group.x, group.events.length]), [[0, 1], [100, 1], [150, 1]]);
+  const merged = groupTimelineEvents([{ seconds: 120 }, { seconds: 185 }], (x) => x, () => 50, 200);
+  assert.deepEqual(merged.map((group) => [group.x, group.events.length]), [[120, 2]]);
 });

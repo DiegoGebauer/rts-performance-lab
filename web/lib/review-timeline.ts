@@ -40,16 +40,59 @@ export function timelineTicks(duration: number, width: number) {
 }
 
 export function groupTimelineEvents<T extends { seconds: number }>(
-  events: readonly T[], position: (seconds: number) => number, threshold = 24,
+  events: readonly T[], position: (seconds: number) => number,
+  size: (group: readonly T[]) => number = () => 24, limit = Infinity,
 ) {
   const groups: { x: number; events: T[] }[] = [];
   for (const event of [...events].sort((a, b) => a.seconds - b.seconds)) {
     const last = groups.at(-1);
     const x = position(event.seconds);
-    if (last && x - last.x < threshold) last.events.push(event);
+    if (last && x - last.x < size(last.events)) last.events.push(event);
     else groups.push({ x, events: [event] });
   }
+  // La última ficha no puede salirse de la cinta: se desplaza y, si pisaría a la anterior, se une a ella.
+  while (groups.length) {
+    const last = groups.at(-1)!;
+    const edge = limit - size(last.events);
+    if (last.x <= edge) break;
+    const previous = groups.at(-2);
+    if (!previous || edge - previous.x >= size(previous.events)) {
+      last.x = edge;
+      break;
+    }
+    previous.events.push(...last.events);
+    groups.pop();
+  }
   return groups;
+}
+
+// Cantidades ordenadas por nombre, con las dos lecturas de `amount`. Si falta alguna no se da total.
+export function summarizeOrders(events: readonly Pick<TrackEvent, "name" | "quantity">[]) {
+  const names = new Map<string, { orders: number; low: number; high: number; unknown: boolean }>();
+  for (const event of events) {
+    const item = names.get(event.name) ?? { orders: 0, low: 0, high: 0, unknown: false };
+    const values = event.quantity?.split(" or ").map(Number);
+    item.orders++;
+    if (values) {
+      item.low += values[0];
+      item.high += values.at(-1)!;
+    } else item.unknown = true;
+    names.set(event.name, item);
+  }
+  return [...names].map(([name, { orders, low, high, unknown }]) => ({
+    name, orders, quantity: unknown ? undefined : low === high ? `${low}` : `${low} or ${high}`,
+  }));
+}
+
+export const chipNames = (kind: TrackEvent["kind"]) => kind === "tech" ? 3 : 2;
+
+// Ancho estimado en px de una ficha (icono y cantidad), para agrupar sin que dos se pisen.
+export function chipWidth(events: readonly Pick<TrackEvent, "name" | "quantity" | "kind" | "military">[]) {
+  const items = summarizeOrders(events);
+  const shown = items.slice(0, chipNames(events[0].kind));
+  const texts = shown.map((item) => events[0].kind === "tech" ? 0 : 2 + 7 * `×${item.quantity ?? "?"}`.length);
+  return 8 + texts.reduce((total, text) => total + 18 + text, 0) + 4 * (shown.length - 1)
+    + (items.length > shown.length ? 22 : 0) + (events.some((event) => event.military) ? 4 : 0);
 }
 
 export function orderLabel(what: string | null) {

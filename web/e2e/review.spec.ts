@@ -69,7 +69,7 @@ test("Match Review fits a 390px viewport without horizontal scrolling", async ({
 
 const views = [
   ["", ".review-rail, .review-main"],
-  ["/economy", ".review-layout > .review-secondary"],
+  ["/economy", ".economy-page > :is(:nth-child(1), :nth-child(3))"],
   ["/military", ".military-page > :is(:nth-child(1), :nth-child(2))"],
   ["/strategy", ".review-strategy-columns > section"],
   ["/data", ".review-layout > .review-secondary"],
