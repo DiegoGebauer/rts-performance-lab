@@ -1,6 +1,6 @@
-# Coach 6 y Civilization Intelligence (CI-0, CI-1a)
+# Coach y Civilization Intelligence (CI-0, CI-1a)
 
-`review(facts, *, thresholds=None)` proyecta un informe determinista de solo lectura. Coach 6 devuelve `review_algorithm_version=6` y `review_rules_version=6`. La API adapta el análisis guardado y calcula el informe al leer con el catálogo de la build. El contrato HTTP es 7 y los análisis guardados conservan su formato 3 y su firma.
+`review(facts, *, thresholds=None)` proyecta un informe determinista de solo lectura. Coach 8 devuelve `review_algorithm_version=8` y `review_rules_version=8`. La API adapta el análisis guardado y calcula el informe al leer con el catálogo de la build. El contrato HTTP es 8 y los análisis guardados conservan su formato 3 y su firma.
 
 ## Entradas y evidencia
 
@@ -26,8 +26,10 @@ Cada hallazgo lleva un `id`, `type`, `evidence`, `sources`, `section`, `players`
 | `finding.age_click_gap` | difference · métricas, S1 · timing | Con aperturas comparables y al menos 30 s de diferencia, cuenta aldeanos pedidos estrictamente antes de cada clic. Fortaleza si el usuario clicó antes con al menos tantos aldeanos. Mejora si clicó después con igual o menor cantidad. Los demás casos son contexto. Los tiempos y cantidades siguen el orden de `players`. Imperial queda como hecho de detalle. |
 | `finding.line_upgrade_not_ordered` | fact · métricas, catálogo · upgrades | Mejora para la línea dominante del usuario con al menos seis unidades pedidas y 180 s de tramo. Busca tecnologías disponibles, con edad alcanzada y requisito conocido, ausentes del historial completo. Examina primero el siguiente paso de la línea y después las mejoras clave. Emite una vez por línea y devuelve hasta tres entradas con `tech_id`, `tech_name` y `unlock_age`. |
 | `finding.line_upgrade_on_time` | fact · métricas, catálogo · upgrades | Fortaleza si una mejora de la línea dominante se pidió dentro de los 90 s desde la llegada a su edad de desbloqueo y se pidieron al menos seis unidades de la línea. Una por línea. Incluye edad, tecnología, hora de la orden y diferencia respecto de la llegada. |
-| `finding.counter_check` | hypothesis · métricas, catálogo · matchup | Primera orden de una línea de respuesta compatible dentro del tramo dominante del rival en un duelo. El árbol sitúa el desbloqueo de la opción y su mejora en ese momento. Fortaleza para el usuario que ordenó la respuesta y contexto para el rival. Coincidencias de los mismos participantes, líneas, raíz y contra se agrupan, con sus edades y opciones. |
-| `finding.counter_option` | hypothesis · métricas, catálogo · matchup | Mejora en un duelo si el rival pidió al menos seis unidades de su línea dominante y desde el inicio de ese tramo no aparecen órdenes del usuario de unidades en la tabla de opciones. Requiere una opción accesible por árbol, requisitos y edad antes del fin del tramo. Una por línea rival. No se emite si el usuario hizo esa misma línea (espejo) o una que ya la responde (`ALREADY_ANSWERS`). Detalla la cantidad pedida, las alternativas, su edad, su investigación requerida y los efectos CI-0 de combate aplicables a la edad alcanzada al evaluar la ventana. |
+| `finding.line_upgrade_late` | fact · métricas, catálogo · upgrades | Mejora si la primera orden de una tecnología de la línea llegó más de 300 s después de que la línea acumulara el mínimo y el árbol permitiera pedirla. Exige al menos otras seis unidades de esa línea en el intervalo. Una por línea, la de mayor cantidad adicional. |
+| `finding.counter_check` | hypothesis · métricas, catálogo · matchup | Fortaleza del usuario para una línea rival evaluada con estado `answered`. Las coincidencias restantes quedan en contexto. La comprobación del rival conserva su lectura por edad y la agrupación por líneas, raíz y opción. |
+| `finding.counter_option` | hypothesis · métricas, catálogo · matchup | Mejora para `not_ordered`. También da contexto para `already_ordered`, con los recuentos y tiempos de las órdenes previas. |
+| `finding.counter_late` | hypothesis · métricas, catálogo · matchup | Mejora si la primera orden de respuesta llegó más de 180 s después de `ready_s`. Incluye el desfase y las órdenes registradas en la ventana. |
 | `finding.early_military_gap` | difference · métricas · military | Dos llegadas a Feudal y dos primeras órdenes de unidades militares separadas por al menos 90 s en un duelo. Mejora solo si el usuario ordenó después, no pasó de Feudal y su lectura de apertura no es de la familia Fast Castle: en partidas largas suele ser otra apertura. Los demás casos son contexto. Incluye tiempos y nombres en el orden de `players`. |
 | `finding.villager_production_gap` | estimate · métricas · economy | Mejora si el Idle TC comparable del usuario supera 90 s o supera al rival por al menos 45 s. Incluye la edad y, cuando sustenta la regla, la estimación del rival. |
 | `finding.villager_production_steady` | estimate · métricas · economy | Fortaleza con Feudal alcanzada e Idle TC comparable de Dark y Feudal de hasta 30 s en cada edad. Conserva ambas estimaciones por edad y las del rival cuando las dos están disponibles. |
@@ -55,6 +57,8 @@ Todos los valores son hipótesis sin validación competitiva, expresados en segu
 | `line_upgrade_age_min_s` | 180 |
 | `upgrade_on_time_s` | 90 |
 | `counter_threat_units_min` | 6 unidades pedidas |
+| `counter_response_late_s` | 180 |
+| `upgrade_late_s` | 300 |
 | `early_military_gap_s` | 90 |
 | `idle_tc_high_s` | 90 |
 | `idle_tc_gap_min_s` | 45 |
@@ -63,6 +67,18 @@ Todos los valores son hipótesis sin validación competitiva, expresados en segu
 | `feudal_military_share_gap_min` | 0,20 |
 | `investment_gap_min` | 200 recursos nominales |
 | `review_window_max_s` | 600 |
+
+## Ventanas de órdenes y cobertura por regla
+
+En un duelo con historial completo, árbol y civilización conocidos, `matchups` usa la primera ventana rival de cada línea dominante que alcanza seis unidades y tiene opciones curadas. Para el rival, una llegada de CAL-1 aporta su cota inferior al corte de ventana. `threat_s` es la hora de la orden que alcanza el mínimo. `ready_s` es el mayor entre ese tiempo y el primer acceso según el árbol y la edad. La investigación que requiera la opción no retrasa `ready_s`: ordenarla es parte de la respuesta. `threat_units` es el recuento en `threat_s`; `opposing_units`, el de toda la ventana. El replay da tiempos de órdenes y se desconoce cuándo el jugador obtuvo información sobre el ejército rival.
+
+Para el jugador, el acceso usa la llegada observada o la cota superior de CAL-1. Una cota que interviene en la lectura activa `age_basis=estimated`. Cuenta como respuesta una unidad de las opciones o de su raíz. La fortaleza exige además que la opción ya fuera accesible al pedirla. Si ya se había ordenado antes de `threat_s`, el estado es `already_ordered`. Una línea propia dominante que ya cubre la rival queda en `composition`, también si después hubo una orden de counter fuera de plazo. La primera orden desde el umbral se clasifica como `answered` hasta 180 s desde `ready_s` y `late` por encima. Sin respuesta, 180 s bastan para `not_ordered` y un margen menor da `too_short`. Las lagunas de historial, edad, acceso o cantidades necesarias dan `unknown`.
+
+Para una mejora de línea ordenada, `relevant_s` toma el máximo entre la orden que alcanza el mínimo acumulado de la línea, la llegada a su edad de desbloqueo y las órdenes de las tecnologías requeridas. Si falta una señal necesaria, la regla se abstiene. El recuento de uso adicional excluye las órdenes en los extremos del intervalo. Una llegada estimada da evidencia estimada al hallazgo.
+
+`instead` resume hasta cuatro nombres de unidad por cantidad, hasta cuatro nombres de tecnologías y el número de órdenes de Town Center. Para counters empieza en `ready_s` y termina en la respuesta o a los 600 s, limitado por la duración de la partida. En `age_window` resume su propia ventana. Match Review permite enfocar el intervalo de un hallazgo o hábito en Key moments. Con el mapa visible, el control de tiempo salta al inicio.
+
+`checks` registra los pares de regla y veredicto personales. Una regla aparece como `flagged` si existe el hallazgo correspondiente, `clear` si se pudo comprobar y no salió, `insufficient` si faltan datos para juzgar, y `no_opportunity` si no se dio la situación. Con varias observaciones se conserva el estado de mayor prioridad en ese orden. Las tres reglas de respuesta comparten denominador (`answered`, `late` y `not_ordered`); no haber ordenado una mejora de línea cuenta como comprobado en «a tiempo». Player Performance 2 calcula la frecuencia de cada hábito sobre `flagged + clear`. Exige cinco partidas evaluables, tres hallazgos y una frecuencia de al menos 15 %. Las tendencias también usan las partidas evaluables de cada regla.
 
 ## Selección y práctica
 
@@ -101,7 +117,7 @@ Coach 6 conserva los ids y el significado de las reglas de Coach 5 y añade par�
 
 ## CAL-1: llegadas estimadas y evaluación reproducible (2026-12-16)
 
-Versiones: Review 7 y reglas 7, Strategy algoritmo 5, Idle TC 3. Los contratos HTTP no cambian. Las partidas guardadas quedan desactualizadas (la firma incluye Idle TC): hay que volver a subir la grabación.
+CAL-1 introdujo Review 7, Strategy 5 e Idle TC 3. La firma cambió entonces por Idle TC. En Coach 8 cambia el contrato HTTP. La composición sigue leyendo los análisis guardados con la firma vigente.
 
 **Llegadas estimadas** (`analysis/age_estimate.py`). Sin mensaje de llegada, el clic de avance da un intervalo: cota inferior `primer clic + nominal / (bonificación × 1,02)` y superior `último clic + nominal + 90 s`. Estados `bounded`, `possibly_not_reached` y `not_reached`; solo `bounded` se usa. Una civilización desconocida aplica la bonificación mayor. Las bonificaciones de Malay y Persians salen del catálogo y no están verificadas en el juego. Las cancelaciones no son entrada.
 
@@ -109,16 +125,17 @@ Versiones: Review 7 y reglas 7, Strategy algoritmo 5, Idle TC 3. Los contratos H
 - Idle TC: la cota inferior separa las edades y la investigación vacía la cola modelada desde el último clic. Las filas llevan `issues`, no son comparables con el rival y solo evalúan el umbral absoluto (`age_boundary="estimated"`). Una fila por encima de la cota física (con la investigación de la edad siguiente, si se alcanzó) queda sin valor.
 - Strategy: evidencia `reconstructed`, límite `age_arrivals_estimated`, señales de tiempo sin valor; una cuota militar desconocida no basta para `plan.early_aggression`.
 - `finding.age_timing`: `arrival_est_s` y `arrival_basis="estimated"`, con evidencia `estimated`. `arrival_s` sigue siendo solo observado.
-- Las reglas que dependen de una llegada observada (`age_followthrough`, `age_window`, mejoras de línea, counters, primera unidad militar) no se alimentan de estimaciones: en una partida sin mensajes siguen calladas.
+- Las reglas de seguimiento de edad, ventana de edad, mejora ausente o a tiempo y primera orden militar siguen requiriendo las llegadas observadas que correspondan. Coach 8 usa CAL-1 en las comprobaciones nuevas de respuesta y de mejora tardía.
 
-**`counter_option`.** Cada opción declara `available_from_s`; se abstiene (`counter_option_no_option_at_threat`) si ninguna existía cuando la línea rival alcanzó el umbral (`threat_s`); si la respuesta ya se había ordenado antes del tramo (`prior_orders`), pasa de mejora a contexto.
-
-**Procedimiento de evaluación** (`scripts/coach_eval.py`, solo lectura sobre un almacén temporal; imprime agregados; las ejecuciones se guardan fuera del repositorio):
+**Procedimiento de evaluación 3** (`scripts/coach_eval.py`, solo lectura sobre un almacén temporal):
 1. Ingerir las grabaciones autorizadas en un almacén temporal nuevo y fijar la identidad.
 2. `run --store … --catalog-dir … --label … --out …` (con `--exclude-file` para las partidas reservadas).
 3. `compare --a baseline --b candidata`: cobertura, hallazgos que aparecen o desaparecen y cambios en partidas con todas las llegadas (regresión).
 4. `age-estimates`: error e intervalo del estimador sobre llegadas conocidas, con partición temporal y clics huérfanos.
 5. `run --hide-arrivals` y `compare --agreement` (solo en partidas con llegadas). **No recalcula el Idle TC**, que se calcula al ingerir: para validarlo hay que reanalizar las grabaciones sin los mensajes en otro almacén temporal.
-La frecuencia de un hallazgo no mide precisión ni utilidad, y el acuerdo con la versión observada no es exactitud. El baseline se conserva junto a las ejecuciones locales.
+
+`run` conserva `checks`, `matchups` y los tiempos y parámetros de fortalezas y mejoras. `report` imprime los agregados de comprobaciones por regla y los matchups por estado. Los invariantes comprueban la correspondencia de `flagged` con los hallazgos y los umbrales de tiempo y cantidad. `compare` admite ejecuciones del procedimiento 2 y avisa de la diferencia de versión. Las ejecuciones se guardan fuera del repositorio junto con el baseline.
+
+La frecuencia de un hallazgo no mide precisión ni utilidad, y el acuerdo con la versión observada no es exactitud.
 
 **Límites.** Evaluado en local con partidas de un solo jugador, ya expuestas al diseño: no es evaluación independiente y sus cifras no se publican. La estimación puede sobrestimar el Idle TC si hubo cola antes del avance. Un clic cancelado sin reintento puede darse por alcanzado. La cuota militar e Investment siguen sin usar estimaciones. Los scripts de validación con SAGE no contemplan una fila de Idle TC sin valor.

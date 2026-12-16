@@ -898,6 +898,17 @@
       },
       "Habit": {
         "properties": {
+          "earlier_evaluable": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Earlier Evaluable"
+          },
           "earlier_flagged": {
             "anyOf": [
               {
@@ -909,16 +920,9 @@
             ],
             "title": "Earlier Flagged"
           },
-          "earlier_reviewed": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Earlier Reviewed"
+          "evaluable": {
+            "title": "Evaluable",
+            "type": "integer"
           },
           "finding_id": {
             "title": "Finding Id",
@@ -927,6 +931,21 @@
           "flagged": {
             "title": "Flagged",
             "type": "integer"
+          },
+          "insufficient": {
+            "title": "Insufficient",
+            "type": "integer"
+          },
+          "recent_evaluable": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recent Evaluable"
           },
           "recent_flagged": {
             "anyOf": [
@@ -939,29 +958,14 @@
             ],
             "title": "Recent Flagged"
           },
-          "recent_reviewed": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Recent Reviewed"
-          },
-          "reviewed": {
-            "title": "Reviewed",
-            "type": "integer"
-          },
           "share": {
             "title": "Share",
             "type": "number"
           },
           "verdict": {
             "enum": [
-              "improvement",
-              "strength"
+              "strength",
+              "improvement"
             ],
             "title": "Verdict",
             "type": "string"
@@ -971,12 +975,13 @@
           "finding_id",
           "verdict",
           "flagged",
-          "reviewed",
+          "evaluable",
+          "insufficient",
           "share",
           "recent_flagged",
-          "recent_reviewed",
+          "recent_evaluable",
           "earlier_flagged",
-          "earlier_reviewed"
+          "earlier_evaluable"
         ],
         "title": "Habit",
         "type": "object"
@@ -2878,7 +2883,7 @@
             "$ref": "#/components/schemas/Completeness"
           },
           "contract_version": {
-            "const": "7",
+            "const": "8",
             "title": "Contract Version",
             "type": "string"
           },
@@ -3595,6 +3600,13 @@
             "title": "Ratings",
             "type": "array"
           },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/RuleCoverage"
+            },
+            "title": "Rules",
+            "type": "array"
+          },
           "thresholds": {
             "$ref": "#/components/schemas/Thresholds"
           },
@@ -3635,6 +3647,7 @@
           "observations",
           "groups_examined",
           "habits",
+          "rules",
           "coverage",
           "warnings",
           "thresholds",
@@ -4766,6 +4779,13 @@
       "Review": {
         "additionalProperties": false,
         "properties": {
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewCheck"
+            },
+            "title": "Checks",
+            "type": "array"
+          },
           "findings": {
             "items": {
               "$ref": "#/components/schemas/ReviewFinding"
@@ -4785,6 +4805,13 @@
               "type": "string"
             },
             "title": "Limits",
+            "type": "array"
+          },
+          "matchups": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewMatchup"
+            },
+            "title": "Matchups",
             "type": "array"
           },
           "practice": {
@@ -4854,6 +4881,8 @@
           "state",
           "strategy",
           "findings",
+          "checks",
+          "matchups",
           "strengths",
           "improvements",
           "strategic",
@@ -4861,6 +4890,40 @@
           "limits"
         ],
         "title": "Review",
+        "type": "object"
+      },
+      "ReviewCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "flagged",
+              "clear",
+              "no_opportunity",
+              "insufficient"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "verdict": {
+            "enum": [
+              "strength",
+              "improvement"
+            ],
+            "title": "Verdict",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "verdict",
+          "status"
+        ],
+        "title": "ReviewCheck",
         "type": "object"
       },
       "ReviewFinding": {
@@ -4982,6 +5045,84 @@
         "title": "ReviewFinding",
         "type": "object"
       },
+      "ReviewMatchup": {
+        "additionalProperties": false,
+        "properties": {
+          "age_basis": {
+            "anyOf": [
+              {
+                "enum": [
+                  "observed",
+                  "estimated"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age Basis"
+          },
+          "opposing_line": {
+            "title": "Opposing Line",
+            "type": "string"
+          },
+          "prior_units": {
+            "title": "Prior Units",
+            "type": "integer"
+          },
+          "ready_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ready S"
+          },
+          "response_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Response S"
+          },
+          "status": {
+            "enum": [
+              "already_ordered",
+              "composition",
+              "answered",
+              "late",
+              "not_ordered",
+              "too_short",
+              "unknown"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "threat_s": {
+            "title": "Threat S",
+            "type": "number"
+          }
+        },
+        "required": [
+          "prior_units",
+          "opposing_line",
+          "status",
+          "threat_s",
+          "ready_s",
+          "response_s",
+          "age_basis"
+        ],
+        "title": "ReviewMatchup",
+        "type": "object"
+      },
       "ReviewStrategy": {
         "additionalProperties": false,
         "properties": {
@@ -5012,6 +5153,48 @@
           "plan"
         ],
         "title": "ReviewStrategy",
+        "type": "object"
+      },
+      "RuleCoverage": {
+        "properties": {
+          "evaluable": {
+            "title": "Evaluable",
+            "type": "integer"
+          },
+          "flagged": {
+            "title": "Flagged",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "insufficient": {
+            "title": "Insufficient",
+            "type": "integer"
+          },
+          "no_opportunity": {
+            "title": "No Opportunity",
+            "type": "integer"
+          },
+          "verdict": {
+            "enum": [
+              "strength",
+              "improvement"
+            ],
+            "title": "Verdict",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "verdict",
+          "evaluable",
+          "flagged",
+          "insufficient",
+          "no_opportunity"
+        ],
+        "title": "RuleCoverage",
         "type": "object"
       },
       "Stat": {

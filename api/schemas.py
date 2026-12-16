@@ -9,7 +9,7 @@ from .views import Age
 
 API_VERSION = "1"
 STORED_FORMAT_VERSION = "3"
-CONTRACT_VERSION = "7"
+CONTRACT_VERSION = "8"
 ID_PATTERN = r"^[0-9a-f]{32}$"
 PROFILE_PATTERN = r"^[0-9]{1,12}$"
 Evidence = Literal["observed", "reconstructed", "estimated", "unknown"]
@@ -541,6 +541,22 @@ class ReviewFinding(ContractModel):
     sources: list[Literal["i1", "s1", "metrics", "catalog"]]
 
 
+class ReviewCheck(ContractModel):
+    id: str
+    verdict: Literal["strength", "improvement"]
+    status: Literal["flagged", "clear", "no_opportunity", "insufficient"]
+
+
+class ReviewMatchup(ContractModel):
+    prior_units: int
+    opposing_line: str
+    status: Literal["already_ordered", "composition", "answered", "late", "not_ordered", "too_short", "unknown"]
+    threat_s: float
+    ready_s: float | None
+    response_s: float | None
+    age_basis: Literal["observed", "estimated"] | None
+
+
 class Review(ContractModel):
     review_algorithm_version: int
     review_rules_version: int
@@ -548,6 +564,8 @@ class Review(ContractModel):
     state: Literal["ready", "limited", "insufficient"]
     strategy: list[ReviewStrategy]
     findings: list[ReviewFinding]
+    checks: list[ReviewCheck]
+    matchups: list[ReviewMatchup]
     strengths: list[int]
     improvements: list[int]
     strategic: list[int]
@@ -601,7 +619,7 @@ class Progression(ContractModel):
 
 
 class MatchAnalysis(AnalysisFields):
-    contract_version: Literal["7"]
+    contract_version: Literal["8"]
     identity: Identity
     investment: Investment
     progression: Progression

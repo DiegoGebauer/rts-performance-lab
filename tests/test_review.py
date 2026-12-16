@@ -10,7 +10,7 @@ from unittest.mock import patch
 from rtslab.analysis.counters import COUNTERS, CounterOption, Matchup
 from rtslab.analysis.investment import summarize
 from rtslab.analysis.review import REVIEW_ALGORITHM_VERSION, review
-from rtslab.analysis.review_rules import DEFAULT_THRESHOLDS, REVIEW_RULES_VERSION, RULES
+from rtslab.analysis.review_rules import CHECK_VERDICTS, DEFAULT_THRESHOLDS, REVIEW_RULES_VERSION, RULES
 from rtslab.analysis.strategy import classify
 from rtslab.knowledge.catalog import Catalog
 from tests.test_investment import order, resources
@@ -275,7 +275,7 @@ class CoachFiveTests(unittest.TestCase):
         self.assertEqual(options[SKIRM], dict(unit_id=SKIRM, unit_name="Skirmisher", age=FEUDAL,
                                              required_tech_name=None, civ_effects=[
                                                  dict(kind="hp", damage=None, value=17, target_text="Skirmishers")],
-                                             available_from_s=700))
+                                             available_from_s=600))
         self.assertNotIn(KNIGHT, options)
         report = review(self.facts)
         self.assertNotIn("civ_effects_partial", report["limits"])
@@ -286,6 +286,8 @@ class CoachFiveTests(unittest.TestCase):
         self.assertEqual(self.findings(check, orders=[*self.facts["orders"], unit(ARCHER, 770, 4)]), [])
         self.assertEqual(self.findings(check, me=None), [])
         self.assertEqual(self.findings(check, orders=[*self.facts["orders"], unit(SKIRM, 950)]), [])
+        late, = self.findings("counter_late", orders=[*self.facts["orders"], unit(SKIRM, 950)])
+        self.assertEqual(late["params"]["delay_s"], 200)
         self.facts["ages"][2][CASTLE] = dict(arrival_s=800)
         self.facts["orders"].append(unit(ARCHER, 850, 6, player=2))
         self.assertEqual(len(self.findings(check)), 1)
@@ -296,6 +298,8 @@ class CoachFiveTests(unittest.TestCase):
         self.facts["orders"].append(unit(KNIGHT, 850, 6, player=2))
         self.assertEqual([item["params"]["opposing_line"] for item in self.findings(check)], ["archer"])
         self.facts["ages"][1][CASTLE] = dict(arrival_s=800)
+        self.facts["duration_s"] = 1100
+        self.facts["orders"].append(order("tech", PIKEMAN, 880000))
         options = [item["params"]["options"] for item in self.findings(check)
                    if item["params"]["opposing_line"] == "knight"]
         self.assertEqual(options, [[dict(unit_id=PIKE, unit_name="Pikeman", age=CASTLE,
@@ -399,6 +403,7 @@ class CoachFiveTests(unittest.TestCase):
             dict(tech_id=PIKEMAN, tech_name="Pikeman", unlock_age=CASTLE),
         ])
         self.facts["orders"] = [unit(KNIGHT, 910, 8, player=2)]
+        # La opción existe por árbol y edad aunque su mejora no se haya ordenado.
         counter, = self.findings("counter_option")
         self.assertEqual(counter["params"]["options"][0]["required_tech_name"], "Pikeman")
         add_catalog_row(catalog, "unit", 5901, "Copper Guard", CASTLE, status="requires_research",
@@ -424,11 +429,13 @@ class CoachFiveTests(unittest.TestCase):
         for player in (1, 2):
             self.facts["ages"][player][CASTLE] = dict(arrival_s=800)
         knight = unit(KNIGHT, 850, 8, player=2)
-        option, = self.findings("counter_option", orders=[knight])
+        pikeman = order("tech", PIKEMAN, 880000)
+        self.facts["duration_s"] = 1060
+        option, = self.findings("counter_option", orders=[knight, pikeman])
         self.assertEqual(option["params"]["options"][0]["unit_id"], PIKE)
-        check, = self.findings("counter_check", orders=[knight, unit(5908, 925)])
+        check, = self.findings("counter_check", orders=[knight, pikeman, unit(5908, 925)])
         self.assertEqual(check["params"]["options"][0]["required_tech_id"], PIKEMAN)
-        self.assertEqual(self.findings("counter_option", orders=[knight, unit(5908, 925)]), [])
+        self.assertEqual(self.findings("counter_option", orders=[knight, pikeman, unit(5908, 925)]), [])
 
     def test_age_window_tree_options_prioritize_bonuses_and_skip_unknown_or_ordered_units(self):
         catalog = extended_catalog("• Siege Weapons attack +11/+19% faster in Castle/Imperial Age")
@@ -520,6 +527,184 @@ class CoachFiveTests(unittest.TestCase):
                 self.assertEqual("combat_advantage_not_quantified" in report["limits"], bool(expected))
                 for finding in report["findings"]:
                     check_params(finding["params"])
+
+
+class CoachTimingTests(unittest.TestCase):
+    def setUp(self):
+        self.facts = synthetic_facts()
+        self.facts["orders"] = [unit(ARCHER, 710, 2, player=2), unit(ARCHER, 750, 4, player=2)]
+        self.facts["ages"][2][CASTLE] = dict(click_s=960, arrival_s=1120)
+
+    def report(self, *own_orders, **changes):
+        return review(dict(self.facts, **(dict(orders=[*self.facts["orders"], *own_orders]) | changes)))
+
+    def counter(self, *own_orders, **changes):
+        report = self.report(*own_orders, **changes)
+        matchup, = report["matchups"]
+        return report, matchup
+
+    def test_matchup_states_and_exact_response_boundaries(self):
+        responses = (
+            (unit(SKIRM, 749), "already_ordered", "counter_option", "context"),
+            (unit(SKIRM, 750), "answered", "counter_check", "strength"),
+            (unit(SKIRM, 930), "answered", "counter_check", "strength"),
+            (unit(SKIRM, 930.001), "late", "counter_late", "improvement"),
+        )
+        for order_, state, rule, verdict in responses:
+            with self.subTest(state=state, time=order_["t_ms"]):
+                report, matchup = self.counter(order_)
+                self.assertEqual(matchup["status"], state)
+                self.assertEqual(matchup["threat_s"], 750)
+                self.assertEqual(matchup["ready_s"], 750)
+                finding, = entries(report, f"finding.{rule}")
+                self.assertEqual(finding["verdict"], verdict)
+                if state == "already_ordered":
+                    self.assertEqual(finding["params"]["prior_orders"][0]["last_t_s"], 749)
+        report, matchup = self.counter(unit(ARCHER, 800, 9))
+        self.assertEqual(matchup["status"], "composition")
+        self.assertEqual(entries(report, "finding.counter_option"), [])
+        for duration, state in ((929.999, "too_short"), (930, "not_ordered")):
+            report, matchup = self.counter(duration_s=duration)
+            self.assertEqual(matchup["status"], state)
+            self.assertEqual(bool(entries(report, "finding.counter_option")), state == "not_ordered")
+
+    def test_matchup_abstains_on_unknown_orders_history_age_or_tree(self):
+        absent_amount = unit(VILLAGER, 901)
+        del absent_amount["amount"]
+        for orders, changes in (
+            ([unit(99123, 870)], {}), ([absent_amount], {}), ([dict(unit(VILLAGER, 870), amount=None)], {}),
+            ([], {"complete": False}), ([], {"ages": {2: self.facts["ages"][2]}}),
+        ):
+            with self.subTest(orders=orders, changes=changes):
+                report, matchup = self.counter(*orders, **changes)
+                self.assertEqual(matchup["status"], "unknown")
+                self.assertFalse(entries(report, "finding.counter_option") or entries(report, "finding.counter_late"))
+        with patch.dict(COUNTERS, archer=Matchup((CounterOption("synthetic", (99123,)),))):
+            _, matchup = self.counter()
+            self.assertEqual(matchup["status"], "unknown")
+        report = self.report(orders=[unit(ARCHER, 750, 5, player=2), unit(SKIRM, 800)])
+        self.assertEqual(report["matchups"], [])
+        self.assertEqual(entries(report, "finding.counter_check")[0]["verdict"], "context")
+
+    def test_estimated_ages_use_two_bounds_and_first_rival_window(self):
+        def age(click, lo, hi):
+            return dict(click_s=click, arrival_s=None, arrival_est_s=dict(lo=lo, hi=hi))
+
+        self.facts["ages"] = {1: {FEUDAL: age(640, 770, 860)}, 2: {FEUDAL: age(560, 690, 780),
+                               CASTLE: dict(arrival_s=1150)}}
+        self.facts["orders"].append(unit(ARCHER, 1190, 10, player=2))
+        report, matchup = self.counter(unit(SKIRM, 1040))
+        self.assertEqual(matchup, dict(opposing_line="archer", status="answered", threat_s=750, ready_s=860,
+                                       response_s=1040, age_basis="estimated", prior_units=0))
+        report, matchup = self.counter(unit(SKIRM, 1041), unit(VILLAGER, 900, 4),
+                                       order("tech", FLETCHING, 980000), order("building", 109, 924000))
+        finding, = entries(report, "finding.counter_late")
+        self.assertEqual(finding["evidence"], "estimated")
+        self.assertEqual(finding["params"]["instead"], dict(units=[dict(name="Villager", amount=4)],
+                         techs=["Fletching"], town_centers=1))
+        self.assertEqual(finding["params"]["end_s"], 1041)
+        report, _ = self.counter()
+        self.assertEqual(entries(report, "finding.counter_option")[0]["params"]["end_s"], 1460)
+
+    def test_late_upgrade_needs_delay_and_continued_orders(self):
+        base = unit(ARCHER, 650, 8)
+        cases = ((950, 6, 850, False), (950.001, 6, 850, True), (1100, 5, 850, False),
+                 (1100, 8, 1100, False), (700, 8, 675, False))
+        for at, amount, meanwhile, late in cases:
+            with self.subTest(at=at, amount=amount, meanwhile=meanwhile):
+                report = self.report(base, unit(ARCHER, meanwhile, amount), order("tech", FLETCHING, round(at * 1000)))
+                self.assertEqual(bool(entries(report, "finding.line_upgrade_late")), late)
+
+    def test_late_upgrade_requirement_and_interval(self):
+        catalog = self.facts["catalog"]
+        catalog.data["rules"]["Aland"]["tech"][str(FLETCHING)]["requires"] = dict(kind="tech", id=BLOODLINES)
+        self.facts["ages"][1][FEUDAL] = dict(click_s=490, arrival_est_s=dict(lo=620, hi=710))
+        base = [unit(ARCHER, 650, 8), unit(ARCHER, 890, 9), order("tech", FLETCHING, 1155000),
+                order("tech", 213, 905000)]
+        report = self.report(*base)
+        self.assertEqual(entries(report, "finding.line_upgrade_late"), [])
+        report = self.report(*base, order("tech", BLOODLINES, 800000))
+        finding, = entries(report, "finding.line_upgrade_late")
+        self.assertEqual((finding["type"], finding["evidence"], finding["section"]), ("fact", "estimated", "military"))
+        self.assertEqual(finding["params"], dict(
+            line="archer", tech_id=FLETCHING, tech_name="Fletching", age=FEUDAL, relevant_s=800,
+            ordered_s=1155, delay_s=355, units_meanwhile=9, start_s=800, end_s=1155,
+            techs_meanwhile=["Wheelbarrow"], age_basis="estimated"))
+        actions = [item for item in report["findings"] if item["params"].get("finding_id") == finding["id"]]
+        self.assertEqual({item["id"] for item in actions}, {"recommendation.practice_habit", "recommendation.review_window"})
+        self.assertEqual(entries(self.report(*base, order("tech", BLOODLINES, 870000)), "finding.line_upgrade_late"), [])
+        self.assertEqual(entries(self.report(*base, order("tech", BLOODLINES, 800000), complete=False),
+                                 "finding.line_upgrade_late"), [])
+
+    def test_age_window_shows_alternative_orders(self):
+        report = self.report(unit(VILLAGER, 1370, 4), order("tech", BLOODLINES, 1390000),
+                             ages={1: {FEUDAL: dict(arrival_s=610), CASTLE: dict(arrival_s=1200)},
+                                   2: {FEUDAL: dict(arrival_s=630), CASTLE: dict(arrival_s=1420)}})
+        finding, = entries(report, "finding.age_window")
+        self.assertEqual(finding["verdict"], "improvement")
+        self.assertEqual(finding["params"]["instead"], dict(units=[dict(name="Villager", amount=4)],
+                         techs=["Bloodlines"], town_centers=0))
+
+    def test_unit_upgrade_ignores_other_units_that_share_the_line(self):
+        add_catalog_row(self.facts["catalog"], "unit", 5002, "Copper Crossbow", CASTLE, status="requires_research",
+                        requires=dict(kind="unit", id=ARCHER), upgrade_step=True)
+        add_catalog_row(self.facts["catalog"], "tech", 6001, "Copper Crossbow Drill", FEUDAL)
+        self.facts["catalog"].data["upgrade_techs"]["5002"] = {"id": 6001}
+        upgrade = order("tech", 6001, 1500000)
+        with patch.dict("rtslab.analysis.review.LINE_BY_NAME", {"Archer": "shared", "Skirmisher": "shared"}):
+            others = self.report(unit(ARCHER, 650, 2), unit(SKIRM, 660, 9), unit(SKIRM, 900, 9), upgrade)
+            self.assertEqual(entries(others, "finding.line_upgrade_late"), [])
+            own = self.report(unit(ARCHER, 650, 6), unit(ARCHER, 900, 7), upgrade)
+            finding, = entries(own, "finding.line_upgrade_late")
+            self.assertEqual(finding["params"]["units_meanwhile"], 7)
+
+    def test_only_upgrade_with_most_continued_orders_is_reported_for_a_line(self):
+        ballistics = 93
+        add_catalog_row(self.facts["catalog"], "tech", ballistics, "Ballistics", CASTLE)
+        report = self.report(
+            unit(ARCHER, 650, 6), unit(ARCHER, 850, 6), order("tech", FLETCHING, 1100000),
+            unit(ARCHER, 1330, 9), order("tech", ballistics, 1650000),
+        )
+        finding, = entries(report, "finding.line_upgrade_late")
+        self.assertEqual((finding["params"]["tech_name"], finding["params"]["units_meanwhile"]), ("Ballistics", 9))
+
+    def test_composition_that_already_answered_is_not_a_late_response(self):
+        report, matchup = self.counter(unit(ARCHER, 800, 9), unit(SKIRM, 1000))
+        self.assertEqual(matchup["status"], "composition")
+        self.assertEqual(entries(report, "finding.counter_late"), [])
+
+    def test_threat_count_is_the_count_at_that_time(self):
+        report = self.report(unit(ARCHER, 800, 5, player=2))
+        finding, = entries(report, "finding.counter_option")
+        self.assertEqual((finding["params"]["threat_units"], finding["params"]["opposing_units"]), (6, 11))
+
+    def test_missed_opportunities_stay_in_the_denominator(self):
+        def status(report, id_):
+            return next(row["status"] for row in report["checks"] if row["id"] == id_)
+
+        unanswered = self.report()
+        for rule in ("finding.counter_check", "finding.counter_late"):
+            self.assertEqual(status(unanswered, rule), "clear")
+        never_upgraded = self.report(unit(ARCHER, 650, 8))
+        self.assertEqual(status(never_upgraded, "finding.line_upgrade_on_time"), "clear")
+
+    def test_checks_follow_evaluation_and_match_findings(self):
+        keys = {(id_, verdict) for id_, verdicts in CHECK_VERDICTS.items() for verdict in verdicts}
+        for report in (self.report(unit(SKIRM, 930)), self.report(unit(SKIRM, 950)), self.report(),
+                       self.report(orders=None, complete=False), self.report(duel_confirmed=False),
+                       self.report(catalog=None, catalog_state="not_imported")):
+            checks = {(row["id"], row["verdict"]): row["status"] for row in report["checks"]}
+            self.assertEqual(set(checks), keys)
+            self.assertEqual(len(report["checks"]), len(keys))
+            self.assertEqual({key for key, status in checks.items() if status == "flagged"},
+                             {(row["id"], row["verdict"]) for row in report["findings"]
+                              if 1 in row["players"] and row["verdict"] in ("strength", "improvement")})
+        for report, state in ((self.report(unit(SKIRM, 900)), "clear"),
+                              (self.report(unit(99123, 900)), "insufficient"),
+                              (self.report(duration_s=850), "no_opportunity")):
+            self.assertEqual(next(row["status"] for row in report["checks"] if row["id"] == "finding.counter_late"), state)
+        self.assertEqual(self.report(me=None)["checks"], [])
+        self.assertEqual(self.report(me=None)["matchups"], [])
 
 
 class ReviewTests(unittest.TestCase):
@@ -712,7 +897,7 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(item["params"]["counter"], "skirmisher")
         self.assertEqual(item["params"]["ages"], [FEUDAL])
         self.assertEqual(item["params"]["rule_status"], "hypothesis")
-        self.assertEqual(item["verdict"], "strength")
+        self.assertEqual(item["verdict"], "context")
         rival, = entries(review(dict(self.facts, me=2)), id_)
         self.assertEqual(rival["verdict"], "context")
         self.assertFalse(any(finding["params"].get("finding_id") == id_ for finding in report["findings"]))
@@ -921,7 +1106,7 @@ class ReviewTests(unittest.TestCase):
             self.assertEqual(selection, sorted(set(selection)))
             self.assertTrue(all(type(value) is int and value in by_priority for value in selection))
             self.assertTrue(all(by_priority[value]["verdict"] == verdict for value in selection))
-        self.assertEqual({by_priority[value]["theme"] for value in report["strengths"]}, {"timing", "matchup"})
+        self.assertEqual({by_priority[value]["theme"] for value in report["strengths"]}, {"timing"})
         self.assertEqual({by_priority[value]["theme"] for value in report["improvements"]},
                          {"timing", "upgrades", "economy"})
         click = next(item for item in entries(report, "finding.age_click_gap") if item["params"]["age"] == FEUDAL)
@@ -976,7 +1161,7 @@ class ReviewTests(unittest.TestCase):
         expected = review(self.facts)
         self.assertEqual(expected["review_algorithm_version"], REVIEW_ALGORITHM_VERSION)
         self.assertEqual(expected["review_rules_version"], REVIEW_RULES_VERSION)
-        self.assertEqual((REVIEW_ALGORITHM_VERSION, REVIEW_RULES_VERSION), (7, 7))
+        self.assertEqual((REVIEW_ALGORITHM_VERSION, REVIEW_RULES_VERSION), (8, 8))
         self.assertEqual(expected["thresholds"], DEFAULT_THRESHOLDS)
         self.assertEqual(self.facts["catalog"].data, initial["catalog"].data)
         self.assertEqual({k: v for k, v in self.facts.items() if k != "catalog"},

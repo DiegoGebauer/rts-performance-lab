@@ -26,7 +26,9 @@ export const performanceHabit = (id: string, verdict: string) => verdict === "st
   "finding.age_click_gap": "Review the timing of your age-up order",
   "finding.feudal_military_investment_gap": "Review when you commit to Feudal military",
   "finding.line_upgrade_not_ordered": "Match your upgrades to the unit line you order",
+  "finding.line_upgrade_late": "Order the upgrade while adding units from that line",
   "finding.counter_option": "Prepare a counter to the opposing unit line",
+  "finding.counter_late": "Review when you ordered an option against the opposing unit line",
   "finding.early_military_gap": "Scout early and decide when to prepare a defence",
   "finding.villager_production_gap": "Queue Villagers before giving army orders",
   "finding.civ_edge_unused": "Review opportunities to use your civilization bonus",
@@ -77,10 +79,17 @@ export const performanceMessages = {
   workOn: "What to work on",
   doneWell: "Recurring strengths",
   groupTitle: { difficulty: "Below your other games", strength: "Above your other games", underused: "Worth playing more" },
-  frequency: (flagged: number, reviewed: number) => `${flagged}/${reviewed} reviewed games`,
+  frequency: (flagged: number, evaluable: number) => `${flagged} of ${evaluable} games where this could be checked`,
   trend: (recent: string, earlier: string) => `Recent ${recent} · Earlier ${earlier}`,
-  noTrend: "Recent comparison needs at least 10 dated reviews in each period.",
-  lowerBound: "Habit counts are a lower bound because review rules can abstain when data is missing.",
+  noTrend: "Recent comparison needs at least 10 dated, checkable games in each period.",
+  whatCouldBeChecked: "What could be checked",
+  rule: "Rule",
+  checked: "Checked",
+  flagged: "Flagged",
+  insufficient: "Missing data",
+  noOpportunity: "Situation did not occur",
+  missingData: (n: number) => `${n} ${n === 1 ? "game" : "games"} could not be checked because data was missing.`,
+  noChecks: "No match reviews for these filters.",
   kind: { strength: "Strength", difficulty: "Difficulty", underused: "Underused civilization" },
   confidence: { consistent: "Consistent", exploratory: "Exploratory" },
   dimension: { civ: "Civilization", opening: "Opening", map: "Map", opponent: "Opponent civilization" },
@@ -183,7 +192,6 @@ const limits = {
   map_class_unknown: "The map type is unknown.",
   unique_unit_by_castle_building: "The Castle production building is used as a signal for unique units.",
   age_arrivals_estimated: "Some age arrival messages are missing; those arrival times are estimated from the click.",
-  counter_option_no_option_at_threat: "A counter suggestion was left out: no usual answer was available yet when the opposing units were ordered.",
 };
 export const limitMessage = (id: string) => lookup(limits, id, "A limit applies to this analysis.");
 
@@ -515,7 +523,12 @@ export function habitMessage(id: string, params: Params = {}, context: MessageCo
   if (id === "queue_age_action") return `When you click up to ${age}, decide your first ${age} order and queue it as you arrive.`;
   if (id === "use_age_window") return `When you reach ${age} first, commit the lead to one thing before your opponent arrives.`;
   if (id === "match_upgrade_with_line") return `Next time you go ${lineName}, queue ${text(params.tech_name, tech(params.tech_id, context))} once you commit.`;
-  if (id === "prepare_counter") return `When you scout ${lookup(lineSingularNames, String(params.opposing_line ?? ""), "military")} units, pick an answer early: ${counterOptions(params.options)}.`;
+  if (id === "prepare_counter") {
+    const window = typeof params.threat_s === "number" && typeof params.end_s === "number"
+      ? `Review ${formatTime(params.threat_s)}–${formatTime(params.end_s)} and compare your orders with the options in your tree.`
+      : "Review the orders and the options in your tree.";
+    return `${window} For ${line(params.opposing_line)}, consider ${counterOptions(params.options)}.`;
+  }
   if (id === "keep_tc_queue") return "Keep a Villager queued at your Town Center through the age-up.";
   if (id === "scout_first_military") return "Scout at the start of Feudal and set up a defence before their first units.";
   if (id === "plan_age_click") return `Choose a Villager count for your ${age} click before the game and check it afterwards.`;
@@ -559,6 +572,47 @@ const orderList = (value: unknown) => records(value).map((order) =>
   `${text(order.name, "an order")}${typeof order.amount === "number" && order.amount > 1 ? ` ×${order.amount}` : ""} at ${time(order.t_s)}`,
 ).join(", ");
 
+const englishList = new Intl.ListFormat("en");
+const orderedMeanwhile = (value: unknown) => {
+  const p = (value ?? {}) as Params;
+  const tcs = typeof p.town_centers === "number" ? p.town_centers : 0;
+  return englishList.format([
+    ...records(p.units).map((row) => `${text(row.name, "Unit")} ×${count(row.amount)}`),
+    ...values(p.techs).filter((name): name is string => typeof name === "string"),
+    ...(tcs > 0 ? [`Town Center ×${tcs}`] : []),
+  ]);
+};
+const ageBasis = (p: Params) => p.age_basis === "estimated" ? " This timing uses an estimated age arrival." : "";
+const sinceReady = (p: Params) => p.ready_s === p.threat_s
+  ? `, ${time(p.delay_s)} later, with a counter already in your tree.`
+  : `, ${time(p.delay_s)} after ${time(p.ready_s)}, when a counter became available in your tree.`;
+const counterTimingLimit = "The recording gives order times. When you first had information about the opposing army is unknown.";
+const threatMessage = (p: Params) => typeof p.threat_s === "number"
+  ? `Their ${unitLine(p.opposing_line)} orders in ${text(p.age, "this age")} reached ${count(p.threat_units)} at ${time(p.threat_s)}.` : "";
+
+type Matchup = components["schemas"]["ReviewMatchup"];
+const matchupStatus: Record<Matchup["status"], string> = {
+  already_ordered: "Already ordered",
+  composition: "Covered by your composition",
+  answered: "Counter ordered within the window",
+  late: "Counter ordered after the window",
+  not_ordered: "No counter order",
+  too_short: "Game ended before the window elapsed",
+  unknown: "Unclear",
+};
+
+export function matchupMessage(matchup: Matchup) {
+  const prior = matchup.status === "already_ordered" ? ` (${matchup.prior_units} ${matchup.prior_units === 1 ? "unit" : "units"} before)` : "";
+  return `${line(matchup.opposing_line)} · ${matchupStatus[matchup.status]}${prior} · Opposing order threshold at ${time(matchup.threat_s)}`
+    + (matchup.ready_s !== null && matchup.ready_s !== matchup.threat_s ? ` · Counter available from ${time(matchup.ready_s)}` : "")
+    + (matchup.response_s !== null ? ` · First counter order at ${time(matchup.response_s)}` : "")
+    + ageBasis(matchup);
+}
+
+export const showReviewWindow = (start: number, end: number) => `Show ${formatTime(start)}–${formatTime(end)}`;
+export const highlightedReviewWindow = (start: number, end: number) =>
+  `Review interval ${formatTime(start)}–${formatTime(end)}`;
+
 // Sujeto de cada frase: «You», «Your opponent» o el nombre del participante.
 function people(finding: Finding, context: MessageContext) {
   const raw = (index: number) => {
@@ -598,7 +652,11 @@ export function reviewFindingMessage(finding: Finding, context: MessageContext =
       const lead = `You reached ${age} ${time(p.gap_s)} before your opponent`;
       if (p.use === "military") return `${lead} and used the window: ${action}.`;
       if (p.use === "expansion") return `${lead} and put the window into Town Centers.`;
-      return `${lead} and ordered ${action} in that window.`;
+      const meanwhile = orderedMeanwhile(p.instead);
+      const during = typeof p.start_s === "number" && typeof p.end_s === "number"
+        ? `from ${time(p.start_s)} to ${time(p.end_s)}` : "in that window";
+      return `${lead} and ordered ${action} ${during}.`
+        + (meanwhile ? ` During that window you ordered ${meanwhile}.` : "");
     }
     case "finding.age_click_gap": {
       const clicks = values(p.click_s);
@@ -617,7 +675,15 @@ export function reviewFindingMessage(finding: Finding, context: MessageContext =
       return `${who(0)} ordered ${count(p.line_units)} ${unitLine(p.line)} units in ${age} and never ordered ${records(p.missing).map((item) => text(item.tech_name, "an upgrade")).join(", ") || "the upgrade"}.`;
     case "finding.line_upgrade_on_time":
       return `${who(0)} backed ${me === 0 ? "your" : "their"} ${line(p.line)} with ${text(p.tech_name, "an upgrade")}, ordered ${time(p.after_arrival_s)} after reaching ${age}.`;
+    case "finding.line_upgrade_late": {
+      const otherTechs = names(p.techs_meanwhile);
+      return `You ordered ${text(p.tech_name, "the upgrade")} at ${time(p.ordered_s)}, ${time(p.delay_s)} after it became relevant at ${time(p.relevant_s)}. You ordered ${count(p.units_meanwhile)} more ${unitLine(p.line)} units in that interval.`
+        + (otherTechs ? ` Other technologies ordered then: ${otherTechs}.` : "") + ageBasis(p);
+    }
     case "finding.counter_check": {
+      if (finding.verdict === "strength" && typeof p.response_s === "number") {
+        return `${threatMessage(p)} Your first ${text(p.response_unit_name, "counter")} order came at ${time(p.response_s)}${sinceReady(p)}${ageBasis(p)}`;
+      }
       // players: quien responde y quien recibe la respuesta.
       const unit = text(p.ordered_root_name, "a unit");
       const threat = unitLine(p.opposing_line);
@@ -631,8 +697,21 @@ export function reviewFindingMessage(finding: Finding, context: MessageContext =
     case "finding.counter_option": {
       const lead = `${who(1)} ordered ${count(p.opposing_units)} ${unitLine(p.opposing_line)} units in ${age}`;
       const prior = records(p.prior_orders).map((order) => `${text(order.unit_name, "an answer")} ×${count(order.amount)}`).join(", ");
+      const meanwhile = orderedMeanwhile(p.instead);
+      if (prior && typeof p.threat_s === "number") {
+        return `${threatMessage(p)} You had already ordered ${prior}.${ageBasis(p)}`;
+      }
+      if (typeof p.ready_s === "number") {
+        return `${threatMessage(p)} One or more counter options were available in your tree by ${time(p.ready_s)}. No counter order followed. Review your orders through ${time(p.end_s)}.`
+          + (meanwhile ? ` In that window you ordered ${meanwhile}.` : "") + ageBasis(p);
+      }
       return prior ? `${lead}. Before that, ${lower(0)} had already ordered ${prior}.`
         : `${lead} and ${lower(0)} ordered none of the usual answers.`;
+    }
+    case "finding.counter_late": {
+      const meanwhile = orderedMeanwhile(p.instead);
+      return `${threatMessage(p)} Your first ${text(p.response_unit_name, "counter")} order came at ${time(p.response_s)}${sinceReady(p)}`
+        + (meanwhile ? ` Meanwhile you ordered ${meanwhile}.` : "") + ageBasis(p);
     }
     case "finding.early_military_gap": {
       const own = me < 0 ? 0 : me;
@@ -693,7 +772,10 @@ export function considerMessage(finding: Finding, context: MessageContext = {}) 
       const [first] = records(p.missing);
       return `Research ${text(first?.tech_name, "the first upgrade")} once you commit to ${line(p.line)}, before adding more of them.`;
     }
-    case "finding.counter_option": return `Options your civilization had: ${counterOptions(p.options)}.`;
+    case "finding.counter_option":
+    case "finding.counter_late": return `Options in your civilization’s tree: ${counterOptions(p.options)}.`;
+    case "finding.line_upgrade_late":
+      return `Review ${time(p.start_s)}–${time(p.end_s)} and decide where to place the ${text(p.tech_name, "upgrade")} order while adding ${line(p.line)}.`;
     case "finding.early_military_gap": return "Scout early in Feudal and decide whether you need a defence before their units arrive.";
     case "finding.villager_production_gap": return "Queue Villagers first, then give army orders.";
     default: return undefined;
@@ -707,7 +789,7 @@ const COUNTER_LIMIT = "Counters are general guidance. The recording does not sho
 
 export function findingEvidence(finding: Finding, context: MessageContext = {}) {
   const p = finding.params;
-  const { who, whose, lower, me } = people(finding, context);
+  const { who, whose, me } = people(finding, context);
   const age = text(p.age, "this age");
   const rows: (string | false)[] = [];
   let limitation = "Orders show intent, not units produced.";
@@ -724,6 +806,7 @@ export function findingEvidence(finding: Finding, context: MessageContext = {}) 
     case "finding.age_window":
       rows.push(`${age} window: ${time(p.start_s)} to ${time(p.end_s)} (${time(p.gap_s)} between arrivals).`,
         records(p.orders).length ? `Ordered in the window: ${orderList(p.orders)}.` : `No ${age} military unit or upgrade was ordered.`);
+      if (orderedMeanwhile(p.instead)) rows.push(`Recorded in that window: ${orderedMeanwhile(p.instead)}.`);
       break;
     case "finding.age_click_gap":
       values(p.click_s).forEach((click, index) => {
@@ -739,11 +822,22 @@ export function findingEvidence(finding: Finding, context: MessageContext = {}) 
     case "finding.line_upgrade_on_time":
       rows.push(`${text(p.tech_name, "The upgrade")} ordered at ${time(p.ordered_s)}.`, `${count(p.line_units)} ${unitLine(p.line)} units ordered.`);
       break;
-    case "finding.counter_check":
-      rows.push(`${text(p.ordered_root_name, "The answer")} first ordered at ${time(finding.t_s)}.`,
-        `Ages: ${names(p.ages) || age}.`);
-      limitation = COUNTER_LIMIT;
+    case "finding.line_upgrade_late":
+      rows.push(`Relevant from ${time(p.relevant_s)} based on unit orders, age and technology prerequisites.${ageBasis(p)}`,
+        `${count(p.units_meanwhile)} more units from this line ordered before ${text(p.tech_name, "the upgrade")} at ${time(p.ordered_s)}.`);
+      limitation = "The recording timestamps the upgrade order. Its completion time is unknown.";
       break;
+    case "finding.counter_check":
+      if (typeof p.response_s === "number") {
+        rows.push(threatMessage(p), `Counted from ${time(p.ready_s)}.${ageBasis(p)}`);
+        limitation = counterTimingLimit;
+      } else {
+        rows.push(`${text(p.ordered_root_name, "The answer")} first ordered at ${time(finding.t_s)}.`,
+          `Ages: ${names(p.ages) || age}.`);
+        limitation = COUNTER_LIMIT;
+      }
+      break;
+    case "finding.counter_late":
     case "finding.counter_option": {
       // Una opción que llegó después del inicio del tramo dice desde cuándo existía.
       const options = records(p.options).map((item) => {
@@ -751,9 +845,10 @@ export function findingEvidence(finding: Finding, context: MessageContext = {}) 
         return `${text(item.unit_name, "an answer")}${late ? ` (available from ${time(item.available_from_s)})` : ""}`;
       });
       const prior = priorOrders(p.prior_orders);
-      rows.push(`${count(p.opposing_units)} ${unitLine(p.opposing_line)} units ordered by ${lower(1)} in ${age}, from ${time(p.start_s)}.`,
-        `No order since then of: ${options.join(", ")}.`, !!prior && `Ordered before then: ${prior}.`);
-      limitation = COUNTER_LIMIT;
+      rows.push(threatMessage(p), `Options in the tree: ${options.join(", ")}.`,
+        !!prior && `Ordered before the opposing line reached the threshold: ${prior}.`,
+        typeof p.ready_s === "number" && `Counted from ${time(p.ready_s)}.${ageBasis(p)}`);
+      limitation = counterTimingLimit;
       break;
     }
     case "finding.early_military_gap":
@@ -821,6 +916,9 @@ const messages: Record<string, Render> = {
       "finding.age_click_gap": "your age-up orders",
       "finding.feudal_military_investment_gap": "your Feudal military orders",
       "finding.villager_production_gap": "your Town Center queue",
+      "finding.counter_late": "your counter and other orders",
+      "finding.counter_option": "your orders and the counter options in your tree",
+      "finding.line_upgrade_late": "your unit and upgrade orders",
     }, text(p.finding_id, ""), "your recorded orders");
     const window = typeof p.t_start === "number" && typeof p.t_end === "number" ? ` from ${time(p.t_start)} to ${time(p.t_end)}` : "";
     return `Review ${subject}${window}.`;

@@ -581,27 +581,29 @@ export interface components {
         };
         /** Habit */
         Habit: {
+            /** Earlier Evaluable */
+            earlier_evaluable: number | null;
             /** Earlier Flagged */
             earlier_flagged: number | null;
-            /** Earlier Reviewed */
-            earlier_reviewed: number | null;
+            /** Evaluable */
+            evaluable: number;
             /** Finding Id */
             finding_id: string;
             /** Flagged */
             flagged: number;
+            /** Insufficient */
+            insufficient: number;
+            /** Recent Evaluable */
+            recent_evaluable: number | null;
             /** Recent Flagged */
             recent_flagged: number | null;
-            /** Recent Reviewed */
-            recent_reviewed: number | null;
-            /** Reviewed */
-            reviewed: number;
             /** Share */
             share: number;
             /**
              * Verdict
              * @enum {string}
              */
-            verdict: "improvement" | "strength";
+            verdict: "strength" | "improvement";
         };
         /** Header */
         Header: {
@@ -1192,7 +1194,7 @@ export interface components {
              * Contract Version
              * @constant
              */
-            contract_version: "7";
+            contract_version: "8";
             economy: components["schemas"]["Economy"];
             header: components["schemas"]["Header"];
             identity: components["schemas"]["Identity"];
@@ -1419,6 +1421,8 @@ export interface components {
             overall: components["schemas"]["Stat"];
             /** Ratings */
             ratings: components["schemas"]["Rating"][];
+            /** Rules */
+            rules: components["schemas"]["RuleCoverage"][];
             thresholds: components["schemas"]["Thresholds"];
             timeline: components["schemas"]["Timeline"];
             versions: components["schemas"]["Versions"];
@@ -1738,12 +1742,16 @@ export interface components {
         };
         /** Review */
         Review: {
+            /** Checks */
+            checks: components["schemas"]["ReviewCheck"][];
             /** Findings */
             findings: components["schemas"]["ReviewFinding"][];
             /** Improvements */
             improvements: number[];
             /** Limits */
             limits: string[];
+            /** Matchups */
+            matchups: components["schemas"]["ReviewMatchup"][];
             /** Practice */
             practice: number[];
             /** Review Algorithm Version */
@@ -1765,6 +1773,21 @@ export interface components {
             thresholds: {
                 [key: string]: number;
             };
+        };
+        /** ReviewCheck */
+        ReviewCheck: {
+            /** Id */
+            id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "flagged" | "clear" | "no_opportunity" | "insufficient";
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "strength" | "improvement";
         };
         /** ReviewFinding */
         ReviewFinding: {
@@ -1805,6 +1828,26 @@ export interface components {
              */
             verdict: "strength" | "improvement" | "context";
         };
+        /** ReviewMatchup */
+        ReviewMatchup: {
+            /** Age Basis */
+            age_basis: ("observed" | "estimated") | null;
+            /** Opposing Line */
+            opposing_line: string;
+            /** Prior Units */
+            prior_units: number;
+            /** Ready S */
+            ready_s: number | null;
+            /** Response S */
+            response_s: number | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "already_ordered" | "composition" | "answered" | "late" | "not_ordered" | "too_short" | "unknown";
+            /** Threat S */
+            threat_s: number;
+        };
         /** ReviewStrategy */
         ReviewStrategy: {
             /**
@@ -1817,6 +1860,24 @@ export interface components {
             /** Player */
             player: number;
             transition: components["schemas"]["StrategyRead"];
+        };
+        /** RuleCoverage */
+        RuleCoverage: {
+            /** Evaluable */
+            evaluable: number;
+            /** Flagged */
+            flagged: number;
+            /** Id */
+            id: string;
+            /** Insufficient */
+            insufficient: number;
+            /** No Opportunity */
+            no_opportunity: number;
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "strength" | "improvement";
         };
         /** Stat */
         Stat: {

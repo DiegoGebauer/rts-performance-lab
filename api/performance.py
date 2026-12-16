@@ -1,7 +1,6 @@
 """Proyección longitudinal del historial y de la composición de Match Review."""
 
-from rtslab.analysis.player_performance import (Filters, Game, OpeningBasis, PerformanceReport, ReviewSignals,
-                                                Verdict, aggregate)
+from rtslab.analysis.player_performance import Filters, Game, OpeningBasis, PerformanceReport, ReviewSignals, aggregate
 from rtslab.knowledge.catalog import Catalog, load as load_catalog
 
 from .catalogs import name_build
@@ -85,11 +84,9 @@ class PerformanceService:
                         basis = ("observed_arrival" if "Feudal Age" in age_arrivals(analysis).get(me, {})
                                  else "estimated_arrival")
                 report = composed.report
-                flags: set[tuple[str, Verdict]] = set()
-                for item in report["findings"]:
-                    verdict = item["verdict"]
-                    if verdict in ("improvement", "strength") and me in item["players"]:
-                        flags.add((item["id"], verdict))
-                self.cache[key] = ReviewSignals(labels, basis, frozenset(flags), report["state"] == "ready")
+                checks = tuple((item["id"], item["verdict"], item["status"]) for item in report["checks"])
+                flags = frozenset((id_, verdict) for id_, verdict, status in checks if status == "flagged")
+                self.cache[key] = ReviewSignals(labels, basis, flags, reviewed=report["state"] != "insufficient",
+                                                checks=checks)
             return self.cache[key]
         return ReviewSignals(outdated=outdated)

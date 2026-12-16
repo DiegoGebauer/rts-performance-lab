@@ -404,6 +404,14 @@ time { color:var(--ink); white-space:nowrap; }
   gap:7px 12px; padding:12px 0; border-bottom:1px solid var(--rule); max-inline-size:none; }
 .review-findings > li > strong, .review-findings > li > .consider, .review-findings > li > .finding-evidence { grid-column:1 / -1; }
 .review-findings > li > .consider { color:var(--muted); margin:0; }
+.review-window-button { justify-self:start; }
+.review-matchups { display:grid; gap:.35rem; padding-block:.55rem; border-top:1px solid var(--rule); font-size:.88rem; }
+#review-key-moments { scroll-margin-top:1rem; }
+.lane-highlight { fill:var(--raised); stroke:var(--select); stroke-dasharray:5 3; }
+.lane-highlight-label { margin-bottom:.45rem; font-weight:650; }
+.lane-highlight-label:empty { margin:0; }
+.lane-event-highlight { border-inline-start:2px dashed var(--select); padding-inline-start:.4rem; }
+.progress-checks { margin-block:.65rem; }
 .finding-evidence { font-size:.88rem; }
 .finding-evidence summary { color:var(--muted); cursor:pointer; }
 .finding-evidence ul { margin-block:.35rem; padding-inline-start:1.2rem; overflow-wrap:anywhere; }

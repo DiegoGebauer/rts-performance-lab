@@ -196,8 +196,11 @@ function geometry(layers: Layers) {
   return { markers, latest, dimension: terrain?.dimension ?? Math.ceil(extent) };
 }
 
-function MapInteractive({ layers, players, duration, buildings }: {
+type SeekRequest = { start: number } | null;
+
+function MapInteractive({ layers, players, duration, buildings, seekRequest }: {
   layers: Layers; players: Participant[]; duration: number | null; buildings: readonly Building[];
+  seekRequest: SeekRequest;
 }) {
   const { markers, latest, dimension } = useMemo(() => geometry(layers), [layers]);
   const [hiddenLayers, setHiddenLayers] = useState<ReadonlySet<MapCapability>>(new Set(["tactical.windows"]));
@@ -209,6 +212,7 @@ function MapInteractive({ layers, players, duration, buildings }: {
   const [cellSize, setCellSize] = useState<CellSize>(8);
   const [showWater, setShowWater] = useState(true);
   const [time, setTime] = useState<number | null>(null);
+  const [appliedSeek, setAppliedSeek] = useState<SeekRequest>(null);
   const [window, setWindow] = useState<OrderWindow>(60_000);
   const [view, setView] = useState(initialViewport);
   const [selected, select] = useState<string | null>(null);
@@ -222,6 +226,13 @@ function MapInteractive({ layers, players, duration, buildings }: {
   const slider = useId();
   // La duración de cabecera viene redondeada a segundos: no debe dejar fuera la última orden.
   const end = Math.max(latest, Math.round((duration ?? 0) * 1000));
+  if (seekRequest !== appliedSeek) {
+    setAppliedSeek(seekRequest);
+    if (seekRequest !== null) {
+      setTime(seekReplay(Math.round(seekRequest.start * 1000), 0, end));
+      setPlaying(false);
+    }
+  }
   const instant = Math.min(time ?? end, end);
   useEffect(() => {
     if (!playing) return;
@@ -412,7 +423,7 @@ function MapInteractive({ layers, players, duration, buildings }: {
   </div>;
 }
 
-export function MatchMap() {
+export function MatchMap({ seekRequest = null }: { seekRequest?: SeekRequest } = {}) {
   const { id, match, players } = useMatch();
   const model = useMapEngines(id);
   const { spatial, tactical } = model.engines;
@@ -427,7 +438,7 @@ export function MatchMap() {
       <p className="caption">{t.buildingOrderNote}</p>
       {Object.values(layers).some((layer) => layer !== undefined) &&
         <MapInteractive key={id} layers={layers} players={players} buildings={spatial.response?.buildings ?? []}
-          duration={numeric(match.header.duration_s)} />}
+          duration={numeric(match.header.duration_s)} seekRequest={seekRequest} />}
       {model.responses.map((response) => <EngineLimitations key={response.engine} response={response} />)}
     </div>
   </Panel>;

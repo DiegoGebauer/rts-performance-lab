@@ -58,7 +58,7 @@ class PerformanceApiTests(unittest.TestCase):
                     self.assertNotIn(private, response.text)
             self.assertEqual(set(report), {
                 "filters", "options", "overall", "civs", "openings", "maps", "opponents", "civ_openings",
-                "builds", "modes", "timeline", "ratings", "observations", "groups_examined", "habits", "coverage",
+                "builds", "modes", "timeline", "ratings", "observations", "groups_examined", "habits", "rules", "coverage",
                 "warnings", "thresholds", "versions",
             })
             self.assertEqual(client.get("/api/performance?map=never").json()["overall"]["games"], 0)
