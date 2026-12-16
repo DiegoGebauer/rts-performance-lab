@@ -203,3 +203,8 @@
 88. **CI-1b: hechos de combate y lectura del DAT** (2026-12-15). La lectura del DAT con `genieutils-py` no se ejecuta: las reglas de contenido de Microsoft prohíben la ingeniería inversa para acceder a los assets, el EULA publicado no la regula y Advanced Genie Editor, distribuido con el juego, no documenta exportación. Se avanza con un proveedor de efectos declarado y experimentos controlados en el Scenario Editor.
     - Un ataque de una clase que el defensor no lista no aplica; la alternativa de armadura 0 se conserva y se contrasta en el juego (E8). La fórmula por clase y el mínimo de daño son `described`.
     - Sin simulador, sin tiempos de combate ni resultados; los escenarios con mejoras sin efectos conocidos son `unknown`.
+89. **Coach 6** (2026-12-15). Aprovecha Civilization Intelligence sin cuantificar combate.
+    - Disponibilidad y efectos de CI-1a integrados; ventanas de edad con alternativas del árbol; bonificación de armadura del rival relacionada con la clase de ataque de la línea del usuario. Parámetros aditivos, ids sin cambios.
+    - El Coach no consume `combat_facts` ni el proveedor declarado: faltan efectos de tecnologías y la fórmula de daño no está verificada en el juego. El límite `combat_advantage_not_quantified` lo declara.
+    - El Knowledge Catalog sigue siendo único por build; el proveedor declarado es provisional y no una segunda base permanente.
+    - La investigación de extracción del DAT queda cerrada hasta aclarar las condiciones de uso. El borrador de World's Edge (no enviado) pide ahora una fuente estructurada autorizada y las condiciones de actualización y de uso comercial.

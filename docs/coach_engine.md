@@ -1,6 +1,6 @@
-# Coach 5 y Civilization Intelligence (CI-0)
+# Coach 6 y Civilization Intelligence (CI-0, CI-1a)
 
-`review(facts, *, thresholds=None)` proyecta un informe determinista de solo lectura. Coach 5 devuelve `review_algorithm_version=5` y `review_rules_version=5`. La API adapta el análisis guardado y calcula el informe al leer con el catálogo de la build. El contrato HTTP es 7 y los análisis guardados conservan su formato 3 y su firma.
+`review(facts, *, thresholds=None)` proyecta un informe determinista de solo lectura. Coach 6 devuelve `review_algorithm_version=6` y `review_rules_version=6`. La API adapta el análisis guardado y calcula el informe al leer con el catálogo de la build. El contrato HTTP es 7 y los análisis guardados conservan su formato 3 y su firma.
 
 ## Entradas y evidencia
 
@@ -89,3 +89,12 @@ Las pruebas de `tests/test_review.py` y `tests/test_civ_effects.py` reproducen r
 ## Ensayo de ruido (2026-12-14)
 
 58 informes de 30 partidas profesionales públicas (SAGE, 67.2), con el catálogo 188329 y la llegada a edad aproximada como clic más tiempo base. Mide cuántas veces salta cada regla, no su acierto. Tras ajustar, 44 informes quedan sin nada que mejorar; las mejoras restantes son 5 de upgrades ausentes, 5 de counters, 3 de Idle TC, 2 de uso de edad y 1 de primera unidad militar. La fortaleza más frecuente es el uso rápido de Castle (32 apariciones destacadas), esperable en ese nivel.
+## Coach 6 (2026-12-15)
+
+Coach 6 conserva los ids y el significado de las reglas de Coach 5 y añade parámetros **aditivos**. Integra Civilization Intelligence sin cuantificar combate.
+- **Disponibilidad corregida:** el acceso a unidades y técnicas usa `knowledge.availability` (`resolve`, `unlock_age`). Los pasos de mejora sin regla y las claves variantes ahora cuentan: en 188329, 1323 pasos de mejora tienen edad de desbloqueo conocida frente a 1175 antes (las 56 civilizaciones ganan alguno). Una disponibilidad `unknown` sigue sin generar hallazgo.
+- **Efectos ampliados:** `civ_edge`, `civ_edge_unused` y los efectos de `counter_option` usan `effects_extended` (la gramática de CI-1a). Efectos de combate utilizables: 31 frente a 27 y 27 civilizaciones con alguno frente a 25. La ganancia es modesta porque la mayoría de las líneas nuevas son condicionales («vs.»), de coste o de visión. El HP plano por edad («+5/10/15 HP») sigue fuera.
+- **`finding.age_window`:** cuando el usuario llegó primero y no hubo acciones militares (la mejora de siempre), añade `tree_options`: hasta cuatro unidades militares accesibles por el árbol que no ordenó, con sus efectos de civilización descritos. Es una alternativa compatible con el árbol, no una recomendación de composición.
+- **`finding.civ_edge` del rival:** si la bonificación es de armadura melee o pierce, `opposes_your_line_damage` indica si coincide con la clase de ataque principal de la línea dominante del usuario (`true`, `false`, `null` si es ambigua). Solo enuncia la relación; no estima diferencias de daño.
+- **Abstención:** el límite `combat_advantage_not_quantified` acompaña los informes con hallazgos de civilización o de counters. El Coach no importa `combat_facts` ni `declared_effects`, y ningún parámetro de hallazgo lleva `hits`, `dps`, `win`, `kills` ni `casualties`. `params.damage` sigue siendo la clase de armadura del efecto (`melee` o `pierce`) y no una cantidad de daño: las pruebas lo verifican.
+- **No re-medido:** el ensayo de ruido de Coach 5 fue un script puntual que no se conservó; no se repitió con Coach 6. Reconstruirlo exige rearmar el análisis de las 30 partidas.
