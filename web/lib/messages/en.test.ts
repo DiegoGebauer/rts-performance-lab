@@ -154,6 +154,8 @@ test("Coach 5 Consider and Practice messages cover all supported habits", () => 
   const considerations = [
     ["finding.age_followthrough", { age: "Castle Age" }, "Decide what Castle Age is for before you click up: an upgrade, a new unit or another Town Center."],
     ["finding.age_window", { age: "Castle Age" }, "Turn an age lead into something: a Castle Age unit or upgrade, or an extra Town Center if you are booming."],
+    ["finding.age_window", { age: "Castle Age", tree_options: [{ unit_name: "Knight" }, { unit_name: "Camel Rider", required_tech_name: "Bloodlines" }] },
+      "Turn an age lead into something: a Castle Age unit or upgrade, or an extra Town Center if you are booming. Options in your tree: Knight, Camel Rider (needs Bloodlines)."],
     ["finding.age_click_gap", {}, "Check what delayed the click: the openings were in the same family."],
     ["finding.line_upgrade_not_ordered", { line: "knight", missing: [{ tech_name: "Bloodlines" }] }, "Research Bloodlines once you commit to Knights, before adding more of them."],
     ["finding.counter_option", { options: [{ unit_name: "Camel Rider", required_tech_name: "Bloodlines" }] }, "Options your civilization had: Camel Rider (needs Bloodlines)."],
@@ -165,6 +167,11 @@ test("Coach 5 Consider and Practice messages cover all supported habits", () => 
   }
   assert.equal(considerMessage(make("finding.civ_edge", {}), { playerName: () => "Opponent" }),
     "Account for this bonus before taking an even fight.");
+  assert.equal(considerMessage(make("finding.civ_edge", { opposes_your_line_damage: true }), { playerName: () => "Opponent" }),
+    "Account for this bonus before taking an even fight. It reduces the kind of damage your main line mostly deals (described bonus; the size of the effect is not estimated).");
+  assert.equal(considerMessage(make("finding.civ_edge", { opposes_your_line_damage: false }), { playerName: () => "Opponent" }),
+    "Account for this bonus before taking an even fight.");
+  assert.match(limitMessage("combat_advantage_not_quantified"), /not quantified/);
   for (const [habit, params, expected] of [
     ["queue_age_action", { age: "Castle Age" }, "When you click up to Castle Age, decide your first Castle Age order and queue it as you arrive."],
     ["use_age_window", { age: "Castle Age" }, "When you reach Castle Age first, commit the lead to one thing before your opponent arrives."],

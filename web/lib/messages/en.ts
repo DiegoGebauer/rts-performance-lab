@@ -46,6 +46,7 @@ const limits = {
   civ_specific_rules_not_modelled: "Most civilization-specific bonuses are outside this model.",
   civ_effects_described_only: "Civilization bonuses come from the game description and are not verified in game.",
   civ_effects_partial: "Only part of each civilization description could be interpreted.",
+  combat_advantage_not_quantified: "Combat advantages are not quantified: technology effects and the damage rule are not verified for this build.",
   investment_partial_coverage: "Only orders with known costs contribute to the nominal investment.",
   strategy_unavailable: "Strategy signals are unavailable for this replay.",
   idle_tc_not_comparable: "Some Idle TC estimates lack the context needed for a comparison.",
@@ -538,14 +539,20 @@ export function considerMessage(finding: Finding, context: MessageContext = {}) 
   const p = finding.params;
   const { me, who } = people(finding, context);
   if (finding.id === "finding.civ_edge") {
-    return who(0) === "Your opponent" ? "Account for this bonus before taking an even fight." : undefined;
+    if (who(0) !== "Your opponent") return undefined;
+    const base = "Account for this bonus before taking an even fight.";
+    return p.opposes_your_line_damage === true
+      ? `${base} It reduces the kind of damage your main line mostly deals (described bonus; the size of the effect is not estimated).` : base;
   }
   // Solo hay alternativa cuando el motor pide mejorar y el jugador es el usuario.
   if (finding.verdict !== "improvement" || me < 0) return undefined;
   const age = text(p.age, "that age");
   switch (finding.id) {
     case "finding.age_followthrough": return `Decide what ${age} is for before you click up: an upgrade, a new unit or another Town Center.`;
-    case "finding.age_window": return `Turn an age lead into something: a ${age} unit or upgrade, or an extra Town Center if you are booming.`;
+    case "finding.age_window": {
+      const base = `Turn an age lead into something: a ${age} unit or upgrade, or an extra Town Center if you are booming.`;
+      return records(p.tree_options).length > 0 ? `${base} Options in your tree: ${counterOptions(p.tree_options)}.` : base;
+    }
     case "finding.age_click_gap": return "Check what delayed the click: the openings were in the same family.";
     case "finding.line_upgrade_not_ordered": {
       const [first] = records(p.missing);
