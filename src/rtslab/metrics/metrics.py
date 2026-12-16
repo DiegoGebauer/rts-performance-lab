@@ -126,6 +126,10 @@ def idle_tc(prod, res, ages, duration_ms, speed, *, estimates=(), civs=None):
         bounds[player].update({age: time for age, time in arrivals.items() if age not in bounds[player]})
     estimated_hi = {(estimate.player, estimate.age): estimate.hi_ms for estimate in estimates
                     if estimate.status == "bounded"}
+    # Sin llegada observada, la investigación se toma como iniciada en el último clic (el mismo que se
+    # empareja con una llegada): la cola modelada por delante se descarta igual que en ese caso.
+    eff_start.update({(estimate.player, estimate.click_last_ms): estimate.click_last_ms
+                      for estimate in estimates if estimate.status == "bounded"})
     unmatched_clicks = {estimate.player for estimate in estimates}
     age_clicks = defaultdict(list)
     for order in res:

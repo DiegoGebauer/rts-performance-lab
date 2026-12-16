@@ -10,7 +10,7 @@ from rtslab.analysis.strategy import classify
 from rtslab.metrics.metrics import idle_tc
 from rtslab.validation.manual import compare
 
-from tests.test_poc import ageres, vq
+from tests.test_poc import age_row, ageres, vq
 from tests.test_review import (
     ARCHER, CASTLE, DARK, FEUDAL, SKIRM, VILLAGER, entries, extended_catalog, idle_row, synthetic_facts,
     unit,
@@ -83,6 +83,13 @@ class BoundedIdleTests(unittest.TestCase):
         lo = estimates[0].lo_ms / 1000
         self.assertLess(rows[DARK]["idle_s"], lo)
         self.assertEqual(rows[FEUDAL]["idle_s"], round(600 - 100 - 130, 1))
+
+    def test_estimated_research_flushes_the_modelled_queue_like_an_observed_one(self):
+        prod, res = [vq(0, n=10)], [ageres(100_000)]
+        observed, _ = idle_tc(prod, res, [age_row(1, FEUDAL, 100_000, 230_000)], 600_000, 1.0)
+        estimated = run_idle(prod, res, 600_000, one([100_000], duration=600_000))
+        self.assertEqual(estimated[FEUDAL]["idle_s"], 370)
+        self.assertEqual(rows_by_age(observed)[FEUDAL]["idle_s"], 370)
 
     def test_a_value_above_the_physical_bound_is_withheld(self):
         # La investigación no ocupa ningún TC conocido: todo el tramo parece inactivo.
