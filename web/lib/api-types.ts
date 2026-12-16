@@ -208,6 +208,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/performance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Performance */
+        get: operations["get_performance_api_performance_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/profile": {
         parameters: {
             query?: never;
@@ -406,6 +423,30 @@ export interface components {
             /** Value */
             value: number | null;
         };
+        /** CivOpening */
+        CivOpening: {
+            /** Civ */
+            civ: string;
+            /** Key */
+            key: string;
+            stat: components["schemas"]["Stat"];
+        };
+        /** Civilization */
+        Civilization: {
+            /** Builds */
+            builds: components["schemas"]["Group"][];
+            /** Key */
+            key: string;
+            /** Maps */
+            maps: components["schemas"]["Group"][];
+            /** Openings */
+            openings: components["schemas"]["Group"][];
+            /** Opponents */
+            opponents: components["schemas"]["Group"][];
+            /** Pick Rate */
+            pick_rate: number;
+            stat: components["schemas"]["Stat"];
+        };
         /** Comparison */
         Comparison: {
             /**
@@ -443,6 +484,39 @@ export interface components {
              * @enum {string}
              */
             state: "complete" | "awaiting_end" | "end_unverified";
+        };
+        /** Coverage */
+        Coverage: {
+            /** Dated */
+            dated: number;
+            /** Decided */
+            decided: number;
+            /** Filtered Out */
+            filtered_out: number;
+            /** Games */
+            games: number;
+            /** Library Games */
+            library_games: number;
+            /** Opening Estimated */
+            opening_estimated: number;
+            /** Opening Observed */
+            opening_observed: number;
+            /** Opening Unknown */
+            opening_unknown: number;
+            /** Other Players */
+            other_players: number;
+            /** Outdated Analysis */
+            outdated_analysis: number;
+            /** Rated */
+            rated: number;
+            /** Reviewed */
+            reviewed: number;
+            /** Unidentified */
+            unidentified: number;
+            /** Unknown Result */
+            unknown_result: number;
+            /** With Civ */
+            with_civ: number;
         };
         /** Economy */
         Economy: {
@@ -487,6 +561,47 @@ export interface components {
             /** T Ms */
             t_ms: number;
             villager: components["schemas"]["ProductionCount"];
+        };
+        /** Filters */
+        Filters: {
+            /** Build */
+            build?: string | null;
+            /** Map */
+            map?: string | null;
+            /** Mode */
+            mode?: string | null;
+            /** Player */
+            player?: string | null;
+        };
+        /** Group */
+        Group: {
+            /** Key */
+            key: string;
+            stat: components["schemas"]["Stat"];
+        };
+        /** Habit */
+        Habit: {
+            /** Earlier Flagged */
+            earlier_flagged: number | null;
+            /** Earlier Reviewed */
+            earlier_reviewed: number | null;
+            /** Finding Id */
+            finding_id: string;
+            /** Flagged */
+            flagged: number;
+            /** Recent Flagged */
+            recent_flagged: number | null;
+            /** Recent Reviewed */
+            recent_reviewed: number | null;
+            /** Reviewed */
+            reviewed: number;
+            /** Share */
+            share: number;
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "improvement" | "strength";
         };
         /** Header */
         Header: {
@@ -1183,6 +1298,44 @@ export interface components {
             /** Range */
             range: number;
         };
+        /** Observation */
+        Observation: {
+            /**
+             * Confidence
+             * @enum {string}
+             */
+            confidence: "consistent" | "exploratory";
+            /**
+             * Dimension
+             * @enum {string}
+             */
+            dimension: "civ" | "opening" | "map" | "opponent";
+            /** Key */
+            key: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "strength" | "difficulty" | "underused";
+            /** Rest Losses */
+            rest_losses: number;
+            /** Rest Rate */
+            rest_rate: number;
+            /** Rest Wins */
+            rest_wins: number;
+            stat: components["schemas"]["Stat"];
+        };
+        /** Options */
+        Options: {
+            /** Builds */
+            builds: string[];
+            /** Maps */
+            maps: string[];
+            /** Modes */
+            modes: string[];
+            /** Players */
+            players: components["schemas"]["PerformancePlayer"][];
+        };
         /** OrderedCounts */
         OrderedCounts: {
             ordered: components["schemas"]["ProductionCount"];
@@ -1228,6 +1381,49 @@ export interface components {
             /** Units */
             units: components["schemas"]["UnitOrders"][];
             unmatched_cancellations: components["schemas"]["ProductionCount"];
+        };
+        /** PerformancePlayer */
+        PerformancePlayer: {
+            /** Games */
+            games: number;
+            /** Key */
+            key: string;
+            /** Name */
+            name: string | null;
+        };
+        /** PerformanceReport */
+        PerformanceReport: {
+            /** Builds */
+            builds: components["schemas"]["Group"][];
+            /** Civ Openings */
+            civ_openings: components["schemas"]["CivOpening"][];
+            /** Civs */
+            civs: components["schemas"]["Civilization"][];
+            coverage: components["schemas"]["Coverage"];
+            filters: components["schemas"]["Filters"];
+            /** Groups Examined */
+            groups_examined: number;
+            /** Habits */
+            habits: components["schemas"]["Habit"][];
+            /** Maps */
+            maps: components["schemas"]["Group"][];
+            /** Modes */
+            modes: components["schemas"]["Group"][];
+            /** Observations */
+            observations: components["schemas"]["Observation"][];
+            /** Openings */
+            openings: components["schemas"]["Group"][];
+            /** Opponents */
+            opponents: components["schemas"]["Group"][];
+            options: components["schemas"]["Options"];
+            overall: components["schemas"]["Stat"];
+            /** Ratings */
+            ratings: components["schemas"]["Rating"][];
+            thresholds: components["schemas"]["Thresholds"];
+            timeline: components["schemas"]["Timeline"];
+            versions: components["schemas"]["Versions"];
+            /** Warnings */
+            warnings: ("mixed_patches" | "mixed_modes" | "small_sample" | "outdated_analyses" | "ratings_hidden_mixed_modes")[];
         };
         /** Player */
         Player: {
@@ -1482,6 +1678,13 @@ export interface components {
             /** Unit Id */
             unit_id: number;
         };
+        /** Rating */
+        Rating: {
+            /** Played At */
+            played_at: string;
+            /** Rating */
+            rating: number;
+        };
         /** Reliability */
         Reliability: {
             /**
@@ -1614,6 +1817,23 @@ export interface components {
             /** Player */
             player: number;
             transition: components["schemas"]["StrategyRead"];
+        };
+        /** Stat */
+        Stat: {
+            /** Games */
+            games: number;
+            /** High */
+            high: number | null;
+            /** Losses */
+            losses: number;
+            /** Low */
+            low: number | null;
+            /** Unknown */
+            unknown: number;
+            /** Win Rate */
+            win_rate: number | null;
+            /** Wins */
+            wins: number;
         };
         /** Strategy */
         Strategy: {
@@ -2040,6 +2260,25 @@ export interface components {
             /** Result Schema */
             result_schema: number;
         };
+        /** Thresholds */
+        Thresholds: {
+            /** Gap */
+            gap: number;
+            /** Min Consistent */
+            min_consistent: number;
+            /** Min Exploratory */
+            min_exploratory: number;
+        };
+        /** Timeline */
+        Timeline: {
+            /**
+             * Period
+             * @enum {string}
+             */
+            period: "week" | "month";
+            /** Points */
+            points: components["schemas"]["Group"][];
+        };
         /** TimelineEvent */
         TimelineEvent: {
             /**
@@ -2124,6 +2363,19 @@ export interface components {
             parser: string;
             /** Result Schema */
             result_schema: number;
+        };
+        /** Versions */
+        Versions: {
+            /** Algorithm */
+            algorithm: number;
+            /** Review Algorithm */
+            review_algorithm: number;
+            /** Review Rules */
+            review_rules: number;
+            /** Strategy Algorithm */
+            strategy_algorithm: number;
+            /** Strategy Rules */
+            strategy_rules: number;
         };
     };
     responses: never;
@@ -2749,6 +3001,49 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_performance_api_performance_get: {
+        parameters: {
+            query?: {
+                player?: string | null;
+                mode?: string | null;
+                build?: string | null;
+                map?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PerformanceReport"];
                 };
             };
             /** @description Unprocessable Content */

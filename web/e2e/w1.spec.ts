@@ -89,7 +89,7 @@ test("foco visible, selector por teclado e indicador sin animación al reducir m
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: "RTS Performance Lab" })).toBeFocused();
   const choose = page.getByRole("button", { name: "Elegir archivo" });
-  for (let i = 0; i < 5; i++) await page.keyboard.press("Tab");
+  for (let i = 0; i < 6; i++) await page.keyboard.press("Tab");
   await expect(choose).toBeFocused();
   await expect(choose).toHaveCSS("outline-style", "solid");
   await expect(choose).toHaveCSS("outline-width", "3px");

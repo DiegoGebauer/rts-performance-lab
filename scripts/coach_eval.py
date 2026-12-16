@@ -10,6 +10,7 @@ import subprocess
 import sys
 from collections import Counter, defaultdict
 from contextlib import contextmanager
+from dataclasses import asdict
 from datetime import datetime, timezone
 from math import ceil
 from pathlib import Path
@@ -27,9 +28,11 @@ from rtslab.knowledge.bonuses import lines
 from rtslab.knowledge.catalog import Catalog, load as load_catalog
 
 from api.catalogs import name_build
+from api.performance import PerformanceService
 from api.repo import SQLiteRepository
 from api.review import age_inputs, compose_review
 from api.schemas import StoredAnalysis
+from api.settings import Settings
 from api.version import signature
 
 PROCEDURE_VERSION = 2
@@ -461,6 +464,11 @@ def main(argv: list[str] | None = None) -> int:
     ages = subs.add_parser("age-estimates")
     ages.add_argument("--store", type=Path, required=True)
     ages.add_argument("--exclude-file", type=Path)
+    performance = subs.add_parser("performance")
+    performance.add_argument("--store", type=Path, required=True)
+    performance.add_argument("--catalog-dir", type=Path, required=True)
+    performance.add_argument("--out", type=Path, required=True)
+    performance.add_argument("--exclude-file", type=Path)
     report = subs.add_parser("report")
     report.add_argument("--run", type=Path, required=True)
     args = parser.parse_args(argv)
@@ -473,6 +481,14 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(_summary(_read_run(args.run)), ensure_ascii=False, sort_keys=True))
     elif args.command == "age-estimates":
         print(json.dumps(age_estimates(args.store, args.exclude_file), ensure_ascii=False, sort_keys=True))
+    elif args.command == "performance":
+        excluded = (frozenset(args.exclude_file.read_text(encoding="utf8").splitlines())
+                    if args.exclude_file else frozenset())
+        repo = _open_store(args.store, args.catalog_dir)
+        payload = PerformanceService(Settings(catalog_dir=args.catalog_dir)).report(repo, signature(), excluded=excluded)
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(json.dumps(asdict(payload), ensure_ascii=False, sort_keys=True, indent=2) + "\n",
+                            encoding="utf8")
     else:
         try:
             result = compare(_read_run(args.a), _read_run(args.b), agreement=args.agreement)

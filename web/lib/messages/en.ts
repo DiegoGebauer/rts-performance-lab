@@ -1,5 +1,129 @@
 import type { components } from "../api-types";
 
+const performancePercentFormat = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 1 });
+
+export const performancePercent = (rate: number | null) => rate === null ? "—" : performancePercentFormat.format(rate);
+export const performanceMode = (mode: string) => lookup({
+  all: "All modes", unknown: "Unknown mode", ranked_1v1: "Ranked 1v1", ranked_team: "Ranked team",
+}, mode, "Unknown mode");
+export const performanceValue = (value: string, allLabel: string) =>
+  value === "all" ? allLabel : value === "unknown" ? "Unknown" : value;
+
+const performanceStrengths = {
+  "finding.age_click_gap": "Clicking up ahead of your opponent",
+  "finding.age_followthrough": "Following an age-up with a unit, upgrade or Town Center",
+  "finding.age_window": "Using the window after advancing",
+  "finding.counter_check": "Answering the opposing unit line",
+  "finding.line_upgrade_on_time": "Upgrading your unit line on time",
+  "finding.villager_production_steady": "Keeping the Town Center busy",
+};
+
+export const performanceHabit = (id: string, verdict: string) => verdict === "strength"
+  ? lookup(performanceStrengths, id, "Strength seen in your orders")
+  : lookup({
+  "finding.age_followthrough": "Plan a unit, upgrade or Town Center before clicking up",
+  "finding.age_window": "Use the window after advancing to the next age",
+  "finding.age_click_gap": "Review the timing of your age-up order",
+  "finding.feudal_military_investment_gap": "Review when you commit to Feudal military",
+  "finding.line_upgrade_not_ordered": "Match your upgrades to the unit line you order",
+  "finding.counter_option": "Prepare a counter to the opposing unit line",
+  "finding.early_military_gap": "Scout early and decide when to prepare a defence",
+  "finding.villager_production_gap": "Queue Villagers before giving army orders",
+  "finding.civ_edge_unused": "Review opportunities to use your civilization bonus",
+  "finding.upgrade_denied": "Check upgrade availability before committing to a unit line",
+}, id, "Review the orders behind this training opportunity");
+
+type LongitudinalReport = components["schemas"]["PerformanceReport"];
+
+export const performanceMessages = {
+  nav: "Performance",
+  title: "Player Performance",
+  loading: "Loading performance…",
+  error: "Performance could not be loaded.",
+  retry: "Retry",
+  player: "Player",
+  playerOption: (key: string) => `Player ${Number(key.slice(1))}`,
+  noPlayer: "No identified players",
+  mode: "Mode",
+  build: "Build",
+  map: "Map",
+  allBuilds: "All builds",
+  allMaps: "All maps",
+  winRate: "Win rate",
+  wilson: "95% Wilson interval",
+  intervalColumn: "95% range",
+  stacked: (n: number) => `${n} civs`,
+  showAllCivs: (hidden: number, minimum: number) => `Show ${hidden} more civilizations with fewer than ${minimum} games`,
+  exploratoryNote: "Exploratory differences come from few games and can easily be chance.",
+  games: "Games",
+  results: "Results",
+  record: (stat: LongitudinalReport["overall"]) => `${stat.wins} W / ${stat.losses} L / ${stat.unknown} unknown`,
+  interval: (stat: LongitudinalReport["overall"]) =>
+    stat.low === null || stat.high === null ? "No decided games" : `${performancePercent(stat.low)}–${performancePercent(stat.high)}`,
+  coverage: (c: LongitudinalReport["coverage"]) =>
+    `${c.games} of ${c.library_games} games · ${c.decided} decided · ${c.unknown_result} unknown results · ${c.reviewed} reviewed · ${c.dated} dated · ${c.rated} rated`,
+  exclusions: (c: LongitudinalReport["coverage"]) =>
+    `${c.unidentified} unidentified · ${c.other_players} from other players · ${c.filtered_out} outside filters · ${c.with_civ} with known civilization`,
+  arrivals: (c: LongitudinalReport["coverage"]) =>
+    `Opening coverage · ${c.opening_observed} observed · ${c.opening_estimated} estimated · ${c.opening_unknown} unknown`,
+  warnings: {
+    mixed_patches: "This view mixes builds.",
+    mixed_modes: "This view mixes modes.",
+    small_sample: "Small sample of decided games.",
+    outdated_analyses: "Some recordings need a current analysis.",
+    ratings_hidden_mixed_modes: "Rating is hidden when modes are mixed.",
+  },
+  empty: "No games match these filters.",
+  workOn: "What to work on",
+  doneWell: "Recurring strengths",
+  groupTitle: { difficulty: "Below your other games", strength: "Above your other games", underused: "Worth playing more" },
+  frequency: (flagged: number, reviewed: number) => `${flagged}/${reviewed} reviewed games`,
+  trend: (recent: string, earlier: string) => `Recent ${recent} · Earlier ${earlier}`,
+  noTrend: "Recent comparison needs at least 10 dated reviews in each period.",
+  lowerBound: "Habit counts are a lower bound because review rules can abstain when data is missing.",
+  kind: { strength: "Strength", difficulty: "Difficulty", underused: "Underused civilization" },
+  confidence: { consistent: "Consistent", exploratory: "Exploratory" },
+  dimension: { civ: "Civilization", opening: "Opening", map: "Map", opponent: "Opponent civilization" },
+  groupSample: (stat: LongitudinalReport["overall"]) =>
+    `${stat.games} games · ${stat.wins + stat.losses} decided`,
+  rest: (rate: number, wins: number, losses: number) =>
+    `Rest ${performancePercent(rate)} (${wins} W / ${losses} L)`,
+  examined: (n: number) => `${n} groups compared. When many groups are compared, some can stand out by chance.`,
+  needGames: (missing: number, minimum: number) => missing > 0
+    ? `At least ${missing} more decided ${missing === 1 ? "game is" : "games are"} needed. A group and its comparison each need ${minimum}.`
+    : `A group and its comparison each need at least ${minimum} decided games with known data. No pattern met the thresholds in this view.`,
+  meta: "Civilization meta",
+  minimum: "Min. games",
+  pickRate: "Pick rate",
+  lowSample: (n: number) => `Hollow markers have fewer than ${n} decided games.`,
+  quadrants: ["Picked less · wins more", "Picked more · wins more",
+    "Picked less · wins less", "Picked more · wins less"],
+  noPoints: "No civilizations with a decided game meet this minimum.",
+  civTable: "Civilization results",
+  civDetails: (civ: string) => `${civ} details`,
+  selectCiv: "Select a civilization for its openings, maps, rivals and builds.",
+  noPatches: "Not enough patches to compare.",
+  noGroupData: "No known values in this view.",
+  openings: "Openings",
+  maps: "Maps",
+  opponents: "Rivals",
+  builds: "Builds",
+  modes: "Modes",
+  breakdowns: "Results by opening, map, rival, build and mode",
+  matrix: "Civilization × opening",
+  matrixLegend: (n: number) => `Green is above the overall win rate, red is below it. Faded cells have fewer than ${n} decided games.`,
+  multiOpening: "A game can have multiple opening labels, so rows can add up to more than the total.",
+  matrixSample: (n: number) => `n = ${n}`,
+  evolution: "Over time",
+  period: "Period",
+  week: "ISO week",
+  month: "Month",
+  rating: "Pre-game rating",
+  noPeriods: "Win-rate history needs at least two periods with decided games.",
+  noRatings: "Rating history needs at least two dated ratings in one mode.",
+  methodology: "Openings classify recorded orders. Observed and estimated refer to Feudal Age arrival. Results are reconstructed from resignation. Win-rate differences describe this sample and cannot establish cause.",
+};
+
 type Read = components["schemas"]["StrategyRead"];
 type Finding = components["schemas"]["ReviewFinding"];
 type ReviewState = components["schemas"]["Review"]["state"];

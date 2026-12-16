@@ -150,6 +150,13 @@ class HistoryRecording:
 
 
 @dataclass(frozen=True)
+class PerformanceHistory:
+    game: HistoryGame
+    person: str | None = field(repr=False)
+    name: str | None = field(repr=False)
+
+
+@dataclass(frozen=True)
 class EngineRecord:
     identity: EngineIdentity
     status: ResultStatus
@@ -178,6 +185,8 @@ class Repository(Protocol):
     def save_match(self, work: Work, result: ChildAnalysis) -> str: ...
     def refresh_recording_identity(self, work: Work, match_id: str, result: ChildAnalysis | None) -> None: ...
     def get_history(self, signature: str, offset: int, limit: int) -> HistoryPage: ...
+    def get_performance_history(self, signature: str, excluded: frozenset[str]
+                                ) -> tuple[list[PerformanceHistory], str | None]: ...
     def get_analysis(self, match_id: str, signature: str) -> StoredAnalysis | None: ...
     def pending_engines(self, match_id: str) -> list[Engine]: ...
     def save_engine_result(self, match_id: str, engine: Engine, analysis: StoredAnalysis,
@@ -464,15 +473,30 @@ class SQLiteRepository:
     def get_history(self, signature: str, offset: int, limit: int) -> HistoryPage:
         with self.connect() as db:
             db.execute("BEGIN")
-            rows = db.execute("SELECT * FROM recordings ORDER BY game_id, imported_at DESC, match_id")
-            games = [self._history_game(db, list(recordings), signature)
-                     for _, recordings in groupby(rows, key=lambda row: row["game_id"])]
+            games = [self._history_game(db, group, signature).game for group in self._history_groups(db)]
         games.sort(key=lambda game: (game.played_at or "", game.files[0].imported_at), reverse=True)
         totals = Counter(game.result for game in games)
         return HistoryPage(total=len(games), wins=totals["win"], losses=totals["loss"], unknown=totals["unknown"],
                            offset=offset, limit=limit, games=games[offset:offset + limit])
 
-    def _history_game(self, db: sqlite3.Connection, rows: list[sqlite3.Row], signature: str) -> HistoryGame:
+    @staticmethod
+    def _history_groups(db: sqlite3.Connection):
+        rows = db.execute("SELECT * FROM recordings ORDER BY game_id, imported_at DESC, match_id")
+        for _, recordings in groupby(rows, key=lambda row: row["game_id"]):
+            yield list(recordings)
+
+    def get_performance_history(self, signature: str, excluded: frozenset[str] = frozenset()
+                                ) -> tuple[list[PerformanceHistory], str | None]:
+        with self.connect() as db:
+            db.execute("BEGIN")
+            profile = self._profile_digest(db)
+            games = [self._history_game(db, group, signature, include_name=True)
+                     for group in self._history_groups(db)
+                     if not any(row["match_id"] in excluded for row in group)]
+        return games, profile
+
+    def _history_game(self, db: sqlite3.Connection, rows: list[sqlite3.Row], signature: str,
+                      *, include_name: bool = False) -> PerformanceHistory:
         recordings = []
         for row in rows:
             match_id = row["match_id"]
@@ -501,7 +525,7 @@ class SQLiteRepository:
         player = summary.players.get(me) if me is not None else None
         result = summary.outcome(me)
         date = rows[index]["played_at"] or next((row["played_at"] for row in rows if row["played_at"]), None)
-        return HistoryGame(
+        game = HistoryGame(
             played_at=date, played_at_source="file_name" if date else None,
             map=summary.map, mode=summary.mode, duration_s=summary.duration_s, build=summary.build,
             me=me, my_civ=player.civ if player else metric(None), rating=player.rating if player else metric(None),
@@ -510,6 +534,18 @@ class SQLiteRepository:
             result=result, result_evidence="unknown" if result == "unknown" else "reconstructed",
             files=[recording.file for recording in recordings],
         )
+        person = recordings[index].hashes.get(me) if me is not None else None
+        name = None
+        if include_name and person is not None:
+            for recording in chain((recordings[index],), recordings[:index], recordings[index + 1:]):
+                entry = db.execute("""
+                    SELECT name FROM participants WHERE match_id = ? AND id_hash = ? AND name <> ''
+                    ORDER BY number LIMIT 1
+                    """, (recording.file.match_id, person)).fetchone()
+                if entry is not None:
+                    name = entry["name"]
+                    break
+        return PerformanceHistory(game, person, name)
 
     def _pending_engines(self, db: sqlite3.Connection, match_id: str) -> list[Engine]:
         current = {row["engine"]: row
@@ -692,13 +728,17 @@ class SQLiteRepository:
                     """, (profile_id,))
         return profile_view(profile_id)
 
+    def _profile_digest(self, db: sqlite3.Connection) -> str | None:
+        digest = self._setting(db, "profile_hash")
+        if digest is not None:
+            return digest
+        profile_id = self._setting(db, "profile_id")
+        return participant_hash(self._salt(db), profile_id) if profile_id is not None else None
+
     def _identity(self, db: sqlite3.Connection, match_id: str, recorder: int | None) -> Identity:
         override = db.execute("SELECT player FROM identity_overrides WHERE match_id = ?", (match_id,)).fetchone()
-        profile_id = self._setting(db, "profile_id")
         candidates = []
-        digest = self._setting(db, "profile_hash")
-        if digest is None and profile_id is not None:
-            digest = participant_hash(self._salt(db), profile_id)
+        digest = self._profile_digest(db)
         if digest is not None and override is None:
             candidates = [r["number"] for r in db.execute(
                 "SELECT number FROM participants WHERE match_id = ? AND id_hash = ?", (match_id, digest))]

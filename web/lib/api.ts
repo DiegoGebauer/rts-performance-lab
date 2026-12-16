@@ -1,4 +1,5 @@
 import type { components, paths } from "./api-types";
+import type { PerformanceFilters, PerformanceReport } from "./performance";
 
 const apiUrl = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/+$/, "");
 type ErrorCode = components["schemas"]["Error"]["code"];
@@ -70,6 +71,11 @@ export type HistoryPage = components["schemas"]["HistoryPage"];
 export function getHistory(offset: number, signal: AbortSignal) {
   const params = new URLSearchParams({ offset: String(offset), limit: "50" });
   return request<HistoryPage>(`/api/history?${params}`, { signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]) });
+}
+
+export function getPerformance(filters: PerformanceFilters, signal: AbortSignal) {
+  const params = new URLSearchParams(filters);
+  return request<PerformanceReport>(`/api/performance?${params}`, { signal });
 }
 
 function json(body: object) {
