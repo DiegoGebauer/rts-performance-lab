@@ -183,6 +183,25 @@ test("Coach 5 Consider and Practice messages cover all supported habits", () => 
   ] as const) assert.equal(habitMessage(habit, params), expected, habit);
 });
 
+test("estimated arrivals and counter timing are never worded as observed", () => {
+  const timing = example("finding.age_timing", { age: "Castle Age", click_s: 1070, arrival_s: null,
+    arrival_est_s: [1226, 1320], arrival_basis: "estimated" });
+  assert.match(findingMessage(timing), /estimated arrival between 20:26 and 22:00\./);
+  assert.doesNotMatch(findingMessage(timing), /reached/);
+  assert.match(findingEvidence(timing).limitation, /estimate/);
+  const counter = example("finding.counter_option", { age: "Feudal Age", start_s: 700, opposing_units: 6,
+    opposing_line: "archer", options: [{ unit_name: "Skirmisher", available_from_s: 700 },
+      { unit_name: "Knight", available_from_s: 800 }],
+    prior_orders: [{ unit_id: 7, unit_name: "Skirmisher", amount: 5, last_t_s: 650 }] });
+  assert.match(reviewFindingMessage(counter), /had already ordered Skirmisher ×5\./);
+  assert.doesNotMatch(reviewFindingMessage(counter), /none of the usual answers/);
+  assert.ok(findingEvidence(counter).values.includes("No order since then of: Skirmisher, Knight (available from 13:20)."));
+  assert.ok(findingEvidence(counter).values.includes("Ordered before then: Skirmisher ×5 (last at 10:50)."));
+  const idle = example("finding.villager_production_gap", { age: "Feudal Age", idle_tc_s: 95, age_boundary: "estimated" });
+  assert.match(findingEvidence(idle).limitation, /arrival time is also estimated/);
+  assert.doesNotMatch(limitMessage("age_arrivals_estimated"), /A limit applies/);
+});
+
 test("message catalog never calls villager orders production", async () => {
   const { en } = await import("./en.ts");
   for (const value of Object.values(en)) if (typeof value === "string") {

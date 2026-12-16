@@ -58,6 +58,8 @@ const limits = {
   team_roles_not_modelled: "This analysis describes participants individually.",
   map_class_unknown: "The map type is unknown.",
   unique_unit_by_castle_building: "The Castle production building is used as a signal for unique units.",
+  age_arrivals_estimated: "Some age arrival messages are missing; those arrival times are estimated from the click.",
+  counter_option_no_option_at_threat: "A counter suggestion was left out: no usual answer was available yet when the opposing units were ordered.",
 };
 export const limitMessage = (id: string) => lookup(limits, id, "A limit applies to this analysis.");
 
@@ -405,6 +407,9 @@ function counterOptions(value: unknown) {
   return options.join(", ") || "an available answer";
 }
 
+const priorOrders = (value: unknown) => records(value).map((order) =>
+  `${text(order.unit_name, "an answer")} ×${count(order.amount)} (last at ${time(order.last_t_s)})`).join(", ");
+
 function records(value: unknown): Params[] {
   return Array.isArray(value)
     ? value.filter((item): item is Params => typeof item === "object" && item !== null) : [];
@@ -497,8 +502,12 @@ export function reviewFindingMessage(finding: Finding, context: MessageContext =
       if (me === 0) return `You ordered ${unit}${when} while your opponent was ordering ${threat} units: a recognised answer.`;
       return `${who(0)} ordered ${unit}${when} while ${lower(1)} ${me === 1 ? "were" : "was"} ordering ${threat} units.`;
     }
-    case "finding.counter_option":
-      return `${who(1)} ordered ${count(p.opposing_units)} ${unitLine(p.opposing_line)} units in ${age} and ${lower(0)} ordered none of the usual answers.`;
+    case "finding.counter_option": {
+      const lead = `${who(1)} ordered ${count(p.opposing_units)} ${unitLine(p.opposing_line)} units in ${age}`;
+      const prior = records(p.prior_orders).map((order) => `${text(order.unit_name, "an answer")} ×${count(order.amount)}`).join(", ");
+      return prior ? `${lead}. Before that, ${lower(0)} had already ordered ${prior}.`
+        : `${lead} and ${lower(0)} ordered none of the usual answers.`;
+    }
     case "finding.early_military_gap": {
       const own = me < 0 ? 0 : me;
       const rival = 1 - own;
@@ -566,6 +575,7 @@ export function considerMessage(finding: Finding, context: MessageContext = {}) 
 }
 
 const ESTIMATE_LIMIT = "Estimate from recorded queues, not a measurement.";
+const ESTIMATED_WINDOW_LIMIT = "Estimate from recorded queues, over an age window whose arrival time is also estimated.";
 const CIVILIZATION_LIMIT = "The bonus comes from the civilization description and is not verified in game.";
 const COUNTER_LIMIT = "Counters are general guidance. The recording does not show fights.";
 
@@ -576,6 +586,9 @@ export function findingEvidence(finding: Finding, context: MessageContext = {}) 
   const rows: (string | false)[] = [];
   let limitation = "Orders show intent, not units produced.";
   switch (finding.id) {
+    case "finding.age_timing":
+      if (p.arrival_basis === "estimated") limitation = "The arrival time is an estimate from the click and the nominal research time.";
+      break;
     case "finding.age_followthrough":
       rows.push(`Arrived in ${age} at ${time(p.arrival_s)}.`,
         typeof p.delay_s === "number" && typeof p.arrival_s === "number"
@@ -605,11 +618,18 @@ export function findingEvidence(finding: Finding, context: MessageContext = {}) 
         `Ages: ${names(p.ages) || age}.`);
       limitation = COUNTER_LIMIT;
       break;
-    case "finding.counter_option":
+    case "finding.counter_option": {
+      // Una opción que llegó después del inicio del tramo dice desde cuándo existía.
+      const options = records(p.options).map((item) => {
+        const late = typeof item.available_from_s === "number" && typeof p.start_s === "number" && item.available_from_s > p.start_s;
+        return `${text(item.unit_name, "an answer")}${late ? ` (available from ${time(item.available_from_s)})` : ""}`;
+      });
+      const prior = priorOrders(p.prior_orders);
       rows.push(`${count(p.opposing_units)} ${unitLine(p.opposing_line)} units ordered by ${lower(1)} in ${age}, from ${time(p.start_s)}.`,
-        `No order since then of: ${records(p.options).map((item) => text(item.unit_name, "an answer")).join(", ")}.`);
+        `No order since then of: ${options.join(", ")}.`, !!prior && `Ordered before then: ${prior}.`);
       limitation = COUNTER_LIMIT;
       break;
+    }
     case "finding.early_military_gap":
       values(p.first_s).forEach((first, index) => rows.push(
         `${whose(index)} first military order: ${text(values(p.first_name)[index], "a unit")} at ${time(first)}.`));
@@ -617,12 +637,12 @@ export function findingEvidence(finding: Finding, context: MessageContext = {}) 
     case "finding.villager_production_gap":
       rows.push(`Estimated Idle TC in ${age}: ${count(p.idle_tc_s)} ${p.per_tc === true ? "seconds per Town Center" : "TC-seconds"}.`,
         typeof p.opponent_idle_tc_s === "number" && `${me === 1 ? "Your" : "Other participant’s"} estimate: ${count(p.opponent_idle_tc_s)}.`);
-      limitation = ESTIMATE_LIMIT;
+      limitation = p.age_boundary === "estimated" ? ESTIMATED_WINDOW_LIMIT : ESTIMATE_LIMIT;
       break;
     case "finding.villager_production_steady": {
       const idle = (p.idle_tc_s ?? {}) as Params;
       rows.push(`Estimated Idle TC in Dark Age: ${count(idle["Dark Age"])} s.`, `Estimated Idle TC in Feudal Age: ${count(idle["Feudal Age"])} s.`);
-      limitation = ESTIMATE_LIMIT;
+      limitation = p.age_boundary === "estimated" ? ESTIMATED_WINDOW_LIMIT : ESTIMATE_LIMIT;
       break;
     }
     case "finding.civ_edge":
@@ -659,7 +679,11 @@ const messages: Record<string, Render> = {
     const age = text(p.age, "the next age");
     const events = [typeof p.click_s === "number" && `clicked ${age} at ${time(p.click_s)}`,
       typeof p.arrival_s === "number" && `reached ${age} at ${time(p.arrival_s)}`].filter(Boolean);
-    return events.length ? `${name} ${events.join(" and ")}.` : "Age timing unavailable.";
+    if (!events.length) return "Age timing unavailable.";
+    const [low, high] = values(p.arrival_est_s);
+    const estimate = p.arrival_basis === "estimated" && typeof low === "number" && typeof high === "number"
+      ? ` No arrival message: estimated arrival between ${time(low)} and ${time(high)}.` : "";
+    return `${name} ${events.join(" and ")}.${estimate}`;
   },
   "finding.investment_overview": (p, [first, second]) => {
     const [a, b] = Array.isArray(p.amount) ? p.amount : [];
