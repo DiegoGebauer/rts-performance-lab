@@ -399,7 +399,9 @@ export function habitMessage(id: string, params: Params = {}, context: MessageCo
 }
 
 function counterOptions(value: unknown) {
-  const options = records(value).slice(0, 2).map((item) => {
+  // Primero las que existían antes: el consejo solo nombra dos.
+  const since = (item: Params) => typeof item.available_from_s === "number" ? item.available_from_s : 0;
+  const options = records(value).sort((a, b) => since(a) - since(b)).slice(0, 2).map((item) => {
     const needs = typeof item.required_tech_name === "string" ? ` (needs ${item.required_tech_name})` : "";
     const [bonus] = records(item.civ_effects);
     return `${text(item.unit_name, "an available unit")}${needs}${bonus ? `; civ bonus: ${effectMessage(bonus)}` : ""}`;

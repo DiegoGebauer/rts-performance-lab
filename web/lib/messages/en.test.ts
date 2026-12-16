@@ -199,6 +199,10 @@ test("estimated arrivals and counter timing are never worded as observed", () =>
   assert.ok(findingEvidence(counter).values.includes("Ordered before then: Skirmisher ×5 (last at 10:50)."));
   const idle = example("finding.villager_production_gap", { age: "Feudal Age", idle_tc_s: 95, age_boundary: "estimated" });
   assert.match(findingEvidence(idle).limitation, /arrival time is also estimated/);
+  const late = example("finding.counter_option", { options: [{ unit_name: "Knight", available_from_s: 800 },
+    { unit_name: "Skirmisher", available_from_s: 700 }, { unit_name: "Spearman", available_from_s: 700 }] });
+  assert.equal(considerMessage({ ...late, verdict: "improvement" }, { playerName: (id) => id === 1 ? "You" : "Opponent" }),
+    "Options your civilization had: Skirmisher, Spearman.");
   assert.doesNotMatch(limitMessage("age_arrivals_estimated"), /A limit applies/);
 });
 
