@@ -7,7 +7,7 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 
-from rtslab.knowledge.availability import check_catalog, equivalent_units, resolve
+from rtslab.knowledge.availability import check_catalog, equivalent_units, resolve, unlock_age
 from rtslab.knowledge.catalog import Catalog, catalog_bytes, sha256
 
 
@@ -72,6 +72,21 @@ class AvailabilityTests(unittest.TestCase):
         self.assertEqual((rows[-1].item_name, rows[-1].related_name, rows[-1].count),
                          ("Copper Guard", "Copper Drills", 1))
         self.assertEqual(rows, check_catalog(catalog))
+
+    def test_unlock_age_uses_the_tree_unit_for_the_variant_and_its_upgrade(self):
+        catalog = availability_catalog()
+        rules = catalog.data["rules"]["Aland"]
+        rules["unit"]["1"]["age"] = "Castle Age"
+        rules["unit"]["2"] = {"status": "not_available", "age": "Imperial Age"}
+        rules["tech"]["12"]["age"] = "Feudal Age"
+        self.assertEqual(unlock_age(catalog, "Aland", "tech", 10), "Castle Age")
+        self.assertEqual(unlock_age(catalog, "Aland", "unit", 2), "Castle Age")
+        self.assertEqual(unlock_age(catalog, "Aland", "tech", 12), "Feudal Age")
+        self.assertIsNone(unlock_age(catalog, "Aland", "unit", 3))
+        self.assertIsNone(unlock_age(catalog, "Unknown", "tech", 10))
+        self.assertIsNone(unlock_age(catalog, "Aland", "tech", 999))
+        del rules["unit"]["1"]["age"]
+        self.assertIsNone(unlock_age(catalog, "Aland", "tech", 10))
 
     def test_audit_script_is_deterministic_and_rejects_overwrite(self):
         catalog = availability_catalog()

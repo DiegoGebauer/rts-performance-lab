@@ -293,6 +293,34 @@ def effects_v2(civ: str | None, catalog: Catalog) -> list[ModelEffect]:
     return _scan(civ, catalog)[0]
 
 
+def effects_extended(civ: str | None, catalog: Catalog) -> tuple[list[Effect], int, int]:
+    """Expone las viñetas que interpreta CI-1a en el formato de descripciones."""
+    models, counts = _scan(civ, catalog)
+    kinds = {(*pair, "received" if kind == "bonus_received" else "dealt"): kind
+             for kind, pair in _MODEL.items()}
+    rows: list[Effect] = []
+    for model in models:
+        kind = kinds[model.attribute, model.op, model.direction]
+        phrase = AGE_SUFFIX.sub("", model.text)
+        free_tail = _FREE_TAIL.search(phrase)
+        phrase = _CARRY_TAIL.sub("", _FREE_TAIL.sub("", phrase))
+        pattern = _V2_PATTERNS["armor" if kind == "free_upgrade" and free_tail else kind]
+        match = re.fullmatch(pattern, phrase, re.I)
+        assert match is not None  # El escaneo ya reconoció esta viñeta.
+        # El texto conserva los enteros originales, incluso para tasas convertidas a intervalos.
+        values = [int(raw) for raw in match.groupdict().get("values", "0").split("/")]
+        sign = -1 if kind in ("cost", "cost_flat", "bonus_received") else 1
+        values = [0] if kind == "free_upgrade" else [sign * abs(value) for value in values]
+        ages = model.condition.ages
+        by_age = dict(zip(ages, values)) if len(values) > 1 else dict.fromkeys(ages, values[0])
+        damage = "melee" if model.armor_class == 4 else "pierce" if model.armor_class == 3 else None
+        rows.append(Effect(civ=str(model.origin), scope=model.condition.scope, kind=kind, damage=damage,
+                           values_by_age=by_age, unit_ids=list(model.targets.unit_ids), target_text=match["target"],
+                           versus=model.condition.versus_group, status="described", source_text=model.text,
+                           resource=model.resource))
+    return rows, counts["lines"], counts["interpreted"]
+
+
 def coverage(catalog: Catalog) -> dict[str, _Coverage]:
     """Cuenta viñetas por civ, incluida la cobertura nueva frente a CI-0."""
     return {civ: _scan(civ, catalog)[1] for civ in sorted(catalog.data["civs"])}

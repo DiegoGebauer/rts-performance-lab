@@ -170,7 +170,7 @@ def fixture_profile(client: TestClient, case: str):
         client.put("/api/profile", json={"profile_id": str(participant)}).raise_for_status()
 
 
-def install_investment_catalog(root: Path, *, progression: bool = False):
+def install_investment_catalog(root: Path, *, progression: bool = False, age_window: bool = False):
     def item(name, food=0, wood=0, gold=0, stone=0):
         return dict(name=name, cost=dict(food=food, wood=wood, gold=gold, stone=stone))
 
@@ -197,6 +197,9 @@ def install_investment_catalog(root: Path, *, progression: bool = False):
         unit: dict(status="available", requires={}) for unit in ("4", "448")
     }
     rules = {"Demo Civ": {"unit": civ_rules}}
+    if age_window:
+        for ident in ("38", "125"):
+            civ_rules[ident] = dict(status="available", age="Castle Age", requires=dict(kind="building", id=101))
     upgrades = {}
     if progression:
         for root_id, name in ((74, "Militia"), (448, "Scout Cavalry")):
@@ -295,7 +298,9 @@ def message_ids():
     limits = set()
     # Los límites se emiten como literales y algunos no aparecen en los escenarios.
     for module in (review, strategy):
-        source = ast.parse(Path(module.__file__).read_text(encoding="utf8"))
+        path = module.__file__
+        assert path is not None
+        source = ast.parse(Path(path).read_text(encoding="utf8"))
         for node in ast.walk(source):
             if isinstance(node, ast.Assign) and any(
                 isinstance(target, ast.Name) and target.id == "limits" for target in node.targets

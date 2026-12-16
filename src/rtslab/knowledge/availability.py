@@ -89,6 +89,24 @@ def resolve(catalog: Catalog, civ: str, kind: str, ident: int) -> Availability:
     return result
 
 
+def unlock_age(catalog: Catalog, civ: str | None, kind: str, ident: int) -> str | None:
+    """Consulta la edad del árbol, también para variantes y mejoras sin regla."""
+    if civ is None:
+        return None
+    availability = resolve(catalog, civ, kind, ident)
+    if availability.state != "available":
+        return None
+    if availability.via == "variant":
+        unit = unit_in_tree(catalog, civ, ident)
+        return catalog.age(civ, kind, unit) if unit is not None else None
+    if availability.via == "unit_upgrade":
+        ages = {age for target in map(int, catalog.data.get("upgrade_techs", {}))
+                if catalog.upgrade_tech(target) == ident
+                and (age := unlock_age(catalog, civ, "unit", target)) is not None}
+        return next(iter(ages)) if len(ages) == 1 else None
+    return catalog.age(civ, kind, ident)
+
+
 def check_catalog(catalog: Catalog) -> list[Inconsistency]:
     """Cuenta filas originales del árbol aun cuando resolve pueda recuperarlas."""
     issues: list[Inconsistency] = []
