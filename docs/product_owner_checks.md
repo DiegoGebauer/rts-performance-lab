@@ -147,3 +147,13 @@ Vuelve a subir la grabación: el análisis anterior queda desactualizado.
 | CAL2 | Idle TC de esa partida | las edades posteriores a Dark aparecen como estimadas y Dark ya no abarca toda la partida |
 | CAL3 | Ajustes del juego | identifica si alguna opción hace que la grabación incluya los mensajes de llegada (dato sin confirmar) |
 | CAL4 | Un hallazgo de counter con opciones «available from» | la opción no existía antes de esa hora y la sugerencia tiene sentido |
+
+
+## Player Performance v1 (2026-12-16)
+Vuelve a subir las grabaciones (hasta 50 por tanda): sin análisis vigente no hay aperturas ni hábitos.
+| # | Qué revisar en `/performance` | Esperado |
+|---|---|---|
+| PP1 | Cobertura de la cabecera frente a tu historial | las partidas, victorias y derrotas coinciden; lo excluido se explica |
+| PP2 | Tres civilizaciones: aperturas, mapas y rivales | coinciden con lo que recuerdas; ninguna partida repetida |
+| PP3 | Un hábito de «What to work on» o «Recurring strengths» | en la mayoría de las partidas señaladas el hallazgo de Match Review tiene sentido |
+| PP4 | Primera carga y cambio de filtros | la espera es aceptable |

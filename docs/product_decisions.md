@@ -212,3 +212,8 @@
     - Ante un dato desconocido sobre fronteras estimadas se abstiene.
     - Las cifras de evaluación sobre grabaciones propias permanecen en local; el repositorio publica código, fixtures sintéticos y metodología.
 91. **Incidente de publicación y revisión previa al push** (2026-12-16). Una especificación de CAL-1 se publicó con cifras agregadas derivadas de grabaciones propias, sin nombres ni identificadores. Se retiraron de la versión actual; siguen en el historial porque el usuario decidió no reescribirlo por ahora. Causa: la revisión previa buscaba identificadores, no cifras. Corrección: `scripts/prepush_check.py` y los puntos 4–6 de «Sincronización» en `docs/agent_workflow.md`.
+92. **Player Performance v1: describir antes de recomendar** (2026-12-16). El rendimiento personal se resume con métodos interpretables, sin ML:
+    - Los resultados desconocidos nunca son derrotas; no se mezclan builds ni modos salvo que se pida.
+    - Un grupo se compara con el resto de las partidas propias; `consistent` exige 10+ y que el intervalo de Wilson excluya al resto, `exploratory` 5+ y 15 puntos. Se muestra cuántos grupos se compararon.
+    - Los hábitos salen de los hallazgos del Coach y son una cota inferior de frecuencia, no una medida de acierto.
+    - Una diferencia de win rate no se presenta como causa. Los umbrales no se ajustan para que aparezcan observaciones.
