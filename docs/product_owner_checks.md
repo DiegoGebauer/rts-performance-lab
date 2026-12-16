@@ -138,3 +138,12 @@ Todo es experimental. En PowerShell, con la web cerrada: `$env:RTSLAB_WEB_EXPERI
 | UX5 | «Cancellation details» | está cerrado por defecto y su contenido coincide con tus cancelaciones |
 | UX6 | Economy, línea «Villagers: N ordered · M net» | coherente con los aldeanos que pediste y cancelaste |
 | UX7 | Anchura | la página usa el ancho disponible en 1080p y 1440p sin desbordar; anota qué panel sigue sin gustarte |
+
+## CAL-1: llegadas estimadas (2026-12-16)
+Vuelve a subir la grabación: el análisis anterior queda desactualizado.
+| # | Qué revisar | Esperado |
+|---|---|---|
+| CAL1 | Una partida sin mensajes de llegada, contrastada con su repetición | la llegada real cae dentro del intervalo «estimated arrival between…» y nunca aparece como «reached» |
+| CAL2 | Idle TC de esa partida | las edades posteriores a Dark aparecen como estimadas y Dark ya no abarca toda la partida |
+| CAL3 | Ajustes del juego | identifica si alguna opción hace que la grabación incluya los mensajes de llegada (dato sin confirmar) |
+| CAL4 | Un hallazgo de counter con opciones «available from» | la opción no existía antes de esa hora y la sugerencia tiene sentido |

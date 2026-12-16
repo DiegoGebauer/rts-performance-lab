@@ -98,3 +98,27 @@ Coach 6 conserva los ids y el significado de las reglas de Coach 5 y añade par�
 - **`finding.civ_edge` del rival:** si la bonificación es de armadura melee o pierce, `opposes_your_line_damage` indica si coincide con la clase de ataque principal de la línea dominante del usuario (`true`, `false`, `null` si es ambigua). Solo enuncia la relación; no estima diferencias de daño.
 - **Abstención:** el límite `combat_advantage_not_quantified` acompaña los informes con hallazgos de civilización o de counters. El Coach no importa `combat_facts` ni `declared_effects`, y ningún parámetro de hallazgo lleva `hits`, `dps`, `win`, `kills` ni `casualties`. `params.damage` sigue siendo la clase de armadura del efecto (`melee` o `pierce`) y no una cantidad de daño: las pruebas lo verifican.
 - **No re-medido:** el ensayo de ruido de Coach 5 fue un script puntual que no se conservó; no se repitió con Coach 6. Reconstruirlo exige rearmar el análisis de las 30 partidas.
+
+## CAL-1: llegadas estimadas y evaluación reproducible (2026-12-16)
+
+Versiones: Review 7 y reglas 7, Strategy algoritmo 5, Idle TC 3. Los contratos HTTP no cambian. Las partidas guardadas quedan desactualizadas (la firma incluye Idle TC): hay que volver a subir la grabación.
+
+**Llegadas estimadas** (`analysis/age_estimate.py`). Sin mensaje de llegada, el clic de avance da un intervalo: cota inferior `primer clic + nominal / (bonificación × 1,02)` y superior `último clic + nominal + 90 s`. Estados `bounded`, `possibly_not_reached` y `not_reached`; solo `bounded` se usa. Una civilización desconocida aplica la bonificación mayor. Las bonificaciones de Malay y Persians salen del catálogo y no están verificadas en el juego. Las cancelaciones no son entrada.
+
+**Dónde se usan.**
+- Idle TC: la cota inferior separa las edades y la investigación vacía la cola modelada desde el último clic. Las filas llevan `issues`, no son comparables con el rival y solo evalúan el umbral absoluto (`age_boundary="estimated"`). Una fila por encima de la cota física (con la investigación de la edad siguiente, si se alcanzó) queda sin valor.
+- Strategy: evidencia `reconstructed`, límite `age_arrivals_estimated`, señales de tiempo sin valor; una cuota militar desconocida no basta para `plan.early_aggression`.
+- `finding.age_timing`: `arrival_est_s` y `arrival_basis="estimated"`, con evidencia `estimated`. `arrival_s` sigue siendo solo observado.
+- Las reglas que dependen de una llegada observada (`age_followthrough`, `age_window`, mejoras de línea, counters, primera unidad militar) no se alimentan de estimaciones: en una partida sin mensajes siguen calladas.
+
+**`counter_option`.** Cada opción declara `available_from_s`; se abstiene (`counter_option_no_option_at_threat`) si ninguna existía cuando la línea rival alcanzó el umbral (`threat_s`); si la respuesta ya se había ordenado antes del tramo (`prior_orders`), pasa de mejora a contexto.
+
+**Procedimiento de evaluación** (`scripts/coach_eval.py`, solo lectura sobre un almacén temporal; imprime agregados; las ejecuciones se guardan fuera del repositorio):
+1. Ingerir las grabaciones autorizadas en un almacén temporal nuevo y fijar la identidad.
+2. `run --store … --catalog-dir … --label … --out …` (con `--exclude-file` para las partidas reservadas).
+3. `compare --a baseline --b candidata`: cobertura, hallazgos que aparecen o desaparecen y cambios en partidas con todas las llegadas (regresión).
+4. `age-estimates`: error e intervalo del estimador sobre llegadas conocidas, con partición temporal y clics huérfanos.
+5. `run --hide-arrivals` y `compare --agreement` (solo en partidas con llegadas). **No recalcula el Idle TC**, que se calcula al ingerir: para validarlo hay que reanalizar las grabaciones sin los mensajes en otro almacén temporal.
+La frecuencia de un hallazgo no mide precisión ni utilidad, y el acuerdo con la versión observada no es exactitud. El baseline se conserva junto a las ejecuciones locales.
+
+**Límites.** Evaluado en local con partidas de un solo jugador, ya expuestas al diseño: no es evaluación independiente y sus cifras no se publican. La estimación puede sobrestimar el Idle TC si hubo cola antes del avance. Un clic cancelado sin reintento puede darse por alcanzado. La cuota militar e Investment siguen sin usar estimaciones. Los scripts de validación con SAGE no contemplan una fila de Idle TC sin valor.

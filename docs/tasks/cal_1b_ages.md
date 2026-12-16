@@ -5,15 +5,13 @@ Nivel: Research & Critical (algoritmo con incertidumbre en métricas y Coach, de
 Autorizaciones concedidas: escritura solo en el worktree y TEMP; modificar los archivos de «Alcance» (incluido `src/rtslab/metrics/metrics.py`, cuyo cambio de Idle TC aprueba expresamente el usuario); ejecutar las pruebas del núcleo y de la API (`.venv-web`); regenerar contratos solo si cambia un esquema (no debería). Sin commits, sin red, sin instalar nada, sin leer `data/`, `config.local.toml`, grabaciones ni bases reales.
 Contexto: [coach_engine.md](../coach_engine.md), [cal_1a_eval.md](cal_1a_eval.md) (el procedimiento de evaluación ya existe: `scripts/coach_eval.py`, `compose_review`). Reuse Before Build: amplía lo existente; no crees motores nuevos.
 
-## Evidencia que motiva el encargo (agregados locales; sin partidas individuales)
-En 72 partidas 1v1 propias (188329, 68.9), 41 no traen mensajes de «llegada a edad», pero todas conservan los **clics de avance** (órdenes `RESEARCH` de Feudal/Castle/Imperial). Con 46 partidas que sí traen ambos (384 avances):
-- La llegada nunca precede a `clic + tiempo nominal` salvo dos civilizaciones: **Malay** («Advancing to the next Age is +66% faster»: hasta −50 s) y **Persians** («Town Centers… work +5/10/15/20% faster in Dark/Feudal/Castle/Imperial Age»: hasta −26 s; la investigación de una edad ocurre en la anterior). Tiempos nominales: Feudal 130 s, Castle 160 s, Imperial 190 s.
-- Sin la tolerancia de reloj hay 4 avances (de 384) con la cota inferior 1–2,6 s por encima de la llegada; con ella, ninguno. En una partición temporal (ajuste con la primera mitad, prueba en la segunda) la espera máxima ajustada fue 56 s y la cobertura del intervalo con 90 s fue 192/192.
-- El retraso sobre el nominal (cola del TC) tiene mediana 0 s, p90 21 s en Feudal y máximo 86 s.
-- Con varios clics del mismo avance (66 casos), el primero está más cerca de la llegada que el último en 45 casos frente a 21.
-- Las cancelaciones cercanas **no** predicen nada: el 19 % de las llegadas confirmadas tienen una cancelación entre clic y llegada, y ninguno de los avances sin llegada (22) tenía una en su ventana; 18 de ellos se explican porque la partida terminó antes de `clic + nominal`.
-- Sin llegadas, el Idle TC atribuye a «Dark Age» todo el tiempo restante de la partida; hay filas que superan la cota física que incluye el periodo de investigación.
-Estas cifras fijan las constantes de abajo; son una muestra (un jugador, 1200–1360 de ELO), no una validación general.
+## Motivación y origen de las constantes
+Muchas grabaciones no traen mensajes de «llegada a edad», pero conservan los clics de avance (órdenes `RESEARCH`). Las constantes se fijaron con una muestra local de partidas propias cuyas cifras **no se publican** (datos derivados de grabaciones privadas):
+- La llegada no precede a `clic + tiempo nominal` (Feudal 130 s, Castle 160 s, Imperial 190 s), salvo en las civilizaciones con bonificación descrita en el catálogo: **Malay** («Advancing to the next Age is +66% faster») y **Persians** («Town Centers… work +5/10/15/20% faster in Dark/Feudal/Castle/Imperial Age»; la investigación de una edad ocurre en la anterior).
+- El reloj del replay puede correr algo más rápido que el nominal: de ahí la tolerancia. La espera de cola observada justifica el margen superior.
+- Las cancelaciones cercanas no predicen si hubo llegada; los avances sin llegada se explican sobre todo por el final de la partida.
+- Sin llegadas, el Idle TC atribuía a «Dark Age» todo el tiempo restante.
+La muestra es de un solo jugador: no es una validación general.
 
 ## Alcance y límites
 Puedes modificar solo:
@@ -44,8 +42,8 @@ Los parámetros nuevos de hallazgos son **aditivos**; los ids y el significado d
 ### 2. Idle TC v3 (`metrics.py`)
 - `IDLE_TC_VERSION = 3` (cambia la firma; las filas guardadas pasan a «stale»: es el mecanismo vigente).
 - `compute`: estima con `estimate_arrivals` a partir de las órdenes `RESEARCH` de avance (`res` con `is_age_up`), las llegadas observadas de `age_ups` y las civilizaciones de `r["players"]`; devuelve además la tabla `age_estimates` (filas con `player`, `age`, `status`, `lo_ms`, `hi_ms`, `n_clicks`).
-- `idle_tc` usa como frontera de edad la llegada observada y, si falta, la `lo_ms` de una estimación `bounded` (sin `eff_start`: la cola se modela como una orden normal). Una edad sin ninguna de las dos **no se crea**: el tiempo posterior pertenece a la última edad con frontera, como hoy, pero ya no habrá una edad con clic sin frontera absorbiendo la partida.
-- **Cota física por fila** (edad `a` de un jugador con `n` TC): `cota = n × (E_hi − S_lo) − R`, donde `S_lo` es el menor inicio posible de la edad (0 en Dark; la llegada observada o `lo_ms` de la estimación en las demás), `E_hi` el mayor final posible (llegada observada, `hi_ms` de la estimación, o el fin de la partida si es la última edad con frontera) y `R` el tiempo de investigación mínimo de la edad siguiente (`NOMINAL/(f_max × CLOCK_TOLERANCE)`) si su clic cae dentro de la ventana, o 0. Tolerancia 1 s. Si `idle_s > cota`: la fila sale con `idle_s`, `idle_inner_s` e `idle_tail_s` en `None` y `bound_exceeded=True`.
+- `idle_tc` usa como frontera de edad la llegada observada y, si falta, la `lo_ms` de una estimación `bounded` (la investigación se toma como iniciada en el último clic y vacía la cola modelada, igual que con una llegada observada; la versión inicial sin `eff_start` subestimaba el Idle TC al ocultar llegadas conocidas). Una edad sin ninguna de las dos **no se crea**: el tiempo posterior pertenece a la última edad con frontera, como hoy, pero ya no habrá una edad con clic sin frontera absorbiendo la partida.
+- **Cota física por fila** (edad `a` de un jugador con `n` TC): `cota = n × (E_hi − S_lo) − R`, donde `S_lo` es el menor inicio posible de la edad (0 en Dark; la llegada observada o `lo_ms` de la estimación en las demás), `E_hi` el mayor final posible (llegada observada, `hi_ms` de la estimación, o el fin de la partida si es la última edad con frontera) y `R` el tiempo de investigación mínimo de la edad siguiente (`NOMINAL/(f_max × CLOCK_TOLERANCE)`) si esa edad **se alcanzó** y su clic cae dentro de la ventana, o 0 (corrección de auditoría: una investigación cancelada o cortada por el final no se puede descontar). Tolerancia 1 s. Si `idle_s > cota`: la fila sale con `idle_s`, `idle_inner_s` e `idle_tail_s` en `None` y `bound_exceeded=True`.
 - Cada fila gana `boundary` (`"observed"` o `"estimated"`, según las fronteras de su ventana) y `idle_bound_s`.
 - Sin llegadas ni clics el resultado es idéntico al de la v2 (prueba de regresión).
 
@@ -86,30 +84,5 @@ Los parámetros nuevos de hallazgos son **aditivos**; los ids y el significado d
 
 ## Informe de cierre
 Cambios por archivo, pruebas y resultados, tokens, lo no verificado y cualquier desviación. Si tuviste que escalar el esfuerzo, di por qué.
-## Estado de la ejecución (parada ordenada el 2026-12-16)
-**Hecho**
-- CAL-1a (procedimiento de evaluación `scripts/coach_eval.py`, `compose_review`) auditado e integrado en `feature/alpha-03-p0`. Codex `gpt-6-luna` `medium`, 82 755 tokens. Suite API 93 OK, núcleo 488 OK. Correcciones mías: cierre de la conexión SQLite del script, `review` importado a nivel de módulo y el parche de `test_pi0` apuntando a `api.review.review`.
-- Baseline de Coach 6 ejecutado en local sobre 117 partidas (E2 excluidas): `baseline_coach6.json` y `baseline_coach6_hidden.json` (con las llegadas ocultas) en la carpeta temporal de evaluación, subcarpeta `runs`.
-- CAL-1b lanzado con Codex `gpt-6.2-sol` `medium` y **detenido a mitad**. Su trabajo parcial está en la rama `codex/cal-1b` del worktree (commit `wip`, **sin auditar y sin pruebas ejecutadas**): `age_estimate.py` y cambios en `metrics.py`, `adapter.py`, `strategy.py`, `review.py`, `review_rules.py`, `api/review.py` y `coach_eval.py`. Tokens consumidos: sin medir.
-
-**Pendiente, en orden**
-1. Reanudar CAL-1b: o bien continuar con Codex sobre `codex/cal-1b` indicándole que parta del commit `wip`, o bien auditarlo y terminarlo. Ejecutar núcleo, API (`.venv-web`), pyright y `git diff --check`; **no se ejecutó ninguna prueba del bloque**. Comprobar los ocho criterios de aceptación de arriba.
-2. Fusionar en `feature/alpha-03-p0` (fusión normal).
-3. Textos de la web (`web/lib/messages/en.ts` y su prueba): `finding.age_timing` con `arrival_est_s` («arrival estimated between …») y `finding.counter_option` con `prior_orders` y `available_from_s`; `typecheck`, `lint` y pruebas unitarias.
-4. Reingesta de las 72 partidas 1v1 de al menos 10 min, **autorizada por el usuario el 2026-12-16**, en un almacén temporal **nuevo** (el actual es el baseline): `ingest_subset.py` con `reingest_keys.json`, usando el código ya fusionado y `.venv-web`.
-5. Evaluación comparativa con `coach_eval.py`: `run` (con `--exclude-file` de E2), `run --hide-arrivals`, `compare`, `compare --agreement`, `age-estimates`. Medir el efecto real del Idle TC v3 (solo con la reingesta).
-6. Documentación al cierre, sin informes nuevos: `docs/coach_engine.md`, `docs/TECHNICAL_STATE.md`, decisión 90 en `docs/product_decisions.md`, `docs/quota_log.md` (CAL-1a, CAL-1b) y `ROADMAP`.
-7. Revisión de privacidad y push controlado de `feature/alpha-03-p0`; verificar con `git ls-remote`.
-8. Informe final al usuario.
-
-**Correcciones a lo informado antes (decir al usuario en el informe final)**
-- Con la cota física que incluye el periodo de investigación, los casos demostrablemente imposibles de Idle TC son 3 y no 10; el defecto de segmentación (la edad Dark absorbe la partida sin llegadas) se mantiene.
-- En el caso de `counter_option` de Feudal con opciones de Castle, la disponibilidad ya se evaluaba al final de la ventana y era legítima; lo que faltaba era indicar desde cuándo. Por eso el arreglo añade `available_from_s` y no filtra.
-
-**Pruebas y verificaciones que faltan**
-- Todas las de CAL-1b (suites, pyright, contratos sin cambios, pruebas de regresión de identidad de Idle TC y de Strategy sin estimaciones).
-- Los invariantes `idle_exceeds_physical_bound`, `counter_option_option_unavailable_at_threat` y `age_speed_table_matches_catalog` sobre el almacén real reingerido.
-- Validación de la hipótesis de las 72 partidas tras la reingesta y la comprobación manual de las 8 partidas de revisión y del etiquetado ciego de E2 (por el usuario).
-
-**Datos locales necesarios para continuar (no borrar)**
-Carpeta temporal `rtslab_eval` (almacén `web`, `raw`, `features.json`, `indicators.json`, `flags.json`, `e2_keys.json`, `detail_keys.json`, `exclude_e2.txt`, `reingest_keys.json`, `ingest_subset.py`, `key_to_name.json`, `runs`) y `rtslab_ci1` (registros de Codex). Las Capability Gates siguen desactivadas.
+## Cierre (2026-12-16)
+CAL-1a y CAL-1b integrados en `feature/alpha-03-p0`. Codex: `gpt-6-luna` `medium` (CAL-1a, 82 755 tokens) y `gpt-6.2-sol` `medium` (CAL-1b, detenido a mitad por el apagado del equipo; consumo sin medir). Claude terminó las pruebas, la auditoría y la web. Desviaciones respecto a este encargo, todas detectadas en auditoría o al ocultar llegadas conocidas: cota física solo con la edad siguiente alcanzada; cola del TC vaciada en el clic con llegada estimada; con fronteras estimadas, una cuota militar desconocida no satisface `plan.early_aggression`; las señales de tiempo estimadas de Strategy quedan sin valor. Reglas, procedimiento y límites: [coach_engine.md](../coach_engine.md) «CAL-1».

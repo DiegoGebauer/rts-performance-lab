@@ -1,6 +1,6 @@
 # RTS Performance Lab: estado técnico
 
-Actualizado: 2026-12-15. Contrastado con el repositorio local; los resultados de pruebas y validaciones son los del último bloque funcional (ver «Estado de las pruebas»). Los bloques Coach 5, PI-3a y Game State Discovery no accedieron a grabaciones privadas ni a la base local. Producto: [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md). Plan: [ROADMAP.md](../ROADMAP.md). Agentes: [agent_workflow.md](agent_workflow.md).
+Actualizado: 2026-12-16 (CAL-1). Contrastado con el repositorio local; los resultados de pruebas y validaciones son los del último bloque funcional (ver «Estado de las pruebas»). Los bloques Coach 5, PI-3a y Game State Discovery no accedieron a grabaciones privadas ni a la base local. Producto: [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md). Plan: [ROADMAP.md](../ROADMAP.md). Agentes: [agent_workflow.md](agent_workflow.md).
 
 ## Rama e integración
 | Elemento | Estado |
@@ -64,7 +64,7 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 | Avances de edad | Observado / reconstruido | Clic y llegada observados; inicio efectivo derivado |
 | Órdenes y build order | Observado | `amount` se trata como total de la orden |
 | Composición militar | Reconstruido | Unidades **pedidas**, con escenario alternativo por edificio |
-| Idle TC v2 | Estimado | Ver limitaciones |
+| Idle TC v3 | Estimado | Con llegada estimada, no comparable entre jugadores |
 | Inversión nominal | Estimado | Costes base, sin bonificaciones |
 | Progresión de órdenes por línea | Observado (orden) y reconstruido (línea y paso) | Sin estado completado |
 | Mercado | Observado | Comandos de compra y venta |
@@ -86,8 +86,8 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 - **Activación y rollback comprobados (2026-12-14)** con el catálogo real copiado y una base temporal: `activate` y `deactivate` marcan como `catalog_changed` solo Spatial y Game State; Tactical y el análisis principal no cambian, y volver a subir la grabación recalcula. En 30 muestras públicas (otro build, PI-1.1): Investment, Strategy y Progression idénticos salvo las líneas Mapuche de Skirmisher y Spearman; Spatial reconoce más recursos iniciales. **Las 5 sugerencias de revisión se midieron sin catálogo** y Tactical sigue sin él.
 - Actualización por parche: `scripts/knowledge.py` (`check`, `stage`, `diff`, `activate`, `deactivate`, `status`), manual y con activación explícita.
 
-## Idle TC v2
-- `metrics/metrics.py`, versión 2: cola nominal por centro; `amount` como total repartido al TC cuya cola termina antes.
+## Idle TC v3
+- `metrics/metrics.py`, versión 3 (2026-12-16): cola nominal por centro; `amount` como total repartido al TC cuya cola termina antes. Sin mensajes de llegada, separa las edades con la llegada estimada desde el clic y retira las filas por encima de la cota física ([coach_engine.md](coach_engine.md) «CAL-1»). Con llegadas observadas el resultado es el de la v2.
 - Frente a SAGE (3 partidas, 6 jugadores, build 175278): MAE 150,3 → 76,6 s. No es una evaluación independiente.
 - **Sigue subestimando en 6/6.** Sin cancelaciones, rechazos, housed ni bonificaciones. Nunca se publica como cota inferior (decisión 54).
 - Las observaciones manuales propias (~34 s de error por edad) son de la v1 y no se han recalculado.
@@ -99,7 +99,7 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 - Tecnologías y edificios deduplicados frente a brutos. Un coste desconocido reduce la cobertura; nunca vale 0.
 
 ## Strategy Engine (S1)
-- `analysis/strategy.py`, **algoritmo 4**, reglas 4. **Experimental** (decisión 77). Detalle: [strategy_engine.md](strategy_engine.md).
+- `analysis/strategy.py`, **algoritmo 5**, reglas 4. **Experimental** (decisión 77). Detalle: [strategy_engine.md](strategy_engine.md).
 - Clasifica apertura, transición y plan, con evidencia a favor y en contra y estados `classified`, `mixed`, `ambiguous`, `insufficient_signals`, `unsupported`.
 - Las ventanas terminan como muy tarde al final de la grabación. Las órdenes de Militia en Dark se leen como órdenes, no como Drush, y por sí solas no implican agresión; cuentan para una apertura Man-at-Arms.
 - **PI-1.1:** aperturas `champi`, `eagles` y `other_military` (órdenes sin regla: la lectura no parece completa; no cuenta como señal de agresión). `drush` se absorbe cuando hay Man-at-Arms o línea de Militia (#28).
@@ -121,7 +121,7 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 - Límites: cancelaciones y órdenes rechazadas no se distinguen; la composición oculta filas sueltas por nombre de unidad, así que dos unidades con el mismo nombre podrían dar un total corto (caso no observado); la edad de desbloqueo viaja en el contrato pero no se muestra; la tabla «Timings» sigue repitiendo algunos tiempos de mejora.
 
 ## Competitive Coach y Match Review
-- `analysis/review.py`, algoritmo 5 y reglas 5; contrato de API 7. Detalle: [coach_engine.md](coach_engine.md).
+- `analysis/review.py`, algoritmo 7 y reglas 7; contrato de API 7. Detalle: [coach_engine.md](coach_engine.md).
 - **PI-1.1:** Idle TC solo se compara con filas comparables; en Castle el umbral es por Town Center; en Imperial no hay hallazgos ni consejos de aldeanos; el hábito de la cola del TC solo en Dark y Feudal; no se propone revisar tramos de más de 600 s; la diferencia de clic de Imperial queda como hecho sin recomendación.
 - Emite identificadores con parámetros, evidencia, procedencia, veredicto (`strength`, `improvement`, `context`) y tema: uso de la edad alcanzada, ventaja de timing, clic de edad, mejoras de línea (ausentes o a tiempo), counters (acertados u omitidos), primera unidad militar, Idle TC (alto o bajo), bonificaciones de civilización y mejoras no disponibles.
 - Entrega hasta 2 fortalezas, 3 mejoras, 4 lecturas estratégicas y 2 objetivos de práctica. No fuerza hallazgos: una partida puede no tener nada que mejorar. Se calcula al leer, así que las partidas ya guardadas muestran el informe nuevo sin volver a subirlas.

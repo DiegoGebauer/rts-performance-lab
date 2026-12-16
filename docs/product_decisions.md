@@ -208,3 +208,6 @@
     - El Coach no consume `combat_facts` ni el proveedor declarado: faltan efectos de tecnologías y la fórmula de daño no está verificada en el juego. El límite `combat_advantage_not_quantified` lo declara.
     - El Knowledge Catalog sigue siendo único por build; el proveedor declarado es provisional y no una segunda base permanente.
     - La investigación de extracción del DAT queda cerrada hasta aclarar las condiciones de uso. El borrador de World's Edge (no enviado) pide ahora una fuente estructurada autorizada y las condiciones de actualización y de uso comercial.
+90. **CAL-1: cobertura sin mensajes de llegada** (2026-12-16). Una llegada estimada desde el clic puede separar edades y orientar la estrategia, pero nunca se presenta como confirmada ni alimenta las reglas que exigen una llegada observada.
+    - Ante un dato desconocido sobre fronteras estimadas se abstiene.
+    - Las cifras de evaluación sobre grabaciones propias permanecen en local; el repositorio publica código, fixtures sintéticos y metodología.
