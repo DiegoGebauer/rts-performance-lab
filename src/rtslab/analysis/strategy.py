@@ -258,11 +258,11 @@ def _switch(orders: Sequence[Order], castle: int, segment_ms: int) -> dict[str, 
 
 
 def _check(condition: Condition, signals: Mapping[str, Signal],
-           thresholds: Mapping[str, int | float]) -> tuple[bool, dict | None]:
+           thresholds: Mapping[str, int | float], unknown_passes: bool = True) -> tuple[bool, dict | None]:
     signal = signals.get(condition.signal, Signal())
     threshold = thresholds[condition.threshold] if isinstance(condition.threshold, str) else condition.threshold
     if signal.value is None:
-        return condition.operator == "ge_if_known", None
+        return unknown_passes and condition.operator == "ge_if_known", None
     if condition.operator == "present":
         matches = bool(signal.value) == threshold
     else:
@@ -273,7 +273,8 @@ def _check(condition: Condition, signals: Mapping[str, Signal],
 
 def _evaluate(level: str, window: dict | None, signals: dict[str, Signal],
               thresholds: Mapping[str, int | float], *,
-              unique_units: Mapping[int, Signal] | None = None, unsupported: bool = False) -> dict:
+              unique_units: Mapping[int, Signal] | None = None, unsupported: bool = False,
+              unknown_passes: bool = True) -> dict:
     labels: list[dict] = []
     evidence: list[dict] = []
     result: dict = dict(status="unsupported" if unsupported else "insufficient_signals",
@@ -293,7 +294,7 @@ def _evaluate(level: str, window: dict | None, signals: dict[str, Signal],
             supporting = []
             matched = False
             for clause in rule["requires"]:
-                checks = [_check(condition, signals, thresholds) for condition in clause]
+                checks = [_check(condition, signals, thresholds, unknown_passes) for condition in clause]
                 if all(passed for passed, _ in checks):
                     matched = True
                     supporting.extend(item for _, item in checks if item is not None)
@@ -396,7 +397,7 @@ def _transition(orders: Sequence[Order], castle: int | None, signals: dict[str, 
 
 def _participant(orders: Sequence[Order], arrivals: Mapping[str, int], end_s: float | None,
                  share: float | None, thresholds: Mapping[str, int | float], duration_s: float | None,
-                 upgrades: Mapping[str, frozenset[int] | None]) -> dict:
+                 upgrades: Mapping[str, frozenset[int] | None], unknown_passes: bool = True) -> dict:
     signals: dict[str, Signal] = {}
     feudal, castle, imperial = (arrivals.get(age) for age in ("Feudal Age", "Castle Age", "Imperial Age"))
     click = _castle_click(orders, feudal, castle)
@@ -418,7 +419,7 @@ def _participant(orders: Sequence[Order], arrivals: Mapping[str, int], end_s: fl
     if end_s is not None:
         _line_counts(orders, "plan", signals)
         plan_window = dict(from_s=0.0, to_s=end_s)
-    plan = _evaluate("plan", plan_window, signals, thresholds)
+    plan = _evaluate("plan", plan_window, signals, thresholds, unknown_passes=unknown_passes)
 
     feature_signals: dict[str, Scalar] = dict(zip(_TIMING_KEYS, map(_seconds, (feudal, click, castle))))
     for name in _TRUNCATION_KEYS:
@@ -501,8 +502,9 @@ def classify(orders: Iterable[Mapping], catalog: "Catalog | None", catalog_state
             participant_end = end_s
             if estimated and duration_s is None:
                 participant_end = max(end_s or 0.0, max(estimated.values()) / 1000)
+            # Con fronteras estimadas la cuota militar suele desconocerse: no puede darse por cumplida.
             result = _participant(resolved, dict(arrivals) | estimated, participant_end, share, effective,
-                                  duration_s, upgrades)
+                                  duration_s, upgrades, unknown_passes=not estimated)
             if estimated:
                 limits.add("age_arrivals_estimated")
                 # Las señales de tiempo no llevan evidencia: una llegada estimada queda desconocida.

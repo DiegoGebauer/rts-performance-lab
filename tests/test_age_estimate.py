@@ -146,6 +146,17 @@ class EstimatedStrategyTests(unittest.TestCase):
         self.assertEqual(rival, self.classify(hidden)["participants"][1])
 
 
+    def test_an_unknown_military_share_does_not_imply_aggression_on_estimates(self):
+        def plan(arrivals, **extra):
+            report = self.classify(arrivals, investment=None, **extra)
+            return {label["id"] for label in report["participants"][0]["plan"]["labels"]}
+
+        # Con llegadas observadas la regla conserva su tolerancia a la cuota desconocida.
+        self.assertIn("plan.early_aggression", plan(self.arrivals))
+        hidden = {2: self.arrivals[2]}
+        self.assertNotIn("plan.early_aggression", plan(hidden, estimated_arrivals={1: self.arrivals[1]}))
+
+
 class EstimatedReviewTests(unittest.TestCase):
     def setUp(self):
         self.facts = synthetic_facts()
