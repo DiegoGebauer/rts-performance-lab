@@ -24,7 +24,7 @@ ARCHER, SKIRM, KNIGHT, SCOUT, VILLAGER, SPEAR, PIKE = 4, 7, 38, 448, 83, 93, 358
 FLETCHING, BLOODLINES, PIKEMAN = 199, 435, 197
 
 
-def synthetic_catalog():
+def synthetic_catalog() -> Catalog:
     units = {
         ARCHER: ("Archer", FEUDAL, resources(wood=25, gold=45)),
         SKIRM: ("Skirmisher", FEUDAL, resources(food=25, wood=35)),
@@ -107,7 +107,8 @@ def add_catalog_row(catalog, kind, ident, name, age, **rule):
 
 def extended_catalog(text):
     base = synthetic_catalog()
-    data: dict[str, Any] = dict(base.data, civ_texts={"Aland": text}, stats={}, objects={}, modifiers={})
+    stats = {"unit": {str(SKIRM): {"armours": [{"Class": 38}]}}}
+    data: dict[str, Any] = dict(base.data, civ_texts={"Aland": text}, stats=stats, objects={}, modifiers={})
     return Catalog(data,
                    dict(base.manifest, schema=4, catalog_sha256="a" * 64), {})
 
@@ -260,7 +261,10 @@ class CoachFiveTests(unittest.TestCase):
         self.assertEqual(self.findings("line_upgrade_not_ordered", me=2), [])
 
     def test_counter_option_uses_quantity_availability_age_research_and_ci(self):
-        self.facts["catalog"] = extended_catalog("• Skirmishers +17% HP in Feudal Age")
+        self.facts["catalog"] = extended_catalog(
+            "• Skirmishers +17% HP, +12 carry capacity in Feudal Age<br>"
+            "• Skirmishers cost -10% food<br>• Skirmishers +3 line of sight<br>"
+            "• Skirmishers +5 attack vs. Copper Guards")
         self.facts["orders"] = [unit(ARCHER, 750, 6, player=2), unit(VILLAGER, 760, 6),
                                 order("tech", FLETCHING, 640000)]
         check = "counter_option"
@@ -273,6 +277,7 @@ class CoachFiveTests(unittest.TestCase):
                                                  dict(kind="hp", damage=None, value=17, target_text="Skirmishers")]))
         self.assertNotIn(KNIGHT, options)
         report = review(self.facts)
+        self.assertNotIn("civ_effects_partial", report["limits"])
         practice = next(item for item in selected(report, "practice") if item["params"]["habit"] == "prepare_counter")
         self.assertEqual(practice["params"]["options"], item["params"]["options"])
         self.assertEqual(self.findings(check, orders=[unit(ARCHER, 750, 5, player=2)]), [])
@@ -295,6 +300,7 @@ class CoachFiveTests(unittest.TestCase):
         self.assertEqual(options, [[dict(unit_id=PIKE, unit_name="Pikeman", age=CASTLE,
                                          required_tech_name="Pikeman", civ_effects=[])]])
         data: dict[str, Any] = self.facts["catalog"].data
+        data["civs"]["Aland"]["tech"].remove(PIKEMAN)
         data["rules"]["Aland"]["tech"][str(PIKEMAN)]["status"] = "not_available"
         self.assertFalse(any(item["params"]["opposing_line"] == "knight" for item in self.findings(check)))
 
@@ -354,11 +360,12 @@ class CoachFiveTests(unittest.TestCase):
 
     def test_unused_civ_effect_requires_accessible_units_and_other_military_orders(self):
         self.facts["catalog"] = extended_catalog(
-            "• Skirmishers +7 attack in Feudal Age<br>• Knights +10 range in Castle Age")
+            "• Skirmishers +17% HP, +12 carry capacity in Feudal Age<br>• Knights +10 range in Castle Age")
         self.facts["orders"] = [unit(ARCHER, 620, 6)]
         item, = self.findings("civ_edge_unused")
         self.assertEqual((item["verdict"], item["params"]["unit_names"], item["params"]["other_units"]),
                          ("context", ["Skirmisher"], 6))
+        self.assertEqual((item["params"]["kind"], item["params"]["value"]), ("hp", 17))
         self.assertEqual(self.findings("civ_edge_unused", orders=[unit(ARCHER, 620, 5)]), [])
         self.assertEqual(self.findings("civ_edge_unused", orders=[unit(VILLAGER, 620, 12)]), [])
         self.assertEqual(self.findings("civ_edge_unused", orders=[*self.facts["orders"], unit(SKIRM, 810)]), [])
@@ -371,6 +378,7 @@ class CoachFiveTests(unittest.TestCase):
         self.facts["orders"] = [unit(ARCHER, 620, 6), unit(ARCHER, 720, 6, player=2)]
         rules = self.facts["catalog"].data["rules"]["Aland"]["tech"]
         self.assertEqual(self.findings("upgrade_denied"), [])
+        self.facts["catalog"].data["civs"]["Aland"]["tech"].remove(FLETCHING)
         rules[str(FLETCHING)]["status"] = "not_available"
         hits = self.findings("upgrade_denied")
         self.assertEqual([item["params"]["player"] for item in hits], [1, 2])
@@ -378,6 +386,139 @@ class CoachFiveTests(unittest.TestCase):
         self.assertEqual(self.findings("line_upgrade_not_ordered"), [])
         rules[str(FLETCHING)]["status"] = None
         self.assertEqual(self.findings("upgrade_denied"), [])
+
+    def test_upgrade_without_rule_is_reported_and_can_be_a_requirement(self):
+        self.facts["ages"][1][CASTLE] = dict(arrival_s=800)
+        self.facts["ages"][2][CASTLE] = dict(arrival_s=900)
+        catalog = self.facts["catalog"]
+        del catalog.data["rules"]["Aland"]["tech"][str(PIKEMAN)]
+        self.facts.update(duration_s=1200, orders=[unit(SPEAR, 810, 8), unit(KNIGHT, 910, 8, player=2)])
+        miss, = self.findings("line_upgrade_not_ordered")
+        self.assertEqual(miss["params"]["missing"], [
+            dict(tech_id=PIKEMAN, tech_name="Pikeman", unlock_age=CASTLE),
+        ])
+        self.facts["orders"] = [unit(KNIGHT, 910, 8, player=2)]
+        counter, = self.findings("counter_option")
+        self.assertEqual(counter["params"]["options"][0]["required_tech_name"], "Pikeman")
+        add_catalog_row(catalog, "unit", 5901, "Copper Guard", CASTLE, status="requires_research",
+                        requires=dict(kind="tech", id=PIKEMAN))
+        self.facts["orders"].extend(unit(ident, 850) for ident in (ARCHER, SKIRM, SPEAR, SCOUT))
+        window, = self.findings("age_window")
+        self.assertIn(5901, {item["unit_id"] for item in window["params"]["tree_options"]})
+        del catalog.data["rules"]["Aland"]["unit"][str(PIKE)]
+        del catalog.data["civs"]["Aland"]["tech"]
+        self.assertEqual(self.findings("counter_option"), [])
+        self.assertEqual(self.findings("line_upgrade_not_ordered", orders=[unit(SPEAR, 810, 8)]), [])
+        window, = self.findings("age_window")
+        self.assertNotIn(5901, {item["unit_id"] for item in window["params"]["tree_options"]})
+
+    def test_counter_accepts_the_upgrade_unit_via_its_tree_variant(self):
+        catalog = self.facts["catalog"]
+        add_catalog_row(catalog, "unit", 5908, "Pikeman", CASTLE, status="requires_research",
+                        requires=dict(kind="unit", id=SPEAR), upgrade_step=True)
+        catalog.data["upgrade_techs"]["5908"] = {"id": PIKEMAN}
+        catalog.data["civs"]["Aland"]["unit"].remove(PIKE)
+        del catalog.data["rules"]["Aland"]["unit"][str(PIKE)]
+        del catalog.data["rules"]["Aland"]["tech"][str(PIKEMAN)]
+        for player in (1, 2):
+            self.facts["ages"][player][CASTLE] = dict(arrival_s=800)
+        knight = unit(KNIGHT, 850, 8, player=2)
+        option, = self.findings("counter_option", orders=[knight])
+        self.assertEqual(option["params"]["options"][0]["unit_id"], PIKE)
+        check, = self.findings("counter_check", orders=[knight, unit(5908, 925)])
+        self.assertEqual(check["params"]["options"][0]["required_tech_id"], PIKEMAN)
+        self.assertEqual(self.findings("counter_option", orders=[knight, unit(5908, 925)]), [])
+
+    def test_age_window_tree_options_prioritize_bonuses_and_skip_unknown_or_ordered_units(self):
+        catalog = extended_catalog("• Siege Weapons attack +11/+19% faster in Castle/Imperial Age")
+        add_catalog_row(catalog, "unit", 5902, "Copper Engine", CASTLE)
+        add_catalog_row(catalog, "unit", 5903, "Monk", CASTLE)
+        add_catalog_row(catalog, "unit", 5904, "Copper Guard", CASTLE, status=None)
+        add_catalog_row(catalog, "unit", 5905, "Copper Lancer", IMPERIAL)
+        catalog.data["stats"]["unit"] = {"5902": {"armours": [{"Class": 20}]}}
+        self.facts["ages"][1][CASTLE] = dict(arrival_s=800)
+        self.facts["ages"][2][CASTLE] = dict(arrival_s=900)
+        self.facts.update(catalog=catalog, orders=[unit(ARCHER, 850), unit(VILLAGER, 850), unit(5903, 850)])
+        window, = self.findings("age_window")
+        options = window["params"]["tree_options"]
+        self.assertEqual([option["unit_id"] for option in options], [5902, SKIRM, SPEAR, SCOUT])
+        self.assertEqual(options[0]["civ_effects"][0]["value"], 11)
+        self.assertEqual(options[0]["age"], CASTLE)
+        self.assertEqual(self.findings("age_window", orders=[unit(59999, 850)]), [])
+        self.assertEqual(self.findings("age_window", catalog=None), [])
+        self.assertNotIn("tree_options", self.findings("age_window", me=2)[0]["params"])
+        catalog.data["rules"]["Aland"]["unit"].clear()
+        window, = self.findings("age_window", orders=[])
+        self.assertEqual(window["params"]["tree_options"], [])
+
+    def test_rival_armor_compares_the_dominant_line_without_estimating_damage(self):
+        catalog = extended_catalog("• Knights +4 melee armor in Castle Age")
+        add_catalog_row(catalog, "unit", 5906, "Copper Engine", CASTLE)
+        add_catalog_row(catalog, "unit", 5907, "Monk", CASTLE)
+        catalog.data["stats"]["unit"] = {
+            str(SPEAR): {"attacks": [{"Class": 4, "Amount": 4}]},
+            str(PIKE): {"attacks": [{"Class": 3, "Amount": 3}, {"Class": 4, "Amount": 0}]},
+            str(ARCHER): {"attacks": [{"Class": 3, "Amount": 4}]},
+            str(KNIGHT): {"attacks": [{"Class": 3, "Amount": 2}, {"Class": 4, "Amount": 4}]},
+            "5906": {"attacks": [{"Class": 20, "Amount": 5}]},
+        }
+        self.facts["ages"][1][CASTLE] = dict(arrival_s=800)
+        self.facts["ages"][2][CASTLE] = dict(arrival_s=800)
+        self.facts.update(catalog=catalog)
+        rival = unit(KNIGHT, 880, 8, player=2)
+        for orders, expected in (
+            ([unit(SPEAR, 825, 8)], True),
+            ([unit(ARCHER, 825, 8)], False),
+            ([unit(SPEAR, 825, 8), unit(PIKE, 840)], False),
+            ([unit(KNIGHT, 825, 8)], None),
+            ([unit(SPEAR, 825, 8), unit(ARCHER, 830, 8)], None),
+            ([unit(5906, 825, 8)], None),
+            ([unit(5907, 825, 8)], None),
+            ([unit(SPEAR, 799, 8)], None),
+            ([], None),
+        ):
+            with self.subTest(orders=orders):
+                facts = dict(self.facts, orders=[*orders, rival])
+                report = review(facts)
+                self.assertEqual(report, review(facts))
+                edge, = [item for item in entries(report, "finding.civ_edge") if item["players"] == [2]]
+                self.assertIs(edge["params"]["opposes_your_line_damage"], expected)
+        self.assertEqual(self.findings("civ_edge", orders=[rival], catalog=None), [])
+        self.assertEqual(self.findings("civ_edge", orders=[rival], duel_confirmed=False), [])
+        own_edge, = self.findings("civ_edge", orders=[rival], me=2)
+        self.assertNotIn("opposes_your_line_damage", own_edge["params"])
+
+    def test_combat_abstention_limit_follows_findings(self):
+        def check_params(value):
+            if isinstance(value, dict):
+                self.assertFalse(value.keys() & {"hits", "dps", "win", "kills", "casualties"})
+                if "damage" in value:
+                    self.assertIn(value["damage"], (None, "melee", "pierce"))
+                for nested in value.values():
+                    check_params(nested)
+            elif isinstance(value, list):
+                for nested in value:
+                    check_params(nested)
+
+        denial_catalog = synthetic_catalog()
+        denial_catalog.data["civs"]["Aland"]["tech"].remove(FLETCHING)
+        denial_catalog.data["rules"]["Aland"]["tech"][str(FLETCHING)]["status"] = "not_available"
+        own_archers = [unit(ARCHER, 650, 8)]
+        catalog = extended_catalog("• Archers +5% HP<br>• Skirmishers +2 melee armor")
+        for available_catalog, orders, expected in (
+            (catalog, own_archers, {"civ_edge", "civ_edge_unused"}),
+            (denial_catalog, own_archers, {"upgrade_denied"}),
+            (extended_catalog("• Skirmishers +2 melee armor"), [unit(ARCHER, 750, 8, player=2)], {"counter_option"}),
+            (None, own_archers, set()),
+        ):
+            with self.subTest(expected=expected):
+                report = review(dict(self.facts, catalog=available_catalog, orders=orders))
+                related = {item["id"].removeprefix("finding.") for item in report["findings"]
+                           if item["theme"] == "civ" or item["id"] == "finding.counter_option"}
+                self.assertEqual(related, expected)
+                self.assertEqual("combat_advantage_not_quantified" in report["limits"], bool(expected))
+                for finding in report["findings"]:
+                    check_params(finding["params"])
 
 
 class ReviewTests(unittest.TestCase):
@@ -535,6 +676,7 @@ class ReviewTests(unittest.TestCase):
         id_ = "finding.line_upgrade_not_ordered"
         catalog = self.facts["catalog"]
         rule = catalog.data["rules"]["Aland"]["tech"][str(BLOODLINES)]
+        catalog.data["civs"]["Aland"]["tech"].remove(BLOODLINES)
         rule["status"] = "not_available"
         self.check(id_, 0)
         rule.update(status="available", age=IMPERIAL)
@@ -833,7 +975,7 @@ class ReviewTests(unittest.TestCase):
         expected = review(self.facts)
         self.assertEqual(expected["review_algorithm_version"], REVIEW_ALGORITHM_VERSION)
         self.assertEqual(expected["review_rules_version"], REVIEW_RULES_VERSION)
-        self.assertEqual((REVIEW_ALGORITHM_VERSION, REVIEW_RULES_VERSION), (5, 5))
+        self.assertEqual((REVIEW_ALGORITHM_VERSION, REVIEW_RULES_VERSION), (6, 6))
         self.assertEqual(expected["thresholds"], DEFAULT_THRESHOLDS)
         self.assertEqual(self.facts["catalog"].data, initial["catalog"].data)
         self.assertEqual({k: v for k, v in self.facts.items() if k != "catalog"},
@@ -898,3 +1040,6 @@ class ReviewTests(unittest.TestCase):
                         imported.add(node.module or "")
                         imported.update(alias.name for alias in node.names)
                 self.assertFalse({name for name in imported if {"api", "ui", "web"} & set(name.split("."))})
+                if module == "review.py":
+                    self.assertFalse({name for name in imported
+                                      if {"combat_facts", "declared_effects"} & set(name.split("."))})

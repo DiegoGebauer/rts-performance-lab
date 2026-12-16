@@ -2,7 +2,7 @@
 
 import unittest
 
-from rtslab.analysis.civ_effects import CIV_EFFECTS_VERSION, coverage, effects, effects_v2, value_at
+from rtslab.analysis.civ_effects import CIV_EFFECTS_VERSION, coverage, effects, effects_extended, effects_v2, value_at
 from rtslab.analysis.investment import AGES
 from rtslab.knowledge.catalog import Catalog
 
@@ -147,6 +147,19 @@ class CivEffectsTests(unittest.TestCase):
         counts = coverage(catalog)["Aland"]
         self.assertEqual((counts["lines"], counts["interpreted"], counts["added"]), (12, 12, 7))
         self.assertEqual(result, effects_v2("Aland", catalog))
+        descriptions, total, interpreted = effects_extended("Alias", catalog)
+        self.assertEqual((total, interpreted), (12, 12))
+        self.assertEqual([row["kind"] for row in descriptions],
+                         ["attack", "bonus_dealt", "hp_flat", "attack_speed", "attack_speed", "attack_speed",
+                          "attack", "attack", "armor", "free_upgrade", "bonus_received", "hp", "train_speed"])
+        self.assertEqual(descriptions[5]["values_by_age"], dict.fromkeys(AGES, 30))
+        self.assertEqual(descriptions[5]["target_text"], "Siege Weapons")
+        self.assertEqual(descriptions[8]["damage"], "pierce")
+        self.assertEqual(descriptions[9]["target_text"], "Copper Rider-line")
+        self.assertEqual(descriptions[10]["values_by_age"], dict.fromkeys(AGES, -20))
+        self.assertEqual(descriptions[11]["values_by_age"], dict.fromkeys(AGES, 80))
+        self.assertEqual(effects_extended(None, catalog), ([], 0, 0))
+        self.assertEqual(effects_extended("Aland", catalog), (descriptions, total, interpreted))
 
     def test_v2_reports_rejection_reasons(self):
         catalog = effect_catalog("• Copper Ward +4 range<br>• Copper Guard +1/3 HP starting in Feudal Age<br>"

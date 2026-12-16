@@ -5,19 +5,19 @@ from collections.abc import Iterable, Mapping, Sequence
 from math import isfinite, nextafter
 from typing import Any, NamedTuple
 
+from rtslab.knowledge.availability import resolve as resolve_availability, unit_in_tree, unlock_age
 from rtslab.knowledge.catalog import EXTENDED_SCHEMA, Catalog
 from rtslab.knowledge.names import resolve, upgraded_units
 
-from .civ_effects import COMBAT_KINDS, Effect, effects, value_at
+from .civ_effects import COMBAT_KINDS, Effect, effects_extended, value_at
 from .counters import ALREADY_ANSWERS, COUNTERS, LINE_BY_NAME, LINE_UPGRADES, MILITARY_UPGRADES, Matchup
 from .investment import AGE_UP_TECHS, AGES, ECONOMIC_UNITS, RESOURCES, SUPPORT_UNITS
 from .review_rules import DEFAULT_THRESHOLDS, MAX_FINDING_SIZE, OPENING_FAMILIES, REVIEW_RULES_VERSION, RULES
 from .strategy_rules import LEVELS
 
 
-REVIEW_ALGORITHM_VERSION = 5
+REVIEW_ALGORITHM_VERSION = 6
 _DARK, _FEUDAL, _CASTLE, _IMPERIAL = AGES
-_AVAILABLE = {"available", "requires_research"}
 Row = Mapping[str, Any]
 Window = tuple[float, float]
 
@@ -34,6 +34,7 @@ class LineOrder(NamedTuple):
     line: str
     t_s: float
     amount: int
+    unit_id: int
 
 
 class Participant(NamedTuple):
@@ -277,7 +278,7 @@ def _window_use(p: Participant, age: str, span: Window, catalog: Catalog) -> tup
 
 
 def _age_windows(pair: Sequence[Participant], me: int | None, catalog: Catalog,
-                 thresholds: Row) -> Iterable[Candidate]:
+                 thresholds: Row, descriptions: Sequence[Effect]) -> Iterable[Candidate]:
     a, b = pair
     for age in AGES[1:]:
         first, second = a.time(age), b.time(age)
@@ -302,9 +303,11 @@ def _age_windows(pair: Sequence[Participant], me: int | None, catalog: Catalog,
                     continue
                 verdict = "improvement"
         minimum = thresholds["age_window_idle_min_s" if verdict == "improvement" else "age_window_min_s"]
-        yield _finding("finding.age_window", (a.player, b.player),
-                       dict(age=age, start_s=span[0], end_s=span[1], gap_s=gap, user_side=user_side,
-                            use=use, orders=orders[:4]),
+        params = dict(age=age, start_s=span[0], end_s=span[1], gap_s=gap, user_side=user_side,
+                      use=use, orders=orders[:4])
+        if verdict == "improvement":
+            params["tree_options"] = _tree_options(earlier, age, span, catalog, descriptions)
+        yield _finding("finding.age_window", (a.player, b.player), params,
                        t_s=span[0], size=gap / minimum, window=span, verdict=verdict)
 
 
@@ -418,13 +421,15 @@ def _line_orders(rows: Sequence[Row], civ: str | None, catalog: Catalog, *,
         if name in ECONOMIC_UNITS or (name in SUPPORT_UNITS and not include_support):
             continue
         root = catalog.line_root(civ, ident)
+        if root is None and civ is not None and ident is not None:
+            root = catalog.line_root(civ, unit_in_tree(catalog, civ, ident))
         amount = _amount(row)
-        if root is None or amount is None or not name:
+        if ident is None or root is None or amount is None or not name:
             known = False
             continue
         root_name = resolve(catalog, "unit", root).name
         line = LINE_BY_NAME.get(root_name or "", f"unit:{root}")
-        orders.append(LineOrder(root, line, row["t_ms"] / 1000, amount))
+        orders.append(LineOrder(root, line, row["t_ms"] / 1000, amount, ident))
     return orders, known
 
 
@@ -439,9 +444,7 @@ def _dominant(orders: Sequence[LineOrder]) -> tuple[str, int] | None:
 
 
 def _unlock(catalog: Catalog, civ: str | None, kind: str, ident: int) -> str | None:
-    if catalog.tree_status(civ, kind, ident) not in _AVAILABLE:
-        return None
-    age = catalog.age(civ, kind, ident)
+    age = unlock_age(catalog, civ, kind, ident)
     return age if age in AGES else None
 
 
@@ -476,6 +479,24 @@ def _next_upgrade(line: str, rows: Sequence[LineOrder], catalog: Catalog, civ: s
     return None
 
 
+def _tech_requirement(catalog: Catalog, civ: str | None, tech: int) -> Row | None:
+    requirement = catalog.requires(civ, "tech", tech)
+    if requirement is not None or civ is None:
+        return requirement
+    availability = resolve_availability(catalog, civ, "tech", tech)
+    if availability.via != "unit_upgrade":
+        return None
+    target = unit_in_tree(catalog, civ, int(availability.notes[0].removeprefix("unit:")))
+    for root, steps in (catalog.lines(civ) or {}).items():
+        for index, (_, unit) in enumerate(steps):
+            if unit == target:
+                if index == 0:
+                    return dict(kind="unit", id=root)
+                prior = catalog.upgrade_tech(steps[index - 1][1])
+                return dict(kind="tech", id=prior) if prior is not None else None
+    return catalog.requires(civ, "unit", target) if target is not None else None
+
+
 def _missing_upgrade(p: Participant, age: str, span: Window, line: str, amount: int, catalog: Catalog,
                      thresholds: Row, upgrades: Sequence[int],
                      techs: Mapping[int | None, list[float]]) -> Candidate | None:
@@ -489,7 +510,7 @@ def _missing_upgrade(p: Participant, age: str, span: Window, line: str, amount: 
         unlock = _unlock(catalog, p.civ, "tech", tech)
         if unlock is None or p.start(unlock) is None or AGES.index(unlock) > AGES.index(age):
             continue
-        requirement = catalog.requires(p.civ, "tech", tech)
+        requirement = _tech_requirement(catalog, p.civ, tech)
         if not requirement or not _known_requirement(catalog, p, requirement, span[1]):
             continue
         if requirement["kind"] == "tech":
@@ -540,10 +561,12 @@ def _known_requirement(catalog: Catalog, p: Participant, requirement: Row, t_s: 
     kind, ident = requirement.get("kind"), requirement.get("id")
     if kind not in ("building", "unit", "tech") or type(ident) is not int or ident <= 0:
         return False
-    status = catalog.tree_status(p.civ, kind, ident)
-    if status == "not_available" or (kind != "building" and status not in _AVAILABLE):
-        return False
-    age = catalog.age(p.civ, kind, ident)
+    if kind == "building":
+        if catalog.tree_status(p.civ, kind, ident) == "not_available":
+            return False
+        age = catalog.age(p.civ, kind, ident)
+    else:
+        age = _unlock(catalog, p.civ, kind, ident)
     if age not in AGES:
         return kind == "building" and catalog.fact(kind, ident, "name").value is not None
     start = p.start(age)
@@ -555,22 +578,28 @@ def _tech_access(catalog: Catalog, p: Participant, tech: int, t_s: float) -> str
     if age is None or (start := p.start(age)) is None or start > t_s:
         return None
     seen = {tech}
-    requirement = catalog.requires(p.civ, "tech", tech)
-    while requirement and _known_requirement(catalog, p, requirement, t_s):
+    requirement = _tech_requirement(catalog, p.civ, tech)
+    while requirement:
         if requirement["kind"] != "tech":
-            return age
+            return age if _known_requirement(catalog, p, requirement, t_s) else None
         prior = requirement["id"]
-        if prior in seen:
+        if prior in seen or not _known_requirement(catalog, p, requirement, t_s):
             break
         seen.add(prior)
-        age = max(age, catalog.age(p.civ, "tech", prior), key=AGES.index)
-        requirement = catalog.requires(p.civ, "tech", prior)
+        prior_age = _unlock(catalog, p.civ, "tech", prior)
+        if prior_age is None:
+            break
+        age = max(age, prior_age, key=AGES.index)
+        requirement = _tech_requirement(catalog, p.civ, prior)
     return None
 
 
 def _unit_access(catalog: Catalog, p: Participant, ident: int, t_s: float) -> tuple[str, int | None] | None:
     """Desbloqueo del árbol, incluida la investigación que habilita la variante."""
+    if p.civ is None or (tree_id := unit_in_tree(catalog, p.civ, ident)) is None:
+        return None
     age = _unlock(catalog, p.civ, "unit", ident)
+    ident = tree_id
     root = catalog.line_root(p.civ, ident)
     if age is None or root is None:
         return None
@@ -578,19 +607,21 @@ def _unit_access(catalog: Catalog, p: Participant, ident: int, t_s: float) -> tu
     if start is None or t_s < start:
         return None
     requirement = catalog.requires(p.civ, "unit", ident)
-    if not requirement or not _known_requirement(catalog, p, requirement, t_s):
+    if requirement and not _known_requirement(catalog, p, requirement, t_s):
         return None
     tech_id = catalog.upgrade_tech(ident) if ident != root else (
-        requirement["id"] if requirement["kind"] == "tech" else None
+        requirement["id"] if requirement and requirement["kind"] == "tech" else None
     )
     if tech_id is None:
-        return (age, None) if ident == root and catalog.tree_status(p.civ, "unit", ident) == "available" else None
+        return (age, None) if ident == root and requirement else None
     tech_age = _tech_access(catalog, p, tech_id, t_s)
     return (max(age, tech_age, key=AGES.index), tech_id) if tech_age is not None else None
 
 
 def _counter(p: Participant, rival: Participant, age: str, span: Window, line: str, matchup: Matchup,
              catalog: Catalog, me: int | None) -> Candidate | None:
+    if p.civ is None:
+        return None
     rows, _ = _line_orders(_within(p.orders, span), p.civ, catalog, include_support=True)
     for row in sorted(rows, key=lambda item: (item.t_s, item.root)):
         for option in matchup.options:
@@ -598,7 +629,7 @@ def _counter(p: Participant, rival: Participant, age: str, span: Window, line: s
                 dict(unit_id=ident, unit_name=resolve(catalog, "unit", ident).name,
                      required_tech_id=unlock[1], required_tech_name=resolve(catalog, "tech", unlock[1]).name)
                 for ident in option.unit_ids
-                if catalog.line_root(p.civ, ident) == row.root
+                if catalog.line_root(p.civ, unit_in_tree(catalog, p.civ, ident)) == row.root
                 and (unlock := _unit_access(catalog, p, ident, row.t_s)) is not None
             ]
             if compatible:
@@ -619,31 +650,56 @@ def _combat_effects(descriptions: Sequence[Effect]) -> list[Effect]:
     return [effect for effect in descriptions if effect["kind"] in COMBAT_KINDS and effect["versus"] is None]
 
 
+def _unit_option(p: Participant, catalog: Catalog, ident: int, t_s: float, age: str | None,
+                 descriptions: Sequence[Effect]) -> dict | None:
+    if (access := _unit_access(catalog, p, ident, t_s)) is None:
+        return None
+    unlock, tech = access
+    name = resolve(catalog, "unit", ident).name
+    required_name = resolve(catalog, "tech", tech).name
+    if name is None or (tech is not None and required_name is None):
+        return None
+    bonuses = [dict(kind=effect["kind"], damage=effect["damage"], value=value, target_text=effect["target_text"])
+               for effect in descriptions if ident in effect["unit_ids"] and age is not None
+               and (value := value_at(effect, age)) is not None]
+    return dict(unit_id=ident, unit_name=name, required_tech_name=required_name, age=unlock, civ_effects=bonuses)
+
+
+def _tree_options(p: Participant, age: str, span: Window, catalog: Catalog,
+                  descriptions: Sequence[Effect]) -> list[dict]:
+    if p.civ is None:
+        return []
+    ordered = {unit_in_tree(catalog, p.civ, row["id"]) for row in _within(p.orders, span)
+               if row["kind"] == "unit" and row["id"] is not None}
+    options = []
+    for ident in map(int, catalog.data["entities"]["unit"]):
+        if ident in ordered or unit_in_tree(catalog, p.civ, ident) != ident:
+            continue
+        if not _military_unit(resolve(catalog, "unit", ident).name):
+            continue
+        option = _unit_option(p, catalog, ident, span[0], age, descriptions)
+        if option is not None and AGES.index(option["age"]) <= AGES.index(age):
+            options.append(option)
+    return sorted(options, key=lambda item: (not item["civ_effects"], AGES.index(item["age"]), item["unit_id"]))[:4]
+
+
 def _counter_option(p: Participant, rival: Participant, age: str, span: Window, line: str, amount: int,
                     matchup: Matchup, catalog: Catalog, descriptions: Sequence[Effect], minimum: float) -> Candidate | None:
     if amount < minimum:
         return None
     ids = dict.fromkeys(ident for option in matchup.options for ident in option.unit_ids)
-    if any(row["kind"] == "unit" and (row["id"] is None or row["id"] in ids)
+    if p.civ is None:
+        return None
+    tree_ids = {tree_id for ident in ids if (tree_id := unit_in_tree(catalog, p.civ, ident)) is not None}
+    if any(row["kind"] == "unit" and (row["id"] is None or row["id"] in ids
+                                    or unit_in_tree(catalog, p.civ, row["id"]) in tree_ids)
            for row in p.orders if row["t_ms"] / 1000 >= span[0]):
         return None
     # Las llegadas coincidentes con el fin de la ventana pertenecen al tramo siguiente.
     until = nextafter(span[1], float("-inf"))
     current = _age_at(p, until)
-    options = []
-    for ident in ids:
-        if (access := _unit_access(catalog, p, ident, until)) is None:
-            continue
-        unlock, tech = access
-        name = resolve(catalog, "unit", ident).name
-        required_name = resolve(catalog, "tech", tech).name
-        if name is None or (tech is not None and required_name is None):
-            continue
-        bonuses = [dict(kind=effect["kind"], damage=effect["damage"], value=value, target_text=effect["target_text"])
-                   for effect in descriptions if ident in effect["unit_ids"] and current is not None
-                   and (value := value_at(effect, current)) is not None]
-        options.append(dict(unit_id=ident, unit_name=name, required_tech_name=required_name, age=unlock,
-                            civ_effects=bonuses))
+    options = [option for ident in ids
+               if (option := _unit_option(p, catalog, ident, until, current, descriptions)) is not None]
     if not options:
         return None
     return _finding("finding.counter_option", (p.player, rival.player),
@@ -686,7 +742,9 @@ def _military(p: Participant, responder: Participant | None, catalog: Catalog, t
                     reported_on_time.add(line)
                     yield timely
             if not denied:
-                names = [name for tech in keys if catalog.tree_status(p.civ, "tech", tech) == "not_available"
+                names = [name for tech in keys if p.civ is not None
+                         and (availability := resolve_availability(catalog, p.civ, "tech", tech)).state == "not_in_tree"
+                         and availability.via == "tree_status"
                          and (name := resolve(catalog, "tech", tech).name)]
                 if names:
                     denied = True
@@ -800,7 +858,8 @@ def _civ_orders(p: Participant, catalog: Catalog) -> tuple[list[tuple[TimedOrder
 
 
 def _civ_edge(p: Participant, effect: Effect,
-              orders: Sequence[tuple[TimedOrder, str | None]], minimum: float) -> Candidate | None:
+              orders: Sequence[tuple[TimedOrder, str | None]], minimum: float, catalog: Catalog,
+              user: Participant | None) -> Candidate | None:
     groups: dict[int, list[tuple[TimedOrder, str]]] = defaultdict(list)
     for order, age in orders:
         if age is not None and order.id in effect["unit_ids"] and (value := value_at(effect, age)) is not None:
@@ -810,9 +869,36 @@ def _civ_edge(p: Participant, effect: Effect,
     value, matches = max(groups.items(), key=lambda item: sum(order.amount for order, _ in item[1]))
     first, age = matches[0]
     amount = sum(order.amount for order, _ in matches)
-    return _finding("finding.civ_edge", (p.player,),
-                    _civ_params(p, effect, age, value, amount, sorted({order.name for order, _ in matches})),
-                    t_s=first.t_s, size=amount / minimum)
+    params = _civ_params(p, effect, age, value, amount, sorted({order.name for order, _ in matches}))
+    if user is not None and effect["kind"] == "armor" and effect["damage"] in ("melee", "pierce"):
+        attack = _line_attack_class(user, p.window(age), catalog)
+        params["opposes_your_line_damage"] = None if attack is None else attack == effect["damage"]
+    return _finding("finding.civ_edge", (p.player,), params, t_s=first.t_s, size=amount / minimum)
+
+
+def _line_attack_class(p: Participant, span: Window | None, catalog: Catalog) -> str | None:
+    if span is None:
+        return None
+    rows, known = _line_orders(_within(p.orders, span), p.civ, catalog)
+    if not known or (dominant := _dominant(rows)) is None:
+        return None
+    units = {row.unit_id for row in rows if row.line == dominant[0]}
+    ages = {ident: _unlock(catalog, p.civ, "unit", ident) for ident in units}
+    if any(age is None for age in ages.values()):
+        return None
+    latest = max(ages.values(), key=AGES.index)
+    classes = set()
+    for ident, age in ages.items():
+        if age != latest:
+            continue
+        attacks = catalog.stat("unit", ident, "attacks").value or ()
+        primary = {entry["Class"] for entry in attacks
+                   if isinstance(entry, dict) and entry.get("Class") in (3, 4)
+                   and type(entry.get("Amount")) in (float, int) and entry["Amount"] > 0}
+        if len(primary) != 1:
+            return None
+        classes.update(primary)
+    return {3: "pierce", 4: "melee"}.get(next(iter(classes))) if len(classes) == 1 else None
 
 
 def _civ_params(p: Participant, effect: Effect, age: str, value: int, amount: int, names: list[str]) -> dict:
@@ -846,9 +932,9 @@ def _unused_edge(p: Participant, catalog: Catalog, descriptions: Sequence[Effect
 
 
 def _civilization(p: Participant, catalog: Catalog, descriptions: Sequence[Effect], minimum: float,
-                  allow_unused: bool) -> Iterable[Candidate]:
+                  allow_unused: bool, user: Participant | None) -> Iterable[Candidate]:
     orders, known = _civ_orders(p, catalog)
-    used = [edge for effect in descriptions if (edge := _civ_edge(p, effect, orders, minimum))]
+    used = [edge for effect in descriptions if (edge := _civ_edge(p, effect, orders, minimum, catalog, user))]
     yield from sorted(used, key=lambda edge: -edge.finding["params"]["units"])[:2]
     if allow_unused and known and (unused := _unused_edge(p, catalog, descriptions, orders, minimum)):
         yield unused
@@ -966,7 +1052,7 @@ def review(facts: Mapping, *, thresholds: Mapping[str, float] | None = None) -> 
     if catalog is not None and catalog.schema == EXTENDED_SCHEMA:
         limits.add("civ_effects_described_only")
         for civ in dict.fromkeys(p.civ for p in participants):
-            parsed, total, interpreted = effects(civ, catalog)
+            parsed, total, interpreted = effects_extended(civ, catalog)
             descriptions[civ] = _combat_effects(parsed)
             if interpreted < total:
                 limits.add("civ_effects_partial")
@@ -1002,7 +1088,8 @@ def review(facts: Mapping, *, thresholds: Mapping[str, float] | None = None) -> 
         candidates.extend(_early_military_gap(participants, me, catalog, by_read, effective["early_military_gap_s"]))
     if catalog is not None:
         if duel and complete:
-            candidates.extend(_age_windows(participants, me, catalog, effective))
+            candidates.extend(_age_windows(participants, me, catalog, effective,
+                                           descriptions.get(own.civ, []) if own is not None else []))
         if own is not None and complete:
             candidates.extend(_age_followthrough(own, others.get(own.player), catalog, effective))
         for p in participants:
@@ -1011,7 +1098,8 @@ def review(facts: Mapping, *, thresholds: Mapping[str, float] | None = None) -> 
                                         descriptions.get(responder.civ, []) if responder else [], complete))
             if duel or p.player == me:
                 candidates.extend(_civilization(p, catalog, descriptions.get(p.civ, []),
-                                                effective["line_units_min"], complete and p.player == me))
+                                                effective["line_units_min"], complete and p.player == me,
+                                                own if responder is own else None))
     practice_origins: dict[int, int] = {}
     if own is not None:
         candidates.extend(_idle(own, others.get(own.player), facts.get("idle_tc") or {}, effective, limits))
@@ -1028,6 +1116,8 @@ def review(facts: Mapping, *, thresholds: Mapping[str, float] | None = None) -> 
         candidates.extend(recommendations)
 
     ranked = [item.finding for item in sorted(candidates, key=lambda candidate: _priority(candidate, me))]
+    if any(item["theme"] == "civ" or item["id"] == "finding.counter_option" for item in ranked):
+        limits.add("combat_advantage_not_quantified")
     findings: list[dict[str, Any]] = [dict(item, priority=index) for index, item in enumerate(ranked, 1)]
     strengths = _select(findings, "strength", 2) if own is not None and state != "insufficient" else []
     improvements = _select(findings, "improvement", 3) if own is not None and state != "insufficient" else []

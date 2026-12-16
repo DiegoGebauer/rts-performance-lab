@@ -91,6 +91,22 @@ class ReviewRoutesTests(TestCase):
         partial = self.client.get(self.match("investPartial", me=2)).raise_for_status().json()
         self.assertIn("investment_partial_coverage", partial["strategy"]["limits"])
 
+    def test_castle_window_serializes_tree_options(self):
+        with TemporaryDirectory() as directory:
+            install_investment_catalog(Path(directory), age_window=True)
+            knowledge, state = catalog.load(BUILD, Path(directory))
+        path = self.match("strategyFastCastle", me=1)
+        with patch("api.main.load_catalog", return_value=(knowledge, state)):
+            report = self.client.get(path).raise_for_status().json()["review"]
+            self.assertEqual(report, self.client.get(path).raise_for_status().json()["review"])
+        window, = [item for item in report["findings"]
+                   if item["id"] == "finding.age_window" and item["params"]["age"] == "Castle Age"]
+        self.assertEqual(window["verdict"], "improvement")
+        self.assertEqual(window["params"]["tree_options"], [
+            dict(unit_id=38, unit_name="Knight", age="Castle Age", required_tech_name=None, civ_effects=[]),
+        ])
+        self.assertNotIn("combat_advantage_not_quantified", report["limits"])
+
     def test_contract_seven_reads_existing_signature_without_rewriting(self):
         path = self.match("strategyComparable")
         match_id = path.rsplit("/", 1)[1]
@@ -107,7 +123,7 @@ class ReviewRoutesTests(TestCase):
         response = self.client.get(path).raise_for_status().json()
         self.assertEqual(response["contract_version"], "7")
         report = response["review"]
-        self.assertEqual(report["review_algorithm_version"], 5)
+        self.assertEqual((report["review_algorithm_version"], report["review_rules_version"]), (6, 6))
         self.assertNotIn("headline", report)
         self.assertTrue({"strengths", "improvements", "strategic", "practice"} <= report.keys())
         self.assertTrue(all({"verdict", "theme"} <= item.keys() for item in report["findings"]))
