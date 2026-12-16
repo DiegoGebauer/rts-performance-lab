@@ -26,7 +26,7 @@ Los parámetros nuevos de hallazgos son **aditivos**; los ids y el significado d
 ## Requisitos
 
 ### 1. Estimador (`age_estimate.py`, puro, sin E/S)
-- Constantes: `CLOCK_TOLERANCE = 1.02` (el reloj del replay llega a correr un 1,4 % más rápido que el nominal en las civilizaciones sin bonificación: velocidad implícita máxima observada 1,0143 en 356 avances), `NOMINAL_S` (reutiliza `refdata.TC_SECONDS` para Feudal/Castle/Imperial), `MAX_QUEUE_WAIT_S = 90` (máximo observado 86 s), `AGE_SPEED_BY_CIV` = {`Malay`: {Feudal: 1.66, Castle: 1.66, Imperial: 1.66}, `Persians`: {Feudal: 1.05, Castle: 1.10, Imperial: 1.15}} (efectos descritos por el catálogo y **corroborados por observación**, no verificados en el juego; documenta ambas fuentes en el docstring).
+- Constantes: `CLOCK_TOLERANCE = 1.02` (margen para la deriva del reloj del replay respecto al nominal), `NOMINAL_S` (reutiliza `refdata.TC_SECONDS` para Feudal/Castle/Imperial), `MAX_QUEUE_WAIT_S = 90`, `AGE_SPEED_BY_CIV` = {`Malay`: {Feudal: 1.66, Castle: 1.66, Imperial: 1.66}, `Persians`: {Feudal: 1.05, Castle: 1.10, Imperial: 1.15}} (efectos descritos por el catálogo y **corroborados por observación**, no verificados en el juego; documenta ambas fuentes en el docstring).
 - `estimate_arrivals(clicks, observed, civs, duration_ms) -> list[AgeEstimate]`:
   - `clicks`: `{(jugador, edad): [t_ms, ...]}` (órdenes observadas de avance); `observed`: `{(jugador, edad): arrival_ms}`; `civs`: `{jugador: nombre|None}`; `duration_ms`: `int|None`.
   - Solo estima los `(jugador, edad)` con clic y **sin llegada observada**.

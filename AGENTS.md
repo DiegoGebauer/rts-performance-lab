@@ -11,7 +11,7 @@ Lee `README.md` y `ARCHITECTURE.md` antes de tocar código. No dupliques su cont
 - No agregues licencia al repositorio ni dependencias sin aprobación; no hagas commit, push ni tags sin autorización humana (la de un bloque vale solo para lo que nombra). Excepción permanente y acotada para Claude: publicar la rama de la fase al cerrar un bloque auditado, según `docs/agent_workflow.md` «Sincronización». Codex no hace operaciones remotas.
 
 ## Privacidad
-No leas ni imprimas `config.local.toml`, `data/`, `research/_local/`, `.env`, credenciales. No incluyas SteamID, profile IDs, nombres de jugadores ni rutas personales en código, docs, tests ni mensajes.
+No leas ni imprimas `config.local.toml`, `data/`, `research/_local/`, `.env`, credenciales. No incluyas SteamID, profile IDs, nombres de jugadores ni rutas personales en código, docs, tests ni mensajes. Los resultados y datos derivados de grabaciones propias, agregados incluidos, no se publican. Busca con `git grep`/`git ls-files` o en rutas autorizadas, nunca recorriendo el disco desde la raíz.
 
 ## Flujo con agentes
 Se trabaja por bloques funcionales: la autorización del usuario aprueba el plan y lo que nombre (incluidos, si constan, commit e integración local). Claude orquesta y audita; Codex implementa en un worktree, sin commits. La calidad y la fiabilidad van antes que el ahorro de cuota: modelos, escalado y prioridades en `docs/agent_workflow.md`.

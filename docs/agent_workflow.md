@@ -56,6 +56,9 @@ Decisión del usuario, 2026-12-13.
 1. `origin` es ese repositorio.
 2. Se revisan los commits que se van a transmitir (`git log HEAD --not --remotes=origin`), no solo el árbol final: sin grabaciones, datasets, catálogos restringidos, iconos del juego, credenciales, configuración privada, datos personales (tampoco nicks, identificadores de partida ni rutas de usuario) ni texto o código de terceros sin licencia compatible; las capturas, solo sintéticas.
 3. Las exclusiones de Git siguen cubriendo esas categorías.
+4. **Paso obligatorio, sin excepciones:** con los commits ya creados y antes de cada push se ejecuta `python scripts/prepush_check.py` (correos, identificadores, términos de la lista local `data/private_eval/denylist.txt`, binarios y posibles cifras de datos privados en prosa, comentarios y mensajes). No se publica hasta haber leído cada aviso y descartado o corregido su causa. La herramienta no reconoce toda cifra, así que los documentos y especificaciones pendientes se leen igualmente. No es un hook: ejecutarla es responsabilidad de quien publica.
+5. **Resultados y datos derivados de grabaciones propias no se publican**, tampoco agregados ni rangos: van a `data/private_eval/`. Los encargos de Codex que los necesiten se escriben sin ellos.
+6. Las búsquedas se limitan a archivos versionados (`git grep`, `git ls-files`) o a rutas autorizadas; nunca búsquedas recursivas desde la raíz, que alcanzan `data/`.
 
 Si algo falla se detiene **solo** la sincronización y se informa; el historial no se reescribe sin autorización. Nunca: push o merge a `main`, force push, cambios de visibilidad, cambios en el PR #1, publicar datos restringidos ni usar credenciales fuera de los mecanismos habituales de Git. Otra rama requiere autorización. Codex no tiene red ni hace operaciones remotas.
 

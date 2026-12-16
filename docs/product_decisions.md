@@ -211,3 +211,4 @@
 90. **CAL-1: cobertura sin mensajes de llegada** (2026-12-16). Una llegada estimada desde el clic puede separar edades y orientar la estrategia, pero nunca se presenta como confirmada ni alimenta las reglas que exigen una llegada observada.
     - Ante un dato desconocido sobre fronteras estimadas se abstiene.
     - Las cifras de evaluación sobre grabaciones propias permanecen en local; el repositorio publica código, fixtures sintéticos y metodología.
+91. **Incidente de publicación y revisión previa al push** (2026-12-16). Una especificación de CAL-1 se publicó con cifras agregadas derivadas de grabaciones propias, sin nombres ni identificadores. Se retiraron de la versión actual; siguen en el historial porque el usuario decidió no reescribirlo por ahora. Causa: la revisión previa buscaba identificadores, no cifras. Corrección: `scripts/prepush_check.py` y los puntos 4–6 de «Sincronización» en `docs/agent_workflow.md`.
