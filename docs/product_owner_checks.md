@@ -157,3 +157,13 @@ Vuelve a subir las grabaciones (hasta 50 por tanda): sin análisis vigente no ha
 | PP2 | Tres civilizaciones: aperturas, mapas y rivales | coinciden con lo que recuerdas; ninguna partida repetida |
 | PP3 | Un hábito de «What to work on» o «Recurring strengths» | en la mayoría de las partidas señaladas el hallazgo de Match Review tiene sentido |
 | PP4 | Primera carga y cambio de filtros | la espera es aceptable |
+
+## Coach 8 (2026-12-16)
+Vuelve a subir las grabaciones. Para cada señal, contrasta con la repetición y anota: útil, correcta pero irrelevante, o errónea.
+| # | Qué revisar | Esperado |
+|---|---|---|
+| C8-1 | Una respuesta tardía a una línea rival | la respuesta tenía sentido antes; el texto no presume que viste el ejército |
+| C8-2 | Un «sin orden de counter» | ninguna otra parte de tu ejército ya respondía a esa línea |
+| C8-3 | Una mejora tardía | convenía antes y la línea seguía en uso |
+| C8-4 | Tres líneas «Already ordered» con pocas unidades | decide si una o dos unidades cuentan como respuesta |
+| C8-5 | El botón «Show mm:ss–mm:ss», con y sin mapa | lleva al momento correcto |

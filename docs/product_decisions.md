@@ -217,3 +217,8 @@
     - Un grupo se compara con el resto de las partidas propias; `consistent` exige 10+ y que el intervalo de Wilson excluya al resto, `exploratory` 5+ y 15 puntos. Se muestra cuántos grupos se compararon.
     - Los hábitos salen de los hallazgos del Coach y son una cota inferior de frecuencia, no una medida de acierto.
     - Una diferencia de win rate no se presenta como causa. Los umbrales no se ajustan para que aparezcan observaciones.
+93. **Coach: una señal temporal es algo que revisar, no un error demostrado** (2026-12-16).
+    - El retraso se mide entre órdenes y solo cuenta desde que la respuesta era entrenable; nunca se afirma que el jugador viera al rival.
+    - Con edad estimada se usa la cota que reduce los hallazgos.
+    - Cada hábito se divide por las partidas donde su regla se pudo comprobar; «sin hallazgo» y «sin datos» se muestran por separado. Sustituye la cota inferior de la decisión 92.
+    - Los umbrales se fijan antes de medir y no se mueven para producir más recomendaciones. La utilidad la valida el jugador, no la frecuencia.

@@ -1,6 +1,6 @@
 # RTS Performance Lab: estado técnico
 
-Actualizado: 2026-12-16 (CAL-1 y Player Performance v1). Contrastado con el repositorio local; los resultados de pruebas y validaciones son los del último bloque funcional (ver «Estado de las pruebas»). Los bloques Coach 5, PI-3a y Game State Discovery no accedieron a grabaciones privadas ni a la base local. Producto: [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md). Plan: [ROADMAP.md](../ROADMAP.md). Agentes: [agent_workflow.md](agent_workflow.md).
+Actualizado: 2026-12-16 (Coach 8 y Player Performance 2). Contrastado con el repositorio local; los resultados de pruebas y validaciones son los del último bloque funcional (ver «Estado de las pruebas»). Los bloques Coach 5, PI-3a y Game State Discovery no accedieron a grabaciones privadas ni a la base local. Producto: [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md). Plan: [ROADMAP.md](../ROADMAP.md). Agentes: [agent_workflow.md](agent_workflow.md).
 
 ## Rama e integración
 | Elemento | Estado |
@@ -144,7 +144,7 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 - Contrato en `api/openapi.json` (PI-0 solo añade rutas y componentes); los tipos web se regeneran con `npm run gen:api`. Guía: [api/README.md](../api/README.md).
 - El laboratorio usa otra persistencia: JSON en `data/app/results/` y CSV en `data/processed/`.
 - **Historial local (R2a):** `GET /api/history`. SQLite separa la partida (`games`), el archivo y su perspectiva (`recordings`) y la versión del análisis (filas de `matches` por firma; resultados de motor anteriores en `engine_results_history`). `external_refs` queda preparada para proveedores online, sin nadie que escriba en ella. La primera apertura de una base existente la migra sin reescribir filas y deja `web.sqlite3.v0.bak`.
-- **Player Performance v1:** `GET /api/performance` agrega el historial por civilización, apertura, mapa, rival, modo y build, con Wilson al 95 %. `analysis/player_performance.py` (algoritmo 1) es puro; `api/performance.py` reutiliza el agrupado de partidas de Historial y la composición de Match Review (incluidas sus cancelaciones). Aperturas y hallazgos se calculan al leer y se cachean en memoria; nada nuevo se persiste. Las partidas con análisis desactualizado cuentan para resultados, pero no para aperturas ni hábitos.
+- **Player Performance 2:** `GET /api/performance` agrega el historial por civilización, apertura, mapa, rival, modo y build, con Wilson al 95 %. `analysis/player_performance.py` (algoritmo 2) es puro; `api/performance.py` reutiliza el agrupado de partidas de Historial y la composición de Match Review (incluidas sus cancelaciones). Aperturas y hallazgos se calculan al leer y se cachean en memoria; nada nuevo se persiste. Las partidas con análisis desactualizado cuentan para resultados, pero no para aperturas ni hábitos.
 - **Identidad de partida:** el identificador de cabecera se extrae solo en `save_version` 68.9, y la partida se agrupa si coinciden identificador, build y participantes. Lo ya guardado se evalúa al volver a subir el archivo (`IDENTITY_VERSION` 2). En otra versión cada archivo forma su propia partida. No está comprobado que dos grabaciones distintas de una partida (otro jugador) compartan identificador; si no lo hicieran quedarían como dos partidas, sin mezclar datos.
 
 ## Frontend
@@ -155,6 +155,7 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 - **R2a:** subida de hasta 50 grabaciones por tanda, una a una y con estado por archivo, y página `/historial` (totales, fecha, mapa, civilizaciones, rating, resultado y enlace al análisis). La fecha sale del nombre del archivo; sin ese patrón es desconocida. Comprobada a 1366 y 390 px con API simulada.
 - **`/performance` (en inglés):** filtros (por defecto, el modo más jugado y su build más reciente), hábitos del Coach, observaciones frente al resto de partidas, «Civilization meta», matriz civilización × apertura y evolución del win rate y del rating. Validada con datos sintéticos a escritorio y 390 px; pendiente de la prueba del Product Owner.
 - **Coach 6 (experimental en sus parámetros nuevos):** integra la disponibilidad y los efectos de CI-1a, añade `tree_options` a la ventana de edad y `opposes_your_line_damage` a la bonificación de armadura del rival, y declara que no cuantifica combate ([coach_engine.md](coach_engine.md)).
+- **Coach 8 (reglas y umbrales experimentales, contrato HTTP 8):** además de si una respuesta o mejora se ordenó, revisa cuándo. `finding.counter_late` (más de 180 s desde que la línea rival llegó al mínimo y el árbol propio ofrecía un counter) y `finding.line_upgrade_late` (más de 300 s y la línea aún en uso); `matchups` distingue respondida, tardía, sin orden, ya ordenada, cubierta por la composición, sin margen y desconocida; `checks` registra por regla si se pudo evaluar. Usa la cota superior de CAL-1 cuando falta la llegada observada, así que la evidencia es `estimated`. Los tiempos son de órdenes: no se afirma que el jugador viera al rival. Player Performance divide cada hábito por las partidas donde su regla se pudo comprobar. Detalle: [coach_engine.md](coach_engine.md).
 - **Match Review (Coach 5):** «What you did well», «What to improve», «Strategic review», «Key moments» y «Practice next», con la evidencia de cada tarjeta desplegable. Los mismos textos se usan en Military y Performance. Se retiró «At a glance»: esas cifras ya están en sus pestañas.
 - **Match map (PI-1), al final de Match Review:** terreno, TC iniciales, recursos iniciales, órdenes de construcción y fortificación y destinos ordenados, con capas, filtros por jugador y acción, deslizador temporal, zoom e inspección. Consume `/map` y `/tactical`; no muestra contacto, sugerencias, grupos ni producción. Canvas 2D sin dependencias nuevas.
 - **PI-1.1:** nombres y categorías de edificios con símbolos propios, TC ordenados distintos del inicial, murallas y puertas seleccionables, filtros por categoría, orientación isométrica o cenital y densidad de órdenes. Capturas sintéticas en `docs/design/pi1_1/`.
@@ -179,13 +180,13 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 Sin demostrar: equivalencia entre los builds 175278 y 188329, validez para 800–1600 de ELO, precisión de S1 y del Coach. SAGE es referencia experimental y vive fuera de Git en `data/external/`.
 
 ## Estado de las pruebas
-Núcleo, API y web: bloque Player Performance v1 (2026-12-16). La fila de motores es la de PI-0 y la de migración, la de R2a:
+Núcleo, API y web: bloque Coach 8 (2026-12-16). La fila de motores es la de PI-0 y la de migración, la de R2a:
 
 | Suite | Resultado | Registro |
 |---|---|---|
-| Núcleo | 520 ejecutadas, 5 omitidas, sin fallos (en el worktree) | Player Performance v1 |
-| API | 101 ejecutadas en `.venv-web`, 4 omitidas, sin fallos (`openapi.json` y tipos web regenerados; contratos anteriores sin cambios) | Player Performance v1 |
-| Web | typecheck y lint sin errores, 60 unitarias y 90 e2e pasan (4 omitidas) | Player Performance v1 |
+| Núcleo | 532 ejecutadas, 5 omitidas, sin fallos (en el worktree) | Coach 8 |
+| API | 103 ejecutadas en `.venv-web`, 4 omitidas, sin fallos (`openapi.json`, tipos web y fixtures regenerados) | Coach 8 |
+| Web | typecheck y lint sin errores, 61 unitarias y 92 e2e pasan (4 omitidas) | Coach 8 |
 | Ruido del Coach, 30 muestras públicas | 58 informes: 44 sin nada que mejorar; mejoras restantes, 16. Mide cuántas veces salta cada regla, no su acierto ([detalle](coach_engine.md)) | Coach 5 |
 | Web contra la API real, muestras públicas | Base temporal creada con el código anterior a PI-0: `not_computed` y, tras volver a subir, mapa completo. Sin modo experimental no aparece nada. Mover el deslizador tarda 22–46 ms con hasta 2 000 destinos (Edge, un equipo) | PI-1 |
 | Pyright | `src`, `tests` y `scripts`: 109 en la base; en los archivos Python cambiados del Coach, 0 diagnósticos | Coach 5 |
@@ -281,6 +282,7 @@ El MAE de aldeanos **no superaba su criterio tal como se registró** (1,35; ped�
 ## Próximos incrementos y dependencias
 | Incremento | Depende de |
 |---|---|
+| Coach 8: juzgar si las señales nuevas son útiles (C8-1 a C8-5) | Product Owner: volver a subir las grabaciones y revisar [product_owner_checks.md](product_owner_checks.md) |
 | Player Performance: comprobar PP1–PP4 con el historial real | Product Owner: volver a subir las grabaciones y revisar [product_owner_checks.md](product_owner_checks.md) |
 | Ampliar la validación de Military (GS-T nivel 2) a otras líneas y civilizaciones | Partidas ya analizadas por el usuario |
 | Validación funcional de #27 en Strategy y Match Review | Product Owner, con la partida de referencia |
