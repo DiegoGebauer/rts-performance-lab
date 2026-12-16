@@ -16,7 +16,9 @@ from .review_rules import DEFAULT_THRESHOLDS, MAX_FINDING_SIZE, OPENING_FAMILIES
 from .strategy_rules import LEVELS
 
 
-REVIEW_ALGORITHM_VERSION = 6
+from .age_estimate import IDLE_ESTIMATED_BOUNDARY_ISSUE
+
+REVIEW_ALGORITHM_VERSION = 7
 _DARK, _FEUDAL, _CASTLE, _IMPERIAL = AGES
 Row = Mapping[str, Any]
 Window = tuple[float, float]
@@ -76,10 +78,11 @@ class Participant(NamedTuple):
 
 
 def _finding(id_: str, players: Iterable[int], params: dict, *, t_s: float | None = None,
-             size: float = 0, window: Window | None = None, verdict: str | None = None) -> Candidate:
+             size: float = 0, window: Window | None = None, verdict: str | None = None,
+             evidence: str | None = None) -> Candidate:
     rule = RULES[id_]
     return Candidate(dict(id=id_, type=rule.type, players=list(players), params=params,
-                          evidence=rule.evidence, sources=list(rule.sources), section=rule.section, t_s=t_s,
+                          evidence=evidence or rule.evidence, sources=list(rule.sources), section=rule.section, t_s=t_s,
                           verdict=verdict or rule.verdict, theme=rule.theme),
                      min(size, MAX_FINDING_SIZE), window)
 
@@ -110,12 +113,18 @@ def comparable_openings(left: Row, right: Row, age: str) -> bool:
     return age in AGES[1:] and first is not None and first == second
 
 
-def _timings(p: Participant) -> Iterable[Candidate]:
+def _timings(p: Participant, limits: set[str]) -> Iterable[Candidate]:
     for age in AGES:
         click, arrival = p.time(age, "click_s"), p.time(age)
         if click is not None or arrival is not None:
-            yield _finding("finding.age_timing", (p.player,), dict(age=age, click_s=click, arrival_s=arrival),
-                           t_s=click if click is not None else arrival)
+            params = dict(age=age, click_s=click, arrival_s=arrival)
+            evidence = None
+            if click is not None and arrival is None and (estimate := p.ages[age].get("arrival_est_s")):
+                params.update(arrival_est_s=[estimate["lo"], estimate["hi"]], arrival_basis="estimated")
+                evidence = "estimated"
+                limits.add("age_arrivals_estimated")
+            yield _finding("finding.age_timing", (p.player,), params,
+                           t_s=click if click is not None else arrival, evidence=evidence)
 
 
 def _villagers_at(p: Participant, click: float, catalog: Catalog | None) -> int | None:
@@ -684,11 +693,10 @@ def _tree_options(p: Participant, age: str, span: Window, catalog: Catalog,
 
 
 def _counter_option(p: Participant, rival: Participant, age: str, span: Window, line: str, amount: int,
-                    matchup: Matchup, catalog: Catalog, descriptions: Sequence[Effect], minimum: float) -> Candidate | None:
-    if amount < minimum:
-        return None
+                    matchup: Matchup, catalog: Catalog, descriptions: Sequence[Effect], minimum: float,
+                    rows: Sequence[LineOrder], limits: set[str]) -> Candidate | None:
     ids = dict.fromkeys(ident for option in matchup.options for ident in option.unit_ids)
-    if p.civ is None:
+    if amount < minimum or p.civ is None:
         return None
     tree_ids = {tree_id for ident in ids if (tree_id := unit_in_tree(catalog, p.civ, ident)) is not None}
     if any(row["kind"] == "unit" and (row["id"] is None or row["id"] in ids
@@ -698,18 +706,48 @@ def _counter_option(p: Participant, rival: Participant, age: str, span: Window, 
     # Las llegadas coincidentes con el fin de la ventana pertenecen al tramo siguiente.
     until = nextafter(span[1], float("-inf"))
     current = _age_at(p, until)
-    options = [option for ident in ids
-               if (option := _unit_option(p, catalog, ident, until, current, descriptions)) is not None]
-    if not options:
+    options = []
+    for ident in ids:
+        option = _unit_option(p, catalog, ident, until, current, descriptions)
+        if option is not None and (arrival := p.start(option["age"])) is not None:
+            options.append(dict(option, available_from_s=max(span[0], arrival)))
+    units = 0
+    threat_s = span[0]
+    for row in rows:
+        if row.line == line:
+            units += row.amount
+            if units >= minimum:
+                threat_s = row.t_s
+                break
+    if not any(option["available_from_s"] <= threat_s for option in options):
+        limits.add("counter_option_no_option_at_threat")
         return None
+    roots = {root for option in options
+             if (root := catalog.line_root(p.civ, unit_in_tree(catalog, p.civ, option["unit_id"]))) is not None}
+    prior = {}
+    for row in p.orders:
+        t_s = row["t_ms"] / 1000
+        if t_s >= span[0]:
+            break
+        ident = row["id"]
+        if row["kind"] != "unit" or ident is None or (quantity := _amount(row)) is None:
+            continue
+        tree_id = unit_in_tree(catalog, p.civ, ident)
+        root = catalog.line_root(p.civ, tree_id)
+        if root in roots or any(ident == option["unit_id"] for option in options):
+            entry = prior.setdefault(ident, dict(unit_id=ident, unit_name=resolve(catalog, "unit", ident).name,
+                                                amount=0, last_t_s=t_s))
+            entry["amount"] += quantity
+            entry["last_t_s"] = t_s
     return _finding("finding.counter_option", (p.player, rival.player),
                     dict(age=age, start_s=span[0], opposing_line=line, opposing_units=amount, options=options,
-                         rule_status=matchup.status),
-                    t_s=span[0], size=amount / minimum)
+                         rule_status=matchup.status, threat_s=threat_s,
+                         prior_orders=[prior[ident] for ident in sorted(prior)]),
+                    t_s=span[0], size=amount / minimum, verdict="context" if prior else None)
 
 
 def _military(p: Participant, responder: Participant | None, catalog: Catalog, thresholds: Row,
-              me: int | None, descriptions: Sequence[Effect], complete: bool) -> Iterable[Candidate]:
+              me: int | None, descriptions: Sequence[Effect], complete: bool, limits: set[str]) -> Iterable[Candidate]:
     reported_missing, reported_on_time, reported_options = set(), set(), set()
     denied = False
     techs = _tech_orders(p)
@@ -771,15 +809,25 @@ def _military(p: Participant, responder: Participant | None, catalog: Catalog, t
             answered = own_line == line or own_line in ALREADY_ANSWERS.get(line, ())
             if complete and not answered and responder.player == me and line not in reported_options and (
                 option := _counter_option(responder, p, age, span, line, amount, matchup, catalog, descriptions,
-                                          thresholds["counter_threat_units_min"])
+                                          thresholds["counter_threat_units_min"], rows, limits)
             ):
                 reported_options.add(line)
                 yield option
     yield from counter_checks.values()
 
 
-def _comparable_idle(row, age: str) -> float | None:
-    if not isinstance(row, Mapping) or row.get("comparable") is not True:
+def _estimated_idle(row) -> bool:
+    return isinstance(row, Mapping) and IDLE_ESTIMATED_BOUNDARY_ISSUE in (row.get("issues") or ())
+
+
+def _comparable_idle(row, age: str, *, allow_estimated: bool = False) -> float | None:
+    if not isinstance(row, Mapping):
+        return None
+    # La excepción permite evaluar umbrales absolutos de una ventana estimada.
+    # Toda comparación con el rival sigue exigiendo filas comparables.
+    if row.get("comparable") is not True and not (
+        allow_estimated and set(row.get("issues") or ()) == {IDLE_ESTIMATED_BOUNDARY_ISSUE}
+    ):
         return None
     idle = row.get("idle_s")
     if idle is None or age != _CASTLE:
@@ -793,15 +841,19 @@ def _idle(p: Participant, rival: Participant | None, idle_tc: Mapping, threshold
     own = idle_tc.get(p.player) or {}
     opposing = (idle_tc.get(rival.player) or {}) if rival is not None else {}
     for age in AGES[:-1]:
+        row = own.get(age) or {}
+        estimated = _estimated_idle(row)
         start = p.start(age)
+        if start is None and estimated:
+            start = ((p.ages.get(age) or {}).get("arrival_est_s") or {}).get("lo")
         if start is None:
             continue
-        idle = _comparable_idle(own.get(age), age)
+        idle = _comparable_idle(row, age, allow_estimated=True)
         if idle is None:
             limits.add("idle_tc_not_comparable")
             continue
         other = None
-        if rival is not None and rival.start(age) is not None:
+        if not estimated and rival is not None and rival.start(age) is not None:
             other = _comparable_idle(opposing.get(age), age)
             if other is None:
                 limits.add("idle_tc_not_comparable")
@@ -810,22 +862,32 @@ def _idle(p: Participant, rival: Participant | None, idle_tc: Mapping, threshold
         larger = gap is not None and gap >= thresholds["idle_tc_gap_min_s"]
         if high or larger:
             players = (p.player, rival.player) if larger and rival is not None else (p.player,)
-            yield _finding("finding.villager_production_gap", players,
-                           dict(age=age, idle_tc_s=idle, opponent_idle_tc_s=other if larger else None,
-                                gap_s=gap if larger else None, per_tc=age == _CASTLE),
+            params = dict(age=age, idle_tc_s=idle, per_tc=age == _CASTLE)
+            if estimated:
+                params["age_boundary"] = "estimated"
+            else:
+                params.update(opponent_idle_tc_s=other if larger else None, gap_s=gap if larger else None)
+            yield _finding("finding.villager_production_gap", players, params,
                            t_s=start, size=max(idle / thresholds["idle_tc_high_s"] if high else 0,
                                                gap / thresholds["idle_tc_gap_min_s"] if larger else 0),
-                           window=p.window(age))
+                           window=None if estimated else p.window(age))
 
     ages = (_DARK, _FEUDAL)
-    steady = {age: _comparable_idle(own.get(age), age) for age in ages}
+    estimated = any(_estimated_idle(own.get(age) or {}) for age in ages)
+    steady = {age: _comparable_idle(own.get(age), age, allow_estimated=True) for age in ages}
     low = thresholds["idle_tc_low_s"]
-    if p.time(_FEUDAL) is not None and all(value is not None and value <= low for value in steady.values()):
-        other_steady = {age: _comparable_idle(opposing.get(age), age) for age in ages}
-        yield _finding("finding.villager_production_steady", (p.player,),
-                       dict(ages=list(ages), idle_tc_s=steady, opponent_idle_tc_s=other_steady
-                            if rival is not None and rival.time(_FEUDAL) is not None
-                            and all(value is not None for value in other_steady.values()) else None),
+    reached = p.time(_FEUDAL) is not None or (estimated and (p.ages.get(_FEUDAL) or {}).get("arrival_est_s"))
+    if reached and all(value is not None and value <= low for value in steady.values()):
+        params = dict(ages=list(ages), idle_tc_s=steady)
+        if estimated:
+            params["age_boundary"] = "estimated"
+        else:
+            other_steady = {age: _comparable_idle(opposing.get(age), age) for age in ages}
+            params["opponent_idle_tc_s"] = other_steady if (
+                rival is not None and rival.time(_FEUDAL) is not None
+                and all(value is not None for value in other_steady.values())
+            ) else None
+        yield _finding("finding.villager_production_steady", (p.player,), params,
                        t_s=0, size=1 + (low - max(value for value in steady.values() if value is not None)) / low)
 
 
@@ -1077,7 +1139,7 @@ def review(facts: Mapping, *, thresholds: Mapping[str, float] | None = None) -> 
         key: value for key, value in item.items() if key != "player"
     }) for item in reads]
     for p in ([own] if own is not None else participants):
-        candidates.extend(_timings(p))
+        candidates.extend(_timings(p, limits))
     if pair and (duel or own is not None):
         candidates.extend(_click_gaps(participants, by_read, effective["age_gap_min_s"], me, catalog, complete))
     if duel and investment.get("status") == "ok":
@@ -1095,7 +1157,7 @@ def review(facts: Mapping, *, thresholds: Mapping[str, float] | None = None) -> 
         for p in participants:
             responder = others.get(p.player)
             candidates.extend(_military(p, responder, catalog, effective, me,
-                                        descriptions.get(responder.civ, []) if responder else [], complete))
+                                        descriptions.get(responder.civ, []) if responder else [], complete, limits))
             if duel or p.player == me:
                 candidates.extend(_civilization(p, catalog, descriptions.get(p.civ, []),
                                                 effective["line_units_min"], complete and p.player == me,

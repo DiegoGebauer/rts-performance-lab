@@ -4,6 +4,9 @@
  estimated     = depende de supuestos (duraciones nominales, sin cancelaciones, sin recursos/pop)
 """
 from collections import defaultdict
+from ..analysis.age_estimate import (
+    AGE_NAMES, IDLE_BOUND_TOLERANCE_S, estimate_arrivals, idle_age_bound, usable,
+)
 from ..knowledge import refdata as R
 from ..events.parse import age_arrivals
 
@@ -12,7 +15,7 @@ ECON = QUEUE | {"BUILD", "RESEARCH", "GATHER_POINT", "DE_MULTI_GATHERPOINT", "BU
 MIN_IDLE_S = 2.0      # huecos de cola menores se ignoran (ruido de reencolado)
 GAP_S = 30.0          # umbral "sin órdenes"
 BATCH_EXPONENTS = (1.0, 0.8)  # sin descuento por lote / n^0.8 (supuesto; rango bajo-alto)
-IDLE_TC_VERSION = 2
+IDLE_TC_VERSION = 3
 IDLE_TC_RULES = ("earliest_finish", "per_building")
 IDLE_TC_AMOUNT_EVIDENCE = "sage_build_175278"
 
@@ -101,7 +104,7 @@ def _split(a, b, bounds):
     return out
 
 
-def idle_tc(prod, res, ages, duration_ms, speed):
+def idle_tc(prod, res, ages, duration_ms, speed, *, estimates=(), civs=None):
     """Estima el tiempo sin cola desde la primera orden de cada TC (desde 0 si es anterior a 10 s)
     hasta el final de la partida, incluido el tramo tras la última cola.
 
@@ -119,8 +122,28 @@ def idle_tc(prod, res, ages, duration_ms, speed):
         bounds[r["player"]][r["age"]] = r["arrival_ms"]
         if r["order_ms"] is not None:  # (jugador, instante de la orden) -> inicio efectivo reconstruido
             eff_start[(r["player"], r["order_ms"])] = r["effective_start_ms"]
+    for player, arrivals in usable(estimates).items():
+        bounds[player].update({age: time for age, time in arrivals.items() if age not in bounds[player]})
+    estimated_hi = {(estimate.player, estimate.age): estimate.hi_ms for estimate in estimates
+                    if estimate.status == "bounded"}
+    unmatched_clicks = {estimate.player for estimate in estimates}
+    age_clicks = defaultdict(list)
+    for order in res:
+        if order["is_age_up"]:
+            age_clicks[order["player"], order["tech"]].append(order["t_ms"] / 1000)
     rows, gaps = [], []
     for pl, ids in sorted(tcs.items()):
+        reached = [(age, bounds[pl][age]) for age in AGE_NAMES[1:] if age in bounds[pl]]
+        starts = [(AGE_NAMES[0], 0), *reached]
+        physical = {}
+        for (age, start), (next_age, end) in zip(starts, [*reached, (None, duration_ms)]):
+            following = AGE_NAMES[AGE_NAMES.index(age) + 1:][:1]
+            clicks = age_clicks.get((pl, following[0]), ()) if following else ()
+            end_hi = estimated_hi.get((pl, next_age), end)
+            bound = idle_age_bound(age, len(ids), start / 1000, end_hi / 1000, clicks,
+                                   (civs or {}).get(pl))
+            boundary = "estimated" if (pl, age) in estimated_hi or (pl, next_age) in estimated_hi else "observed"
+            physical[age] = boundary, bound
         orders = []
         unknown = multi = ambiguous = 0
         for is_production, source in ((True, prod), (False, res)):
@@ -187,11 +210,20 @@ def idle_tc(prod, res, ages, duration_ms, speed):
                             if rule == IDLE_TC_RULES[0] and exp == BATCH_EXPONENTS[0]:
                                 gaps.append(dict(player=pl, tc_id=tc, kind=kind, age=age, start_ms=int(max(start, 0)),
                                                  end_ms=int(end), seconds=round(ms / 1000, 1), **provenance))
-                for age in ("Dark Age", "Feudal Age", "Castle Age", "Imperial Age"):
-                    rows.append(dict(player=pl, age=age, batch_exponent=exp, idle_s=round(inner[age] + tail[age], 1),
-                                     idle_inner_s=round(inner[age], 1), idle_tail_s=round(tail[age], 1), n_tcs=len(ids),
+                # Conserva las filas vacías de v2 cuando no hay avances pendientes de estimar.
+                for age in physical if pl in unmatched_clicks else AGE_NAMES:
+                    boundary, bound = physical.get(age, ("observed", None))
+                    total = inner[age] + tail[age]
+                    exceeded = bound is not None and total > bound + IDLE_BOUND_TOLERANCE_S
+                    rows.append(dict(player=pl, age=age, batch_exponent=exp,
+                                     idle_s=None if exceeded else round(total, 1),
+                                     idle_inner_s=None if exceeded else round(inner[age], 1),
+                                     idle_tail_s=None if exceeded else round(tail[age], 1),
+                                     boundary=boundary, idle_bound_s=bound, n_tcs=len(ids),
                                      multi_target_orders=multi, ambiguous_multi_orders=ambiguous, unknown_tc_orders=unknown,
                                      queue_resync_phantom_s=round(phantom_s, 1), speed=speed, **provenance))
+                    if exceeded:
+                        rows[-1]["bound_exceeded"] = True
     return rows, gaps
 
 
@@ -212,11 +244,20 @@ def compute(r):
     prod, res, build = orders(r)
     dur = r["meta"]["duration_ms"]
     ages = age_ups(res, r["chat"], dur)
+    clicks = defaultdict(list)
+    for order in res:
+        if order["is_age_up"] and order["player"] is not None:
+            clicks[order["player"], order["tech"]].append(order["t_ms"])
+    observed = {(row["player"], row["age"]): row["arrival_ms"] for row in ages}
+    civs = {p["number"]: p.get("civ") for p in r["players"]}
+    estimates = estimate_arrivals(clicks, observed, civs, dur)
     cal = speed_check(ages)
     cal.update(idle_tc_version=IDLE_TC_VERSION, multi_tc_rule=IDLE_TC_RULES[0],
                amount_rule_evidence=IDLE_TC_AMOUNT_EVIDENCE)
-    idle, idle_gaps = idle_tc(prod, res, ages, dur, cal["speed"])
+    idle, idle_gaps = idle_tc(prod, res, ages, dur, cal["speed"], estimates=estimates, civs=civs)
     players = [p["number"] for p in r["players"]]
     return dict(production_orders=prod, research_orders=res, build_order=build_order(prod, res, build),
                 age_ups=ages, idle_tc=idle, idle_tc_gaps=idle_gaps,
+                age_estimates=[dict(player=e.player, age=e.age, status=e.status,
+                                    lo_ms=e.lo_ms, hi_ms=e.hi_ms, n_clicks=e.n_clicks) for e in estimates],
                 order_gaps=order_gaps(r["events"], dur, players)), cal

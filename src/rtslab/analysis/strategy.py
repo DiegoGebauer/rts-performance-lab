@@ -26,7 +26,7 @@ if TYPE_CHECKING:
     from rtslab.knowledge.catalog import Catalog
 
 
-ALGORITHM_VERSION = 4
+ALGORITHM_VERSION = 5
 _TOWERS = frozenset({"Watch Tower", "Guard Tower", "Keep"})
 _MAP_BY_NAME = {name.casefold(): kind for name, kind in MAP_CLASSES.items()}
 _OPERATORS = {"eq": eq, "ge": ge, "lt": lt, "ge_if_known": ge}
@@ -433,7 +433,8 @@ def _participant(orders: Sequence[Order], arrivals: Mapping[str, int], end_s: fl
 def classify(orders: Iterable[Mapping], catalog: "Catalog | None", catalog_state: str, *,
              players: Sequence[Mapping], age_arrivals: Mapping[int, Mapping[str, int]],
              map_name: str | None, usable: bool, investment: Mapping | None = None,
-             thresholds: Mapping[str, int | float] | None = None, duration_s: float | None = None) -> dict:
+             thresholds: Mapping[str, int | float] | None = None, duration_s: float | None = None,
+             estimated_arrivals: Mapping[int, Mapping[str, int]] | None = None) -> dict:
     """Aplica las reglas versionadas sin modificar las entradas."""
     overrides = dict(thresholds or {})
     unknown = overrides.keys() - DEFAULT_THRESHOLDS.keys()
@@ -494,7 +495,20 @@ def classify(orders: Iterable[Mapping], catalog: "Catalog | None", catalog_state
                 limits.add("investment_unavailable")
             resolved = _resolve_orders(grouped[player], catalog, civ, limits)
             upgrades = {signal: _upgrade_techs(catalog, civ, *names) for signal, names in _UPGRADES.items()}
-            result = _participant(resolved, arrivals, end_s, share, effective, duration_s, upgrades)
+            estimated = {age: time for age, time in (estimated_arrivals or {}).get(player, {}).items()
+                         if age not in age_arrivals.get(player, {})
+                         and (duration_s is None or time / 1000 <= duration_s)}
+            participant_end = end_s
+            if estimated and duration_s is None:
+                participant_end = max(end_s or 0.0, max(estimated.values()) / 1000)
+            result = _participant(resolved, dict(arrivals) | estimated, participant_end, share, effective,
+                                  duration_s, upgrades)
+            if estimated:
+                limits.add("age_arrivals_estimated")
+                for level in LEVELS:
+                    for item in result[level]["evidence"]:
+                        if item["evidence"] == "observed":
+                            item["evidence"] = "reconstructed"
         participants.append(dict(player=player, civ=civ, **result))
 
     return dict(algorithm_version=ALGORITHM_VERSION, rules_version=RULES_VERSION,

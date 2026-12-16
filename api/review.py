@@ -3,12 +3,13 @@
 from collections import defaultdict
 from typing import Callable, NamedTuple
 
+from rtslab.analysis.age_estimate import AgeEstimate, NOMINAL_S, estimate_arrivals, usable
 from rtslab.analysis.review import review
 from rtslab.analysis.strategy import classify
 from rtslab.knowledge.catalog import Catalog
 
 from .engine_schemas import OrderRemoval
-from .investment import age_arrivals, summarize_investment
+from .investment import summarize_investment
 from .schemas import BuildEvent, Identity, Metric, StoredAnalysis
 from .views import AGES, Row
 
@@ -35,10 +36,12 @@ def compose_review(analysis: StoredAnalysis, identity: Identity, orders: list[Ro
     if transform is not None:
         analysis = transform(analysis)
     investment = summarize_investment(analysis, orders, catalog, catalog_state)
-    strategy = build_strategy(analysis, orders, investment, catalog, catalog_state)
+    clicks, observed, civs, duration_ms = age_inputs(analysis, build_rows)
+    estimates = estimate_arrivals(clicks, observed, civs, duration_ms)
+    strategy = build_strategy(analysis, orders, investment, catalog, catalog_state, estimates=estimates)
     adjusted = net_unit_orders(orders, removals) if removals is not None else None
     facts = build_facts(analysis, identity, adjusted if adjusted is not None else orders,
-                        investment, strategy, catalog, catalog_state, build_rows=build_rows)
+                        investment, strategy, catalog, catalog_state, build_rows=build_rows, estimates=estimates)
     report = review(facts)
     if adjusted is not None:
         mark_net_unit_orders(report, entries_removed=bool(removals))
@@ -91,29 +94,61 @@ def _players(analysis: StoredAnalysis) -> list[Row]:
     return [dict(player=player.number, civ=_text(player.civ), team=None) for player in analysis.players]
 
 
+def age_inputs(analysis: StoredAnalysis, build_rows: list[BuildEvent]) -> tuple[
+    dict[tuple[int, str], list[int]], dict[tuple[int, str], int], dict[int, str | None], int | None,
+]:
+    clicks: dict[tuple[int, str], list[int]] = defaultdict(list)
+    for row in build_rows:
+        if row.kind == "age" and row.evidence == "observed" and row.what in NOMINAL_S:
+            clicks[row.player, row.what].append(round(row.t_s * 1000))
+    observed = {(entry.player, entry.age): round(seconds * 1000) for entry in analysis.age_ups
+                if (seconds := _number(entry.arrival_s, "observed")) is not None}
+    civs = {player.number: _text(player.civ) for player in analysis.players}
+    duration = _number(analysis.header.duration_s)
+    return dict(clicks), observed, civs, round(duration * 1000) if duration is not None else None
+
+
 def build_strategy(analysis: StoredAnalysis, orders: list[Row], investment: Row,
-                   catalog: Catalog | None, catalog_state: str) -> Row:
+                   catalog: Catalog | None, catalog_state: str, *,
+                   build_rows: list[BuildEvent] | None = None, estimates: list[AgeEstimate] | None = None) -> Row:
+    clicks, observed, civs, duration = age_inputs(analysis, build_rows or [])
+    if estimates is None:
+        estimates = estimate_arrivals(clicks, observed, civs, duration)
+    arrivals: dict[int, dict[str, int]] = defaultdict(dict)
+    for (player, age), time in observed.items():
+        arrivals[player][age] = time
     return classify(
         orders, catalog if catalog_state == "ok" else None, catalog_state,
-        players=_players(analysis), age_arrivals=age_arrivals(analysis),
+        players=_players(analysis), age_arrivals=arrivals,
         map_name=_text(analysis.header.map),
         usable=analysis.completeness.state == "complete" and analysis.header.header_validated,
         investment=investment,
         duration_s=_number(analysis.header.duration_s),
+        estimated_arrivals=usable(estimates),
     )
 
 
 def build_facts(analysis: StoredAnalysis, identity: Identity, orders: list[Row], investment: Row,
                 strategy: Row, catalog: Catalog | None, catalog_state: str,
-                *, build_rows: list[BuildEvent]) -> Row:
+                *, build_rows: list[BuildEvent], estimates: list[AgeEstimate] | None = None) -> Row:
+    if estimates is None:
+        estimates = estimate_arrivals(*age_inputs(analysis, build_rows))
     ages: dict[int, dict[str, Row]] = defaultdict(dict)
     for entry in analysis.age_ups:
         ages[entry.player][entry.age] = dict(click_s=_number(entry.order_s, "observed"),
                                            arrival_s=_number(entry.arrival_s, "observed"))
     # El build order también guarda clics sin una llegada registrada.
+    age_clicks_s: dict[int, dict[str, list[float]]] = defaultdict(lambda: defaultdict(list))
     for row in build_rows:
-        if row.kind == "age" and row.evidence == "observed" and row.what in AGES:
-            ages[row.player].setdefault(row.what, dict(click_s=row.t_s, arrival_s=None))
+        if row.kind == "age" and row.evidence == "observed" and row.what in NOMINAL_S:
+            age_clicks_s[row.player][row.what].append(row.t_s)
+            age = ages[row.player].setdefault(row.what, dict(click_s=None, arrival_s=None))
+            if age["click_s"] is None:
+                age["click_s"] = row.t_s
+    for estimate in estimates:
+        if estimate.status == "bounded":
+            age = ages[estimate.player][estimate.age]
+            age["arrival_est_s"] = dict(lo=estimate.lo_ms / 1000, hi=estimate.hi_ms / 1000)
 
     idle_tc: dict[int, dict[str, Row]] = defaultdict(dict)
     for entry in analysis.idle_tc:
@@ -126,6 +161,7 @@ def build_facts(analysis: StoredAnalysis, identity: Identity, orders: list[Row],
         duel_confirmed=analysis.header.duel_confirmed, map_name=_text(analysis.header.map),
         complete=analysis.completeness.state == "complete" and analysis.header.header_validated,
         duration_s=_number(analysis.header.duration_s), ages=dict(ages), orders=orders,
+        age_clicks_s={player: dict(ages) for player, ages in age_clicks_s.items()},
         idle_tc=dict(idle_tc), investment=investment, strategy=strategy, catalog=catalog,
         catalog_state=catalog_state,
     )
