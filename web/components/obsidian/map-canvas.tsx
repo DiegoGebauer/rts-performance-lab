@@ -15,7 +15,7 @@ type Tactical = components["schemas"]["TacticalData"];
 export type ScreenMarker = { marker: Marker; screen: Point; screenEnd?: Point; building?: Building };
 const terrainColors = ["--wood", "--player-green", "--gold-res", "--stone", "--player-gray", "--player-orange"];
 export const resourceColors = {
-  wood: "--wood", gold: "--gold-res", stone: "--stone", relic: "--special",
+  wood: "--wood", gold: "--gold-res", stone: "--stone", relic: "--relic",
   berries: "--food", herdable: "--food", huntable: "--food", fish: "--food",
 };
 export const actionGlyph = { MOVE: "●", ORDER: "◆", PATROL: "▲", DE_ATTACK_MOVE: "×", ATTACK_GROUND: "+" };
@@ -218,7 +218,7 @@ function drawBuilding(ctx: CanvasRenderingContext2D, category: BuildingCategory,
     ctx.fillRect(x - 7, y - 7, 14, 14);
     ctx.strokeRect(x - 7, y - 7, 14, 14);
     ctx.fillStyle = color;
-    ctx.font = `bold 10px ${font}`;
+    ctx.font = `bold 12px ${font}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(buildingGlyphs[category], x, y);
@@ -390,7 +390,7 @@ export function MapCanvas({ terrain, terrainShown, water, waterShown, dimension,
         ctx.save(); ctx.strokeStyle = playerColor(player); ctx.fillStyle = active ? playerColor(player) : bg; ctx.lineWidth = active ? 3 : 2;
         if (shape === "contact") { ctx.setLineDash([2, 3]); ctx.beginPath(); ctx.arc(x, y, radius, 0, 2 * Math.PI); ctx.stroke(); }
         if (shape === "window") { ctx.setLineDash([5, 3]); ctx.beginPath(); ctx.moveTo(x, y - radius); ctx.lineTo(x + radius, y); ctx.lineTo(x, y + radius); ctx.lineTo(x - radius, y); ctx.closePath(); ctx.stroke(); }
-        if (shape === "review") { ctx.setLineDash([]); ctx.beginPath(); ctx.moveTo(x, y - radius); ctx.lineTo(x + radius, y - radius / 3); ctx.lineTo(x + radius / 2, y + radius); ctx.lineTo(x - radius / 2, y + radius); ctx.lineTo(x - radius, y - radius / 3); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.fillStyle = active ? bg : ink; ctx.font = `bold 10px ${token("--font-ui")}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(`R${label ?? ""}`, x, y); }
+        if (shape === "review") { ctx.setLineDash([]); ctx.beginPath(); ctx.moveTo(x, y - radius); ctx.lineTo(x + radius, y - radius / 3); ctx.lineTo(x + radius / 2, y + radius); ctx.lineTo(x - radius / 2, y + radius); ctx.lineTo(x - radius, y - radius / 3); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.fillStyle = active ? bg : ink; ctx.font = `bold 12px ${token("--font-ui")}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(`R${label ?? ""}`, x, y); }
         ctx.restore();
       };
       overlays.contacts.forEach((row) => overlay(row.point, row.player, "contact"));

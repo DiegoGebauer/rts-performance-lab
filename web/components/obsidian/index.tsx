@@ -39,7 +39,7 @@ export function PlayerKey({ player, showCiv = false, identity = false }: {
 }) {
   const color = playerColor(player);
   return <span className={identity ? "obsidian-player identity-player" : "obsidian-player"} data-muted={player.muted || undefined}>
-    <CivEmblem civ={player.civ ?? null} color={color} size={identity ? 40 : 20} />
+    <CivEmblem civ={player.civ ?? null} color={color} size={identity ? 32 : 20} />
     <span>
       <span className="player-name"><i aria-hidden="true" style={{ backgroundColor: color }} />{player.name}</span>
       {showCiv && <small>{player.civ ?? en.unknownCiv}</small>}

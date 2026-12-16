@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { SiteHeader } from "../components/site-header";
+import { DensityPicker } from "../components/density-picker";
 import type { ReactNode } from "react";
 import { LocalIcons } from "../components/local-icon";
 import { getIconStatus } from "../lib/api";
@@ -19,8 +20,11 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <SiteHeader />
         <LocalIcons enabled={icons.enabled}><main className="page">{children}</main></LocalIcons>
         <footer className="site-footer" lang="en">
-          <p>{en.footer}</p>
-          {icons.enabled && icons.attribution && <p>{icons.attribution}</p>}
+          <div>
+            <p>{en.footer}</p>
+            {icons.enabled && icons.attribution && <p>{icons.attribution}</p>}
+          </div>
+          <DensityPicker />
         </footer>
       </body>
     </html>

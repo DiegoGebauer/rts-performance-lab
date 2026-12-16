@@ -39,7 +39,10 @@ export type MapEngines = ReturnType<typeof useMapEngines>;
 
 export function EngineNotices({ model }: { model: MapEngines }) {
   return <>
-    {model.experimental && <p className="caption map-experimental"><strong>{t.experimental}</strong> · {t.experimentalNote}</p>}
+    {model.experimental && <details className="caption map-experimental">
+      <summary><strong>{t.experimental}</strong> {" \u00b7 "}{t.experimentalNote}</summary>
+      <p>{t.buildingOrderNote}</p>
+    </details>}
     {Object.entries(model.engines).map(([engine, { response, pending, retry }]) => {
       let label = engine === "spatial" ? t.spatial : t.tactical;
       if (response === null) return <div key={engine} className="map-engine-notice">

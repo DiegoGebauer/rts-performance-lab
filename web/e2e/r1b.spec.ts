@@ -24,7 +24,7 @@ test("la cabecera persiste al navegar las cinco pestañas y la leyenda se abre c
   await openSection(page);
   const nav = page.getByRole("navigation", { name: "Match sections" });
   for (const [label, heading] of [["Economy", "Resources invested"], ["Military", /Units ordered/], ["Strategy", "Build order"],
-    ["Performance", "Villager orders"], ["Match Review", "What you did well"]]) {
+    ["Execution", "Villager orders"], ["Match Review", "What you did well"]]) {
     await nav.getByRole("link", { name: label, exact: true }).click();
     await expect(page.getByRole("heading", { name: heading, exact: true }).first()).toBeVisible();
     await expect(nav.getByRole("link", { name: label, exact: true })).toHaveAttribute("aria-current", "page");
@@ -54,7 +54,7 @@ test("aplica la selección manual al resultado y al orden de carriles", async ({
   await page.getByRole("button", { name: "I’m Player 2" }).click();
   await expect(page.getByRole("heading", { name: /Defeat/ })).toBeVisible();
   await expect(page.locator(".identity-player").first()).toContainText("Britons");
-  await expect(page.locator(".lanes-diagram text").filter({ hasText: /^You$/ })).toBeVisible();
+  await expect(page.locator('.review-track[data-player="You"] .review-track-heading').getByText("You", { exact: true })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("heading", { name: /Defeat/ })).toBeVisible();
   await page.getByRole("button", { name: "Change" }).click();

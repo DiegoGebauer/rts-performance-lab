@@ -14,11 +14,11 @@ async function verifyLayout(page: Page, width: number) {
   const main = await page.getByRole("main").boundingBox();
   expect(main).not.toBeNull();
   if (width >= 1600) expect(main!.width).toBeGreaterThanOrEqual((width - 40) * .88);
-  else expect(main!.width).toBeLessThanOrEqual(1140);
+  else expect(main!.width).toBe(width - 40);
   expect(Math.abs(main!.x - (width - main!.width) / 2)).toBeLessThanOrEqual(1);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   for (const chart of await page.locator(".metric-chart").all()) {
-    await expect(chart).toHaveCSS("height", "264px");
+    await expect(chart).toHaveCSS("height", "224px");
     await expect(chart.locator("svg.recharts-surface").filter({ visible: true }).first()).toBeVisible();
   }
 }

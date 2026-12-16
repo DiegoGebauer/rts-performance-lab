@@ -11,23 +11,46 @@ export function WorkOn({ report }: { report: PerformanceReport }) {
   const strengths = habits.filter((habit) => habit.verdict === "strength");
   return <section className="progress-panel" aria-labelledby="progress-work">
     <h2 id="progress-work">{m.workOn}</h2>
-    {improvements.length > 0 && <>
-      <ul className="progress-list">
-        {improvements.map((habit) => <li key={habit.finding_id}>
-          <strong>{performanceHabit(habit.finding_id, habit.verdict)}</strong>
-          <HabitCoverage habit={habit} />
-        </li>)}
-      </ul>
-    </>}
-    {strengths.length > 0 && <>
-      <h3>{m.doneWell}</h3>
-      <ul className="progress-list">
-        {strengths.map((habit) => <li key={habit.finding_id}>
-          <strong>{performanceHabit(habit.finding_id, habit.verdict)}</strong>
-          <HabitCoverage habit={habit} />
-        </li>)}
-      </ul>
-    </>}
+    <div className="progress-work-grid">
+      <div className="progress-habits">
+        {improvements.length > 0 && <>
+          <ul className="progress-list">
+            {improvements.map((habit) => <li key={habit.finding_id}>
+              <strong>{performanceHabit(habit.finding_id, habit.verdict)}</strong>
+              <HabitCoverage habit={habit} />
+            </li>)}
+          </ul>
+        </>}
+      <div className="progress-strengths">
+        {strengths.length > 0 && <>
+          <h3>{m.doneWell}</h3>
+          <ul className="progress-list">
+            {strengths.map((habit) => <li key={habit.finding_id}>
+              <strong>{performanceHabit(habit.finding_id, habit.verdict)}</strong>
+              <HabitCoverage habit={habit} />
+            </li>)}
+          </ul>
+        </>}
+      </div>
+      </div>
+      {[["difficulty"], ["strength", "underused"]].map((column) => <div className="progress-observations" key={column[0]}>
+        {(["difficulty", "strength", "underused"] as const).filter((group) => column.includes(group)).map((group) => {
+          const items = observations.filter((item) => item.kind === group);
+          return items.length > 0 && <div key={group}>
+            <h3>{m.groupTitle[group]}</h3>
+            <ul className="progress-list">
+              {items.map(({ dimension, confidence, kind, key, stat, rest_rate, rest_wins, rest_losses }) =>
+                <li key={`${dimension}:${key}`}>
+                  <strong>{dimension === "opening" ? strategyLabelMessage(key) : key}</strong>
+                  <span>{m.kind[kind]} · {m.dimension[dimension]} · {m.confidence[confidence]}</span>
+                  <span>{performancePercent(stat.win_rate)} · {m.wilson} {m.interval(stat)} · {m.groupSample(stat)}
+                    {" · "}{m.rest(rest_rate, rest_wins, rest_losses)}</span>
+                </li>)}
+            </ul>
+          </div>;
+        })}
+      </div>)}
+    </div>
     <details className="method progress-checks">
       <summary>{m.whatCouldBeChecked}</summary>
       {rules.length > 0 ? <div className="progress-scroll" tabIndex={0} role="region" aria-label={m.whatCouldBeChecked}>
@@ -41,21 +64,6 @@ export function WorkOn({ report }: { report: PerformanceReport }) {
         </table>
       </div> : <p>{m.noChecks}</p>}
     </details>
-    {(["difficulty", "strength", "underused"] as const).map((group) => {
-      const items = observations.filter((item) => item.kind === group);
-      return items.length > 0 && <div key={group}>
-        <h3>{m.groupTitle[group]}</h3>
-        <ul className="progress-list">
-          {items.map(({ dimension, confidence, kind, key, stat, rest_rate, rest_wins, rest_losses }) =>
-            <li key={`${dimension}:${key}`}>
-              <strong>{dimension === "opening" ? strategyLabelMessage(key) : key}</strong>
-              <span>{m.kind[kind]} · {m.dimension[dimension]} · {m.confidence[confidence]}</span>
-              <span>{performancePercent(stat.win_rate)} · {m.wilson} {m.interval(stat)} · {m.groupSample(stat)}
-                {" · "}{m.rest(rest_rate, rest_wins, rest_losses)}</span>
-            </li>)}
-        </ul>
-      </div>;
-    })}
     {observations.length === 0 && <p>{m.needGames(missingDecisions(report), thresholds.min_exploratory)}</p>}
     {observations.some((item) => item.confidence === "exploratory") && <p className="muted">{m.exploratoryNote}</p>}
     <p className="muted">{m.examined(examined)}</p>

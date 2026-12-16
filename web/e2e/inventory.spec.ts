@@ -15,7 +15,7 @@ test("the Obsidian destinations preserve the capability inventory", async ({ pag
   await expect(page.getByRole("heading", { name: /Victory/ })).toBeVisible();
   await expect(page.locator(".identity-player")).toHaveCount(2);
   await expect(page.locator(".match-meta")).toContainText(/Arabia.*1v1 ranked/);
-  await expect(page.locator(".lanes-diagram")).toBeVisible();
+  await expect(page.locator(".review-timeline-scroll")).toBeVisible();
   await expand(page, "Key moments by participant");
   await expect(page.locator(".lanes-description li").first()).toBeVisible();
   await expect(page.getByRole("heading", { name: "What you did well" })).toBeVisible();

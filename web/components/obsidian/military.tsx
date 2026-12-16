@@ -154,7 +154,7 @@ export function Military() {
   const counters = match.review.findings.filter((item) => item.id === "finding.counter_check" &&
     item.players.every((id) => visible.some((player) => player.id === id)));
 
-  return <div className="obsidian-content review-columns review-layout" lang="en">
+  return <div className="obsidian-content review-columns review-layout military-page" lang="en">
     {/* Which units did each participant order most? */}
     <Panel title={en.units} evidence={composition.some(({ units, lines }) => units.length || lines.length) ? "reconstructed" : "unknown"}
       actions={cancellations !== null && <div className="metric-picker" role="group" aria-label={t.orderView}>
