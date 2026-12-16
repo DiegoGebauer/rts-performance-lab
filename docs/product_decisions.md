@@ -200,3 +200,6 @@
     - Los efectos que dependen del rival se declaran como no aplicados en lugar de omitirse en silencio.
     - Los efectos de tecnologías y los nombres de las clases de armadura dependen del DAT: pendiente de autorización específica de `genieutils-py` y de leer el archivo de la instalación. Sin Capability Gates nuevas.
     - Registrado como pendiente: sincronizar las órdenes netas con Key moments, Investment, Strategy y Coach.
+88. **CI-1b: hechos de combate y lectura del DAT** (2026-12-15). La lectura del DAT con `genieutils-py` no se ejecuta: las reglas de contenido de Microsoft prohíben la ingeniería inversa para acceder a los assets, el EULA publicado no la regula y Advanced Genie Editor, distribuido con el juego, no documenta exportación. Se avanza con un proveedor de efectos declarado y experimentos controlados en el Scenario Editor.
+    - Un ataque de una clase que el defensor no lista no aplica; la alternativa de armadura 0 se conserva y se contrasta en el juego (E8). La fórmula por clase y el mínimo de daño son `described`.
+    - Sin simulador, sin tiempos de combate ni resultados; los escenarios con mejoras sin efectos conocidos son `unknown`.

@@ -52,6 +52,25 @@ Ejemplo (sin mejoras, solo bonificaciones descritas): Muisca, Archer, armadura c
 - Utilidad: la observación sirve como segunda familia de fuentes en `verified` para efectos de HP **cuando se cruce con las órdenes de investigación** de cada partida, y no depende del DAT. Una orden de investigación no prueba que la mejora terminara; ese cruce es el siguiente paso.
 - Atención: la tabla de entidades etiqueta varias unidades con ids que no están en el catálogo (aprox. 7 % de las observaciones).
 
+## CI-1b: hechos de combate (experimental, 2026-12-15)
+`analysis/combat_facts.py` calcula, para un atacante y un defensor con escenarios explícitos, el daño teórico por golpe y los golpes necesarios, sin simular batallas. `analysis/declared_effects.py` es un proveedor de `TechEffects` que lee un JSON explícito y deja el origen de los efectos desacoplado; un efecto declarado no es `verified` por sí solo. Especificación: [tasks/ci_1b_combat.md](tasks/ci_1b_combat.md); experimentos: [ci1_experimentos.md](ci1_experimentos.md).
+- **Fórmula (descrita, no verificada en el juego):** por clase de ataque, `max(0, ataque − armadura de esa clase)`, sumado, con un mínimo de 1 declarado aparte.
+- **Regla de la clase ausente:** si el defensor no lista la clase, el ataque de esa clase no aplica. La primera versión trató la ausencia como armadura 0 y daba +15 «contra elefantes» a un Spearman sobre un Knight; los datos la contradicen, porque las unidades listan con valor 0 las clases a las que pertenecen. Es otro supuesto sin verificar (E8) y el resultado lleva `damage_if_absent_zero` como alternativa.
+- **Ejemplos** (Imperial, sin mejoras, bonificaciones descritas; golpes para eliminar):
+
+| Atacante | Defensor | Daño por golpe | Golpes |
+|---|---|---|---|
+| Romans Spearman | Italians Knight | 16 | 7 |
+| Romans Pikeman | Italians Knight | 24 | 5 |
+| Romans Halberdier | Italians Knight | 36 | 3 |
+| Romans Scorpion | Italians Knight / Archer | 9 / 11 | 12 / 3 |
+| Italians Knight | Romans Knight / Archer | 8 / 10 | 13 / 3 |
+| Italians Cavalier | Romans Knight | 10 | 10 |
+| Italians Genoese Crossbowman | Romans Knight / Archer | 9 / 6 | 12 / 5 |
+
+Para Muisca frente a Teutons, el Knight de Teutons hace 8 de daño al Archer de Muisca en Castle (4 golpes) y 7 en Imperial (5 golpes), porque la bonificación descrita de armadura de Muisca sube de +2 a +3. Sin mejoras del Blacksmith ni Bloodlines: no hay efectos de tecnologías, así que los escenarios con mejoras salen `unknown`. Son hechos teóricos por golpe, no resultados de un enfrentamiento.
+- **Reproducir:** `python scripts/ci1_matchups.py <carpeta del catálogo> <salida.json> [--effects efectos.json]` (la salida queda en local).
+
 ## Limitaciones
 - Sin efectos de tecnologías no hay estadísticas finales con mejoras; el modelo ya las admite (`TechEffects`).
 - No es un simulador de combate ni atribuye daño, bajas ni resultados. La fórmula de daño por clase no se aplica hasta verificarla en el juego.
@@ -63,4 +82,6 @@ Ejemplo (sin mejoras, solo bonificaciones descritas): Muisca, Archer, armadura c
 - Cruzar HP observado con órdenes de investigación en SAGE.
 
 ## Siguiente paso: efectos de tecnologías
+El 2026-12-15 se comprobó la vía de Advanced Genie Editor, que se distribuye con el juego (notas y licencias en su carpeta de herramientas): edita datos pero no documenta exportación ni consulta de efectos, clases de armadura o modificadores, así que no sustituye a un lector del DAT ([licencias](../research/licensing.md)). Hasta nueva autorización, el proveedor declarado y los experimentos controlados ([ci1_experimentos.md](ci1_experimentos.md)) cubren el hueco.
+
 Se necesita autorización específica para: dependencia `genieutils-py` (LGPL-3.0, versión a fijar tras revisar su etiqueta publicada), lectura del archivo de datos del juego de la instalación local del usuario (solo `rb`), justificación (única fuente estructurada de efectos y clases de armadura), tratamiento: todo lo derivado queda local y fuera de Git, sin copiar código de Genie. Mientras no se conceda, CI-1 continúa con lo descrito y sin tecnologías.
