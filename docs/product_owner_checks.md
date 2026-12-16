@@ -167,3 +167,13 @@ Vuelve a subir las grabaciones. Para cada señal, contrasta con la repetición y
 | C8-3 | Una mejora tardía | convenía antes y la línea seguía en uso |
 | C8-4 | Tres líneas «Already ordered» con pocas unidades | decide si una o dos unidades cuentan como respuesta |
 | C8-5 | El botón «Show mm:ss–mm:ss», con y sin mapa | lleva al momento correcto |
+
+## Visual 1 (2026-12-16)
+Con el zoom del navegador al 100 % y tus partidas.
+| # | Qué revisar | Esperado |
+|---|---|---|
+| V1 | Match Review en tu monitor y con tu escalado de Windows | la primera mejora y la timeline se ven sin desplazar y se leen bien |
+| V2 | Timeline de una partida larga o con muchas unidades | las agrupaciones se entienden y el zoom las separa |
+| V3 | «Show», marcador y tarjeta; después mover el control de tiempo del mapa | la ventana, la tarjeta y el cursor coinciden |
+| V4 | Iconos locales habilitados | escudos, unidades y tecnologías se distinguen a su tamaño |
+| V5 | «Compact» | aporta densidad sin costar legibilidad |

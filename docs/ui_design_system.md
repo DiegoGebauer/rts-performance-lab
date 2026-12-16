@@ -1,4 +1,16 @@
-# Sistema de diseño de la UI (v2, aprobado el 2026-12-09)
+# Sistema de diseño de la UI
+
+## Vigente: web Obsidian (Visual 1, 2026-12-16)
+- **Color:** fondo `#13171d`, superficie `#1a1f27`, realce `#222833`, línea `#2d3541`, texto `#e7eaef`, atenuado `#9ba5b4`; colores de jugador y de recursos del juego. Un solo acento, ámbar `#f0a35e`, para **tiempo**: edades, ventanas de revisión, pestaña activa y «Practice next». El color nunca va solo.
+- **Tipografía** del sistema: `Palatino Linotype` en marca, títulos de página, civilizaciones y edades; `Bahnschrift` en el resto, con cifras tabulares. 14 px de base, 12 px mínimo, sin texto escalado dentro de SVG.
+- **Densidad:** «Comfortable» y «Compact» (13 px), recordada en el navegador.
+- **Anchos:** diseñado para 1920×1080 y 2560×1440 y comprobado a 1536×864 (1080p con escalado 125 %), 1280×720 y 390 px. Al ensanchar caben más bloques; el texto no crece.
+- **Timeline:** el rival va en espejo respecto a la regla de tiempo. Las bandas de edad empiezan solo en una llegada observada. Todo lo demás son órdenes; no se dibujan duraciones ni finalizaciones. Cantidad = `×n`; órdenes agrupadas = círculo con recuento. Los hallazgos sobre el mismo intervalo comparten número, y su trazo es discontinuo si la ventana es estimada.
+- **Evidencia:** si un bloque entero comparte evidencia, se indica en su cabecera; si difiere, por fila.
+- Antes y después: [design/visual1](design/visual1/README.md).
+
+## Histórico: boceto v2 para Streamlit (aprobado el 2026-12-09)
+Las reglas de «Veracidad» de abajo siguen vigentes; tokens, anchos y pantallas ya no.
 
 Contexto compartido por Claude y Codex. Boceto: `docs/design/ui_mockup.html` (datos ficticios; la barra superior muestra tamaño y escala de la ventana). Versión anterior: `ui_mockup_v1.html`. Referencias aportadas: `docs/design/chatgpt/`. Diagnóstico: `docs/ux_review.md`.
 

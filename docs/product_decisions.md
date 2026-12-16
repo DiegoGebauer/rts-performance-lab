@@ -222,3 +222,7 @@
     - Con edad estimada se usa la cota que reduce los hallazgos.
     - Cada hábito se divide por las partidas donde su regla se pudo comprobar; «sin hallazgo» y «sin datos» se muestran por separado. Sustituye la cota inferior de la decisión 92.
     - Los umbrales se fijan antes de medir y no se mueven para producir más recomendaciones. La utilidad la valida el jugador, no la frecuencia.
+94. **Visual 1** (2026-12-16).
+    - La identidad es Obsidian con el ámbar reservado para el tiempo y la timeline enfrentada de la maqueta original.
+    - La pestaña individual «Performance» pasa a **Execution**; «Performance» queda para el historial longitudinal. Sustituye el nombre de las decisiones 66 y 74.
+    - La timeline solo dibuja órdenes y llegadas observadas; las estimaciones se ven únicamente en las ventanas del Coach, con trazo discontinuo.

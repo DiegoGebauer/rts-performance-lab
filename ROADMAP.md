@@ -41,6 +41,7 @@ La limitación principal ya no es la interfaz, sino la calidad y profundidad de 
 | 5 | **R2** | Historial; división R2a–R2d y V-R2 | «Dirección futura: automatización de partidas» | tras C2b.5; **R2a cerrado (2026-12-14); V-R2 cerrada; R2b–R2d sin autorizar** |
 | 6 | **PP** | **Player Performance Intelligence** → Personalized Coaching: agregaciones del historial propio con incertidumbre y hábitos del Coach | `docs/tasks/player_performance_1.md` | **v1 integrada (2026-12-16)**: descriptiva, sin ML. Siguiente: validación del usuario; después, objetivos de entrenamiento con seguimiento y enlace a las partidas donde ocurre cada hábito (sin autorizar) |
 | 6a | **Coach 8** | Momento de la respuesta y de las mejoras, comprobaciones por regla y denominador correcto en los hábitos | `docs/tasks/coach_timing_1.md` | **integrado como experimental (2026-12-16)**. Siguiente: que el usuario juzgue la utilidad de las señales; ajustar reglas solo con ese juicio y partidas distintas de las usadas para diseñarlas |
+| 6b | **Visual 1** | Consolidación visual para una versión demostrable: diseño compacto, timeline interactiva y jerarquía de Match Review | `docs/tasks/visual_1.md` | **integrado (2026-12-16)**. Siguiente: comprobación del usuario en su monitor. La interfaz sigue mezclando español (Inicio, Historial, Ajustes) e inglés (partida) hasta un encargo de traducción |
 
 Auditoría de métricas: `docs/metrics_history_audit.md` (sin regresiones de cálculo; tres capacidades no expuestas en la web).
 
