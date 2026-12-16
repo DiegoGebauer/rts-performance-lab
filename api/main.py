@@ -10,7 +10,6 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
-from rtslab.analysis.review import review
 from rtslab.knowledge.catalog import load as load_catalog
 
 from . import icons
@@ -19,11 +18,11 @@ from .engine_schemas import MapResponse, ProductionResponse, TacticalResponse
 from .engine_views import coach_removals, engine_view
 from .errors import ApiError
 from .history import HistoryPage
-from .investment import project_investment, summarize_investment
+from .investment import project_investment
 from .names import named_event, named_military
 from .progression import build_progression
 from .repo import Repository, SQLiteRepository
-from .review import build_facts, build_strategy, mark_net_unit_orders, net_unit_orders
+from .review import compose_review
 from .sandbox import run_analysis, run_engine
 from .schemas import (
     API_VERSION, CONTRACT_VERSION, ID_PATTERN, AnalysisFields, BuildPage, ErrorResponse, Health, Identity,
@@ -143,17 +142,11 @@ def create_app(settings: Settings | None = None, *, runner: AnalysisRunner = run
         catalog, catalog_state = None, "no_build"
         if build is not None:
             catalog, catalog_state = load_catalog(build, config.catalog_dir)
-        orders = [order.model_dump() for order in investment_orders]
-        investment = summarize_investment(analysis, orders, catalog, catalog_state)
-        strategy = build_strategy(analysis, orders, investment, catalog, catalog_state)
         removals = coach_removals(repo, match_id, analysis, config)
-        adjusted = net_unit_orders(orders, removals) if removals is not None else None
-        facts = build_facts(analysis, identity, adjusted if adjusted is not None else orders,
-                            investment, strategy, catalog, catalog_state,
-                            build_rows=build_rows)
-        report = review(facts)
-        if adjusted is not None:
-            mark_net_unit_orders(report, entries_removed=bool(removals))
+        orders = [order.model_dump() for order in investment_orders]
+        composed = compose_review(analysis, identity, orders, build_rows, catalog, catalog_state,
+                                  removals=removals)
+        investment, strategy, report = composed.investment, composed.strategy, composed.report
         payload = {field: getattr(analysis, field) for field in AnalysisFields.model_fields}
         payload.update(military=named_military(analysis.military, catalog, orders),
                        timeline=[named_event(event, catalog) for event in analysis.timeline])

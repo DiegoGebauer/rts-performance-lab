@@ -165,7 +165,7 @@ class EngineAPITests(TestCase):
             self.assertNotIn("cancel_slots", visible)
 
         with client, patch("api.engine_views.engine_catalog", return_value=catalog):
-            with patch("api.capabilities.CHECKS", checks), patch("api.main.review", wraps=review) as coach:
+            with patch("api.capabilities.CHECKS", checks), patch("api.review.review", wraps=review) as coach:
                 enabled = client.get(endpoint).raise_for_status().json()
                 states = {entry["id"]: entry["state"] for entry in enabled["capabilities"]}
                 self.assertEqual(states["production.ordered"], "enabled")

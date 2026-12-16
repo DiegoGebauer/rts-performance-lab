@@ -1,12 +1,14 @@
 """Adapta el análisis guardado a las entradas de los motores de lectura."""
 
 from collections import defaultdict
+from typing import Callable, NamedTuple
 
+from rtslab.analysis.review import review
 from rtslab.analysis.strategy import classify
 from rtslab.knowledge.catalog import Catalog
 
 from .engine_schemas import OrderRemoval
-from .investment import age_arrivals
+from .investment import age_arrivals, summarize_investment
 from .schemas import BuildEvent, Identity, Metric, StoredAnalysis
 from .views import AGES, Row
 
@@ -15,6 +17,32 @@ UNIT_ORDER_FINDINGS = {
     "finding.age_click_gap", "finding.age_followthrough", "finding.age_window", "finding.early_military_gap",
     "finding.line_upgrade_not_ordered", "finding.line_upgrade_on_time", "finding.upgrade_denied",
 }
+
+
+class ComposedReview(NamedTuple):
+    report: Row
+    facts: Row
+    strategy: Row
+    investment: Row
+
+
+def compose_review(analysis: StoredAnalysis, identity: Identity, orders: list[Row],
+                   build_rows: list[BuildEvent], catalog: Catalog | None, catalog_state: str,
+                   *, removals: list[OrderRemoval] | None = None,
+                   transform: Callable[[StoredAnalysis], StoredAnalysis] | None = None) -> ComposedReview:
+    """Compone la lectura Coach reutilizada por la API y las evaluaciones locales."""
+
+    if transform is not None:
+        analysis = transform(analysis)
+    investment = summarize_investment(analysis, orders, catalog, catalog_state)
+    strategy = build_strategy(analysis, orders, investment, catalog, catalog_state)
+    adjusted = net_unit_orders(orders, removals) if removals is not None else None
+    facts = build_facts(analysis, identity, adjusted if adjusted is not None else orders,
+                        investment, strategy, catalog, catalog_state, build_rows=build_rows)
+    report = review(facts)
+    if adjusted is not None:
+        mark_net_unit_orders(report, entries_removed=bool(removals))
+    return ComposedReview(report, facts, strategy, investment)
 
 
 def net_unit_orders(orders: list[Row], removals: list[OrderRemoval]) -> list[Row] | None:
