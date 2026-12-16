@@ -1,0 +1,227 @@
+"""Llegadas estimadas (CAL-1b): intervalo, Idle TC acotado, Strategy y Coach con datos sintéticos."""
+
+import unittest
+
+from rtslab.analysis.age_estimate import (
+    IDLE_BOUND_EXCEEDED_ISSUE, IDLE_ESTIMATED_BOUNDARY_ISSUE, estimate_arrivals, usable,
+)
+from rtslab.analysis.review import review
+from rtslab.analysis.strategy import classify
+from rtslab.metrics.metrics import idle_tc
+from rtslab.validation.manual import compare
+
+from tests.test_poc import ageres, vq
+from tests.test_review import (
+    ARCHER, CASTLE, DARK, FEUDAL, SKIRM, VILLAGER, entries, extended_catalog, idle_row, synthetic_facts,
+    unit,
+)
+
+
+def one(clicks, civ: str | None = "Franks", duration: int | None = 2_000_000, age=FEUDAL, observed=None):
+    return estimate_arrivals({(1, age): clicks}, observed or {}, {1: civ}, duration)
+
+
+class EstimatorTests(unittest.TestCase):
+    def test_interval_covers_nominal_time_and_queue_wait(self):
+        item, = one([100_000])
+        self.assertEqual((item.lo_ms, item.hi_ms), (100_000 + int(130_000 / 1.02), 320_000))
+        self.assertEqual((item.status, item.n_clicks), ("bounded", 1))
+
+    def test_first_and_last_click_bound_each_end(self):
+        item, = one([150_000, 100_000])
+        self.assertEqual((item.click_first_ms, item.click_last_ms, item.n_clicks), (100_000, 150_000, 2))
+        self.assertEqual(item.hi_ms, 150_000 + 220_000)
+        self.assertEqual(item.lo_ms, one([100_000])[0].lo_ms)
+
+    def test_faster_civilizations_and_unknown_civilization_lower_the_bound(self):
+        base = one([0])[0].lo_ms
+        self.assertLess(one([0], civ="Persians")[0].lo_ms, base)
+        self.assertLess(one([0], civ="Malay")[0].lo_ms, one([0], civ="Persians")[0].lo_ms)
+        self.assertEqual(one([0], civ=None)[0].lo_ms, one([0], civ="Malay")[0].lo_ms)
+        self.assertEqual(one([0], civ="Malay")[0].hi_ms, one([0])[0].hi_ms)
+
+    def test_status_depends_on_the_duration_and_only_bounded_is_usable(self):
+        lo, hi = one([0])[0].lo_ms, one([0])[0].hi_ms
+        for duration, status in ((lo - 1, "not_reached"), (lo, "possibly_not_reached"),
+                                 (hi - 1, "possibly_not_reached"), (hi, "bounded"), (None, "bounded")):
+            with self.subTest(duration=duration):
+                items = one([0], duration=duration)
+                self.assertEqual(items[0].status, status)
+                self.assertEqual(usable(items), {1: {FEUDAL: lo}} if status == "bounded" else {})
+
+    def test_observed_arrivals_are_not_estimated_and_order_is_stable(self):
+        self.assertEqual(one([0], observed={(1, FEUDAL): 140_000}), [])
+        clicks = {(2, FEUDAL): [0], (1, CASTLE): [500_000], (1, FEUDAL): [0]}
+        first = estimate_arrivals(clicks, {}, {}, None)
+        self.assertEqual(first, estimate_arrivals(dict(reversed(clicks.items())), {}, {}, None))
+        self.assertEqual([(item.player, item.age) for item in first],
+                         [(1, CASTLE), (1, FEUDAL), (2, FEUDAL)])
+
+
+def rows_by_age(rows):
+    return {row["age"]: row for row in rows
+            if row["multi_tc_rule"] == "earliest_finish" and row["batch_exponent"] == 1.0}
+
+
+def run_idle(prod, res, duration, estimates=()):
+    rows, _ = idle_tc(prod, res, [], duration, 1.0, estimates=estimates, civs={1: "Franks"})
+    return rows_by_age(rows)
+
+
+class BoundedIdleTests(unittest.TestCase):
+    def test_without_arrivals_or_clicks_the_dark_age_keeps_the_whole_game(self):
+        rows = run_idle([vq(0, n=2)], [], 200_000)
+        self.assertEqual(list(rows), [DARK, FEUDAL, CASTLE, "Imperial Age"])
+        self.assertEqual([row["idle_s"] for row in rows.values()], [150, 0, 0, 0])
+        self.assertTrue(all("bound_exceeded" not in row for row in rows.values()))
+
+    def test_clicks_without_arrivals_split_the_game_at_the_estimate(self):
+        estimates = one([100_000], duration=600_000)
+        rows = run_idle([vq(0, n=2)], [ageres(100_000)], 600_000, estimates)
+        self.assertEqual(list(rows), [DARK, FEUDAL])
+        self.assertEqual({row["boundary"] for row in rows.values()}, {"estimated"})
+        lo = estimates[0].lo_ms / 1000
+        self.assertLess(rows[DARK]["idle_s"], lo)
+        self.assertEqual(rows[FEUDAL]["idle_s"], round(600 - 100 - 130, 1))
+
+    def test_a_value_above_the_physical_bound_is_withheld(self):
+        # La investigación no ocupa ningún TC conocido: todo el tramo parece inactivo.
+        research = dict(ageres(10_000), building_ids=[])
+        estimates = one([10_000], duration=600_000)
+        dark = run_idle([vq(0)], [research], 600_000, estimates)[DARK]
+        self.assertIsNone(dark["idle_s"])
+        self.assertIsNone(dark["idle_inner_s"])
+        self.assertIsNone(dark["idle_tail_s"])
+        self.assertTrue(dark["bound_exceeded"])
+
+    def test_a_long_queue_before_the_click_stays_within_the_bound(self):
+        rows = run_idle([vq(0, n=4)], [ageres(100_000)], 600_000, one([100_000], duration=600_000))
+        self.assertEqual(rows[DARK]["idle_s"], 0)
+        self.assertNotIn("bound_exceeded", rows[DARK])
+
+    def test_research_cut_by_the_end_of_the_game_is_not_discounted(self):
+        research = dict(ageres(100_000), building_ids=[])
+        estimates = one([100_000], duration=150_000)
+        self.assertEqual(estimates[0].status, "not_reached")
+        dark = run_idle([vq(0)], [research], 150_000, estimates)[DARK]
+        self.assertEqual((dark["idle_s"], dark["idle_bound_s"]), (125, 150))
+
+    def test_manual_validation_does_not_add_up_a_withheld_row(self):
+        row = dict(player=1, age=DARK, batch_exponent=1.0, idle_s=None, algorithm_version=3,
+                   multi_tc_rule="earliest_finish")
+        result = dict(meta=dict(me=1), players=[], tables=dict(idle_tc=[row]))
+        observed = dict(idle_by_age={DARK: 10}, idle_total=10)
+        self.assertEqual([(item[2], item[3]) for item in compare(result, observed)], [(None, None)] * 2)
+
+
+class EstimatedStrategyTests(unittest.TestCase):
+    def setUp(self):
+        self.facts = synthetic_facts()
+        self.arrivals = {player: {age: times["arrival_s"] * 1000 for age, times in ages.items()}
+                         for player, ages in self.facts["ages"].items()}
+
+    def classify(self, arrivals, **extra):
+        return classify(self.facts["orders"], self.facts["catalog"], "ok", usable=True,
+                        players=self.facts["players"], age_arrivals=arrivals, map_name="Arabia",
+                        duration_s=1700, **extra)
+
+    def test_without_usable_estimates_the_report_is_identical(self):
+        base = self.classify(self.arrivals)
+        self.assertEqual(base, self.classify(self.arrivals, estimated_arrivals={}))
+        # Una llegada observada prevalece sobre cualquier estimación.
+        self.assertEqual(base, self.classify(self.arrivals, estimated_arrivals={1: {FEUDAL: 1}}))
+
+    def test_estimates_classify_but_never_read_as_observed(self):
+        hidden = {2: self.arrivals[2]}
+        report = self.classify(hidden, estimated_arrivals={1: self.arrivals[1]})
+        own, rival = report["participants"]
+        self.assertIn("age_arrivals_estimated", report["limits"])
+        self.assertIsNotNone(own["opening"]["window"])
+        evidence = [item["evidence"] for level in ("opening", "transition", "plan")
+                    for item in own[level]["evidence"]]
+        self.assertTrue(evidence)
+        self.assertNotIn("observed", evidence)
+        self.assertIsNone(own["signals"]["feudal_arrival_s"])
+        self.assertIsNone(own["signals"]["castle_arrival_s"])
+        self.assertEqual(rival, self.classify(hidden)["participants"][1])
+
+
+class EstimatedReviewTests(unittest.TestCase):
+    def setUp(self):
+        self.facts = synthetic_facts()
+        self.facts["ages"][1][CASTLE] = dict(click_s=1070, arrival_s=None)
+
+    def with_estimate(self):
+        ages = {player: dict(values) for player, values in self.facts["ages"].items()}
+        ages[1][CASTLE] = dict(ages[1][CASTLE], arrival_est_s=dict(lo=1226.0, hi=1320.0))
+        return dict(self.facts, ages=ages)
+
+    @staticmethod
+    def others(report):
+        return [{key: value for key, value in item.items() if key != "priority"}
+                for item in report["findings"] if item["id"] != "finding.age_timing"]
+
+    def test_estimate_only_reaches_the_timing_finding(self):
+        plain, estimated = review(self.facts), review(self.with_estimate())
+        timing = next(item for item in entries(estimated, "finding.age_timing")
+                      if item["params"]["age"] == CASTLE)
+        self.assertEqual(timing["evidence"], "estimated")
+        self.assertIsNone(timing["params"]["arrival_s"])
+        self.assertEqual((timing["params"]["arrival_est_s"], timing["params"]["arrival_basis"]),
+                         ([1226.0, 1320.0], "estimated"))
+        self.assertIn("age_arrivals_estimated", estimated["limits"])
+        self.assertNotIn("age_arrivals_estimated", plain["limits"])
+        self.assertEqual(self.others(estimated), self.others(plain))
+
+    def idle(self, issues, comparable=False):
+        row = dict(idle_s=400, comparable=comparable, issues=issues, n_tcs=1)
+        self.facts["idle_tc"] = {1: {FEUDAL: row}, 2: {FEUDAL: idle_row(0)}}
+        return review(self.facts)
+
+    def test_estimated_window_uses_only_the_absolute_threshold(self):
+        finding, = entries(self.idle([IDLE_ESTIMATED_BOUNDARY_ISSUE]), "finding.villager_production_gap")
+        self.assertEqual(finding["params"]["age_boundary"], "estimated")
+        self.assertNotIn("opponent_idle_tc_s", finding["params"])
+        self.assertNotIn("gap_s", finding["params"])
+
+    def test_any_other_reason_still_blocks_the_row(self):
+        for issues in ([IDLE_ESTIMATED_BOUNDARY_ISSUE, IDLE_BOUND_EXCEEDED_ISSUE], ["otro motivo"]):
+            with self.subTest(issues=issues):
+                report = self.idle(issues)
+                self.assertEqual(entries(report, "finding.villager_production_gap"), [])
+                self.assertIn("idle_tc_not_comparable", report["limits"])
+
+
+class CounterOptionTimingTests(unittest.TestCase):
+    def facts(self, own_feudal=600, orders=()):
+        return dict(
+            players=[dict(player=i, civ="Aland", team=i) for i in (1, 2)],
+            me=1, duel_confirmed=True, complete=True, duration_s=1000,
+            ages={1: {FEUDAL: dict(click_s=490, arrival_s=own_feudal)},
+                  2: {FEUDAL: dict(click_s=600, arrival_s=700)}},
+            orders=[*orders, unit(ARCHER, 750, 6, player=2), unit(VILLAGER, 760, 6)],
+            catalog=extended_catalog("• Skirmishers +17% HP, +12 carry capacity in Feudal Age<br>"),
+            catalog_state="ok",
+        )
+
+    def test_options_say_since_when_they_were_available(self):
+        item, = entries(review(self.facts()), "finding.counter_option")
+        params = item["params"]
+        self.assertEqual((item["verdict"], params["threat_s"], params["prior_orders"]), ("improvement", 750, []))
+        self.assertEqual({option["available_from_s"] for option in params["options"]}, {700})
+
+    def test_abstains_when_no_option_existed_at_the_threat(self):
+        report = review(self.facts(own_feudal=800))
+        self.assertEqual(entries(report, "finding.counter_option"), [])
+        self.assertIn("counter_option_no_option_at_threat", report["limits"])
+
+    def test_earlier_orders_of_the_response_turn_it_into_context(self):
+        report = review(self.facts(orders=[unit(SKIRM, 620, 2), unit(SKIRM, 650, 3)]))
+        item, = entries(report, "finding.counter_option")
+        self.assertEqual(item["verdict"], "context")
+        self.assertEqual(item["params"]["prior_orders"],
+                         [dict(unit_id=SKIRM, unit_name="Skirmisher", amount=5, last_t_s=650)])
+
+
+if __name__ == "__main__":
+    unittest.main()

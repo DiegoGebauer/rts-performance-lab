@@ -505,6 +505,11 @@ def classify(orders: Iterable[Mapping], catalog: "Catalog | None", catalog_state
                                   duration_s, upgrades)
             if estimated:
                 limits.add("age_arrivals_estimated")
+                # Las señales de tiempo no llevan evidencia: una llegada estimada queda desconocida.
+                for age in estimated:
+                    key = f"{age.split()[0].lower()}_arrival_s"
+                    if key in result["signals"]:
+                        result["signals"][key] = None
                 for level in LEVELS:
                     for item in result[level]["evidence"]:
                         if item["evidence"] == "observed":

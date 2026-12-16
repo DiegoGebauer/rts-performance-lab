@@ -9,7 +9,7 @@ from rtslab.analysis.strategy import classify
 from rtslab.knowledge.catalog import Catalog
 
 from .engine_schemas import OrderRemoval
-from .investment import summarize_investment
+from .investment import age_arrivals, summarize_investment
 from .schemas import BuildEvent, Identity, Metric, StoredAnalysis
 from .views import AGES, Row
 
@@ -101,8 +101,7 @@ def age_inputs(analysis: StoredAnalysis, build_rows: list[BuildEvent]) -> tuple[
     for row in build_rows:
         if row.kind == "age" and row.evidence == "observed" and row.what in NOMINAL_S:
             clicks[row.player, row.what].append(round(row.t_s * 1000))
-    observed = {(entry.player, entry.age): round(seconds * 1000) for entry in analysis.age_ups
-                if (seconds := _number(entry.arrival_s, "observed")) is not None}
+    observed = {(player, age): time for player, ages in age_arrivals(analysis).items() for age, time in ages.items()}
     civs = {player.number: _text(player.civ) for player in analysis.players}
     duration = _number(analysis.header.duration_s)
     return dict(clicks), observed, civs, round(duration * 1000) if duration is not None else None
@@ -114,12 +113,9 @@ def build_strategy(analysis: StoredAnalysis, orders: list[Row], investment: Row,
     clicks, observed, civs, duration = age_inputs(analysis, build_rows or [])
     if estimates is None:
         estimates = estimate_arrivals(clicks, observed, civs, duration)
-    arrivals: dict[int, dict[str, int]] = defaultdict(dict)
-    for (player, age), time in observed.items():
-        arrivals[player][age] = time
     return classify(
         orders, catalog if catalog_state == "ok" else None, catalog_state,
-        players=_players(analysis), age_arrivals=arrivals,
+        players=_players(analysis), age_arrivals=age_arrivals(analysis),
         map_name=_text(analysis.header.map),
         usable=analysis.completeness.state == "complete" and analysis.header.header_validated,
         investment=investment,
@@ -142,9 +138,7 @@ def build_facts(analysis: StoredAnalysis, identity: Identity, orders: list[Row],
     for row in build_rows:
         if row.kind == "age" and row.evidence == "observed" and row.what in NOMINAL_S:
             age_clicks_s[row.player][row.what].append(row.t_s)
-            age = ages[row.player].setdefault(row.what, dict(click_s=None, arrival_s=None))
-            if age["click_s"] is None:
-                age["click_s"] = row.t_s
+            ages[row.player].setdefault(row.what, dict(click_s=row.t_s, arrival_s=None))
     for estimate in estimates:
         if estimate.status == "bounded":
             age = ages[estimate.player][estimate.age]

@@ -99,7 +99,7 @@ def _idle_exceeds_bound(_report: dict, facts: dict) -> bool:
                 continue
             following = AGE_NAMES[AGE_ORDER[age] + 1:]
             next_clicks = ()
-            if following:
+            if following and any(name == following[0] for name, _, _ in windows):
                 next_age = following[0]
                 click = ages.get(next_age, {}).get("click_s")
                 next_clicks = clicks.get(next_age, (click,) if click is not None else ())
@@ -333,6 +333,9 @@ def age_estimates(store: Path, exclude_file: Path | None = None) -> dict:
     dated: dict[str, list[tuple[AgeEstimate, int]]] = defaultdict(list)
     matches = set()
     dated_matches = 0
+    # Clics sin llegada en partidas que sí registran llegadas: un "bounded" aquí es un posible falso positivo.
+    orphans: Counter[str] = Counter()
+    seen = set()
     for match_id, saved_signature, played_at in rows:
         if match_id in excluded or match_id in matches:
             continue
@@ -341,6 +344,9 @@ def age_estimates(store: Path, exclude_file: Path | None = None) -> dict:
             continue
         analysis, _, build_rows, _ = data
         clicks, observed, civs, duration = age_inputs(analysis, build_rows)
+        if analysis.completeness.state == "complete" and observed and match_id not in seen:
+            seen.add(match_id)
+            orphans.update(e.status for e in estimate_arrivals(clicks, observed, civs, duration))
         if analysis.completeness.state != "complete" or not clicks or not clicks.keys() <= observed.keys():
             continue
         matches.add(match_id)
@@ -374,6 +380,7 @@ def age_estimates(store: Path, exclude_file: Path | None = None) -> dict:
                            for estimate, arrival in test)
     return dict(matches=len(matches), matches_without_played_at=len(matches) - dated_matches,
                 excluded=len(excluded.intersection(row["match_id"] for row in rows)), overall=_age_summary(overall),
+                orphan_clicks=dict(sorted(orphans.items())),
                 **{key: {name: _age_summary(values) for name, values in sorted(group.items())}
                    for key, group in groups.items()},
                 temporal_split=dict(train_n=len(train), test_n=len(test), fitted_queue_wait_s=fitted,

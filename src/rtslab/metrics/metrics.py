@@ -138,7 +138,9 @@ def idle_tc(prod, res, ages, duration_ms, speed, *, estimates=(), civs=None):
         physical = {}
         for (age, start), (next_age, end) in zip(starts, [*reached, (None, duration_ms)]):
             following = AGE_NAMES[AGE_NAMES.index(age) + 1:][:1]
-            clicks = age_clicks.get((pl, following[0]), ()) if following else ()
+            # Solo una edad alcanzada garantiza que su investigación ocupó el TC; una cancelada o
+            # cortada por el final de la partida no se puede descontar.
+            clicks = age_clicks.get((pl, following[0]), ()) if following and following[0] in bounds[pl] else ()
             end_hi = estimated_hi.get((pl, next_age), end)
             bound = idle_age_bound(age, len(ids), start / 1000, end_hi / 1000, clicks,
                                    (civs or {}).get(pl))

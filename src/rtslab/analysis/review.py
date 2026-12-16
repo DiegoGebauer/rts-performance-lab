@@ -117,7 +117,7 @@ def _timings(p: Participant, limits: set[str]) -> Iterable[Candidate]:
     for age in AGES:
         click, arrival = p.time(age, "click_s"), p.time(age)
         if click is not None or arrival is not None:
-            params = dict(age=age, click_s=click, arrival_s=arrival)
+            params: dict[str, Any] = dict(age=age, click_s=click, arrival_s=arrival)
             evidence = None
             if click is not None and arrival is None and (estimate := p.ages[age].get("arrival_est_s")):
                 params.update(arrival_est_s=[estimate["lo"], estimate["hi"]], arrival_basis="estimated")
@@ -862,7 +862,7 @@ def _idle(p: Participant, rival: Participant | None, idle_tc: Mapping, threshold
         larger = gap is not None and gap >= thresholds["idle_tc_gap_min_s"]
         if high or larger:
             players = (p.player, rival.player) if larger and rival is not None else (p.player,)
-            params = dict(age=age, idle_tc_s=idle, per_tc=age == _CASTLE)
+            params: dict[str, Any] = dict(age=age, idle_tc_s=idle, per_tc=age == _CASTLE)
             if estimated:
                 params["age_boundary"] = "estimated"
             else:
@@ -878,7 +878,7 @@ def _idle(p: Participant, rival: Participant | None, idle_tc: Mapping, threshold
     low = thresholds["idle_tc_low_s"]
     reached = p.time(_FEUDAL) is not None or (estimated and (p.ages.get(_FEUDAL) or {}).get("arrival_est_s"))
     if reached and all(value is not None and value <= low for value in steady.values()):
-        params = dict(ages=list(ages), idle_tc_s=steady)
+        params = dict[str, Any](ages=list(ages), idle_tc_s=steady)
         if estimated:
             params["age_boundary"] = "estimated"
         else:
