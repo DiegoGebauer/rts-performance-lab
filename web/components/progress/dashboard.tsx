@@ -42,7 +42,7 @@ export function PerformanceDashboard() {
     setQuery(next);
   }
 
-  return <main className="page progress-page" lang="en">
+  return <div className="progress-page" lang="en">
     <h1>{m.title}</h1>
     {report && <div className="progress-panel progress-controls">
       <Filters report={report} pending={loading ? query : {}} onChange={(field, value) =>
@@ -66,7 +66,7 @@ export function PerformanceDashboard() {
       </>}
       <p className="muted">{m.methodology}</p>
     </div>}
-  </main>;
+  </div>;
 }
 
 function Filters({ report, pending, onChange }: {

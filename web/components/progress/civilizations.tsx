@@ -115,7 +115,7 @@ function CivScatter({ report, minimum, selected, onSelect }: {
             const next = point.keys[(point.keys.indexOf(selected ?? "") + 1) % point.keys.length];
             return <g className="progress-point" onClick={() => onSelect(next)}>
               <circle cx={cx} cy={cy} r={radius} fill={hollow ? "var(--surface)" : "var(--progress-positive)"}
-                stroke={active ? "var(--special)" : "var(--progress-positive-ink)"}
+                stroke={active ? "var(--select)" : "var(--progress-positive-ink)"}
                 strokeWidth={active ? 3 : 1.5} />
               <foreignObject x={cx - 9} y={cy - 9} width={18} height={18} pointerEvents="none">
                 {point.keys.length > 1 ? <span className="progress-point-letters">{point.keys.length}</span>

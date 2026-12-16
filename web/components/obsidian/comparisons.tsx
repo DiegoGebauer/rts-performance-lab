@@ -19,9 +19,10 @@ export function ComparisonTable({ players, rows, pair, duelConfirmed = false, la
 }) {
   const comparison = resolvePair(players, pair, duelConfirmed);
   const columns = comparison ?? players;
+  const common = rows.every((row) => row.evidence === rows[0]?.evidence) ? rows[0]?.evidence : undefined;
   return <div className="comparison-wrap">
     <table className="obsidian-comparison" aria-label={label}>
-      <thead><tr><th scope="col">{label}</th>
+      <thead><tr><th scope="col">{label} {common && <EvidenceTag evidence={common} />}</th>
         {columns.map((player) => <th scope="col" key={player.id}><PlayerKey player={player} /></th>)}
         {comparison && <th scope="col">{versusMessage(comparison[0].name, comparison[1].name)}</th>}
       </tr></thead>
@@ -31,7 +32,9 @@ export function ComparisonTable({ players, rows, pair, duelConfirmed = false, la
         const a = comparison && value(comparison[0].id);
         const b = comparison && value(comparison[1].id);
         return <tr key={row.id}>
-          <th scope="row">{row.label} <EvidenceTag evidence={row.evidence} /></th>
+          <th scope="row">{row.label} <span className={common ? "sr-only" : undefined}>
+            <EvidenceTag evidence={row.evidence} />
+          </span></th>
           {columns.map(({ id }) => {
             const current = value(id);
             return <td key={id}>{typeof current === "number" ? format(current)

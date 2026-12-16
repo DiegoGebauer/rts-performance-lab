@@ -152,7 +152,7 @@ export function Economy() {
   const techNames = [...new Set(techs.map((row) => row.tech))];
   const tcs = match.timeline.filter((row) => row.kind === "build" && row.what === "Town Center");
 
-  return <div className="obsidian-content review-columns review-layout" lang="en">
+  return <div className="obsidian-content review-layout economy-page" lang="en">
     {/* How much of each resource do the recorded orders represent? */}
     <Panel title={en.invested} subtitle={en.baseCosts}>
       {status === "ready" ? <>
@@ -167,7 +167,8 @@ export function Economy() {
       <Methodology><p>{en.investMethod}</p></Methodology>
     </Panel>
     {/* When did each resource’s nominal investment accumulate? */}
-    {status === "ready" && <MetricChart players={visible} metrics={chart} duration={numeric(match.header.duration_s)} />}
+    {status === "ready" && <div className="economy-chart"><MetricChart players={visible} metrics={chart}
+      duration={numeric(match.header.duration_s)} /></div>}
     {/* Which categories account for the nominal investment? */}
     {status === "ready" && <Panel title={en.categories} secondary={!!selectedPair}>
       {selectedPair ? <PairedBars players={selectedPair} rows={categoryValues} evidence={investment.evidence} />

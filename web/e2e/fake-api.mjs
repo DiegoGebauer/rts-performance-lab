@@ -2,7 +2,11 @@ import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { fixtureBuildOrders, fixtures, fullBuild, ids } from "./fixtures.mjs";
-import { engineFixture } from "./map-fixtures.mjs";
+import { engineFixture, mapIds } from "./map-fixtures.mjs";
+import { showcaseBuild, showcaseId, showcaseMatch } from "./showcase-fixtures.mjs";
+
+fixtures.set(showcaseId, showcaseMatch);
+fixtureBuildOrders.set(showcaseId, showcaseBuild);
 
 const completeId = ids.complete;
 const performanceFixture = JSON.parse(readFileSync(new URL("./performance-fixture.json", import.meta.url), "utf8"));
@@ -165,7 +169,7 @@ async function route(request, response) {
   if (!result) return error(response, 404, "not_found");
 
   if (method === "GET" && (subroute === "map" || subroute === "tactical")) {
-    const payload = engineFixture(id, subroute);
+    const payload = engineFixture(id === showcaseId ? mapIds.complete : id, subroute);
     return payload ? send(response, 200, payload) : error(response, 500, "analysis_failed");
   }
   if (method === "GET" && subroute === "production") {

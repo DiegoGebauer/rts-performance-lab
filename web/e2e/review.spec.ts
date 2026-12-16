@@ -29,7 +29,7 @@ for (const withMap of [false, true]) {
 
 test("Match Review presents its five sections and keeps the map last", async ({ page }) => {
   await page.goto(`/matches/${coachIds.investReady}`);
-  const titles = ["What you did well", "What to improve", "Strategic review", "Key moments", "Practice next"];
+  const titles = ["What to improve", "What you did well", "Practice next", "Key moments", "Strategic review"];
   await expect(page.getByRole("heading", { name: "Practice next" })).toBeVisible();
   const headings = await page.locator(".obsidian-content h2").allTextContents();
   expect(headings.filter((title) => titles.includes(title))).toEqual(titles);
@@ -68,9 +68,9 @@ test("Match Review fits a 390px viewport without horizontal scrolling", async ({
 });
 
 const views = [
-  ["", ".review-columns > section"],
+  ["", ".review-rail, .review-main"],
   ["/economy", ".review-layout > .review-secondary"],
-  ["/military", ".review-layout > .review-secondary"],
+  ["/military", ".military-page > :is(:nth-child(1), :nth-child(2))"],
   ["/strategy", ".review-strategy-columns > section"],
   ["/data", ".review-layout > .review-secondary"],
 ] as const;

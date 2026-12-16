@@ -53,7 +53,7 @@ export function Evolution({ report }: { report: PerformanceReport }) {
               <YAxis width={45} tick={tick} domain={["auto", "auto"]} />
               <Tooltip labelFormatter={(value) => String(value).slice(0, 10)}
                 itemStyle={{ color: "var(--ink)" }} contentStyle={{ background: "var(--bg)", borderColor: "var(--rule)" }} />
-              <Line dataKey="rating" name={m.rating} stroke="var(--special)" strokeWidth={2} isAnimationActive={false} />
+              <Line dataKey="rating" name={m.rating} stroke="var(--select)" strokeWidth={2} isAnimationActive={false} />
             </LineChart>
           </ResponsiveContainer>
         </div> : <p className="muted">{m.noRatings}</p>}

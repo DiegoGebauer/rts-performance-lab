@@ -26,9 +26,10 @@ export function Performance() {
   const villagerTen = match.comparison.find((row) => row.key === "villagers_by_10");
   const { per_minute, commands_per_min, by_type } = match.activity;
 
-  return <div className="obsidian-content" lang="en">
+  return <div className="obsidian-content review-layout execution-page" lang="en">
+    <h1>{en.execution}</h1>
     {/* How consistently did I queue villagers across the ages? */}
-    <Panel title={en.villagerProduction}>
+    <Panel title={en.villagerProduction} secondary>
       <div className="obsidian-columns">
         <section><h3>{en.villagers}</h3>
           <ComparisonTable label={en.age} players={all} pair={pair} duelConfirmed={duel} rows={villagerRows} />

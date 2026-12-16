@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import type { components } from "../../lib/api-types";
 import { en, eventNameMessage, formatNumber, formatTime, playerMessage } from "../../lib/messages/en";
 import { resolvePair } from "../../lib/comparison-pair";
@@ -25,12 +25,13 @@ export const currentIdle = (rows: Schema["IdleTC"][]) =>
 export function useReviewData() {
   const { id, match, players, pair } = useMatch();
   const duel = match.header.duel_confirmed && players.length === 2;
-  const all = players.map((player) => ({
+  const me = match.identity.me;
+  const all = useMemo(() => players.map((player) => ({
     id: player.number, civ: playerCiv(player), color: player.color,
-    name: player.number === match.identity.me ? en.you : duel && match.identity.me !== null
+    name: player.number === me ? en.you : duel && me !== null
       ? en.opponent : player.displayName,
-  }));
-  const selectedPair = resolvePair(all, duel ? null : pair, duel);
+  })), [duel, me, players]);
+  const selectedPair = useMemo(() => resolvePair(all, duel ? null : pair, duel), [all, duel, pair]);
   const visible = selectedPair ?? all;
   const name = (id: number) => all.find((player) => player.id === id)?.name ?? playerMessage(id);
   const context = { playerName: name };

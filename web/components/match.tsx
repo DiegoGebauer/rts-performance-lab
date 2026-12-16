@@ -15,7 +15,7 @@ const teamColors = [
 ];
 export const sections = [
   ["", en.review], ["economy", en.economy], ["military", en.military],
-  ["strategy", en.strategy], ["performance", en.performance],
+  ["strategy", en.strategy], ["performance", en.execution],
 ];
 const previousSections: Record<string, string> = {
   resumen: "", economia: "economy", militar: "military", actividad: "performance",
@@ -69,9 +69,14 @@ function MatchNotices({ match, id }: { match: MatchAnalysis; id: string }) {
   const { compatibility, completeness } = match;
   const unvalidated = compatibility.catalog === "unvalidated";
   if (completeness.state === "complete" && !unvalidated && !match.warnings.length) return null;
+  const details = [...new Set([...completeness.reasons, ...compatibility.notes, ...match.warnings])];
   return <aside className="notice match-notice" aria-label={en.quality}>
     {completeness.state !== "complete" && <strong>{en[completeness.state]}</strong>}
     {unvalidated && <strong>{en.unvalidated}</strong>}
+    {details.length > 0 && <details className="match-quality-details">
+      <summary>{en.quality}</summary>
+      <ul>{details.map((detail) => <li key={detail}>{detail}</li>)}</ul>
+    </details>}
     <Link href={detailPath(id, "data")}>{en.data}</Link>
   </aside>;
 }

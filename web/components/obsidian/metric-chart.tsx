@@ -45,7 +45,7 @@ function EndLabels({ points }: { points: { name: string; seconds: number; value:
     {positions.map(({ name, x, y, labelY }, index) => <g key={index} pointerEvents="none">
       {(Math.abs(y - labelY) > 2 || x < labelX - 8) && <line x1={x} y1={y} x2={labelX - 2} y2={labelY}
         stroke="var(--muted)" strokeDasharray="2 2" />}
-      <text x={labelX} y={labelY} dy=".35em" fill="var(--ink)" fontSize={11}>
+      <text x={labelX} y={labelY} dy=".35em" fill="var(--ink)" fontSize={12}>
         {name.length > 14 ? name.slice(0, 13) + "…" : name}
       </text>
     </g>)}
@@ -78,7 +78,7 @@ export function MetricChart({ title = en.overTime, players, metrics, duration, n
     {note && <p className="caption">{note}</p>}
     {plotted.length > 1 && <div className="chart-key">{plotted.map(({ player }) => <PlayerKey key={player.id} player={player} />)}</div>}
     {plotted.length > 0 ? <div className="metric-chart" aria-hidden="true" data-metric={metric.id}>
-      <ResponsiveContainer width="100%" height="100%" minWidth={0} initialDimension={{ width: 320, height: 264 }}>
+      <ResponsiveContainer width="100%" height="100%" minWidth={0} initialDimension={{ width: 320, height: 224 }}>
         <LineChart margin={{ top: 12, right: rightMargin, bottom: 8, left: 0 }} accessibilityLayer={false}>
           <CartesianGrid stroke="var(--rule)" vertical={false} />
           <XAxis type="number" dataKey="seconds" domain={[0, end]} tickFormatter={formatTime}

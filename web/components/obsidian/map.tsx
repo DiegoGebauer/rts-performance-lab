@@ -198,9 +198,9 @@ function geometry(layers: Layers) {
 
 type SeekRequest = { start: number } | null;
 
-function MapInteractive({ layers, players, duration, buildings, seekRequest }: {
+function MapInteractive({ layers, players, duration, buildings, seekRequest, onInstant }: {
   layers: Layers; players: Participant[]; duration: number | null; buildings: readonly Building[];
-  seekRequest: SeekRequest;
+  seekRequest: SeekRequest; onInstant?: (seconds: number) => void;
 }) {
   const { markers, latest, dimension } = useMemo(() => geometry(layers), [layers]);
   const [hiddenLayers, setHiddenLayers] = useState<ReadonlySet<MapCapability>>(new Set(["tactical.windows"]));
@@ -234,6 +234,7 @@ function MapInteractive({ layers, players, duration, buildings, seekRequest }: {
     }
   }
   const instant = Math.min(time ?? end, end);
+  useEffect(() => { onInstant?.(instant / 1000); }, [instant, onInstant]);
   useEffect(() => {
     if (!playing) return;
     clock.current.previous = performance.now();
@@ -317,6 +318,27 @@ function MapInteractive({ layers, players, duration, buildings, seekRequest }: {
 
   return <div className={`map-layout${expanded ? " map-expanded" : ""}`} ref={mapRoot} data-canvas={hasLayer || undefined}
     onKeyDown={(event) => { if (event.key === "Escape") select(null); }}>
+    {(hasLayer || hasTime) && <div className="map-transport">
+      {hasLayer && <div className="map-replay" aria-label={t.time}>
+        <div className="map-replay-buttons" role="group" aria-label={t.tacticalText.replaySpeed}><button type="button" className="button" aria-pressed={playing} onClick={() => { if (!playing) { const start = instant >= end ? 0 : instant; clock.current.at = start; setTime(start); } setPlaying(!playing); }}>{playing ? t.tacticalText.pause : t.tacticalText.play}</button>
+          {[1, 2, 4, 8, 16].map((value) => <button type="button" className="button" key={value} aria-label={`${value}×`} aria-pressed={speed === value} onClick={() => setSpeed(value)}>{value}×</button>)}
+          <button type="button" className="button" onClick={() => seek(seekReplay(instant, -30_000, end))}>{t.tacticalText.backThirty}</button><button type="button" className="button" onClick={() => seek(seekReplay(instant, 30_000, end))}>{t.tacticalText.forwardThirty}</button>
+          <button type="button" className="button" aria-label={t.tacticalText.previousReview} disabled={nextReviewTime(reviewTimes, instant, -1) === undefined} onClick={() => moveReview(-1)}>{t.tacticalText.previousReview}</button><button type="button" className="button" aria-label={t.tacticalText.nextReview} disabled={nextReviewTime(reviewTimes, instant, 1) === undefined} onClick={() => moveReview(1)}>{t.tacticalText.nextReview}</button>
+          <button type="button" className="button" aria-pressed={expanded} onClick={toggleExpanded}>{expanded ? t.tacticalText.exitExpandedMap : t.tacticalText.expandMap}</button></div>
+        <p className="caption">{t.tacticalText.replayNote}</p>
+      </div>}
+      {hasTime && <div className="map-time">
+        <label htmlFor={slider}>{t.time}</label> <output htmlFor={slider}>{formatTime(instant / 1000)}</output>
+          <input id={slider} type="range" min={0} max={end} value={instant} step={1} aria-describedby={help}
+            aria-valuetext={formatTime(instant / 1000)} onChange={(event) => seek(event.currentTarget.valueAsNumber)}
+            onKeyDown={(event) => {
+              const delta = event.key === "ArrowRight" || event.key === "ArrowUp" ? 1000
+                : event.key === "ArrowLeft" || event.key === "ArrowDown" ? -1000 : 0;
+              if (delta) { event.preventDefault(); seek(instant + delta); }
+            }} />
+        <p id={help} className="caption">{t.timeNote}</p>
+      </div>}
+    </div>}
     {hasLayer && <div className="map-primary">
       <MapCanvas terrain={terrain} terrainShown={terrainShown} water={water} waterShown={waterShown} dimension={dimension}
         markers={screenMarkers} players={players} orientation={orientation} density={density}
@@ -370,25 +392,6 @@ function MapInteractive({ layers, players, duration, buildings, seekRequest }: {
           onClick={() => setHiddenPlayers(toggle(hiddenPlayers, player.number))}>
           <i aria-hidden="true" style={{ background: player.color }} />{player.label}
         </button>)}</div></fieldset>}
-      {hasLayer && <div className="map-replay" aria-label={t.time}>
-        <div className="map-replay-buttons" role="group" aria-label={t.tacticalText.replaySpeed}><button type="button" className="button" aria-pressed={playing} onClick={() => { if (!playing) { const start = instant >= end ? 0 : instant; clock.current.at = start; setTime(start); } setPlaying(!playing); }}>{playing ? t.tacticalText.pause : t.tacticalText.play}</button>
-          {[1, 2, 4, 8, 16].map((value) => <button type="button" className="button" key={value} aria-label={`${value}×`} aria-pressed={speed === value} onClick={() => setSpeed(value)}>{value}×</button>)}
-          <button type="button" className="button" onClick={() => seek(seekReplay(instant, -30_000, end))}>{t.tacticalText.backThirty}</button><button type="button" className="button" onClick={() => seek(seekReplay(instant, 30_000, end))}>{t.tacticalText.forwardThirty}</button>
-          <button type="button" className="button" aria-label={t.tacticalText.previousReview} disabled={nextReviewTime(reviewTimes, instant, -1) === undefined} onClick={() => moveReview(-1)}>{t.tacticalText.previousReview}</button><button type="button" className="button" aria-label={t.tacticalText.nextReview} disabled={nextReviewTime(reviewTimes, instant, 1) === undefined} onClick={() => moveReview(1)}>{t.tacticalText.nextReview}</button>
-          <button type="button" className="button" aria-pressed={expanded} onClick={toggleExpanded}>{expanded ? t.tacticalText.exitExpandedMap : t.tacticalText.expandMap}</button></div>
-        <p className="caption">{t.tacticalText.replayNote}</p>
-      </div>}
-      {hasTime && <div className="map-time">
-        <label htmlFor={slider}>{t.time}</label> <output htmlFor={slider}>{formatTime(instant / 1000)}</output>
-          <input id={slider} type="range" min={0} max={end} value={instant} step={1} aria-describedby={help}
-            aria-valuetext={formatTime(instant / 1000)} onChange={(event) => seek(event.currentTarget.valueAsNumber)}
-            onKeyDown={(event) => {
-              const delta = event.key === "ArrowRight" || event.key === "ArrowUp" ? 1000
-                : event.key === "ArrowLeft" || event.key === "ArrowDown" ? -1000 : 0;
-              if (delta) { event.preventDefault(); seek(instant + delta); }
-            }} />
-        <p id={help} className="caption">{t.timeNote}</p>
-      </div>}
       {layers["tactical.destinations"] != null && <>
         <label className="map-window">{t.window}
           <select value={window} onChange={(event) => setWindow(Number(event.currentTarget.value) as OrderWindow)}>
@@ -423,7 +426,9 @@ function MapInteractive({ layers, players, duration, buildings, seekRequest }: {
   </div>;
 }
 
-export function MatchMap({ seekRequest = null }: { seekRequest?: SeekRequest } = {}) {
+export function MatchMap({ seekRequest = null, onInstant }: {
+  seekRequest?: SeekRequest; onInstant?: (seconds: number) => void;
+} = {}) {
   const { id, match, players } = useMatch();
   const model = useMapEngines(id);
   const { spatial, tactical } = model.engines;
@@ -435,10 +440,10 @@ export function MatchMap({ seekRequest = null }: { seekRequest?: SeekRequest } =
   return <Panel title={t.title} subtitle={t.subtitle}>
     <div className="match-map">
       <EngineNotices model={model} />
-      <p className="caption">{t.buildingOrderNote}</p>
+      {!model.experimental && <p className="caption">{t.buildingOrderNote}</p>}
       {Object.values(layers).some((layer) => layer !== undefined) &&
         <MapInteractive key={id} layers={layers} players={players} buildings={spatial.response?.buildings ?? []}
-          duration={numeric(match.header.duration_s)} seekRequest={seekRequest} />}
+          duration={numeric(match.header.duration_s)} seekRequest={seekRequest} onInstant={onInstant} />}
       {model.responses.map((response) => <EngineLimitations key={response.engine} response={response} />)}
     </div>
   </Panel>;

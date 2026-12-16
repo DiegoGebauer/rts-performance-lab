@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { considerMessage, en, findingEvidence, habitMessage, levelMessage,
   reviewFindingMessage, practiceEmptyMessage, headlineEmptyMessage, matchupMessage, showReviewWindow } from "../lib/messages/en";
 import { detailPath } from "./match";
 import { EvidenceTag, Panel, PlayerKey } from "./obsidian";
-import { Lanes, type LaneEvent, type ReviewInterval } from "./obsidian/lanes";
+import { ReviewTimeline } from "./obsidian/review-timeline";
+import type { ReviewInterval, ReviewWindow } from "../lib/review-timeline";
 import { MatchMap } from "./obsidian/map";
 import { numeric, useReviewData } from "./obsidian/match-data";
 import type { components } from "../lib/api-types";
@@ -15,7 +16,7 @@ const levels = ["opening", "transition", "plan"] as const;
 const readable = (status: string) => ["classified", "ambiguous", "mixed"].includes(status);
 
 type Finding = components["schemas"]["ReviewFinding"];
-type SelectInterval = (interval: ReviewInterval) => void;
+type SelectInterval = (window: ReviewWindow, focusTimeline?: boolean) => void;
 
 function findingInterval(item: Finding): ReviewInterval | null {
   const start = item.params.threat_s ?? item.params.start_s ?? item.params.t_start;
@@ -25,13 +26,29 @@ function findingInterval(item: Finding): ReviewInterval | null {
 
 export function Review() {
   const { id, match, visible, context } = useReviewData();
-  const [interval, setInterval] = useState<ReviewInterval | null>(null);
+  const [interval, setInterval] = useState<ReviewWindow | null>(null);
+  const [seekRequest, setSeekRequest] = useState<{ start: number } | null>(null);
   const moments = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!interval) return;
-    moments.current?.focus({ preventScroll: true });
-    moments.current?.scrollIntoView({ block: "start" });
-  }, [interval]);
+  const instant = useRef<number | null>(null);
+  const cursor = useRef<((seconds: number) => void) | null>(null);
+  const subscribe = useCallback((listener: (seconds: number) => void) => {
+    cursor.current = listener;
+    if (instant.current !== null) listener(instant.current);
+    return () => { cursor.current = null; };
+  }, []);
+  const reportTime = useCallback((seconds: number) => {
+    instant.current = seconds;
+    cursor.current?.(seconds);
+  }, []);
+  const seek = (seconds: number) => setSeekRequest({ start: seconds });
+  const selectWindow: SelectInterval = (window, focusTimeline) => {
+    setInterval({ ...window });
+    seek(window.start);
+    if (focusTimeline) {
+      moments.current?.focus({ preventScroll: true });
+      moments.current?.scrollIntoView({ block: "nearest" });
+    }
+  };
   const { review, header } = match;
   const findings = review.state === "insufficient" ? [] : review.findings;
   const byPriority = new Map(findings.map((finding) => [finding.priority, finding]));
@@ -43,6 +60,20 @@ export function Review() {
   const improvements = select(review.improvements, 3);
   const strategic = select(review.strategic, 4);
   const practice = select(review.practice, 2);
+  const shown = [...improvements, ...strengths, ...practice, ...strategic];
+  const additional = findings.filter((item) => findingInterval(item) && !shown.includes(item));
+  // Los hallazgos sobre el mismo intervalo comparten número y marca.
+  const windows = new Map<number, ReviewWindow>();
+  const numbers = new Map<string, number>();
+  for (const item of [...shown, ...additional]) {
+    const span = findingInterval(item);
+    if (!span || windows.has(item.priority)) continue;
+    const key = `${span.start}:${span.end}`;
+    if (!numbers.has(key)) numbers.set(key, numbers.size + 1);
+    windows.set(item.priority, { ...span, priority: item.priority, number: numbers.get(key)!, evidence: item.evidence });
+  }
+  const selection = interval && windows.has(interval.priority) ? interval : null;
+  const findingProps = { context, windows, selection, show: selectWindow };
   const strategies = visible.map((player) => ({
     player,
     read: match.strategy.participants.find((row) => row.player === player.id)
@@ -56,88 +87,101 @@ export function Review() {
       && (!habit.params.line || item.params.line === habit.params.line)
       && (!habit.params.opposing_line || item.params.opposing_line === habit.params.opposing_line));
   const duration = numeric(header.duration_s);
-  const lanes = visible.map((player) => {
-    const events: LaneEvent[] = match.age_ups.filter((row) => row.player === player.id).flatMap((age) =>
-      ([ ["arrival", age.arrival_s], ["click", age.order_s] ] as const).flatMap(([kind, data]) => {
-        const seconds = numeric(data);
-        return seconds === null ? [] : [{ seconds, label: `${age.age} ${kind}`, kind, evidence: data.evidence }];
-      }));
-    for (const first of match.military.units.filter((item) => item.player === player.id)) {
-      if (first.unit) events.push({ seconds: first.first_order_s, label: first.unit, kind: "order", evidence: first.evidence });
-    }
-    if (duration !== null && match.completeness.state === "complete") {
-      const resignation = match.timeline.find((event) => event.player === player.id && event.what === "Rendición");
-      events.push({ seconds: resignation?.t_s ?? duration, label: resignation ? en.resigned : en.gameEnd,
-        kind: "end", evidence: resignation?.evidence ?? header.duration_s.evidence });
-    }
-    return { player, events };
-  });
-
-  return <div className="obsidian-content" lang="en">
-    {review.state === "insufficient" && <p role="status" className="empty">{headlineEmptyMessage(review.state)}</p>}
-    {review.state !== "insufficient" && <div className="review-columns">
-      <Panel title={en.strengths}>
-        {strengths.length ? <FindingList items={strengths} context={context} show={setInterval} /> :
-          <p className="empty">{match.identity.me === null ? en.noIdentityFindings : en.noStrengths}</p>}
-      </Panel>
-      <Panel title={en.improvements}>
-        {improvements.length ? <FindingList items={improvements} context={context} show={setInterval} /> :
-          <p className="empty">{match.identity.me === null ? en.noIdentityFindings : en.noImprovements}</p>}
-      </Panel>
-    </div>}
-    <Panel title={en.strategicReview} actions={<Link href={detailPath(id, "strategy")}>{en.strategy}</Link>}>
-      {strategic.length > 0 && <FindingList items={strategic} context={context} show={setInterval} />}
-      {review.matchups.length > 0 && <ul className="review-matchups" aria-label="Matchups">
-        {review.matchups.map((matchup) => <li key={matchup.opposing_line}>{matchupMessage(matchup)}</li>)}
-      </ul>}
-      {strategies.length > 0 && <>
-        {allInsufficient ? <p className="empty">{en.insufficientStrategy}</p> : <>
-          <p className="caption strategy-marker"><strong>{en.experimental}</strong> <EvidenceTag evidence="estimated" /></p>
-          <ul className="strategy-summary">{strategies.map(({ player, read }) => {
-            const present = levels.filter((level) => readable(read![level].status));
-            return <li key={player.id}><PlayerKey player={player} />
-              {present.length ? present.map((level) => <span key={level}>
-                <small>{en[level]}</small>{levelMessage(read![level])}
-              </span>) : <span>{en.noStrategyRead}</span>}
-            </li>;
-          })}</ul>
-        </>}
+  return <div className="obsidian-content review-page" lang="en">
+    {review.state === "insufficient" && <p role="status" className="empty review-wide">{headlineEmptyMessage(review.state)}</p>}
+    <div className="review-rail review-columns">
+      {review.state !== "insufficient" && <>
+        <Panel title={en.improvements} evidence={sharedEvidence(improvements)}>
+          {improvements.length ? <FindingList items={improvements} {...findingProps} /> :
+            <p className="empty">{match.identity.me === null ? en.noIdentityFindings : en.noImprovements}</p>}
+        </Panel>
+        <Panel title={en.strengths} evidence={sharedEvidence(strengths)}>
+          {strengths.length ? <FindingList items={strengths} {...findingProps} /> :
+            <p className="empty">{match.identity.me === null ? en.noIdentityFindings : en.noStrengths}</p>}
+        </Panel>
       </>}
-    </Panel>
-    {(interval || lanes.some((lane) => lane.events.length > 0)) &&
+      <div className="review-practice-panel"><Panel title={en.practise} evidence={sharedEvidence(practice)}>
+        {practice.length > 0 ? <ul className="review-practice">{practice.map((item) => {
+          const window = windows.get(item.priority);
+          return <li key={item.priority} data-selected={window && selection?.number === window.number}>
+            <FindingTitle window={window} selection={selection} show={selectWindow}>
+              {habitMessage(String(item.params.habit ?? ""), item.params, context)}
+            </FindingTitle>
+            <ShowInterval window={window} selection={selection} show={selectWindow} />
+            {!sharedEvidence(practice) && <EvidenceTag evidence={item.evidence} />}
+            {sourceOf(item) && <EvidenceDetails item={sourceOf(item)!} context={context} />}
+          </li>;
+        })}</ul> : <p className="empty">{practiceEmptyMessage(review.state, match.identity.state)}</p>}
+      </Panel></div>
+    </div>
+    <div className="review-main">
       <div id="review-key-moments" ref={moments} tabIndex={-1} role="region" aria-label={en.keyMoments}>
         <Panel title={en.keyMoments}>
-          <Lanes lanes={lanes} duration={duration ?? 0} highlight={interval} />
+          <ReviewTimeline match={match} players={visible} duration={duration ?? 0} windows={[...windows.values()]}
+            selection={selection} selectWindow={selectWindow} seek={seek} subscribe={subscribe} />
         </Panel>
-      </div>}
-    <Panel title={en.practise}>
-      {practice.length > 0 ? <ul className="review-practice">{practice.map((item) => <li key={item.priority}>
-        <strong>{habitMessage(String(item.params.habit ?? ""), item.params, context)}</strong>
-        <EvidenceTag evidence={item.evidence} />
-        <ShowInterval item={item} show={setInterval} />
-        {sourceOf(item) && <EvidenceDetails item={sourceOf(item)!} context={context} />}
-      </li>)}</ul> : <p className="empty">{practiceEmptyMessage(review.state, match.identity.state)}</p>}
-    </Panel>
-    <MatchMap seekRequest={interval} />
+      </div>
+      <Panel title={en.strategicReview} evidence={sharedEvidence([...strategic, ...additional])} actions={<Link href={detailPath(id, "strategy")}>{en.strategy}</Link>}>
+        {strategic.length + additional.length > 0 && <FindingList items={[...strategic, ...additional]} {...findingProps} />}
+        {review.matchups.length > 0 && <ul className="review-matchups" aria-label="Matchups">
+          {review.matchups.map((matchup) => <li key={matchup.opposing_line}>{matchupMessage(matchup)}</li>)}
+        </ul>}
+        {strategies.length > 0 && <>
+          {allInsufficient ? <p className="empty">{en.insufficientStrategy}</p> : <>
+            <p className="caption strategy-marker"><strong>{en.experimental}</strong> <EvidenceTag evidence="estimated" /></p>
+            <ul className="strategy-summary">{strategies.map(({ player, read }) => {
+              const present = levels.filter((level) => readable(read![level].status));
+              return <li key={player.id}><PlayerKey player={player} />
+                {present.length ? present.map((level) => <span key={level}>
+                  <small>{en[level]}</small>{levelMessage(read![level])}
+                </span>) : <span>{en.noStrategyRead}</span>}
+              </li>;
+            })}</ul>
+          </>}
+        </>}
+      </Panel>
+    </div>
+    <div className="review-wide"><MatchMap seekRequest={seekRequest} onInstant={reportTime} /></div>
   </div>;
 }
 
-function ShowInterval({ item, show }: { item: Finding; show: SelectInterval }) {
-  const interval = findingInterval(item);
-  return interval && <button className="button review-window-button" type="button" aria-controls="review-key-moments"
-    onClick={() => show({ ...interval })}>{showReviewWindow(interval.start, interval.end)}</button>;
+type WindowControls = { selection: ReviewWindow | null; show: SelectInterval };
+
+function ShowInterval({ window, selection, show }: WindowControls & { window?: ReviewWindow }) {
+  return window && <button className="button review-window-button" type="button" aria-controls="review-key-moments"
+    aria-pressed={selection?.number === window.number} onClick={() => show(window, true)}>
+    {showReviewWindow(window.start, window.end)}
+  </button>;
 }
 
-function FindingList({ items, context, show }: {
-  items: Finding[]; context: Parameters<typeof reviewFindingMessage>[1]; show: SelectInterval;
+function FindingTitle({ window, selection, show, children }: WindowControls & {
+  window?: ReviewWindow; children: string;
 }) {
-  return <ul className="review-findings">{items.map((item) => <li key={item.priority}>
-    <strong>{reviewFindingMessage(item, context)}</strong>
-    {considerMessage(item, context) && <p className="consider">Consider: {considerMessage(item, context)}</p>}
-    <EvidenceTag evidence={item.evidence} />
-    <ShowInterval item={item} show={show} />
-    <EvidenceDetails item={item} context={context} />
-  </li>)}</ul>;
+  return window ? <button type="button" className="finding-title" aria-controls="review-key-moments"
+    aria-pressed={selection?.number === window.number} onClick={() => show(window)}>
+    <span className="finding-number">{window.number}</span> {children}
+  </button> : <strong>{children}</strong>;
+}
+
+function FindingList({ items, context, windows, ...controls }: WindowControls & {
+  items: Finding[]; context: Parameters<typeof reviewFindingMessage>[1]; windows: Map<number, ReviewWindow>;
+}) {
+  const common = sharedEvidence(items);
+  return <ul className="review-findings">{items.map((item) => {
+    const window = windows.get(item.priority);
+    const consider = considerMessage(item, context);
+    return <li key={item.priority} data-selected={window && controls.selection?.number === window.number}>
+      <FindingTitle window={window} {...controls}>{reviewFindingMessage(item, context)}</FindingTitle>
+      {consider && <p className="consider">Consider: {consider}</p>}
+      <ShowInterval window={window} {...controls} />
+      {!common && <EvidenceTag evidence={item.evidence} />}
+      <EvidenceDetails item={item} context={context} />
+    </li>;
+  })}</ul>;
+}
+
+function sharedEvidence(items: readonly Finding[]) {
+  return items.every((item) => item.evidence === items[0]?.evidence) ? items[0]?.evidence : undefined;
 }
 
 function EvidenceDetails({ item, context }: {

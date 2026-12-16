@@ -264,7 +264,7 @@ export const strategyStatusMessage = (id: string) => lookup(statuses, id, "Unkno
 
 export const en = {
   review: "Match Review", economy: "Economy", military: "Military", strategy: "Strategy",
-  performance: "Performance", data: "Data & Methodology", upload: "Upload replay", settings: "Settings",
+  execution: "Execution", data: "Data & Methodology", upload: "Upload replay", settings: "Settings",
   tabs: "Match sections", siteLinks: "Site links", you: "You", opponent: "Opponent",
   change: "Change", close: "Close", victory: "Victory", defeat: "Defeat", unknownResult: "Result unknown",
   unknownCiv: "Civilization unknown", unknownMap: "Map unknown", unknownMode: "Mode unknown",
