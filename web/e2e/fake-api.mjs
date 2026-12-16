@@ -1,9 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { fixtureBuildOrders, fixtures, fullBuild, ids } from "./fixtures.mjs";
 import { engineFixture } from "./map-fixtures.mjs";
 
 const completeId = ids.complete;
+const performanceFixture = JSON.parse(readFileSync(new URL("./performance-fixture.json", import.meta.url), "utf8"));
 const origin = "http://localhost:3000";
 const cors = {
   "Access-Control-Allow-Origin": origin,
@@ -116,6 +118,10 @@ async function route(request, response) {
   }
   if (method === "GET" && url.pathname === "/api/history") {
     return send(response, 200, historyResponse(Number(url.searchParams.get("offset") || 0), Number(url.searchParams.get("limit") || 50)));
+  }
+  if (method === "GET" && url.pathname === "/api/performance") {
+    url.searchParams.sort();
+    return send(response, 200, performanceFixture.reports[url.searchParams.toString()] ?? performanceFixture.empty);
   }
   if (["POST", "PUT", "DELETE"].includes(method) && request.headers.origin !== origin) return error(response, 400, "bad_request");
   if (method === "POST" && url.pathname === "/api/uploads") return upload(request, response);

@@ -2,11 +2,24 @@
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import type { components } from "../api-types";
+import { performanceHabit, performanceMessages, performanceMode, performancePercent } from "./en.ts";
 import { considerMessage, counterNameMessage, evidenceMessage, findingMessage, findingEvidence, formatDifference, formatTime, habitMessage,
   headlineEmptyMessage, levelMessage, limitMessage, possessive, practiceEmptyMessage, signalMessage, strategyLabelMessage,
   productionText, reviewFindingMessage, strategyMessage, strategyStatusMessage, typeMessage } from "./en.ts";
 
 type Finding = components["schemas"]["ReviewFinding"];
+
+test("performance copy preserves uncertainty and keeps rule identifiers out of labels", () => {
+  assert.equal(performancePercent(null), "—");
+  assert.equal(performancePercent(0), "0%");
+  assert.equal(performanceMode("ranked_team"), "Ranked team");
+  assert.match(performanceHabit("finding.villager_production_gap", "improvement"), /Queue Villagers/);
+  assert.match(performanceHabit("finding.villager_production_steady", "strength"), /busy/);
+  assert.doesNotMatch(performanceHabit("finding.future", "improvement"), /finding\./);
+  assert.doesNotMatch(performanceHabit("finding.future", "strength"), /finding\.|training/);
+  assert.equal(performanceMessages.confidence.exploratory, "Exploratory");
+  assert.match(performanceMessages.methodology, /Feudal Age arrival.*reconstructed from resignation.*cannot establish cause/);
+});
 
 test("production copy separates cancellation commands, net entries and production estimates", () => {
   assert.equal(productionText.commands(3, 1), "3 cancel commands recorded; 1 could not be matched to a queued item.");

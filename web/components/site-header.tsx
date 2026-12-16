@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { matchPath } from "../lib/api";
-import { en } from "../lib/messages/en";
+import { en, performanceMessages } from "../lib/messages/en";
 import { EvidenceLegend } from "./match";
 
 export function SiteHeader() {
@@ -15,10 +15,12 @@ export function SiteHeader() {
         {id ? <>
           <Link href="/" lang="en">{en.upload}</Link>
           <Link href="/historial">Historial</Link>
+          <Link href="/performance" lang="en" aria-label={performanceMessages.title}>{performanceMessages.nav}</Link>
           <Link href={matchPath(id) + "/data"} lang="en">{en.data}</Link>
         </> : <>
           <Link href="/">Subir grabación</Link>
           <Link href="/historial">Historial</Link>
+          <Link href="/performance" lang="en" aria-label={performanceMessages.title}>{performanceMessages.nav}</Link>
           <Link href="/ajustes">Ajustes</Link>
           <EvidenceLegend />
         </>}

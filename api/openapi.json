@@ -413,6 +413,82 @@
         "title": "CapacityPoint",
         "type": "object"
       },
+      "CivOpening": {
+        "properties": {
+          "civ": {
+            "title": "Civ",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "stat": {
+            "$ref": "#/components/schemas/Stat"
+          }
+        },
+        "required": [
+          "key",
+          "stat",
+          "civ"
+        ],
+        "title": "CivOpening",
+        "type": "object"
+      },
+      "Civilization": {
+        "properties": {
+          "builds": {
+            "items": {
+              "$ref": "#/components/schemas/Group"
+            },
+            "title": "Builds",
+            "type": "array"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "maps": {
+            "items": {
+              "$ref": "#/components/schemas/Group"
+            },
+            "title": "Maps",
+            "type": "array"
+          },
+          "openings": {
+            "items": {
+              "$ref": "#/components/schemas/Group"
+            },
+            "title": "Openings",
+            "type": "array"
+          },
+          "opponents": {
+            "items": {
+              "$ref": "#/components/schemas/Group"
+            },
+            "title": "Opponents",
+            "type": "array"
+          },
+          "pick_rate": {
+            "title": "Pick Rate",
+            "type": "number"
+          },
+          "stat": {
+            "$ref": "#/components/schemas/Stat"
+          }
+        },
+        "required": [
+          "key",
+          "stat",
+          "pick_rate",
+          "openings",
+          "maps",
+          "opponents",
+          "builds"
+        ],
+        "title": "Civilization",
+        "type": "object"
+      },
       "Comparison": {
         "additionalProperties": false,
         "properties": {
@@ -515,6 +591,89 @@
           "reasons"
         ],
         "title": "Completeness",
+        "type": "object"
+      },
+      "Coverage": {
+        "properties": {
+          "dated": {
+            "title": "Dated",
+            "type": "integer"
+          },
+          "decided": {
+            "title": "Decided",
+            "type": "integer"
+          },
+          "filtered_out": {
+            "title": "Filtered Out",
+            "type": "integer"
+          },
+          "games": {
+            "title": "Games",
+            "type": "integer"
+          },
+          "library_games": {
+            "title": "Library Games",
+            "type": "integer"
+          },
+          "opening_estimated": {
+            "title": "Opening Estimated",
+            "type": "integer"
+          },
+          "opening_observed": {
+            "title": "Opening Observed",
+            "type": "integer"
+          },
+          "opening_unknown": {
+            "title": "Opening Unknown",
+            "type": "integer"
+          },
+          "other_players": {
+            "title": "Other Players",
+            "type": "integer"
+          },
+          "outdated_analysis": {
+            "title": "Outdated Analysis",
+            "type": "integer"
+          },
+          "rated": {
+            "title": "Rated",
+            "type": "integer"
+          },
+          "reviewed": {
+            "title": "Reviewed",
+            "type": "integer"
+          },
+          "unidentified": {
+            "title": "Unidentified",
+            "type": "integer"
+          },
+          "unknown_result": {
+            "title": "Unknown Result",
+            "type": "integer"
+          },
+          "with_civ": {
+            "title": "With Civ",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "library_games",
+          "unidentified",
+          "other_players",
+          "filtered_out",
+          "games",
+          "decided",
+          "unknown_result",
+          "with_civ",
+          "opening_observed",
+          "opening_estimated",
+          "opening_unknown",
+          "outdated_analysis",
+          "reviewed",
+          "dated",
+          "rated"
+        ],
+        "title": "Coverage",
         "type": "object"
       },
       "Economy": {
@@ -668,6 +827,158 @@
           "reliability"
         ],
         "title": "EstimatePoint",
+        "type": "object"
+      },
+      "Filters": {
+        "properties": {
+          "build": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Build"
+          },
+          "map": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Map"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
+          "player": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Player"
+          }
+        },
+        "title": "Filters",
+        "type": "object"
+      },
+      "Group": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "stat": {
+            "$ref": "#/components/schemas/Stat"
+          }
+        },
+        "required": [
+          "key",
+          "stat"
+        ],
+        "title": "Group",
+        "type": "object"
+      },
+      "Habit": {
+        "properties": {
+          "earlier_flagged": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Earlier Flagged"
+          },
+          "earlier_reviewed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Earlier Reviewed"
+          },
+          "finding_id": {
+            "title": "Finding Id",
+            "type": "string"
+          },
+          "flagged": {
+            "title": "Flagged",
+            "type": "integer"
+          },
+          "recent_flagged": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recent Flagged"
+          },
+          "recent_reviewed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recent Reviewed"
+          },
+          "reviewed": {
+            "title": "Reviewed",
+            "type": "integer"
+          },
+          "share": {
+            "title": "Share",
+            "type": "number"
+          },
+          "verdict": {
+            "enum": [
+              "improvement",
+              "strength"
+            ],
+            "title": "Verdict",
+            "type": "string"
+          }
+        },
+        "required": [
+          "finding_id",
+          "verdict",
+          "flagged",
+          "reviewed",
+          "share",
+          "recent_flagged",
+          "recent_reviewed",
+          "earlier_flagged",
+          "earlier_reviewed"
+        ],
+        "title": "Habit",
         "type": "object"
       },
       "Header": {
@@ -2907,6 +3218,108 @@
         "title": "NominalRange",
         "type": "object"
       },
+      "Observation": {
+        "properties": {
+          "confidence": {
+            "enum": [
+              "consistent",
+              "exploratory"
+            ],
+            "title": "Confidence",
+            "type": "string"
+          },
+          "dimension": {
+            "enum": [
+              "civ",
+              "opening",
+              "map",
+              "opponent"
+            ],
+            "title": "Dimension",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "strength",
+              "difficulty",
+              "underused"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "rest_losses": {
+            "title": "Rest Losses",
+            "type": "integer"
+          },
+          "rest_rate": {
+            "title": "Rest Rate",
+            "type": "number"
+          },
+          "rest_wins": {
+            "title": "Rest Wins",
+            "type": "integer"
+          },
+          "stat": {
+            "$ref": "#/components/schemas/Stat"
+          }
+        },
+        "required": [
+          "key",
+          "stat",
+          "kind",
+          "confidence",
+          "dimension",
+          "rest_wins",
+          "rest_losses",
+          "rest_rate"
+        ],
+        "title": "Observation",
+        "type": "object"
+      },
+      "Options": {
+        "properties": {
+          "builds": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Builds",
+            "type": "array"
+          },
+          "maps": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Maps",
+            "type": "array"
+          },
+          "modes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Modes",
+            "type": "array"
+          },
+          "players": {
+            "items": {
+              "$ref": "#/components/schemas/PerformancePlayer"
+            },
+            "title": "Players",
+            "type": "array"
+          }
+        },
+        "required": [
+          "players",
+          "modes",
+          "builds",
+          "maps"
+        ],
+        "title": "Options",
+        "type": "object"
+      },
       "OrderedCounts": {
         "additionalProperties": false,
         "properties": {
@@ -3062,6 +3475,172 @@
           "net_is_upper_bound"
         ],
         "title": "ParticipantUnitOrders",
+        "type": "object"
+      },
+      "PerformancePlayer": {
+        "properties": {
+          "games": {
+            "title": "Games",
+            "type": "integer"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "games"
+        ],
+        "title": "PerformancePlayer",
+        "type": "object"
+      },
+      "PerformanceReport": {
+        "properties": {
+          "builds": {
+            "items": {
+              "$ref": "#/components/schemas/Group"
+            },
+            "title": "Builds",
+            "type": "array"
+          },
+          "civ_openings": {
+            "items": {
+              "$ref": "#/components/schemas/CivOpening"
+            },
+            "title": "Civ Openings",
+            "type": "array"
+          },
+          "civs": {
+            "items": {
+              "$ref": "#/components/schemas/Civilization"
+            },
+            "title": "Civs",
+            "type": "array"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/Coverage"
+          },
+          "filters": {
+            "$ref": "#/components/schemas/Filters"
+          },
+          "groups_examined": {
+            "title": "Groups Examined",
+            "type": "integer"
+          },
+          "habits": {
+            "items": {
+              "$ref": "#/components/schemas/Habit"
+            },
+            "title": "Habits",
+            "type": "array"
+          },
+          "maps": {
+            "items": {
+              "$ref": "#/components/schemas/Group"
+            },
+            "title": "Maps",
+            "type": "array"
+          },
+          "modes": {
+            "items": {
+              "$ref": "#/components/schemas/Group"
+            },
+            "title": "Modes",
+            "type": "array"
+          },
+          "observations": {
+            "items": {
+              "$ref": "#/components/schemas/Observation"
+            },
+            "title": "Observations",
+            "type": "array"
+          },
+          "openings": {
+            "items": {
+              "$ref": "#/components/schemas/Group"
+            },
+            "title": "Openings",
+            "type": "array"
+          },
+          "opponents": {
+            "items": {
+              "$ref": "#/components/schemas/Group"
+            },
+            "title": "Opponents",
+            "type": "array"
+          },
+          "options": {
+            "$ref": "#/components/schemas/Options"
+          },
+          "overall": {
+            "$ref": "#/components/schemas/Stat"
+          },
+          "ratings": {
+            "items": {
+              "$ref": "#/components/schemas/Rating"
+            },
+            "title": "Ratings",
+            "type": "array"
+          },
+          "thresholds": {
+            "$ref": "#/components/schemas/Thresholds"
+          },
+          "timeline": {
+            "$ref": "#/components/schemas/Timeline"
+          },
+          "versions": {
+            "$ref": "#/components/schemas/Versions"
+          },
+          "warnings": {
+            "items": {
+              "enum": [
+                "mixed_patches",
+                "mixed_modes",
+                "small_sample",
+                "outdated_analyses",
+                "ratings_hidden_mixed_modes"
+              ],
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "filters",
+          "options",
+          "overall",
+          "civs",
+          "openings",
+          "maps",
+          "opponents",
+          "civ_openings",
+          "builds",
+          "modes",
+          "timeline",
+          "ratings",
+          "observations",
+          "groups_examined",
+          "habits",
+          "coverage",
+          "warnings",
+          "thresholds",
+          "versions"
+        ],
+        "title": "PerformanceReport",
         "type": "object"
       },
       "Player": {
@@ -4018,6 +4597,31 @@
         "title": "ProgressionStep",
         "type": "object"
       },
+      "Rating": {
+        "properties": {
+          "played_at": {
+            "title": "Played At",
+            "type": "string"
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Rating"
+          }
+        },
+        "required": [
+          "played_at",
+          "rating"
+        ],
+        "title": "Rating",
+        "type": "object"
+      },
       "Reliability": {
         "additionalProperties": false,
         "properties": {
@@ -4408,6 +5012,70 @@
           "plan"
         ],
         "title": "ReviewStrategy",
+        "type": "object"
+      },
+      "Stat": {
+        "properties": {
+          "games": {
+            "title": "Games",
+            "type": "integer"
+          },
+          "high": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "High"
+          },
+          "losses": {
+            "title": "Losses",
+            "type": "integer"
+          },
+          "low": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Low"
+          },
+          "unknown": {
+            "title": "Unknown",
+            "type": "integer"
+          },
+          "win_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Win Rate"
+          },
+          "wins": {
+            "title": "Wins",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "games",
+          "wins",
+          "losses",
+          "unknown",
+          "win_rate",
+          "low",
+          "high"
+        ],
+        "title": "Stat",
         "type": "object"
       },
       "Strategy": {
@@ -5863,6 +6531,54 @@
         "title": "Technical",
         "type": "object"
       },
+      "Thresholds": {
+        "properties": {
+          "gap": {
+            "title": "Gap",
+            "type": "number"
+          },
+          "min_consistent": {
+            "title": "Min Consistent",
+            "type": "integer"
+          },
+          "min_exploratory": {
+            "title": "Min Exploratory",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "min_exploratory",
+          "min_consistent",
+          "gap"
+        ],
+        "title": "Thresholds",
+        "type": "object"
+      },
+      "Timeline": {
+        "properties": {
+          "period": {
+            "enum": [
+              "week",
+              "month"
+            ],
+            "title": "Period",
+            "type": "string"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/Group"
+            },
+            "title": "Points",
+            "type": "array"
+          }
+        },
+        "required": [
+          "period",
+          "points"
+        ],
+        "title": "Timeline",
+        "type": "object"
+      },
       "TimelineEvent": {
         "additionalProperties": false,
         "properties": {
@@ -6145,6 +6861,39 @@
           "idle_tc_version"
         ],
         "title": "Version",
+        "type": "object"
+      },
+      "Versions": {
+        "properties": {
+          "algorithm": {
+            "title": "Algorithm",
+            "type": "integer"
+          },
+          "review_algorithm": {
+            "title": "Review Algorithm",
+            "type": "integer"
+          },
+          "review_rules": {
+            "title": "Review Rules",
+            "type": "integer"
+          },
+          "strategy_algorithm": {
+            "title": "Strategy Algorithm",
+            "type": "integer"
+          },
+          "strategy_rules": {
+            "title": "Strategy Rules",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "algorithm",
+          "strategy_algorithm",
+          "strategy_rules",
+          "review_algorithm",
+          "review_rules"
+        ],
+        "title": "Versions",
         "type": "object"
       }
     }
@@ -6984,6 +7733,110 @@
           }
         },
         "summary": "Get Tactical"
+      }
+    },
+    "/api/performance": {
+      "get": {
+        "operationId": "get_performance_api_performance_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "player",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Player"
+            }
+          },
+          {
+            "in": "query",
+            "name": "mode",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Mode"
+            }
+          },
+          {
+            "in": "query",
+            "name": "build",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Build"
+            }
+          },
+          {
+            "in": "query",
+            "name": "map",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Map"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PerformanceReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Get Performance"
       }
     },
     "/api/profile": {

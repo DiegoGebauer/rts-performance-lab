@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
+from rtslab.analysis.player_performance import Filters, PerformanceReport
 from rtslab.knowledge.catalog import load as load_catalog
 
 from . import icons
@@ -20,6 +21,7 @@ from .errors import ApiError
 from .history import HistoryPage
 from .investment import project_investment
 from .names import named_event, named_military
+from .performance import PerformanceService
 from .progression import build_progression
 from .repo import Repository, SQLiteRepository
 from .review import compose_review
@@ -52,6 +54,7 @@ def create_app(settings: Settings | None = None, *, runner: AnalysisRunner = run
             sweep(config, repo)
             worker = Worker(config, repo, runner, engine_runner)
             app.state.repo = repo
+            app.state.performance = PerformanceService(config)
             app.state.worker = worker
             if config.start_worker:
                 worker.start()
@@ -130,6 +133,13 @@ def create_app(settings: Settings | None = None, *, runner: AnalysisRunner = run
                     limit: Annotated[int, Query(ge=1, le=100)] = 50) -> HistoryPage:
         repo: Repository = request.app.state.repo
         return repo.get_history(signature(), offset, limit)
+
+    @app.get("/api/performance", responses={422: ERROR, 500: ERROR})
+    def get_performance(request: Request, player: str | None = None, mode: str | None = None,
+                        build: str | None = None, map: str | None = None) -> PerformanceReport:
+        repo: Repository = request.app.state.repo
+        service: PerformanceService = request.app.state.performance
+        return service.report(repo, signature(), Filters(player, mode, build, map))
 
     @app.get("/api/matches/{match_id}", responses={404: ERROR, 409: ERROR, 422: ERROR, 500: ERROR})
     def get_match(match_id: Identifier, request: Request) -> MatchAnalysis:
