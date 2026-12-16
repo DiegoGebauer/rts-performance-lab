@@ -61,7 +61,7 @@ class AdapterTests(unittest.TestCase):
         replay["players"].append(dict(replay["players"][0], number=2))
         tables = engine_tables()
         legacy = tables["idle_tc"]
-        base = [dict(row, algorithm_version=2, multi_tc_rule="earliest_finish") for row in legacy]
+        base = [dict(row, algorithm_version=3, multi_tc_rule="earliest_finish") for row in legacy]
         alternate = [dict(row, multi_tc_rule="per_building", idle_s=14) for row in base]
         tables["idle_tc"] = [*legacy, *base, *alternate, *(dict(row, player=2) for row in base + alternate)]
         analysis = adapt(replay, "complete", tables).analysis
@@ -69,9 +69,9 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(len({(row.player, row.age) for row in analysis.idle_tc}), 8)
         dark = [row for row in analysis.idle_tc if row.age == "Dark Age"]
         self.assertEqual([row.idle_s.value for row in dark], [2.5, 2.5])
-        self.assertTrue(all(row.algorithm_version == 2 and not row.stale for row in analysis.idle_tc))
+        self.assertTrue(all(row.algorithm_version == 3 and not row.stale for row in analysis.idle_tc))
         self.assertEqual([(row.player, row.idle_s, row.algorithm_version) for row in analysis.technical.idle_sensitivity],
-                         [(1, 99, 2), (2, 99, 2)])
+                         [(1, 99, 3), (2, 99, 3)])
 
     def test_idle_tc_version_one_is_stale_in_adapter_and_saved_json(self):
         analysis = adapt(engine_replay("complete"), "complete", engine_tables()).analysis
@@ -193,7 +193,7 @@ class ApiTests(unittest.TestCase):
             self.assertNotIn(SEEDS[1], recognized.text)
             self.assertEqual(client.delete("/api/profile").status_code, 204)
 
-    def test_reupload_creates_idle_tc_v2_without_replacing_version_one(self):
+    def test_reupload_creates_current_idle_tc_without_replacing_version_one(self):
         sha = hashlib.sha256(recording()).hexdigest()
         mid = sha[:32]
         versions_now = versions()
@@ -201,7 +201,7 @@ class ApiTests(unittest.TestCase):
         replay = engine_replay("complete")
         tables = engine_tables()
         legacy = json.dumps(dict(adapt(replay, "complete", tables).analysis.model_dump(), contract_version="2"))
-        tables["idle_tc"] = [dict(row, algorithm_version=2, multi_tc_rule="earliest_finish")
+        tables["idle_tc"] = [dict(row, algorithm_version=3, multi_tc_rule="earliest_finish")
                              for row in tables["idle_tc"]]
         with self.client(runner=lambda *_: adapt(replay, "complete", tables)) as client:
             repo = SQLiteRepository(self.data / "web.sqlite3")
@@ -218,7 +218,7 @@ class ApiTests(unittest.TestCase):
             self.assertEqual(self.wait(client, upload.json()["job_id"])["match_id"], mid)
             current = client.get(route)
             self.assertEqual(current.status_code, 200)
-            self.assertTrue(all(row["algorithm_version"] == 2 and not row["stale"] for row in current.json()["idle_tc"]))
+            self.assertTrue(all(row["algorithm_version"] == 3 and not row["stale"] for row in current.json()["idle_tc"]))
             self.assertEqual(self.upload(client).json()["duplicate"], True)
             with repo.connect() as db:
                 stored = dict(db.execute("SELECT signature, result_json FROM matches WHERE match_id = ?", (mid,)))

@@ -38,9 +38,14 @@ def compare(res, obs):
     I = [r for r in primary_idle_rows(res["tables"].get("idle_tc", []))
          if r["player"] == me and r["batch_exponent"] == 1.0]
     for age, ob in (obs.get("idle_by_age") or {}).items():
-        got = sum(r["idle_s"] for r in I if r["age"] == age) if I else None
+        values = [r["idle_s"] for r in I if r["age"] == age]
+        # Una fila sin estimación deja el total sin valor: una suma parcial engañaría.
+        got = sum(values) if I and None not in values else None
         rows.append((f"Idle TC {age} (s)", ob, None if got is None else round(got, 1), None if got is None else f"{got - ob:+.1f} s"))
     tot = obs.get("idle_total", obs.get("idle_tc_total_s"))
     if tot is not None and I:
-        got = sum(r["idle_s"] for r in I); rows.append(("Idle TC total (s)", tot, round(got, 1), f"{got - tot:+.1f} s"))
+        values = [r["idle_s"] for r in I]
+        got = None if None in values else sum(values)
+        rows.append(("Idle TC total (s)", tot, None if got is None else round(got, 1),
+                     None if got is None else f"{got - tot:+.1f} s"))
     return rows

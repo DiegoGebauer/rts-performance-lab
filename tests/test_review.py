@@ -274,7 +274,8 @@ class CoachFiveTests(unittest.TestCase):
         options = {row["unit_id"]: row for row in item["params"]["options"]}
         self.assertEqual(options[SKIRM], dict(unit_id=SKIRM, unit_name="Skirmisher", age=FEUDAL,
                                              required_tech_name=None, civ_effects=[
-                                                 dict(kind="hp", damage=None, value=17, target_text="Skirmishers")]))
+                                                 dict(kind="hp", damage=None, value=17, target_text="Skirmishers")],
+                                             available_from_s=700))
         self.assertNotIn(KNIGHT, options)
         report = review(self.facts)
         self.assertNotIn("civ_effects_partial", report["limits"])
@@ -298,7 +299,7 @@ class CoachFiveTests(unittest.TestCase):
         options = [item["params"]["options"] for item in self.findings(check)
                    if item["params"]["opposing_line"] == "knight"]
         self.assertEqual(options, [[dict(unit_id=PIKE, unit_name="Pikeman", age=CASTLE,
-                                         required_tech_name="Pikeman", civ_effects=[])]])
+                                         required_tech_name="Pikeman", civ_effects=[], available_from_s=800)]])
         data: dict[str, Any] = self.facts["catalog"].data
         data["civs"]["Aland"]["tech"].remove(PIKEMAN)
         data["rules"]["Aland"]["tech"][str(PIKEMAN)]["status"] = "not_available"
@@ -975,7 +976,7 @@ class ReviewTests(unittest.TestCase):
         expected = review(self.facts)
         self.assertEqual(expected["review_algorithm_version"], REVIEW_ALGORITHM_VERSION)
         self.assertEqual(expected["review_rules_version"], REVIEW_RULES_VERSION)
-        self.assertEqual((REVIEW_ALGORITHM_VERSION, REVIEW_RULES_VERSION), (6, 6))
+        self.assertEqual((REVIEW_ALGORITHM_VERSION, REVIEW_RULES_VERSION), (7, 7))
         self.assertEqual(expected["thresholds"], DEFAULT_THRESHOLDS)
         self.assertEqual(self.facts["catalog"].data, initial["catalog"].data)
         self.assertEqual({k: v for k, v in self.facts.items() if k != "catalog"},

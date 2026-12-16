@@ -121,11 +121,15 @@ def idle_issues(players: set[int], rows: list[Row]) -> list[str]:
 
 
 def idle_by_age(players: set[int], tables: Tables, arrivals: dict[int, dict[Age, int]]) -> list[IdleTC]:
+    from rtslab.analysis.age_estimate import IDLE_BOUND_EXCEEDED_ISSUE, IDLE_ESTIMATED_BOUNDARY_ISSUE
+
     rows = [r for r in primary_idle_rows(tables.get("idle_tc", []))
             if r["player"] in players and r["batch_exponent"] == 1.0]
     if not rows:
         return []
     indexed = {(r["player"], r["age"]): r for r in rows}
+    estimated = {(r["player"], r["age"]) for r in tables.get("age_estimates", [])
+                 if r["status"] == "bounded"}
     issues = idle_issues(players, rows)
     algorithm_version = rows[0].get("algorithm_version", 1)
     stale = algorithm_version < versions().idle_tc_version
@@ -133,12 +137,17 @@ def idle_by_age(players: set[int], tables: Tables, arrivals: dict[int, dict[Age,
     for player in sorted(players):
         reached = {AGES[0]} | set(arrivals[player])
         for age in AGES:
-            row = indexed.get((player, age), {}) if age in reached else {}
+            row = indexed.get((player, age), {}) if age in reached or (player, age) in estimated else {}
+            row_issues = list(issues)
+            if row.get("boundary") == "estimated":
+                row_issues.append(IDLE_ESTIMATED_BOUNDARY_ISSUE)
+            if row.get("bound_exceeded"):
+                row_issues.append(IDLE_BOUND_EXCEEDED_ISSUE)
             idle = metric(row.get("idle_s"), "estimated", unit="TC-s",
                           note=None if row.get("idle_s") is not None else "Sin estimación para esta edad.")
             result.append(IdleTC(player=player, age=age, idle_s=idle,
                                  n_tcs=metric(row.get("n_tcs"), "reconstructed"),
-                                 comparable=not issues, issues=issues, note=IDLE_NOTE,
+                                 comparable=not row_issues, issues=row_issues, note=IDLE_NOTE,
                                  algorithm_version=algorithm_version, stale=stale))
     return result
 
@@ -274,7 +283,7 @@ def adapt(replay: Row, state: State, tables: Tables, *, investment_orders: list[
         age_ups_status="available" if ages else "none_detected",
         age_ups_note=None if ages else NO_AGES,
         production=production(numbers, tables, arrivals) if show_catalog_tables else [],
-        idle_tc=idle_by_age(numbers, tables, arrivals) if show_catalog_tables else [],
+        idle_tc=idle_by_age(numbers, public_tables, arrivals) if show_catalog_tables else [],
         warnings=warnings,
         result=result_summary(meta, numbers, duel, complete, resigns),
         technical=technical(public_tables, arrivals),

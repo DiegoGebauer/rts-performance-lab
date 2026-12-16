@@ -42,14 +42,18 @@ class ReviewRoutesTests(TestCase):
         arrivals = {1: {"Feudal Age": 600000, "Castle Age": 1400000}, 2: {"Feudal Age": 645000}}
         investment = summarize(orders, knowledge, state, civs={1: "Demo Civ", 2: "Demo Civ"},
                                age_arrivals=arrivals)
+        # El rival pulsa Castle sin mensaje de llegada: cota inferior = clic + 160 s / 1,02.
+        lo = 740000 + int(160000 / 1.02)
         strategy = classify(orders, knowledge, state, players=players, age_arrivals=arrivals,
-                            map_name="Arabia", usable=True, investment=investment, duration_s=2400)
+                            map_name="Arabia", usable=True, investment=investment, duration_s=2400,
+                            estimated_arrivals={2: {"Castle Age": lo}})
         expected = review(dict(
             players=players, me=2, duel_confirmed=True, map_name="Arabia", duration_s=2400,
             ages={1: {"Feudal Age": dict(click_s=470, arrival_s=600),
                       "Castle Age": dict(click_s=1240, arrival_s=1400)},
                   2: {"Feudal Age": dict(click_s=515, arrival_s=645),
-                      "Castle Age": dict(click_s=740, arrival_s=None)}},
+                      "Castle Age": dict(click_s=740, arrival_s=None,
+                                         arrival_est_s=dict(lo=lo / 1000, hi=990.0))}},
             orders=orders, idle_tc={}, investment=investment, strategy=strategy,
             catalog=knowledge, catalog_state=state,
         ))
@@ -123,7 +127,7 @@ class ReviewRoutesTests(TestCase):
         response = self.client.get(path).raise_for_status().json()
         self.assertEqual(response["contract_version"], "7")
         report = response["review"]
-        self.assertEqual((report["review_algorithm_version"], report["review_rules_version"]), (6, 6))
+        self.assertEqual((report["review_algorithm_version"], report["review_rules_version"]), (7, 7))
         self.assertNotIn("headline", report)
         self.assertTrue({"strengths", "improvements", "strategic", "practice"} <= report.keys())
         self.assertTrue(all({"verdict", "theme"} <= item.keys() for item in report["findings"]))

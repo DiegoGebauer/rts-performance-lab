@@ -415,7 +415,7 @@ class StrategyTests(unittest.TestCase):
         self.assertTrue(features(self.report(rows), 1)["opening_scouts"])
         self.assertEqual(result["thresholds"], DEFAULT_THRESHOLDS | overrides)
         self.assertEqual((result["algorithm_version"], result["rules_version"], result["catalog_id"]),
-                         (4, 4, self.catalog.id))
+                         (5, 4, self.catalog.id))
         self.assertEqual(result["limits"], sorted(result["limits"]))
         with self.assertRaises(ValueError):
             self.report(rows, thresholds={"unknown": 10})
