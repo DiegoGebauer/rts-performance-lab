@@ -86,3 +86,30 @@ Los parámetros nuevos de hallazgos son **aditivos**; los ids y el significado d
 
 ## Informe de cierre
 Cambios por archivo, pruebas y resultados, tokens, lo no verificado y cualquier desviación. Si tuviste que escalar el esfuerzo, di por qué.
+## Estado de la ejecución (parada ordenada el 2026-12-16)
+**Hecho**
+- CAL-1a (procedimiento de evaluación `scripts/coach_eval.py`, `compose_review`) auditado e integrado en `feature/alpha-03-p0`. Codex `gpt-6-luna` `medium`, 82 755 tokens. Suite API 93 OK, núcleo 488 OK. Correcciones mías: cierre de la conexión SQLite del script, `review` importado a nivel de módulo y el parche de `test_pi0` apuntando a `api.review.review`.
+- Baseline de Coach 6 ejecutado en local sobre 117 partidas (E2 excluidas): `baseline_coach6.json` y `baseline_coach6_hidden.json` (con las llegadas ocultas) en la carpeta temporal de evaluación, subcarpeta `runs`.
+- CAL-1b lanzado con Codex `gpt-6.2-sol` `medium` y **detenido a mitad**. Su trabajo parcial está en la rama `codex/cal-1b` del worktree (commit `wip`, **sin auditar y sin pruebas ejecutadas**): `age_estimate.py` y cambios en `metrics.py`, `adapter.py`, `strategy.py`, `review.py`, `review_rules.py`, `api/review.py` y `coach_eval.py`. Tokens consumidos: sin medir.
+
+**Pendiente, en orden**
+1. Reanudar CAL-1b: o bien continuar con Codex sobre `codex/cal-1b` indicándole que parta del commit `wip`, o bien auditarlo y terminarlo. Ejecutar núcleo, API (`.venv-web`), pyright y `git diff --check`; **no se ejecutó ninguna prueba del bloque**. Comprobar los ocho criterios de aceptación de arriba.
+2. Fusionar en `feature/alpha-03-p0` (fusión normal).
+3. Textos de la web (`web/lib/messages/en.ts` y su prueba): `finding.age_timing` con `arrival_est_s` («arrival estimated between …») y `finding.counter_option` con `prior_orders` y `available_from_s`; `typecheck`, `lint` y pruebas unitarias.
+4. Reingesta de las 72 partidas 1v1 de al menos 10 min, **autorizada por el usuario el 2026-12-16**, en un almacén temporal **nuevo** (el actual es el baseline): `ingest_subset.py` con `reingest_keys.json`, usando el código ya fusionado y `.venv-web`.
+5. Evaluación comparativa con `coach_eval.py`: `run` (con `--exclude-file` de E2), `run --hide-arrivals`, `compare`, `compare --agreement`, `age-estimates`. Medir el efecto real del Idle TC v3 (solo con la reingesta).
+6. Documentación al cierre, sin informes nuevos: `docs/coach_engine.md`, `docs/TECHNICAL_STATE.md`, decisión 90 en `docs/product_decisions.md`, `docs/quota_log.md` (CAL-1a, CAL-1b) y `ROADMAP`.
+7. Revisión de privacidad y push controlado de `feature/alpha-03-p0`; verificar con `git ls-remote`.
+8. Informe final al usuario.
+
+**Correcciones a lo informado antes (decir al usuario en el informe final)**
+- Con la cota física que incluye el periodo de investigación, los casos demostrablemente imposibles de Idle TC son 3 y no 10; el defecto de segmentación (la edad Dark absorbe la partida sin llegadas) se mantiene.
+- En el caso de `counter_option` de Feudal con opciones de Castle, la disponibilidad ya se evaluaba al final de la ventana y era legítima; lo que faltaba era indicar desde cuándo. Por eso el arreglo añade `available_from_s` y no filtra.
+
+**Pruebas y verificaciones que faltan**
+- Todas las de CAL-1b (suites, pyright, contratos sin cambios, pruebas de regresión de identidad de Idle TC y de Strategy sin estimaciones).
+- Los invariantes `idle_exceeds_physical_bound`, `counter_option_option_unavailable_at_threat` y `age_speed_table_matches_catalog` sobre el almacén real reingerido.
+- Validación de la hipótesis de las 72 partidas tras la reingesta y la comprobación manual de las 8 partidas de revisión y del etiquetado ciego de E2 (por el usuario).
+
+**Datos locales necesarios para continuar (no borrar)**
+Carpeta temporal `rtslab_eval` (almacén `web`, `raw`, `features.json`, `indicators.json`, `flags.json`, `e2_keys.json`, `detail_keys.json`, `exclude_e2.txt`, `reingest_keys.json`, `ingest_subset.py`, `key_to_name.json`, `runs`) y `rtslab_ci1` (registros de Codex). Las Capability Gates siguen desactivadas.
