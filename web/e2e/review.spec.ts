@@ -1,38 +1,48 @@
 import { expect, test } from "@playwright/test";
-import { coachIds } from "./fixtures.mjs";
-import { engineFixture, mapIds } from "./map-fixtures.mjs";
+import { coachIds, manyMomentsId } from "./fixtures.mjs";
 
-for (const withMap of [false, true]) {
-  test(`review interval follows the keyboard action ${withMap ? "with the map" : "without the map"}`, async ({ page }) => {
-    if (withMap) {
-      for (const endpoint of ["map", "tactical"] as const) {
-        await page.route(`**/api/matches/${coachIds.timedCounter}/${endpoint}`, (route) => route.fulfill({
-          json: engineFixture(mapIds.complete, endpoint),
-          headers: { "access-control-allow-origin": "http://localhost:3000" },
-        }));
-      }
-    }
-    await page.goto(`/matches/${coachIds.timedCounter}`);
-    const slider = page.getByRole("slider", { name: "Match time" });
-    if (withMap) await expect(slider).toBeVisible();
-    await expect(page.getByRole("list", { name: "Matchups" })).toContainText("Counter ordered after the window");
-    const button = page.getByRole("button", { name: "Show 12:30–16:50" }).first();
-    await button.focus();
-    await page.keyboard.press("Enter");
-    const moments = page.getByRole("region", { name: "Key moments" });
-    await expect(moments).toBeFocused();
-    await expect(moments.getByRole("status")).toHaveText("Review interval 12:30–16:50");
-    if (withMap) await expect(slider).toHaveValue("750000");
-    else await expect(slider).toHaveCount(0);
-  });
-}
+test("review intervals work by keyboard and remain available on a gated map", async ({ page }) => {
+  const base = `/matches/${coachIds.timedCounter}`;
+  await page.goto(base);
+  await expect(page.getByRole("list", { name: "Matchups" })).toContainText("Counter ordered after the window");
+  const button = page.getByRole("button", { name: "Show 12:30–16:50" }).first();
+  await button.press("Enter");
+  const timeline = page.getByRole("region", { name: "Match timeline" });
+  await expect(timeline).toBeFocused();
+  await expect(timeline.getByRole("status")).toHaveText("Review interval 12:30–16:50");
+  await expect(page.getByRole("slider", { name: "Match time" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Tactical Map", exact: true }).click();
+  await expect(page.getByRole("button", { name: /^Review window 1 / })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText(/A Capability Gate blocks these layers/)).toBeVisible();
+  await expect(page.getByRole("slider", { name: "Match time" })).toHaveCount(0);
+});
 
-test("Match Review presents its five sections and keeps the map last", async ({ page }) => {
+test("Match Review presents its sections in order, with a dedicated Tactical Map tab", async ({ page }) => {
   await page.goto(`/matches/${coachIds.investReady}`);
-  const titles = ["What to improve", "What you did well", "Practice next", "Key moments", "Strategic review"];
-  await expect(page.getByRole("heading", { name: "Practice next" })).toBeVisible();
-  const headings = await page.locator(".obsidian-content h2").allTextContents();
-  expect(headings.filter((title) => titles.includes(title))).toEqual(titles);
+  const titles = ["What to improve", "Key moments to review", "What you did well", "Practice next", "Match timeline", "Strategic review"];
+  await expect(page.locator(".obsidian-content h2")).toHaveText(titles);
+  await expect(page.getByRole("heading", { name: "Match map" })).toHaveCount(0);
+});
+
+test("moments lead the rail when no improvements were found, with the Coach checks available below", async ({ page }) => {
+  await page.goto(`/matches/${coachIds.strategySignals}`);
+  const rail = page.locator(".review-rail");
+  await expect(rail.getByRole("heading").first()).toHaveText("Key moments to review");
+  const moments = rail.locator("section").first();
+  await expect(moments.getByRole("link", { name: "View on map" })).toHaveAttribute("href", /[?]from=645&to=740$/);
+  await expect(moments.getByText(/Consider/)).toHaveCount(0);
+  await moments.getByRole("button", { name: "Show 10:45–12:20" }).press("Enter");
+  await expect(page.getByRole("region", { name: "Match timeline" }).getByRole("status")).toHaveText("Review interval 10:45–12:20");
+  await moments.getByText("Evidence", { exact: true }).press("Enter");
+  await expect(moments.locator("details[open]")).toBeVisible();
+  const coverage = rail.locator(".coach-coverage");
+  await expect(coverage.locator("summary")).toHaveText("Coach coverage · 0 flagged · 0 clear · 10 insufficient data · 5 no opportunity");
+  await coverage.locator("summary").press("Enter");
+  await expect(coverage.getByText(/Clear means the Coach ran the check/)).toBeVisible();
+  await expect(coverage.getByRole("listitem")).toHaveCount(15);
+  await expect(coverage.getByText("Review the timing of your age-up order")).toBeVisible();
+  await expect(coverage.getByText("Clicking up ahead of your opponent")).toBeVisible();
+  await expect(page.locator(".review-main").getByRole("link", { name: "View on map" })).toHaveCount(0);
 });
 
 test("finding evidence expands with the keyboard", async ({ page }) => {
@@ -58,6 +68,7 @@ test("unknown identity gets neutral personal-finding messages", async ({ page })
   await page.goto(`/matches/${coachIds.absent}`);
   await expect(page.getByText("Choose which player you are to get personal findings.").first()).toBeVisible();
   await expect(page.locator(".review-findings")).toHaveCount(0);
+  await expect(page.locator(".coach-coverage")).toHaveCount(0);
 });
 
 test("Match Review fits a 390px viewport without horizontal scrolling", async ({ page }) => {
@@ -95,3 +106,17 @@ for (const [width, height] of [[1920, 1080], [2560, 1440], [1280, 800], [768, 90
     }
   });
 }
+
+test("the four earliest moments stay visible and the remaining two expand by keyboard", async ({ page }) => {
+  await page.goto(`/matches/${manyMomentsId}`);
+  const panel = page.locator(".review-rail section").first();
+  await expect(panel.getByRole("heading")).toHaveText("Key moments to review");
+  const shows = panel.getByRole("button", { name: /^Show \d/ });
+  await expect(shows).toHaveText([
+    "Show 06:00–07:00", "Show 08:00–09:00", "Show 10:45–12:20", "Show 12:00–13:00",
+  ]);
+  await panel.getByText("Show 2 more").press("Enter");
+  await expect(shows).toHaveText([
+    "Show 06:00–07:00", "Show 08:00–09:00", "Show 10:45–12:20", "Show 12:00–13:00", "Show 14:00–15:00", "Show 16:00–17:00",
+  ]);
+});

@@ -134,3 +134,10 @@ Cada incremento parte del anterior integrado en `feature/alpha-03-p0`, con tu ap
 
 ## Fuera de este plan
 Motor de inversión, validación de `amount`, medición de Housed, parser y métricas, otro framework, y de la revisión UX: Actividad plegada, abrir partida desde la fila y balance por civilización.
+
+## Visual 2 (2026-12-16)
+- **Tactical Map** es una pestaña propia, después de Match Review. Encima del mapa, las ventanas del Coach con la misma numeración y las llegadas de edad observadas.
+- **Tiempo compartido:** la ventana y el instante se conservan entre pestañas. «View on map» y «Back to review» llevan de uno a otro.
+- **Bloqueos:** nunca una vista vacía; se dice qué capas faltan y por qué.
+- **Tres niveles en Match Review:** recomendación (ámbito verificable), momento para revisar (intervalo, sin «Consider») y contexto (sin intervalo). Un momento no repite el intervalo de una recomendación.
+- **Cobertura:** una línea plegable para las comprobaciones del Coach; los KPI no disponibles, como filas de texto sin cifras.

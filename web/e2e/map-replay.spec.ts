@@ -4,7 +4,7 @@ import { mapIds } from "./map-fixtures.mjs";
 test("map replay controls seek and pause when the timeline changes", async ({ page }) => {
   await page.clock.install();
   await page.setViewportSize({ width: 1920, height: 1080 });
-  await page.goto(`/matches/${mapIds.complete}`);
+  await page.goto(`/matches/${mapIds.complete}/map`);
   const map = page.locator("section.obsidian-panel").filter({ has: page.getByRole("heading", { name: "Match map", exact: true }) });
   const play = map.getByRole("button", { name: "Play", exact: true });
   await expect(play).toBeVisible();
@@ -24,9 +24,10 @@ test("map moments stay compact across scenarios and expose distinct map markers"
   await page.setViewportSize({ width: 1920, height: 1080 });
   let referenceHeight = 0;
   for (const id of [mapIds.scenarioA, mapIds.scenarioB, mapIds.scenarioC]) {
-    await page.goto(`/matches/${id}`);
+    await page.goto(`/matches/${id}/map`);
     const map = page.locator("section.obsidian-panel").filter({ has: page.getByRole("heading", { name: "Match map", exact: true }) });
     const timeline = map.locator(".map-timeline");
+    await expect(timeline).toBeVisible();
     const height = (await timeline.boundingBox())?.height ?? 0;
     if (!referenceHeight) referenceHeight = height;
     expect(height).toBeLessThanOrEqual(144);
@@ -49,9 +50,11 @@ test("map canvas grows at 1440p and stays within the mobile viewport", async ({ 
   const widths: number[] = [];
   for (const [width, height] of [[1920, 1080], [2560, 1440], [360, 800]]) {
     await page.setViewportSize({ width, height });
-    await page.goto(`/matches/${mapIds.scenarioC}`);
+    await page.goto(`/matches/${mapIds.scenarioC}/map`);
     const map = page.locator("section.obsidian-panel").filter({ has: page.getByRole("heading", { name: "Match map", exact: true }) });
-    widths.push((await map.locator("canvas.match-map-canvas").boundingBox())?.width ?? 0);
+    const canvas = map.locator("canvas.match-map-canvas");
+    await expect(canvas).toBeVisible();
+    widths.push((await canvas.boundingBox())?.width ?? 0);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(0);
   }
@@ -61,7 +64,7 @@ test("map canvas grows at 1440p and stays within the mobile viewport", async ({ 
 test("speed changes preserve replay time and navigation actions stop playback", async ({ page }) => {
   await page.clock.install();
   await page.setViewportSize({ width: 1920, height: 1080 });
-  await page.goto(`/matches/${mapIds.complete}`);
+  await page.goto(`/matches/${mapIds.complete}/map`);
   const map = page.locator("section.obsidian-panel").filter({ has: page.getByRole("heading", { name: "Match map", exact: true }) });
   const slider = map.getByRole("slider", { name: "Match time" });
   const play = map.getByRole("button", { name: "Play", exact: true });
@@ -108,7 +111,7 @@ test("speed changes preserve replay time and navigation actions stop playback", 
 
 test("expanded map fallback preserves the selected moment and replay time", async ({ page }) => {
   await page.addInitScript(() => Object.defineProperty(HTMLElement.prototype, "requestFullscreen", { configurable: true, value: undefined }));
-  await page.goto(`/matches/${mapIds.complete}`);
+  await page.goto(`/matches/${mapIds.complete}/map`);
   const map = page.locator("section.obsidian-panel").filter({ has: page.getByRole("heading", { name: "Match map", exact: true }) });
   await map.locator(".map-timeline").getByRole("button", { name: /Review this moment #2/ }).click();
   const slider = map.getByRole("slider", { name: "Match time" });
@@ -133,7 +136,7 @@ test("expanded map uses and exits the Fullscreen API when available", async ({ p
       return Promise.resolve();
     } });
   });
-  await page.goto(`/matches/${mapIds.complete}`);
+  await page.goto(`/matches/${mapIds.complete}/map`);
   const map = page.locator("section.obsidian-panel").filter({ has: page.getByRole("heading", { name: "Match map", exact: true }) });
   await map.getByRole("button", { name: "Expand map" }).click();
   await expect(map.locator(".map-layout")).toHaveClass(/map-expanded/);

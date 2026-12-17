@@ -8,7 +8,7 @@ import {
   momentsInView, relatedOrders, advanceReplay, seekReplay, nextReviewTime, type OrderMarker, type OrderWindow, type Orientation, type TacticalMoment,
 } from "../../lib/map";
 import { formatTime, mapText as t, playerMessage } from "../../lib/messages/en";
-import { useMatch, type Participant } from "../match";
+import { useMatch, useMatchTime, type Participant } from "../match";
 import { EvidenceTag, Panel } from "./index";
 import { numeric } from "./match-data";
 import { actionGlyph, MapCanvas, resourceColors } from "./map-canvas";
@@ -196,12 +196,10 @@ function geometry(layers: Layers) {
   return { markers, latest, dimension: terrain?.dimension ?? Math.ceil(extent) };
 }
 
-type SeekRequest = { start: number } | null;
-
-function MapInteractive({ layers, players, duration, buildings, seekRequest, onInstant }: {
+function MapInteractive({ layers, players, duration, buildings }: {
   layers: Layers; players: Participant[]; duration: number | null; buildings: readonly Building[];
-  seekRequest: SeekRequest; onInstant?: (seconds: number) => void;
 }) {
+  const { seconds, seekVersion, setSeconds } = useMatchTime();
   const { markers, latest, dimension } = useMemo(() => geometry(layers), [layers]);
   const [hiddenLayers, setHiddenLayers] = useState<ReadonlySet<MapCapability>>(new Set(["tactical.windows"]));
   const [hiddenPlayers, setHiddenPlayers] = useState<ReadonlySet<number>>(new Set());
@@ -211,8 +209,7 @@ function MapInteractive({ layers, players, duration, buildings, seekRequest, onI
   const [showDensity, setShowDensity] = useState(false);
   const [cellSize, setCellSize] = useState<CellSize>(8);
   const [showWater, setShowWater] = useState(true);
-  const [time, setTime] = useState<number | null>(null);
-  const [appliedSeek, setAppliedSeek] = useState<SeekRequest>(null);
+  const [appliedSeek, setAppliedSeek] = useState(seekVersion);
   const [window, setWindow] = useState<OrderWindow>(60_000);
   const [view, setView] = useState(initialViewport);
   const [selected, select] = useState<string | null>(null);
@@ -226,15 +223,11 @@ function MapInteractive({ layers, players, duration, buildings, seekRequest, onI
   const slider = useId();
   // La duración de cabecera viene redondeada a segundos: no debe dejar fuera la última orden.
   const end = Math.max(latest, Math.round((duration ?? 0) * 1000));
-  if (seekRequest !== appliedSeek) {
-    setAppliedSeek(seekRequest);
-    if (seekRequest !== null) {
-      setTime(seekReplay(Math.round(seekRequest.start * 1000), 0, end));
-      setPlaying(false);
-    }
+  if (seekVersion !== appliedSeek) {
+    setAppliedSeek(seekVersion);
+    setPlaying(false);
   }
-  const instant = Math.min(time ?? end, end);
-  useEffect(() => { onInstant?.(instant / 1000); }, [instant, onInstant]);
+  const instant = Math.min(Math.round((seconds ?? end / 1000) * 1000), end);
   useEffect(() => {
     if (!playing) return;
     clock.current.previous = performance.now();
@@ -242,18 +235,18 @@ function MapInteractive({ layers, players, duration, buildings, seekRequest, onI
       const elapsed = now - clock.current.previous;
       clock.current.previous = now;
       clock.current.at = advanceReplay(clock.current.at, elapsed, speed, end);
-      setTime(clock.current.at);
+      setSeconds(clock.current.at / 1000);
       if (clock.current.at >= end) setPlaying(false);
     };
     const timer = globalThis.window.setInterval(() => tick(performance.now()), 50);
     return () => globalThis.window.clearInterval(timer);
-  }, [playing, speed, end]);
+  }, [playing, speed, end, setSeconds]);
   useEffect(() => {
     const onFullscreen = () => setExpanded(document.fullscreenElement === mapRoot.current);
     document.addEventListener("fullscreenchange", onFullscreen);
     return () => document.removeEventListener("fullscreenchange", onFullscreen);
   }, []);
-  const seek = (value: number) => { const target = seekReplay(value, 0, end); setPlaying(false); setTime(target); };
+  const seek = (value: number) => { const target = seekReplay(value, 0, end); setPlaying(false); setSeconds(target / 1000); };
   const reviewTimes = (layers["tactical.review_suggestions"] ?? []).slice(0, 5).map(({ t_ms }) => t_ms);
   const moveReview = (direction: -1 | 1) => { const target = nextReviewTime(reviewTimes, instant, direction); if (target !== undefined) seek(target); };
   const toggleExpanded = async () => {
@@ -320,7 +313,7 @@ function MapInteractive({ layers, players, duration, buildings, seekRequest, onI
     onKeyDown={(event) => { if (event.key === "Escape") select(null); }}>
     {(hasLayer || hasTime) && <div className="map-transport">
       {hasLayer && <div className="map-replay" aria-label={t.time}>
-        <div className="map-replay-buttons" role="group" aria-label={t.tacticalText.replaySpeed}><button type="button" className="button" aria-pressed={playing} onClick={() => { if (!playing) { const start = instant >= end ? 0 : instant; clock.current.at = start; setTime(start); } setPlaying(!playing); }}>{playing ? t.tacticalText.pause : t.tacticalText.play}</button>
+        <div className="map-replay-buttons" role="group" aria-label={t.tacticalText.replaySpeed}><button type="button" className="button" aria-pressed={playing} onClick={() => { if (!playing) { const start = instant >= end ? 0 : instant; clock.current.at = start; setSeconds(start / 1000); } setPlaying(!playing); }}>{playing ? t.tacticalText.pause : t.tacticalText.play}</button>
           {[1, 2, 4, 8, 16].map((value) => <button type="button" className="button" key={value} aria-label={`${value}×`} aria-pressed={speed === value} onClick={() => setSpeed(value)}>{value}×</button>)}
           <button type="button" className="button" onClick={() => seek(seekReplay(instant, -30_000, end))}>{t.tacticalText.backThirty}</button><button type="button" className="button" onClick={() => seek(seekReplay(instant, 30_000, end))}>{t.tacticalText.forwardThirty}</button>
           <button type="button" className="button" aria-label={t.tacticalText.previousReview} disabled={nextReviewTime(reviewTimes, instant, -1) === undefined} onClick={() => moveReview(-1)}>{t.tacticalText.previousReview}</button><button type="button" className="button" aria-label={t.tacticalText.nextReview} disabled={nextReviewTime(reviewTimes, instant, 1) === undefined} onClick={() => moveReview(1)}>{t.tacticalText.nextReview}</button>
@@ -426,24 +419,28 @@ function MapInteractive({ layers, players, duration, buildings, seekRequest, onI
   </div>;
 }
 
-export function MatchMap({ seekRequest = null, onInstant }: {
-  seekRequest?: SeekRequest; onInstant?: (seconds: number) => void;
-} = {}) {
+export function MatchMap() {
   const { id, match, players } = useMatch();
   const model = useMapEngines(id);
   const { spatial, tactical } = model.engines;
   const layers = useMemo(() => mapLayers(
-    spatial.response?.status === "ok" || spatial.response?.status === "gated" ? spatial.response : null,
-    tactical.response?.status === "ok" || tactical.response?.status === "gated" ? tactical.response : null,
+    spatial.response?.status === "ok" ? spatial.response : null,
+    tactical.response?.status === "ok" ? tactical.response : null,
   ), [spatial.response, tactical.response]);
-  if (!model.show) return null;
+  const hasLayers = Object.values(layers).some((layer) => layer !== undefined);
+  const hasMap = Object.values(layers).some((layer) => layer != null);
+  const empty = [spatial.response, tactical.response].every((response) => response?.status === "ok");
+  const loading = !model.ready;
+
   return <Panel title={t.title} subtitle={t.subtitle}>
     <div className="match-map">
-      <EngineNotices model={model} />
-      {!model.experimental && <p className="caption">{t.buildingOrderNote}</p>}
-      {Object.values(layers).some((layer) => layer !== undefined) &&
+      {loading && <p role="status">{t.loading}</p>}
+      <EngineNotices model={model} showUnavailable />
+      {!loading && !hasMap && empty && <p className="caption">{t.noLayers}</p>}
+      {!loading && hasMap && !model.experimental && <p className="caption">{t.buildingOrderNote}</p>}
+      {!loading && hasLayers &&
         <MapInteractive key={id} layers={layers} players={players} buildings={spatial.response?.buildings ?? []}
-          duration={numeric(match.header.duration_s)} seekRequest={seekRequest} onInstant={onInstant} />}
+          duration={numeric(match.header.duration_s)} />}
       {model.responses.map((response) => <EngineLimitations key={response.engine} response={response} />)}
     </div>
   </Panel>;

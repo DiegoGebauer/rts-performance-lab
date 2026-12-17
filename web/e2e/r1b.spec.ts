@@ -9,7 +9,7 @@ async function openSection(page: Page, id = ids.complete, section = "") {
   await expect(page.getByRole("navigation", { name: "Match sections" })).toBeVisible();
 }
 
-test("la cabecera persiste al navegar las cinco pestañas y la leyenda se abre con teclado", async ({ page }) => {
+test("la cabecera persiste al navegar las seis pestañas y la leyenda se abre con teclado", async ({ page }) => {
   const matchReads = async () => (await (await page.request.get(`${api}/__test/match-reads?match=${ids.complete}`)).json()).count;
   const initialReads = await matchReads();
   const errors: string[] = [];
@@ -23,7 +23,7 @@ test("la cabecera persiste al navegar las cinco pestañas y la leyenda se abre c
   });
   await openSection(page);
   const nav = page.getByRole("navigation", { name: "Match sections" });
-  for (const [label, heading] of [["Economy", "Resources invested"], ["Military", /Units ordered/], ["Strategy", "Build order"],
+  for (const [label, heading] of [["Tactical Map", "Match map"], ["Economy", "Resources invested"], ["Military", /Units ordered/], ["Strategy", "Build order"],
     ["Execution", "Villager orders"], ["Match Review", "What you did well"]]) {
     await nav.getByRole("link", { name: label, exact: true }).click();
     await expect(page.getByRole("heading", { name: heading, exact: true }).first()).toBeVisible();

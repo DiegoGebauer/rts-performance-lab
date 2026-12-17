@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { denseId, showcaseId } from "./showcase-fixtures.mjs";
 
 const path = `/matches/${showcaseId}`;
-const moments = (page: Page) => page.getByRole("region", { name: "Key moments" });
+const moments = (page: Page) => page.getByRole("region", { name: "Match timeline" });
 const groupMarks = (page: Page) => moments(page).locator('.review-mark[data-kind="group"]');
 const widths = [[390, 844], [1280, 720], [1536, 864], [1920, 1080], [2560, 1440]] as const;
 
@@ -11,8 +11,6 @@ test("event tooltip, grouping, keyboard zoom, pointer zoom and Fit", async ({ pa
   await page.goto(path);
   const tape = moments(page).locator(".review-timeline-scroll");
   await expect.poll(() => tape.evaluate((node) => node.scrollWidth === node.clientWidth)).toBe(true);
-  // El mapa carga aparte y recoloca la página; un cursor puesto antes pierde el tooltip.
-  await expect(page.getByRole("heading", { name: "Match map" })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   const arrival = moments(page).getByRole("button", { name: /^09:35 · You · Observed arrival/ });
   await arrival.hover();
@@ -74,8 +72,8 @@ test("timeline layers, Coach selection, and map time work in both directions", a
   await expect(timeline.getByRole("status")).toHaveText("Review interval 12:30–16:50");
   await expect(timeline.locator(".review-window")).toHaveCSS("border-top-style", "dashed");
 
-  const slider = page.getByRole("slider", { name: "Match time" });
-  await expect(slider).toHaveValue("750000");
+  const cursor = timeline.locator(".review-map-cursor");
+  await expect(cursor).toHaveAttribute("data-time", "750");
   await timeline.getByRole("button", { name: /^Review window 2 / }).click();
   await expect(marker).toHaveAttribute("aria-pressed", "false");
   await timeline.getByRole("button", { name: "Zoom in" }).click();
@@ -85,19 +83,25 @@ test("timeline layers, Coach selection, and map time work in both directions", a
   await window.click();
   await expect(timeline).toBeFocused();
   await expect(marker).toHaveAttribute("aria-pressed", "true");
-  await expect(slider).toHaveValue("750000");
+  await expect(cursor).toHaveAttribute("data-time", "750");
 
   await timeline.getByRole("button", { name: "Fit" }).click();
   const arrival = timeline.getByRole("button", { name: /^09:35 · You · Observed arrival/ });
   await arrival.click();
   await expect(arrival).toHaveAttribute("aria-pressed", "true");
-  await expect(slider).toHaveValue("575000");
-  const cursor = timeline.locator(".review-map-cursor");
   await expect(cursor).toHaveAttribute("data-time", "575");
-  await slider.focus();
-  await page.keyboard.press("ArrowRight");
+  await page.getByRole("link", { name: "Tactical Map", exact: true }).click();
+  const slider = page.getByRole("slider", { name: "Match time" });
+  await expect(slider).toHaveValue("575000");
+  await slider.press("ArrowRight");
+  await expect(slider).toHaveValue("576000");
+  await page.getByRole("link", { name: "Back to review" }).click();
   await expect(cursor).toHaveAttribute("data-time", "576");
+  await page.getByRole("link", { name: "Tactical Map", exact: true }).click();
+  await expect(slider).toHaveValue("576000");
   await page.getByRole("button", { name: "Play", exact: true }).click();
+  await expect.poll(async () => Number(await slider.inputValue())).toBeGreaterThan(576000);
+  await page.getByRole("link", { name: "Back to review" }).click();
   await expect.poll(async () => Number(await cursor.getAttribute("data-time"))).toBeGreaterThan(576);
 });
 
@@ -147,7 +151,7 @@ for (const [width, height] of widths) {
   test(`content fits at ${width} CSS px, with visible text at least 12 px`, async ({ page }) => {
     test.setTimeout(90_000);
     await page.setViewportSize({ width, height });
-    for (const route of [path, `${path}/economy`, `${path}/military`, `${path}/strategy`, `${path}/performance`,
+    for (const route of [path, `${path}/map`, `${path}/economy`, `${path}/military`, `${path}/strategy`, `${path}/performance`,
       "/performance", "/historial", "/", "/ajustes", `${path}/data`]) {
       await page.goto(route);
       if (route === path) {
@@ -159,6 +163,7 @@ for (const [width, height] of widths) {
           expect((await target.boundingBox())!.y).toBeLessThan(height - 28);
         }
       }
+      if (route === `${path}/map`) await expect(page.locator("canvas.match-map-canvas")).toBeVisible();
       if (route === "/performance") await expect(page.getByRole("heading", { name: "What to work on" })).toBeVisible();
       await page.getByLabel("Interface density").selectOption("compact");
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);

@@ -12,7 +12,7 @@ test.skip(!folder, "Define RTSLAB_DOC_SHOTS para generar capturas.");
 
 test("synthetic documentation screenshots", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 1500 });
-  await page.goto(`/matches/${mapIds.complete}`);
+  await page.goto(`/matches/${mapIds.complete}/map`);
   const map = panel(page);
   await map.getByRole("button", { name: /Review this moment #2/ }).click();
   await map.screenshot({ path: `${folder}/review-moment.png` });
@@ -30,7 +30,7 @@ test("synthetic documentation screenshots", async ({ page }) => {
 test("scenario C map screenshots at desktop, large desktop, and mobile sizes", async ({ page }) => {
   for (const [width, height, name] of [[1920, 1080, "1920x1080"], [2560, 1440, "2560x1440"], [360, 800, "360x800"]] as const) {
     await page.setViewportSize({ width, height });
-    await page.goto(`/matches/${mapIds.scenarioC}`);
+    await page.goto(`/matches/${mapIds.scenarioC}/map`);
     const map = panel(page);
     await map.getByRole("checkbox", { name: "Hypotheses" }).check();
     await map.screenshot({ path: `${folder}/scenario-c-${name}.png` });

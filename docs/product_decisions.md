@@ -226,3 +226,8 @@
     - La identidad es Obsidian con el ámbar reservado para el tiempo y la timeline enfrentada de la maqueta original.
     - La pestaña individual «Performance» pasa a **Execution**; «Performance» queda para el historial longitudinal. Sustituye el nombre de las decisiones 66 y 74.
     - La timeline solo dibuja órdenes y llegadas observadas; las estimaciones se ven únicamente en las ventanas del Coach, con trazo discontinuo.
+95. **Mapa, momentos y cobertura** (2026-12-16).
+    - El mapa vive en la pestaña **Tactical Map**, sincronizada con las ventanas del Coach, y explica sus bloqueos en lugar de ocultarse. Sustituye las cinco pestañas de la decisión 66.
+    - Un momento para revisar no es una recomendación: solo se recomienda lo verificable desde las órdenes.
+    - Lo no disponible se declara sin cifras ni ceros, en poco espacio.
+    - **Core KPI Coverage** (Idle TC, Idle Villager Time, Housed Time, Eco K/D, aldeanos vivos y Military K/D) queda como prioridad técnica posterior; no abre motores ni investigaciones sin un encargo.

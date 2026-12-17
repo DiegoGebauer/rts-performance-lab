@@ -5,7 +5,7 @@ import { project } from "../lib/map";
 const panel = (page: Page) => page.locator("section.obsidian-panel").filter({
   has: page.getByRole("heading", { name: "Match map", exact: true }),
 });
-const openMatch = (page: Page, id: string) => page.goto(`/matches/${id}`);
+const openMatch = (page: Page, id: string) => page.goto(`/matches/${id}/map`);
 const selectPoint = async (page: Page, point: readonly [number, number]) => {
   const canvas = page.locator("canvas.match-map-canvas");
   const rect = await canvas.boundingBox();

@@ -177,3 +177,16 @@ Con el zoom del navegador al 100 % y tus partidas.
 | V3 | «Show», marcador y tarjeta; después mover el control de tiempo del mapa | la ventana, la tarjeta y el cursor coinciden |
 | V4 | Iconos locales habilitados | escudos, unidades y tecnologías se distinguen a su tamaño |
 | V5 | «Compact» | aporta densidad sin costar legibilidad |
+
+## Visual 2 (2026-12-16)
+Las capas del mapa necesitan la API en modo experimental.
+| # | Qué revisar | Esperado |
+|---|---|---|
+| V2-1 | Pestaña Tactical Map sin modo experimental | dice qué capas bloquea la Capability Gate |
+| V2-2 | Lo mismo con el modo experimental | el mapa conserva sus controles |
+| V2-3 | «View on map» desde una ventana y «Back to review» | mismo intervalo en los dos sitios |
+| V2-4 | «Key moments to review» en una partida con ventaja de edad | los momentos merecen mirarse y no parecen recomendaciones |
+| V2-5 | «Coach coverage» sin mejoras | se entiende por qué no hay recomendaciones |
+| V2-6 | Data Coverage | se entiende qué falta y ocupa poco |
+
+V3 de Visual 1 se comprueba ahora entre Match Review y Tactical Map.

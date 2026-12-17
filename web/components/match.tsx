@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useSelectedLayoutSegment } from "next/navigation";
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { usePathname, useSearchParams, useSelectedLayoutSegment } from "next/navigation";
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 import { getMatch, matchPath, rememberProfile, setIdentity, type MatchAnalysis } from "../lib/api";
+import { coachReview, readReviewTime } from "../lib/coach-review";
+import type { ReviewInterval } from "../lib/review-timeline";
 import { EvidenceMark } from "./metric";
 import { EvidenceTag, PlayerKey as ObsidianPlayerKey } from "./obsidian";
 import type { PlayerPair } from "../lib/comparison-pair";
@@ -14,7 +16,7 @@ const teamColors = [
   "var(--player-cyan)", "var(--player-purple)", "var(--player-gray)", "var(--player-orange)",
 ];
 export const sections = [
-  ["", en.review], ["economy", en.economy], ["military", en.military],
+  ["", en.review], ["map", en.tacticalMap], ["economy", en.economy], ["military", en.military],
   ["strategy", en.strategy], ["performance", en.execution],
 ];
 const previousSections: Record<string, string> = {
@@ -203,6 +205,54 @@ export function MatchScope({ id, initialMatch, children }: { id: string; initial
     id, match, players, pair, setPair: (selected) => setSelection({ me: match.identity.me, pair: selected }),
   }}>
     <MatchHeader update={(updated) => setOverride({ previous: initialMatch, updated })} />
-    {children}
+    <MatchTimeScope match={match}>{children}</MatchTimeScope>
   </MatchContext.Provider>;
+}
+
+type MatchTime = {
+  interval: ReviewInterval | null;
+  seconds: number | null;
+  seekVersion: number;
+};
+const MatchTimeContext = createContext<(MatchTime & {
+  coach: ReturnType<typeof coachReview>;
+  selected: ReturnType<typeof coachReview>["intervals"][number] | undefined;
+  selectWindow: (interval: ReviewInterval) => void;
+  setSeconds: (seconds: number) => void;
+}) | null>(null);
+
+export function useMatchTime() {
+  const context = useContext(MatchTimeContext);
+  if (!context) throw new Error("Match time requires a match.");
+  return context;
+}
+
+function MatchTimeScope({ match, children }: { match: MatchAnalysis; children: ReactNode }) {
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const query = params.toString();
+  const location = pathname + "?" + query;
+  const [previous, setPrevious] = useState<string>();
+  const [time, setTime] = useState<MatchTime>({ interval: null, seconds: null, seekVersion: 0 });
+  const coach = useMemo(() => coachReview(match.review), [match.review]);
+  const setSeconds = useCallback((seconds: number) => {
+    setTime((current) => current.seconds === seconds ? current : { ...current, seconds });
+  }, [setTime]);
+  const duration = match.header.duration_s;
+  if (location !== previous) {
+    setPrevious(location);
+    const requested = readReviewTime(new URLSearchParams(query),
+      duration.evidence !== "unknown" && typeof duration.value === "number" ? duration.value : null);
+    if (requested.seconds !== null) setTime({
+      interval: requested.interval ?? time.interval, seconds: requested.seconds, seekVersion: time.seekVersion + 1,
+    });
+  }
+  return <MatchTimeContext.Provider value={{
+    ...time, coach,
+    selected: coach.intervals.find(({ window }) => window.start === time.interval?.start && window.end === time.interval?.end),
+    selectWindow: (interval) => setTime((current) => ({
+      interval, seconds: interval.start, seekVersion: current.seekVersion + 1,
+    })),
+    setSeconds,
+  }}>{children}</MatchTimeContext.Provider>;
 }

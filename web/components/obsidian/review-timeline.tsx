@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
+import type { ReviewSelection } from "../../lib/coach-review";
 import type { components } from "../../lib/api-types";
 import { en, eventNameMessage, evidenceMessage, formatTime, highlightedReviewWindow } from "../../lib/messages/en";
 import { ageRoman, chipNames, chipWidth, groupTimelineEvents, summarizeOrders, timelineRows, timelineTicks, timeScale,
@@ -42,18 +43,17 @@ type Group = { player: TrackPlayer; events: TrackEvent[] };
 type Tooltip = { text: string; x: number; y: number };
 type Props = {
   match: Match; players: readonly TrackPlayer[]; duration: number;
-  windows: ReviewWindow[]; selection: ReviewWindow | null;
+  windows: ReviewWindow[]; selection: ReviewSelection | null;
   selectWindow: (window: ReviewWindow) => void; seek: (seconds: number) => void;
-  subscribe: (listener: (seconds: number) => void) => () => void;
+  mapTime: number | null;
 };
 
-export function ReviewTimeline({ match, players, duration, windows, selection, selectWindow, seek, subscribe }: Props) {
+export function ReviewTimeline({ match, players, duration, windows, selection, selectWindow, seek, mapTime }: Props) {
   const scroll = useRef<HTMLDivElement>(null);
   const rulerLabel = useRef<HTMLDivElement>(null);
-  const cursor = useRef<HTMLDivElement>(null);
   const groupList = useRef<HTMLDivElement>(null);
   const groupTrigger = useRef<HTMLButtonElement>(null);
-  const centered = useRef<ReviewWindow | null>(null);
+  const centered = useRef<ReviewSelection | null>(null);
   const pendingAnchor = useRef<{ seconds: number; offset: number }>(null);
   const [viewport, setViewport] = useState(600);
   const [zoom, setZoom] = useState(1);
@@ -113,15 +113,6 @@ export function ReviewTimeline({ match, players, duration, windows, selection, s
     }
   }, [scale, selection, viewport, zoom]);
 
-  useEffect(() => subscribe((seconds) => {
-    const node = cursor.current;
-    if (!node) return;
-    node.style.left = `${scale.position(seconds)}px`;
-    // Al final de la partida el mapa aún no apunta a ningún momento.
-    node.hidden = seconds >= end - 1;
-    node.dataset.time = String(seconds);
-  }), [end, scale, subscribe]);
-
   useEffect(() => {
     if (group) groupList.current?.focus({ preventScroll: true });
   }, [group]);
@@ -158,8 +149,7 @@ export function ReviewTimeline({ match, players, duration, windows, selection, s
   };
 
   const edges: number[] = [];
-  const distinct = [...new Map([...windows].reverse().map((window) => [window.number, window])).values()];
-  const markers = distinct.sort((a, b) => a.start - b.start).map((window) => {
+  const markers = windows.map((window) => {
     const x = scale.position(window.start);
     const size = Math.max(24, scale.position(window.end) - x);
     const free = edges.findIndex((edge) => x >= edge + 4);
@@ -283,7 +273,9 @@ export function ReviewTimeline({ match, players, duration, windows, selection, s
         <div className="review-track-overlay" aria-hidden="true">
           {selection && <div className="review-window" data-evidence={selection.evidence}
             style={{ left: scale.position(selection.start), width: Math.max(2, scale.position(selection.end) - scale.position(selection.start)) }} />}
-          <div ref={cursor} className="review-map-cursor" hidden />
+          {/* Al final de la partida el mapa aún no apunta a ningún momento. */}
+          <div className="review-map-cursor" hidden={mapTime === null || mapTime >= end - 1} data-time={mapTime ?? undefined}
+            style={mapTime === null ? undefined : { left: scale.position(mapTime) }} />
         </div>
       </div>
     </div>

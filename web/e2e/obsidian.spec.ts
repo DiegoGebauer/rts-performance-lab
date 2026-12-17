@@ -11,15 +11,15 @@ test("legacy routes preserve repeated and empty query values", async ({ page }) 
   }
 });
 
-test("five tabs, visible keyboard focus and reduced motion", async ({ page }) => {
+test("six tabs, visible keyboard focus and reduced motion", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(`/matches/${coachIds.investReady}/economy`);
   const nav = page.getByRole("navigation", { name: "Match sections" });
-  await expect(nav.getByRole("link")).toHaveText(["Match Review", "Economy", "Military", "Strategy", "Execution"]);
+  await expect(nav.getByRole("link")).toHaveText(["Match Review", "Tactical Map", "Economy", "Military", "Strategy", "Execution"]);
   await expect(nav.getByRole("link", { name: "Data & Methodology" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Data & Methodology" })).toBeVisible();
   const wood = page.getByRole("button", { name: "Wood", exact: true });
-  const focusTargets = [nav.getByRole("link", { name: "Economy" }), wood, page.getByText("Chart values", { exact: true })];
+  const focusTargets = [nav.getByRole("link", { name: "Tactical Map" }), nav.getByRole("link", { name: "Economy" }), wood, page.getByText("Chart values", { exact: true })];
   for (const target of focusTargets) {
     await target.focus();
     await expect(target).toBeFocused();

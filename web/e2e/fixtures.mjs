@@ -285,3 +285,16 @@ fixtures.set(productionId, {
     { player: 2, status: "ready", lines: [] },
   ] },
 });
+
+// A context-only review with more intervals than fit in the rail.
+export const manyMomentsId = "f2".repeat(16);
+const contextMatch = fixtures.get(coachIds.strategySignals);
+const timedContext = contextMatch.review.findings.find(({ priority }) => priority === 4);
+const extraMoments = [840, 360, 720, 480, 960].map((start_s, index) => ({
+  ...timedContext, priority: 30 + index,
+  params: { ...timedContext.params, t_start: start_s, t_end: start_s + 60 },
+}));
+fixtures.set(manyMomentsId, {
+  ...contextMatch,
+  review: { ...contextMatch.review, findings: [...contextMatch.review.findings, ...extraMoments] },
+});

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ageMessages, en, formatTime, limitCodes, limitMessage, mapText, messageCatalogVersion, signalMessage } from "../../lib/messages/en";
+import { hasIdleTc } from "../../lib/data-coverage";
 import { EvidenceTag, Panel } from "./index";
 import { Coverage } from "./economy";
 import { DataTable, Datum, DetailPanel, MetricValue, idleVersion, metricValue, numeric, useReviewData, type Schema } from "./match-data";
@@ -41,6 +42,37 @@ function IdleSensitivity() {
     })} />;
 }
 
+const unavailableKpis = [
+  ["Idle Villager Time", "Commands do not record whether a Villager is working."],
+  ["Housed Time", "The recording does not show the living population. Only estimated capacity is available behind a Capability Gate."],
+  ["Eco K/D", "The recording does not include kills or deaths."],
+  ["Villagers alive over time", "Villager orders and production estimates do not subtract deaths."],
+  ["Military K/D", "The recording does not include kills or deaths."],
+];
+
+function DataCoverage() {
+  const { id, match } = useReviewData();
+  const estimated = hasIdleTc(match);
+  const reason = match.compatibility.suppressed.find(({ field }) => field === "idle_tc")?.reason;
+  const reasonText = reason === "La versión de guardado no está validada para usar el catálogo."
+    ? "The game catalog has not been verified for this save version." : reason;
+  return <div id="data-coverage">
+    <Panel title="Data Coverage">
+      <dl className="data-coverage-list">
+        <div><dt>Idle TC</dt><dd>
+          {estimated ? <EvidenceTag evidence="estimated" /> : <strong>Not available for this match</strong>}
+          {" · "}<Link href={detailPath(id, "performance")}>{en.execution}</Link>
+          {!estimated && reasonText && <p>{reasonText}</p>}
+          <p>The estimate does not account for cancellations, rejected orders, time spent housed or bonuses.</p>
+        </dd></div>
+        {unavailableKpis.map(([label, note]) => <div key={label}><dt>{label}</dt>
+          <dd><strong>Not available</strong> · {note}</dd>
+        </div>)}
+      </dl>
+    </Panel>
+  </div>;
+}
+
 export function MethodologyPage({ version }: { version: Schema["Version"] | null }) {
   const { id, match, name } = useReviewData();
   const { strategy, review, technical, result, header, completeness, compatibility } = match;
@@ -54,6 +86,7 @@ export function MethodologyPage({ version }: { version: Schema["Version"] | null
 
   return <div className="obsidian-content review-columns review-layout" lang="en">
     <div className="data-heading"><h2>{en.data}</h2><Link href="/ajustes">{en.settings}</Link></div>
+    <DataCoverage />
     {/* Which versions and sources produced this analysis? */}
     <DetailPanel title={en.provenance}>
       <Facts items={[

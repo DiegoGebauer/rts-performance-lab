@@ -148,7 +148,7 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 - **Identidad de partida:** el identificador de cabecera se extrae solo en `save_version` 68.9, y la partida se agrupa si coinciden identificador, build y participantes. Lo ya guardado se evalúa al volver a subir el archivo (`IDENTITY_VERSION` 2). En otra versión cada archivo forma su propia partida. No está comprobado que dos grabaciones distintas de una partida (otro jugador) compartan identificador; si no lo hicieran quedarían como dos partidas, sin mezclar datos.
 
 ## Frontend
-- Rutas de partida: Match Review, `economy`, `military`, `strategy`, `performance` y `data`; las rutas españolas antiguas redirigen.
+- Rutas de partida: Match Review, `map` (Tactical Map), `economy`, `military`, `strategy`, `performance` (Execution) y `data`; las rutas españolas antiguas redirigen.
 - Textos de partida en inglés (`web/lib/messages/en.ts`). La portada y Ajustes siguen en español (backlog #17), igual que varios avisos que genera la API.
 - Estudio visual y capturas sintéticas: `docs/design/`. Inventario de bloques: [web_capabilities.md](web_capabilities.md).
 - Military agrupa la composición por línea, con sus mejoras ordenadas; el resto queda en «Other upgrades».
@@ -157,11 +157,11 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 - **Coach 6 (experimental en sus parámetros nuevos):** integra la disponibilidad y los efectos de CI-1a, añade `tree_options` a la ventana de edad y `opposes_your_line_damage` a la bonificación de armadura del rival, y declara que no cuantifica combate ([coach_engine.md](coach_engine.md)).
 - **Coach 8 (reglas y umbrales experimentales, contrato HTTP 8):** además de si una respuesta o mejora se ordenó, revisa cuándo. `finding.counter_late` (más de 180 s desde que la línea rival llegó al mínimo y el árbol propio ofrecía un counter) y `finding.line_upgrade_late` (más de 300 s y la línea aún en uso); `matchups` distingue respondida, tardía, sin orden, ya ordenada, cubierta por la composición, sin margen y desconocida; `checks` registra por regla si se pudo evaluar. Usa la cota superior de CAL-1 cuando falta la llegada observada, así que la evidencia es `estimated`. Los tiempos son de órdenes: no se afirma que el jugador viera al rival. Player Performance divide cada hábito por las partidas donde su regla se pudo comprobar. Detalle: [coach_engine.md](coach_engine.md).
 - **Visual 1 (interfaz web, sin cambios de contrato ni de algoritmos):** sistema de diseño Obsidian compacto con «Comfortable / Compact»; «Key moments» es una timeline interactiva en espejo (edades, unidades militares y tecnologías por jugador) con zoom, agrupación, capas, ventanas del Coach numeradas y sincronización con el mapa en ambos sentidos; Match Review con raíl de revisión; la pestaña de partida «Performance» se llama **Execution** (misma ruta); Military y Player Performance en columnas. Las estimaciones de llegada no están en el contrato web: solo aparecen en las ventanas de los hallazgos que las declaran. Tras la validación del usuario: fichas de órdenes con identidad y cantidad ordenada, y paneles de Economy y Military sin estirar. **El mapa no aparece con la configuración por defecto porque sus capas están `gated`**; diagnóstico, propuesta de pestaña Tactical Map, Coach y matriz de KPI en [tasks/visual_1_diagnostico.md](tasks/visual_1_diagnostico.md). Capturas sintéticas: [design/visual1](design/visual1/README.md).
-- **Match Review (Coach 5):** «What you did well», «What to improve», «Strategic review», «Key moments» y «Practice next», con la evidencia de cada tarjeta desplegable. Los mismos textos se usan en Military y Execution. Se retiró «At a glance»: esas cifras ya están en sus pestañas.
-- **Match map (PI-1), al final de Match Review:** terreno, TC iniciales, recursos iniciales, órdenes de construcción y fortificación y destinos ordenados, con capas, filtros por jugador y acción, deslizador temporal, zoom e inspección. Consume `/map` y `/tactical`; no muestra contacto, sugerencias, grupos ni producción. Canvas 2D sin dependencias nuevas.
+- **Match Review:** «What to improve» y «Practice next» (lo verificable desde las órdenes), «Key moments to review» (intervalos sin juicio), «What you did well», «Match timeline» y «Strategic review» (contexto sin intervalo), con la evidencia desplegable. Bajo las mejoras, una línea de cobertura de las comprobaciones del Coach (`review.checks`). Los mismos textos se usan en Military y Execution.
+- **Tactical Map (pestaña propia desde Visual 2; el mapa es el de PI-1):** terreno, TC iniciales, recursos iniciales, órdenes de construcción y fortificación y destinos ordenados, con capas, filtros por jugador y acción, deslizador temporal, zoom e inspección. Encima, las ventanas del Coach con la misma numeración que Match Review; la ventana y el instante se comparten entre pestañas y por dirección (`?from=&to=`, `?t=`). Consume `/map` y `/tactical`; no muestra producción. Canvas 2D sin dependencias nuevas.
 - **PI-1.1:** nombres y categorías de edificios con símbolos propios, TC ordenados distintos del inicial, murallas y puertas seleccionables, filtros por categoría, orientación isométrica o cenital y densidad de órdenes. Capturas sintéticas en `docs/design/pi1_1/`.
-- **Solo se ve con la API en modo experimental**, porque ninguna capacidad está habilitada. Con todo `gated`, Match Review y Data & Methodology no cambian. La web no tiene interruptor propio.
-- En modo experimental, Data & Methodology añade «Map engines» (versión, configuración, catálogo, puertas y límites).
+- **Las capas solo se ven con la API en modo experimental**, porque ninguna capacidad está habilitada. La pestaña existe siempre y explica cada bloqueo (`gated`, `not_computed`, `failed`, `unsupported`, petición fallida). La web no tiene interruptor propio.
+- Data & Methodology empieza con **Data Coverage**: los seis KPI centrales, con Idle TC como estimado y los otros cinco como no disponibles, sin cifras. En modo experimental añade «Map engines» (versión, configuración, catálogo, puertas y límites).
 - Validado para escritorio; ultrawide, 4K, tablet y móvil sin auditar (del mapa solo se comprobó que no desborda a 390 px).
 
 ## Validaciones y datasets
@@ -181,13 +181,13 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 Sin demostrar: equivalencia entre los builds 175278 y 188329, validez para 800–1600 de ELO, precisión de S1 y del Coach. SAGE es referencia experimental y vive fuera de Git en `data/external/`.
 
 ## Estado de las pruebas
-Núcleo y API: bloque Coach 8; web: Visual 1 (2026-12-16). La fila de motores es la de PI-0 y la de migración, la de R2a:
+Núcleo y API: bloque Coach 8; web: Visual 2 (2026-12-16). La fila de motores es la de PI-0 y la de migración, la de R2a:
 
 | Suite | Resultado | Registro |
 |---|---|---|
 | Núcleo | 532 ejecutadas, 5 omitidas, sin fallos (en el worktree) | Coach 8 |
 | API | 103 ejecutadas en `.venv-web`, 4 omitidas, sin fallos (`openapi.json`, tipos web y fixtures regenerados) | Coach 8 |
-| Web | typecheck y lint sin errores, 69 unitarias y 102 e2e pasan (6 de captura opcionales omitidas) | Visual 1 |
+| Web | typecheck y lint sin errores, 74 unitarias y 108 e2e pasan (7 de captura opcionales omitidas) | Visual 2 |
 | Ruido del Coach, 30 muestras públicas | 58 informes: 44 sin nada que mejorar; mejoras restantes, 16. Mide cuántas veces salta cada regla, no su acierto ([detalle](coach_engine.md)) | Coach 5 |
 | Web contra la API real, muestras públicas | Base temporal creada con el código anterior a PI-0: `not_computed` y, tras volver a subir, mapa completo. Sin modo experimental no aparece nada. Mover el deslizador tarda 22–46 ms con hasta 2 000 destinos (Edge, un equipo) | PI-1 |
 | Pyright | `src`, `tests` y `scripts`: 109 en la base; en los archivos Python cambiados del Coach, 0 diagnósticos | Coach 5 |
@@ -286,6 +286,7 @@ El MAE de aldeanos **no superaba su criterio tal como se registró** (1,35; ped�
 | Visual 1: comprobar V1–V5 en tu monitor, con iconos y partidas propias | Product Owner: [product_owner_checks.md](product_owner_checks.md) |
 | Coach 8: juzgar si las señales nuevas son útiles (C8-1 a C8-5) | Product Owner: volver a subir las grabaciones y revisar [product_owner_checks.md](product_owner_checks.md) |
 | Player Performance: comprobar PP1–PP4 con el historial real | Product Owner: volver a subir las grabaciones y revisar [product_owner_checks.md](product_owner_checks.md) |
+| **Core KPI Coverage** (prioridad técnica posterior, 2026-12-16): Idle TC, Idle Villager Time, Housed Time, Eco K/D, aldeanos vivos y Military K/D ([disponibilidad](tasks/visual_1_diagnostico.md)) | Encargo nuevo. Idle TC: validación y P1. Los otros cinco: una fuente de estado completo, hoy sin vía |
 | Ampliar la validación de Military (GS-T nivel 2) a otras líneas y civilizaciones | Partidas ya analizadas por el usuario |
 | Validación funcional de #27 en Strategy y Match Review | Product Owner, con la partida de referencia |
 | Validar S1 y Coach con partidas etiquetadas | Autorización de cada grabación |

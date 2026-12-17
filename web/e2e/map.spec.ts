@@ -4,6 +4,7 @@ import { mapIds } from "./map-fixtures.mjs";
 import { project } from "../lib/map";
 
 const review = (id: string) => "/matches/" + id;
+const tacticalMap = (id: string) => review(id) + "/map";
 const panel = (page: Page) => page.locator("section.obsidian-panel").filter({
   has: page.getByRole("heading", { name: "Match map", exact: true }),
 });
@@ -14,20 +15,28 @@ const setTime = (page: Page, milliseconds: number) => page.getByRole("slider", {
     element.dispatchEvent(new Event("input", { bubbles: true }));
   }, milliseconds);
 
-test("existing matches show no map or engines while loading or with every gate closed", async ({ page }) => {
+test("all gated layers show loading, gate details and a local preview without a canvas", async ({ page }) => {
   let release = () => {};
   const waiting = new Promise<void>((resolve) => { release = resolve; });
   await page.route("**/api/matches/*/tactical", async (route) => {
     await waiting;
     await route.continue();
   });
-  await page.goto(review(ids.complete));
-  await expect(page.getByRole("heading", { name: "What you did well" })).toBeVisible();
-  await expect(panel(page)).toHaveCount(0);
-  const gated = page.waitForResponse((response) => response.url().endsWith("/tactical"));
-  release();
-  await gated;
-  await expect(panel(page)).toHaveCount(0);
+  try {
+    await page.goto(tacticalMap(ids.complete));
+    await expect(panel(page).getByRole("status")).toHaveText("Loading map layers…");
+    await expect(page.getByRole("heading", { name: "Coach windows" })).toBeVisible();
+    await expect(canvas(page)).toHaveCount(0);
+  } finally {
+    release();
+  }
+  await expect(panel(page).getByText(/blocks these layers until they are verified/)).toBeVisible();
+  await expect(panel(page).getByRole("list")).toContainText("Terrain");
+  await expect(panel(page).getByRole("list")).toContainText("Ordered destinations");
+  await expect(panel(page).getByText("RTSLAB_WEB_EXPERIMENTAL=1")).toBeHidden();
+  await panel(page).getByText("Local experimental preview").press("Enter");
+  await expect(panel(page).getByText("RTSLAB_WEB_EXPERIMENTAL=1")).toBeVisible();
+  await expect(panel(page).getByText(/unverified layers marked Experimental/)).toBeVisible();
   await expect(canvas(page)).toHaveCount(0);
   await page.goto(review(ids.complete) + "/data");
   await expect(page.getByText("Data & Methodology", { exact: true }).last()).toBeVisible();
@@ -35,12 +44,17 @@ test("existing matches show no map or engines while loading or with every gate c
 });
 
 test("partial gates preserve disabled and empty layers and report orders missing a point", async ({ page }) => {
-  await page.goto(review(mapIds.partial));
+  await page.goto(tacticalMap(mapIds.partial));
   await expect(panel(page)).toBeVisible();
   await expect(panel(page).getByText("Experimental", { exact: true })).toHaveCount(0);
   await expect(panel(page).getByRole("checkbox", { name: /Terrain|Probable water/ })).toHaveCount(0);
   await expect(panel(page).getByRole("checkbox", { name: /Starting Town Centers/ })).toBeDisabled();
   await expect(panel(page).getByText("Unavailable for this match")).toBeVisible();
+  const blocked = panel(page).locator("details").filter({ has: page.getByText("Layers blocked by a Capability Gate") });
+  await expect(blocked).toBeVisible();
+  await expect(blocked.getByRole("list")).toBeHidden();
+  await blocked.locator("summary").press("Enter");
+  await expect(blocked.getByRole("listitem").filter({ hasText: /^Terrain$/ })).toBeVisible();
   await expect(panel(page).getByRole("checkbox", { name: /Fortification orders/ })).toBeEnabled();
   await expect(panel(page).getByText("1 order has no recorded location.", { exact: false })).toHaveCount(2);
   await expect(canvas(page)).toHaveAttribute("data-fortifications", "0");
@@ -48,7 +62,7 @@ test("partial gates preserve disabled and empty layers and report orders missing
   await expect(canvas(page)).toHaveAttribute("data-destinations", "1");
 });
 
-test("even experimental matches render nothing while an engine response is pending", async ({ page }) => {
+test("experimental matches show loading while an engine response is pending", async ({ page }) => {
   let release = () => {};
   const waiting = new Promise<void>((resolve) => { release = resolve; });
   await page.route("**/api/matches/*/tactical", async (route) => {
@@ -57,17 +71,18 @@ test("even experimental matches render nothing while an engine response is pendi
   });
   const spatial = page.waitForResponse((response) => response.url().endsWith("/map"));
   try {
-    await page.goto(review(mapIds.complete));
+    await page.goto(tacticalMap(mapIds.complete));
     await spatial;
-    await expect(panel(page)).toHaveCount(0);
+    await expect(panel(page).getByRole("status")).toHaveText("Loading map layers…");
+    await expect(canvas(page)).toHaveCount(0);
   } finally {
     release();
   }
-  await expect(panel(page)).toBeVisible();
+  await expect(canvas(page)).toBeVisible();
 });
 
 test("experimental layers, time, player and action filters preserve order semantics", async ({ page }) => {
-  await page.goto(review(mapIds.complete));
+  await page.goto(tacticalMap(mapIds.complete));
   const map = panel(page);
   await expect(map.getByText("Experimental", { exact: true })).toBeVisible();
   await expect(map.getByText(/have not been verified for this build/)).toBeVisible();
@@ -118,7 +133,7 @@ test("experimental layers, time, player and action filters preserve order semant
 });
 
 test("click inspection, zoom shortcuts, wheel and panning operate on the canvas", async ({ page }) => {
-  await page.goto(review(mapIds.complete));
+  await page.goto(tacticalMap(mapIds.complete));
   const map = panel(page);
   const stage = canvas(page);
   await stage.scrollIntoViewIfNeeded();
@@ -164,12 +179,12 @@ for (const { id, message, otherLayer, link } of [
   { id: mapIds.reupload, message: "These layers have not been computed for this match.", link: true },
   { id: mapIds.catalogChanged, message: "The game catalog has changed since these layers were computed.", link: true },
   { id: mapIds.disabled, message: "The map engines are disabled in the local API." },
-  { id: mapIds.gatedStatus, message: "This layer is unavailable for this build or match." },
+  { id: mapIds.gatedStatus, message: "A Capability Gate blocks these layers" },
   { id: mapIds.unsupported, message: "The starting base could not be identified.", otherLayer: "data-destinations" },
   { id: mapIds.failed, message: "The engine exceeded its time limit.", otherLayer: "data-town-centers" },
 ]) {
   test("map state: " + message, async ({ page }) => {
-    await page.goto(review(id));
+    await page.goto(tacticalMap(id));
     await expect(panel(page).getByText(message, { exact: false })).toBeVisible();
     if (otherLayer) await expect(canvas(page)).toHaveAttribute(otherLayer, "2");
     else await expect(canvas(page)).toHaveCount(0);
@@ -177,13 +192,14 @@ for (const { id, message, otherLayer, link } of [
   });
 }
 
-test("request errors are hidden without visible capabilities and retry independently otherwise", async ({ page }) => {
+test("request errors stay visible with and without layers and retry independently", async ({ page }) => {
   await page.route("**/api/matches/" + ids.complete + "/tactical", (route) =>
     route.fulfill({ status: 503, json: {}, headers: { "Access-Control-Allow-Origin": "*" } }));
-  await page.goto(review(ids.complete));
-  await expect(page.getByRole("heading", { name: "What you did well" })).toBeVisible();
-  await expect(panel(page)).toHaveCount(0);
-  await page.goto(review(mapIds.requestError));
+  await page.goto(tacticalMap(ids.complete));
+  await expect(panel(page).getByText("The local API could not load this response.", { exact: false })).toBeVisible();
+  await expect(panel(page).getByRole("button", { name: "Retry" })).toBeEnabled();
+  await expect(canvas(page)).toHaveCount(0);
+  await page.goto(tacticalMap(mapIds.requestError));
   const map = panel(page);
   await expect(map.getByText("The local API could not load this response.", { exact: false })).toBeVisible();
   await expect(canvas(page)).toHaveAttribute("data-town-centers", "2");
@@ -217,10 +233,10 @@ test("Data & Methodology shows provenance, visible gates and translated limitati
   await expect(engines.getByText("A compatible catalog is unavailable.")).toHaveCount(0);
 });
 
-for (const width of [390, 1366, 1920]) {
+for (const width of [390, 1280, 1366, 1920, 2560]) {
   test("map fits a viewport of " + width + " px", async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 1000 });
-    await page.goto(review(mapIds.complete));
+    await page.goto(tacticalMap(mapIds.complete));
     await expect(canvas(page)).toHaveAttribute("data-destinations", "2");
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     if (process.env.RTSLAB_SHOTS !== "none") await panel(page).screenshot({ path: testInfo.outputPath("match-map-" + width + ".png") });
@@ -232,7 +248,7 @@ test("semantic map selects wall segments and ordered buildings in both orientati
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); });
   await page.setViewportSize({ width: 390, height: 1000 });
-  await page.goto(review(mapIds.semantic));
+  await page.goto(tacticalMap(mapIds.semantic));
   const map = panel(page);
   const stage = canvas(page);
   const selection = map.getByRole("region", { name: "Selected map element" });
@@ -287,7 +303,7 @@ test("semantic map selects wall segments and ordered buildings in both orientati
 });
 
 test("slider redraw median stays below 100 ms with 5000 destinations and 500 constructions", async ({ page }) => {
-  await page.goto(review(mapIds.stress));
+  await page.goto(tacticalMap(mapIds.stress));
   const map = panel(page);
   const stage = canvas(page);
   await map.getByRole("combobox", { name: "Destination window" }).selectOption({ label: "So far" });
