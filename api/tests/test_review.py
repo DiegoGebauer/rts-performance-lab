@@ -127,7 +127,7 @@ class ReviewRoutesTests(TestCase):
         response = self.client.get(path).raise_for_status().json()
         self.assertEqual(response["contract_version"], "8")
         report = response["review"]
-        self.assertEqual((report["review_algorithm_version"], report["review_rules_version"]), (8, 8))
+        self.assertEqual((report["review_algorithm_version"], report["review_rules_version"]), (9, 8))
         self.assertNotIn("headline", report)
         self.assertTrue({"strengths", "improvements", "strategic", "practice", "checks", "matchups"} <= report.keys())
         self.assertTrue(all({"verdict", "theme"} <= item.keys() for item in report["findings"]))

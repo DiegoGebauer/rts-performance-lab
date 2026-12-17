@@ -10,7 +10,8 @@ from rtslab.knowledge.catalog import EXTENDED_SCHEMA, Catalog
 from rtslab.knowledge.names import resolve, upgraded_units
 
 from .civ_effects import COMBAT_KINDS, Effect, effects_extended, value_at
-from .counters import ALREADY_ANSWERS, COUNTERS, LINE_BY_NAME, LINE_UPGRADES, MILITARY_UPGRADES, Matchup
+from .counters import (ALREADY_ANSWERS, COUNTERS, LINE_BY_NAME, LINE_UPGRADES, MILITARY_UPGRADES,
+                       PROGRESSION_FOCUS, Matchup)
 from .investment import AGE_UP_TECHS, AGES, ECONOMIC_UNITS, RESOURCES, SUPPORT_UNITS
 from .review_rules import (DEFAULT_THRESHOLDS, MAX_FINDING_SIZE, OPENING_FAMILIES, REVIEW_RULES_VERSION,
                            RULES, AgeBasis, Checks, MatchupStatus)
@@ -19,7 +20,7 @@ from .strategy_rules import LEVELS
 
 from .age_estimate import IDLE_ESTIMATED_BOUNDARY_ISSUE
 
-REVIEW_ALGORITHM_VERSION = 8
+REVIEW_ALGORITHM_VERSION = 9
 _DARK, _FEUDAL, _CASTLE, _IMPERIAL = AGES
 Row = Mapping[str, Any]
 Window = tuple[float, float]
@@ -561,6 +562,18 @@ def _next_upgrade(line: str, rows: Sequence[LineOrder], catalog: Catalog, civ: s
     return None
 
 
+def _upgrade_candidates(line: str, rows: Sequence[LineOrder], catalog: Catalog, civ: str | None,
+                        keys: list[int], techs: Mapping[int | None, list[float]],
+                        end: float) -> tuple[list[int], list[int]]:
+    next_step = _next_upgrade(line, rows, catalog, civ, techs, end)
+    # Una mejora ordenada al comienzo del tramo puede ser su último paso observado.
+    roots = {row.root for row in rows if row.line == line}
+    step_techs = [tech for root in sorted(roots) for _, unit in (catalog.lines(civ) or {}).get(root, ())
+                  if (tech := catalog.upgrade_tech(unit)) is not None]
+    upgrades = list(dict.fromkeys(([next_step] if next_step is not None else []) + keys))
+    return step_techs + keys, upgrades
+
+
 def _tech_requirement(catalog: Catalog, civ: str | None, tech: int) -> Row | None:
     requirement = catalog.requires(civ, "tech", tech)
     if requirement is not None or civ is None:
@@ -663,16 +676,17 @@ def _on_time_upgrade(p: Participant, age: str, line: str, amount: int, catalog: 
                     t_s=ordered, size=amount / thresholds["line_units_min"])
 
 
+def _requirement_age(catalog: Catalog, civ: str | None, kind: str, ident: int) -> str | None:
+    return catalog.age(civ, kind, ident) if kind == "building" else _unlock(catalog, civ, kind, ident)
+
+
 def _known_requirement(catalog: Catalog, p: Participant, requirement: Row, t_s: float) -> bool:
     kind, ident = requirement.get("kind"), requirement.get("id")
     if kind not in ("building", "unit", "tech") or type(ident) is not int or ident <= 0:
         return False
-    if kind == "building":
-        if catalog.tree_status(p.civ, kind, ident) == "not_available":
-            return False
-        age = catalog.age(p.civ, kind, ident)
-    else:
-        age = _unlock(catalog, p.civ, kind, ident)
+    if kind == "building" and catalog.tree_status(p.civ, kind, ident) == "not_available":
+        return False
+    age = _requirement_age(catalog, p.civ, kind, ident)
     if age not in AGES:
         return kind == "building" and catalog.fact(kind, ident, "name").value is not None
     start = p.start(age)
@@ -951,6 +965,57 @@ def _matchup_status(p: Participant, line: str, span: Window, threat: float, read
     return "not_ordered" if round(p.duration_s - ready, 3) >= late_s else "too_short"
 
 
+def _counter_progression(p: Participant, matchup_age: str, threat: float, line: str, status: MatchupStatus,
+                         basis: AgeBasis | None, estimated: set[str], catalog: Catalog,
+                         thresholds: Row) -> Iterable[Candidate]:
+    focus = PROGRESSION_FOCUS[line]
+    techs = _tech_orders(p)
+    rows, known = _line_orders(p.orders, p.civ, catalog, require_amount=True)
+    if not known or None in techs or p.duration_s is None:
+        return
+
+    focus_orders = [row for row in rows if row.line == focus]
+    keys = _key_upgrades(focus, catalog)
+    scratch = Checks()
+    context = dict(scope="counter_progression", opposing_line=line, matchup_status=status,
+                   focus_line=focus, confirmed_error=False, rule_status="hypothesis")
+    missing, timely = None, None
+    for age in AGES[AGES.index(matchup_age):]:
+        if (window := p.window(age)) is None:
+            continue
+        start = max(window[0], threat)
+        span = (start, min(window[1], start + thresholds["review_window_max_s"]))
+        if span[1] <= span[0]:
+            continue
+        orders = [row for row in focus_orders if row.t_s <= span[1]]
+        amount = sum(row.amount for row in orders)
+        if amount < thresholds["line_units_min"]:
+            continue
+        on_time_techs, upgrades = _upgrade_candidates(focus, orders, catalog, p.civ, keys, techs, span[1])
+        window_estimated = (basis == "estimated" or age in estimated
+                            or any(p.start(later) == window[1] for later in estimated))
+        if timely is None and (timely := _on_time_upgrade(
+            p, age, focus, amount, catalog, thresholds, on_time_techs, techs, scratch
+        )):
+            age_basis = "estimated" if window_estimated or timely.finding["params"]["age"] in estimated else "observed"
+            timely.finding.update(evidence=age_basis)
+            timely.finding["params"].update(context, age_basis=age_basis)
+            yield timely
+        if missing is None and (missing := _missing_upgrade(
+            p, age, span, focus, amount, catalog, thresholds, upgrades, techs, scratch
+        )):
+            needed_ages = {item["unlock_age"] for item in missing.finding["params"]["missing"]}
+            for item in missing.finding["params"]["missing"]:
+                if requirement := _tech_requirement(catalog, p.civ, item["tech_id"]):
+                    needed_ages.add(_requirement_age(catalog, p.civ, requirement["kind"], requirement["id"]))
+            age_basis = "estimated" if window_estimated or estimated.intersection(needed_ages) else "observed"
+            missing.finding.update(evidence=age_basis, verdict="context")
+            missing.finding["params"].update(context, age_basis=age_basis)
+            yield missing._replace(window=span)
+        if timely is not None and missing is not None:
+            break
+
+
 def _matchups(p: Participant, rival: Participant, catalog: Catalog, thresholds: Row,
               descriptions: Sequence[Effect], complete: bool, checks: Checks,
               matchups: list[dict]) -> Iterable[Candidate]:
@@ -1014,6 +1079,8 @@ def _matchups(p: Participant, rival: Participant, catalog: Catalog, thresholds: 
         matchups.append(dict(opposing_line=line, status=status, threat_s=threat, ready_s=ready,
                              response_s=response_s, age_basis=basis,
                              prior_units=sum(entry["amount"] for entry in prior.values())))
+        if complete and line in PROGRESSION_FOCUS and status in ("answered", "late", "already_ordered", "composition"):
+            yield from _counter_progression(timed, age, threat, line, status, basis, estimated, catalog, thresholds)
         for rule in rules:
             if status == "unknown":
                 checks.record(rule, "insufficient")
@@ -1083,19 +1150,14 @@ def _military(p: Participant, responder: Participant | None, catalog: Catalog, t
         if amount >= thresholds["line_units_min"]:
             keys = _key_upgrades(line, catalog)
             if p.player == me:
-                next_step = _next_upgrade(line, rows, catalog, p.civ, techs, span[1])
-                # Una mejora ordenada al comienzo del tramo puede ser su último paso observado.
-                roots = {row.root for row in rows if row.line == line}
-                step_techs = [tech for root in sorted(roots) for _, unit in (catalog.lines(p.civ) or {}).get(root, ())
-                              if (tech := catalog.upgrade_tech(unit)) is not None]
-                upgrades = list(dict.fromkeys(([next_step] if next_step is not None else []) + keys))
+                on_time_techs, upgrades = _upgrade_candidates(line, rows, catalog, p.civ, keys, techs, span[1])
                 if complete and line not in reported_missing and (
                     missing := _missing_upgrade(p, age, span, line, amount, catalog, thresholds, upgrades, techs, checks)
                 ):
                     reported_missing.add(line)
                     yield missing
                 if line not in reported_on_time and (
-                    timely := _on_time_upgrade(p, age, line, amount, catalog, thresholds, step_techs + keys, techs, checks)
+                    timely := _on_time_upgrade(p, age, line, amount, catalog, thresholds, on_time_techs, techs, checks)
                 ):
                     reported_on_time.add(line)
                     yield timely
@@ -1501,6 +1563,14 @@ def review(facts: Mapping, *, thresholds: Mapping[str, float] | None = None) -> 
                 candidates.extend(_civilization(p, catalog, descriptions.get(p.civ, []),
                                                 effective["line_units_min"], complete and p.player == me,
                                                 own if responder is own else None))
+    military_upgrades = {(item["id"], tuple(item["players"]), item["params"]["line"])
+                         for item in (candidate.finding for candidate in candidates)
+                         if item["id"] in ("finding.line_upgrade_not_ordered", "finding.line_upgrade_on_time")
+                         and item["params"].get("scope") != "counter_progression"}
+    candidates = [candidate for candidate in candidates
+                  if candidate.finding["params"].get("scope") != "counter_progression"
+                  or (candidate.finding["id"], tuple(candidate.finding["players"]),
+                      candidate.finding["params"]["line"]) not in military_upgrades]
     practice_origins: dict[int, int] = {}
     if own is not None:
         candidates.extend(_idle(own, others.get(own.player), facts.get("idle_tc") or {}, effective, limits, checks))
@@ -1532,4 +1602,5 @@ def review(facts: Mapping, *, thresholds: Mapping[str, float] | None = None) -> 
                 thresholds=effective, state=state, strategy=reads, findings=findings,
                 strengths=strengths, improvements=improvements, strategic=strategic,
                 practice=_diverse(practice.values(), 2), limits=sorted(limits),
-                checks=checks.report(findings, me), matchups=matchups)
+                checks=checks.report([item for item in findings if item["params"].get("scope") != "counter_progression"],
+                                     me), matchups=matchups)

@@ -707,6 +707,138 @@ class CoachTimingTests(unittest.TestCase):
         self.assertEqual(self.report(me=None)["matchups"], [])
 
 
+class CoachNineTests(unittest.TestCase):
+    def setUp(self):
+        self.facts = dict(synthetic_facts(), duration_s=2150, strategy={}, investment={})
+        self.knights = unit(KNIGHT, 1350, 6, player=2)
+        self.spears = unit(SPEAR, 900, 8)
+        self.dominant = (unit(SCOUT, 700, 12), unit(KNIGHT, 1240, 12))
+        self.pikeman = order("tech", PIKEMAN, 1280000)
+
+    def report(self, *orders, **changes):
+        return review(dict(self.facts, orders=orders) | changes)
+
+    def progression(self, report, rule=None):
+        findings = entries(report, f"finding.line_upgrade_{rule}") if rule else report["findings"]
+        return [item for item in findings if item["params"].get("scope") == "counter_progression"]
+
+    def test_earlier_spearmen_still_get_a_pikeman_review_window(self):
+        report = self.report(self.knights, self.spears, *self.dominant)
+        matchup, = report["matchups"]
+        self.assertEqual(matchup["status"], "already_ordered")
+        finding, = self.progression(report, "not_ordered")
+        self.assertEqual(finding["verdict"], "context")
+        self.assertEqual(finding["evidence"], "observed")
+        params = finding["params"]
+        self.assertEqual((params["opposing_line"], params["focus_line"], params["line"]), ("knight", "spear", "spear"))
+        self.assertEqual((params["matchup_status"], params["line_units"]), ("already_ordered", 8))
+        self.assertEqual((params["confirmed_error"], params["rule_status"], params["age_basis"]),
+                         (False, "hypothesis", "observed"))
+        self.assertEqual([row["tech_name"] for row in params["missing"]], ["Pikeman"])
+        self.assertEqual(params["start_s"], matchup["threat_s"])
+        self.assertEqual(params["end_s"], params["start_s"] + DEFAULT_THRESHOLDS["review_window_max_s"])
+
+    def test_pikeman_ordered_on_time_can_precede_the_threat(self):
+        report = self.report(self.knights, self.spears, *self.dominant, self.pikeman)
+        finding, = self.progression(report, "on_time")
+        self.assertEqual(finding["verdict"], "strength")
+        params = finding["params"]
+        self.assertEqual((params["tech_name"], params["after_arrival_s"], params["matchup_status"]),
+                         ("Pikeman", 50, "already_ordered"))
+        self.assertEqual((params["confirmed_error"], params["rule_status"]), (False, "hypothesis"))
+        self.assertFalse(any(item["params"]["line"] == "spear"
+                             for item in entries(report, "finding.line_upgrade_not_ordered")))
+
+    def test_thresholds_and_window_end_limit_the_opportunity(self):
+        for extra, expected in (((), False), ((unit(SPEAR, 1950),), True), ((unit(SPEAR, 1950.001),), False)):
+            with self.subTest(extra=extra):
+                report = self.report(self.knights, dict(self.spears, amount=5), *self.dominant, *extra)
+                self.assertEqual(bool(self.progression(report)), expected)
+        report = self.report(dict(self.knights, amount=5), self.spears, *self.dominant)
+        self.assertEqual(report["matchups"], [])
+        self.assertEqual(self.progression(report), [])
+
+    def test_excluded_matchups_and_incomplete_orders(self):
+        for orders, changes, status in (
+            ((), {}, "not_ordered"), ((), {"duration_s": 1500}, "too_short"),
+            ((dict(unit(SPEAR, 1400), amount=None),), {}, "unknown"),
+            ((self.spears,), {"complete": False}, "unknown"),
+            ((self.spears, dict(unit(SPEAR, 1400), amount=None)), {}, "already_ordered"),
+            ((self.spears, order("tech", None, 1400000)), {}, "already_ordered"),
+        ):
+            with self.subTest(orders=orders, changes=changes, status=status):
+                args = (self.knights, *self.dominant, *orders)
+                report = self.report(*args, **changes)
+                self.assertEqual(report["matchups"][0]["status"], status)
+                self.assertEqual(self.progression(report), [])
+                with patch.dict("rtslab.analysis.review.PROGRESSION_FOCUS", clear=True):
+                    self.assertEqual(report, self.report(*args, **changes))
+
+    def test_dominant_upgrade_takes_precedence_for_both_verdicts(self):
+        for orders, suffix, verdict in (((), "not_ordered", "improvement"), ((self.pikeman,), "on_time", "strength")):
+            with self.subTest(verdict=verdict):
+                report = self.report(self.knights, unit(SPEAR, 1300, 8), *orders)
+                finding, = entries(report, f"finding.line_upgrade_{suffix}")
+                self.assertEqual(finding["verdict"], verdict)
+                self.assertEqual(finding["params"]["line"], "spear")
+                self.assertEqual(self.progression(report), [])
+
+    def test_skirmisher_checks_fletching_against_archers(self):
+        orders = (unit(ARCHER, 700, 6, player=2), unit(SKIRM, 720, 6), unit(SCOUT, 760, 12))
+        report = self.report(*orders)
+        finding, = self.progression(report, "not_ordered")
+        self.assertEqual(finding["verdict"], "context")
+        self.assertEqual(finding["params"]["matchup_status"], "answered")
+        self.assertEqual([row["tech_name"] for row in finding["params"]["missing"]], ["Fletching"])
+        report = self.report(*orders, order("tech", FLETCHING, 680000))
+        finding, = self.progression(report, "on_time")
+        self.assertEqual(finding["verdict"], "strength")
+        self.assertEqual((finding["params"]["tech_name"], finding["params"]["focus_line"]), ("Fletching", "skirmisher"))
+        self.assertEqual(self.progression(report, "not_ordered"), [])
+
+    def test_late_and_composition_matchups_still_review_progression(self):
+        threat = unit(ARCHER, 700, 6, player=2)
+        for main, status in ((SCOUT, "late"), (ARCHER, "composition")):
+            with self.subTest(status=status):
+                report = self.report(threat, unit(SKIRM, 900, 6), unit(main, 910, 12))
+                finding, = self.progression(report, "not_ordered")
+                self.assertEqual(finding["params"]["matchup_status"], status)
+
+    def test_isolated_progression_does_not_change_rule_coverage(self):
+        # Bloodlines ya da cobertura a la regla existente de mejoras tardías.
+        orders = (self.knights, self.spears, *self.dominant, order("tech", BLOODLINES, 710000))
+        missing = self.report(*orders)
+        timely = self.report(*orders, self.pikeman)
+        self.assertEqual(missing["checks"], timely["checks"])
+        with patch.dict("rtslab.analysis.review.PROGRESSION_FOCUS", clear=True):
+            self.assertEqual(missing["checks"], self.report(*orders)["checks"])
+            self.assertEqual(timely["checks"], self.report(*orders, self.pikeman)["checks"])
+        self.assertEqual(set(timely["thresholds"]), set(DEFAULT_THRESHOLDS))
+        self.assertEqual({(row["id"], row["verdict"]) for row in timely["checks"]},
+                         {(id_, verdict) for id_, verdicts in CHECK_VERDICTS.items() for verdict in verdicts})
+
+    def test_progression_continues_when_the_first_age_window_is_too_short(self):
+        self.facts["ages"][1][IMPERIAL] = dict(arrival_s=1450)
+        report = self.report(self.knights, self.spears, *self.dominant)
+        finding, = self.progression(report, "not_ordered")
+        self.assertEqual((finding["params"]["age"], finding["params"]["start_s"]), (IMPERIAL, 1450))
+
+    def test_estimated_age_determinism_and_evidence_limits(self):
+        self.facts["ages"][1][CASTLE] = dict(click_s=1070, arrival_est_s=dict(lo=1190, hi=1260))
+        self.facts["ages"][1][IMPERIAL] = dict(click_s=1740, arrival_s=1930)
+        for techs, suffix in (((), "not_ordered"), ((self.pikeman,), "on_time")):
+            with self.subTest(suffix=suffix):
+                orders = (self.knights, self.spears, *self.dominant, *techs)
+                report = self.report(*orders)
+                self.assertEqual(report, self.report(*reversed(orders)))
+                finding, = self.progression(report, suffix)
+                self.assertEqual((finding["evidence"], finding["params"]["age_basis"]), ("estimated", "estimated"))
+                if suffix == "on_time":
+                    self.assertEqual(finding["params"]["after_arrival_s"], 20)
+                forbidden = {"hits", "dps", "win", "kills", "casualties"}
+                self.assertTrue(all(forbidden.isdisjoint(item["params"]) for item in report["findings"]))
+
+
 class ReviewTests(unittest.TestCase):
     def setUp(self):
         self.facts = synthetic_facts()
@@ -1161,7 +1293,7 @@ class ReviewTests(unittest.TestCase):
         expected = review(self.facts)
         self.assertEqual(expected["review_algorithm_version"], REVIEW_ALGORITHM_VERSION)
         self.assertEqual(expected["review_rules_version"], REVIEW_RULES_VERSION)
-        self.assertEqual((REVIEW_ALGORITHM_VERSION, REVIEW_RULES_VERSION), (8, 8))
+        self.assertEqual((REVIEW_ALGORITHM_VERSION, REVIEW_RULES_VERSION), (9, 8))
         self.assertEqual(expected["thresholds"], DEFAULT_THRESHOLDS)
         self.assertEqual(self.facts["catalog"].data, initial["catalog"].data)
         self.assertEqual({k: v for k, v in self.facts.items() if k != "catalog"},

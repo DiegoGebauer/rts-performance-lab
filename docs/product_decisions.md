@@ -235,3 +235,6 @@
     - Core KPI 1 entrega la herramienta de validación (`idle_tc_eval.py`), no un cambio del estimador. Reutiliza los huecos que ya publica Idle TC v3 y el protocolo P1; no duplica `validate_idle_tc_sage.py`.
     - La verdad es una observación manual independiente (reloj de cola vacía), anotada antes de ver el resultado. Las pruebas sintéticas validan la herramienta y se rotulan así en los informes; nunca se presentan como precisión.
     - Una ronda es evidencia de diagnóstico (`role: development`). Recalibrar exige una discrepancia sistemática explicada y una segunda ronda independiente (`role: confirmation`); el veredicto por escenario es provisional (mediana del error de inicio ≤ 3 s, cobertura ≥ 90 %, ≥ 5 segmentos de ≥ 2 sesiones).
+97. **Coach 9: revisar la progresión del counter, sin ids ni umbrales nuevos** (2026-12-17).
+    - Haber ordenado un counter antes de la amenaza no invalida la revisión de sus mejoras posteriores. Knight → Spearman y Archer → Skirmisher son hipótesis curadas, experimentales y no generalizadas.
+    - Una mejora disponible sin orden registrada es un **Key moment to review** (contexto con ventana), no un error confirmado. Reutiliza hallazgos, umbrales y contrato existentes; no cambia el frontend ni los gates.

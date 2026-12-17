@@ -87,6 +87,9 @@ COUNTERS = {
     }.items()
 }
 
+# Hipótesis curada (status = "hypothesis"). Ampliar estos dos matchups requiere una revisión aparte.
+PROGRESSION_FOCUS = {"knight": "spear", "archer": "skirmisher"}
+
 LINE_UPGRADES = {
     line: tuple(Upgrade(name) for name in names)
     for line, names in {

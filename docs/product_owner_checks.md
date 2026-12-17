@@ -198,3 +198,12 @@ V3 de Visual 1 se comprueba ahora entre Match Review y Tactical Map.
 | CK1-1 | Sesión S3 (y S2, S1) con [idle_tc_validation.md](idle_tc_validation.md): hoja, `run` y `aggregate` | Los comandos funcionan con tu grabación y el informe nombra cada paso de tu hoja |
 | CK1-2 | ¿Un paso de la hoja resulta difícil de observar o ambiguo? | Anótalo: se simplifica antes de la segunda ronda |
 | CK1-3 | Tiempo real de cada sesión | Cabe en lo estimado (25, 25, 20 y 12 min) |
+
+## Coach 9 (2026-12-17)
+
+| # | Comprobación | Resultado esperado |
+|---|---|---|
+| C9-1 | Partida propia con un counter ordenado antes de la amenaza y sin la mejora de la línea (Spearman frente a Knight, o Skirmisher frente a Archer): volver a subir y abrir Match Review | Aparece un Key moment to review con la mejora que no tiene orden registrada, sin presentarse como error |
+| C9-2 | Partida con la mejora ordenada a tiempo | Aparece como fortaleza y no como momento a revisar |
+| C9-3 | Partida sin esos matchups | Nada nuevo: el Coach no cambia |
+| C9-4 | El texto de los momentos nuevos (reutiliza los de las mejoras de línea) | ¿Se entiende sin sugerir que hubo un error confirmado? Anota cuáles confunden |
