@@ -216,3 +216,12 @@ V3 de Visual 1 se comprueba ahora entre Match Review y Tactical Map.
 | V3-2 | Economy: Economic technology timings con dos jugadores | Órdenes y diferencias claras; «No order recorded» y la nota de disponibilidad se entienden |
 | V3-3 | Pestaña Macro | Idle TC y Town Centers primero, órdenes de aldeanos después, Commands per minute al final |
 | V3-4 | 1080p y 1440p | Sin desbordamiento horizontal ni cortes en las tres pantallas |
+
+## Coach 10 (2026-12-18)
+
+| # | Comprobación | Resultado esperado |
+|---|---|---|
+| C10-1 | Volver a subir una partida propia con Spearmen (o Skirmishers) ordenados antes de la presión del rival y la mejora de la línea ordenada tarde | Aparece «Counter upgrade timing» como Key moment to review con el intervalo; abre en el inicio de la ventana |
+| C10-2 | Partida con la mejora ordenada poco después de la presión | No aparece el momento |
+| C10-3 | ¿El texto se entiende sin sugerir un error confirmado ni una causa de la derrota? | Anota las frases que confundan |
+| C10-4 | Rendimiento del jugador | No aparece ningún hábito nuevo del Coach 10 |

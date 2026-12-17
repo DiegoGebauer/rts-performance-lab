@@ -27,6 +27,7 @@ export const performanceHabit = (id: string, verdict: string) => verdict === "st
   "finding.feudal_military_investment_gap": "Review when you commit to Feudal military",
   "finding.line_upgrade_not_ordered": "Match your upgrades to the unit line you order",
   "finding.line_upgrade_late": "Order the upgrade while adding units from that line",
+  "finding.counter_upgrade_late": "Counter upgrade timing",
   "finding.counter_option": "Prepare a counter to the opposing unit line",
   "finding.counter_late": "Review when you ordered an option against the opposing unit line",
   "finding.early_military_gap": "Scout early and decide when to prepare a defence",
@@ -680,6 +681,14 @@ export function reviewFindingMessage(finding: Finding, context: MessageContext =
       return `You ordered ${text(p.tech_name, "the upgrade")} at ${time(p.ordered_s)}, ${time(p.delay_s)} after it became relevant at ${time(p.relevant_s)}. You ordered ${count(p.units_meanwhile)} more ${unitLine(p.line)} units in that interval.`
         + (otherTechs ? ` Other technologies ordered then: ${otherTechs}.` : "") + ageBasis(p);
     }
+    case "finding.counter_upgrade_late": {
+      const tech = text(p.tech_name, "the upgrade");
+      const foe = unitLine(p.opposing_line);
+      const counter = unitLine(p.line);
+      return `Counter upgrade timing is worth reviewing. The opposing ${foe} orders reached the threat threshold at ${time(p.pressure_s)}. ${who(0)} had ordered ${count(p.line_units)} ${counter} units by ${time(p.relevant_s)}, when ${tech} was available in the tech tree and relevant to those orders. ${who(0)} ordered ${tech} at ${time(p.ordered_s)}, ${time(p.delay_s)} later.`
+        + ageBasis(p)
+        + ` Review ${time(p.start_s)}–${time(p.end_s)}. Consider ordering ${tech} once it is available in the tech tree and both the opposing ${foe} orders and your ${counter} orders reach their thresholds.`;
+    }
     case "finding.counter_check": {
       if (finding.verdict === "strength" && typeof p.response_s === "number") {
         return `${threatMessage(p)} Your first ${text(p.response_unit_name, "counter")} order came at ${time(p.response_s)}${sinceReady(p)}${ageBasis(p)}`;
@@ -827,6 +836,12 @@ export function findingEvidence(finding: Finding, context: MessageContext = {}) 
         `${count(p.units_meanwhile)} more units from this line ordered before ${text(p.tech_name, "the upgrade")} at ${time(p.ordered_s)}.`);
       limitation = "The recording timestamps the upgrade order. Its completion time is unknown.";
       break;
+    case "finding.counter_upgrade_late":
+      rows.push(`Opposing ${unitLine(p.opposing_line)} orders reached the threat threshold at ${time(p.pressure_s)}.`,
+        `${count(p.line_units)} ${unitLine(p.line)} units ordered by ${time(p.relevant_s)}.${ageBasis(p)}`,
+        `${text(p.tech_name, "The upgrade")} ordered at ${time(p.ordered_s)}.`);
+      limitation = "This review hypothesis uses recorded orders and tech tree availability.";
+      break;
     case "finding.counter_check":
       if (typeof p.response_s === "number") {
         rows.push(threatMessage(p), `Counted from ${time(p.ready_s)}.${ageBasis(p)}`);
@@ -919,6 +934,7 @@ const messages: Record<string, Render> = {
       "finding.counter_late": "your counter and other orders",
       "finding.counter_option": "your orders and the counter options in your tree",
       "finding.line_upgrade_late": "your unit and upgrade orders",
+      "finding.counter_upgrade_late": "your counter unit and upgrade orders",
     }, text(p.finding_id, ""), "your recorded orders");
     const window = typeof p.t_start === "number" && typeof p.t_end === "number" ? ` from ${time(p.t_start)} to ${time(p.t_end)}` : "";
     return `Review ${subject}${window}.`;

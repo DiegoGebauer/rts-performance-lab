@@ -543,7 +543,7 @@ class ReviewFinding(ContractModel):
 
 class ReviewCheck(ContractModel):
     id: str
-    verdict: Literal["strength", "improvement"]
+    verdict: Literal["strength", "improvement", "context"]
     status: Literal["flagged", "clear", "no_opportunity", "insufficient"]
 
 

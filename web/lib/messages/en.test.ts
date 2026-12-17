@@ -250,6 +250,28 @@ test("timed matchup and upgrade messages give order times, counts and evidence",
   }
 });
 
+test("counter upgrade timing gives the review window, alternative and evidence", () => {
+  const id = "finding.counter_upgrade_late";
+  const context = { playerName: () => "You" };
+  assert.equal(performanceHabit(id, "context"), "Counter upgrade timing");
+  for (const basis of ["observed", "estimated"] as const) {
+    const finding = { ...example(id, {
+      line: "spear", opposing_line: "knight", line_units: 8, tech_name: "Pikeman",
+      pressure_s: 1350, relevant_s: 1500, start_s: 1500, end_s: 1700, ordered_s: 1700, delay_s: 200, age_basis: basis,
+    }), players: [1], evidence: basis };
+    const message = findingMessage(finding, context);
+    assert.match(message, /worth reviewing.*Knight orders.*22:30.*ordered 8 Spear units by 25:00.*available.*Pikeman at 28:20, 03:20 later/);
+    assert.match(message, /Review 25:00–28:20.*Consider ordering Pikeman.*available.*reach their thresholds/);
+    assert.equal(message.includes("estimated age arrival"), basis === "estimated");
+    const evidence = findingEvidence(finding, context);
+    assert.match(evidence.limitation, /hypothesis/);
+    assert.equal(evidence.values.some((value) => value.includes("estimated age arrival")), basis === "estimated");
+    for (const copy of [message, evidence.limitation, ...evidence.values]) {
+      assert.doesNotMatch(copy, /(?:hits|dps|wins?|kills?|killed|casualties|died|fought|completed|produced|mistakes?|errors?|loss|lost|defeat|resources)/i);
+    }
+  }
+});
+
 test("message catalog never calls villager orders production", async () => {
   const { en } = await import("./en.ts");
   for (const value of Object.values(en)) if (typeof value === "string") {

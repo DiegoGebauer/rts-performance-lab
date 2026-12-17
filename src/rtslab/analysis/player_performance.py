@@ -8,7 +8,7 @@ from math import sqrt
 from typing import Literal
 
 from .review import REVIEW_ALGORITHM_VERSION
-from .review_rules import REVIEW_RULES_VERSION, CheckStatus, Verdict as ReviewVerdict
+from .review_rules import REVIEW_RULES_VERSION, CheckStatus, CheckVerdict, Verdict as ReviewVerdict
 from .strategy import ALGORITHM_VERSION as STRATEGY_ALGORITHM_VERSION
 from .strategy_rules import RULES_VERSION as STRATEGY_RULES_VERSION
 
@@ -41,7 +41,7 @@ class ReviewSignals:
     flags: frozenset[tuple[str, Verdict]] = frozenset()
     reviewed: bool = False
     outdated: bool = False
-    checks: tuple[tuple[str, Verdict, CheckStatus], ...] = ()
+    checks: tuple[tuple[str, CheckVerdict, CheckStatus], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -321,12 +321,15 @@ def _observations(
 
 
 def _rule_history(reviewed: list[Game]) -> tuple[list[RuleCoverage], list[Habit]]:
-    groups: dict[tuple[str, Verdict], list[tuple[Game, CheckStatus]]] = defaultdict(list)
+    groups: dict[tuple[str, CheckVerdict], list[tuple[Game, CheckStatus]]] = defaultdict(list)
     for game in reviewed:
         for id_, verdict, status in game.review.checks:
             groups[id_, verdict].append((game, status))
     rules, habits = [], []
     for (id_, verdict), rows in sorted(groups.items()):
+        # Un momento de revisión (contexto) no es un hábito ni una fortaleza, y el contrato de rendimiento no lo admite.
+        if verdict == "context":
+            continue
         counts = Counter(status for _, status in rows)
         flagged = counts["flagged"]
         evaluable = flagged + counts["clear"]

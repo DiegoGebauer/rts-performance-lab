@@ -20,7 +20,7 @@ from .strategy_rules import LEVELS
 
 from .age_estimate import IDLE_ESTIMATED_BOUNDARY_ISSUE
 
-REVIEW_ALGORITHM_VERSION = 9
+REVIEW_ALGORITHM_VERSION = 10
 _DARK, _FEUDAL, _CASTLE, _IMPERIAL = AGES
 Row = Mapping[str, Any]
 Window = tuple[float, float]
@@ -965,13 +965,47 @@ def _matchup_status(p: Participant, line: str, span: Window, threat: float, read
     return "not_ordered" if round(p.duration_s - ready, 3) >= late_s else "too_short"
 
 
+def _late_counter_upgrades(p: Participant, orders: Sequence[LineOrder], techs: Mapping[int | None, list[float]],
+                           candidates: Sequence[int], threat: float, basis: AgeBasis | None, estimated: set[str],
+                           catalog: Catalog, thresholds: Row, context: Row, checks: Checks) -> Iterable[Candidate]:
+    rule = "finding.counter_upgrade_late"
+    if p.duration_s is None or (established := _threshold_time(orders, thresholds["line_units_min"])) is None:
+        return
+    for tech in dict.fromkeys(candidates):
+        if not (times_ordered := techs.get(tech)):
+            continue
+        ordered = times_ordered[0]
+        age = _unlock(catalog, p.civ, "tech", tech)
+        name = resolve(catalog, "tech", tech).name
+        requirements = _requirement_times(catalog, p, _tech_requirement(catalog, p.civ, tech), techs)
+        if age is None or (arrival := p.start(age)) is None or name is None or requirements is None:
+            checks.record(rule, "insufficient")
+            continue
+        times, ages = requirements
+        relevant = max(threat, established, arrival, *times)
+        delay = round(ordered - relevant, 3)
+        checks.record(rule, "clear")
+        if delay <= thresholds["counter_response_late_s"] or ordered >= p.duration_s:
+            continue
+        age_basis = "estimated" if basis == "estimated" or estimated.intersection(ages | {age}) else "observed"
+        end = min(ordered, relevant + thresholds["review_window_max_s"])
+        yield _finding(rule, (p.player,),
+                       dict(context, line=context["focus_line"], tech_id=tech, tech_name=name, age=age,
+                            line_units=sum(row.amount for row in orders if row.t_s <= relevant),
+                            pressure_s=threat, relevant_s=relevant, ordered_s=ordered, delay_s=delay,
+                            start_s=relevant, end_s=end, age_basis=age_basis, catalog_id=catalog.id),
+                       t_s=ordered, size=delay / thresholds["counter_response_late_s"],
+                       window=(relevant, end), evidence=age_basis)
+
+
 def _counter_progression(p: Participant, matchup_age: str, threat: float, line: str, status: MatchupStatus,
                          basis: AgeBasis | None, estimated: set[str], catalog: Catalog,
-                         thresholds: Row) -> Iterable[Candidate]:
+                         thresholds: Row, checks: Checks) -> Iterable[Candidate]:
     focus = PROGRESSION_FOCUS[line]
     techs = _tech_orders(p)
     rows, known = _line_orders(p.orders, p.civ, catalog, require_amount=True)
     if not known or None in techs or p.duration_s is None:
+        checks.record("finding.counter_upgrade_late", "insufficient")
         return
 
     focus_orders = [row for row in rows if row.line == focus]
@@ -979,6 +1013,13 @@ def _counter_progression(p: Participant, matchup_age: str, threat: float, line: 
     scratch = Checks()
     context = dict(scope="counter_progression", opposing_line=line, matchup_status=status,
                    focus_line=focus, confirmed_error=False, rule_status="hypothesis")
+    if any(resolve(catalog, "tech", tech).name is None for tech in techs):
+        checks.record("finding.counter_upgrade_late", "insufficient")
+    else:
+        ordered_units = [row for row in focus_orders if row.t_s < p.duration_s]
+        upgrade_techs, _ = _upgrade_candidates(focus, ordered_units, catalog, p.civ, keys, techs, p.duration_s)
+        yield from _late_counter_upgrades(p, ordered_units, techs, upgrade_techs, threat, basis, estimated,
+                                          catalog, thresholds, context, checks)
     missing, timely = None, None
     for age in AGES[AGES.index(matchup_age):]:
         if (window := p.window(age)) is None:
@@ -1021,22 +1062,23 @@ def _matchups(p: Participant, rival: Participant, catalog: Catalog, thresholds: 
               matchups: list[dict]) -> Iterable[Candidate]:
     minimum, late_s = thresholds["counter_threat_units_min"], thresholds["counter_response_late_s"]
     rules = ("finding.counter_check", "finding.counter_option", "finding.counter_late")
+    upgrade_rule = "finding.counter_upgrade_late"
     timed, estimated = p.with_age_bounds("hi")
     opposing, lower = rival.with_age_bounds("lo")
     seen: set[str] = set()
     if not complete or catalog.lines(rival.civ) is None or rival.duration_s is None:
-        for rule in rules:
+        for rule in (*rules, upgrade_rule):
             checks.record(rule, "insufficient")
     for age in AGES:
         span = opposing.window(age)
         if span is None:
             if opposing.age_pending(age) and opposing.start(age) is None:
-                for rule in rules:
+                for rule in (*rules, upgrade_rule):
                     checks.record(rule, "insufficient")
             continue
         rows, known = _line_orders(_within(rival.orders, span), rival.civ, catalog, require_amount=True)
         if not known:
-            for rule in rules:
+            for rule in (*rules, upgrade_rule):
                 checks.record(rule, "insufficient")
             continue
         if (dominant := _dominant(rows)) is None:
@@ -1079,8 +1121,12 @@ def _matchups(p: Participant, rival: Participant, catalog: Catalog, thresholds: 
         matchups.append(dict(opposing_line=line, status=status, threat_s=threat, ready_s=ready,
                              response_s=response_s, age_basis=basis,
                              prior_units=sum(entry["amount"] for entry in prior.values())))
-        if complete and line in PROGRESSION_FOCUS and status in ("answered", "late", "already_ordered", "composition"):
-            yield from _counter_progression(timed, age, threat, line, status, basis, estimated, catalog, thresholds)
+        if line in PROGRESSION_FOCUS:
+            if status == "unknown":
+                checks.record(upgrade_rule, "insufficient")
+            elif status in ("answered", "late", "already_ordered", "composition"):
+                yield from _counter_progression(timed, age, threat, line, status, basis, estimated, catalog, thresholds,
+                                                checks)
         for rule in rules:
             if status == "unknown":
                 checks.record(rule, "insufficient")
@@ -1385,6 +1431,32 @@ def _civilization(p: Participant, catalog: Catalog, descriptions: Sequence[Effec
         yield unused
 
 
+def _deduplicate_counter_upgrades(candidates: Sequence[Candidate]) -> Iterable[Candidate]:
+    covered = set()
+    for candidate in candidates:
+        item = candidate.finding
+        params = item["params"]
+        if item["id"] in ("finding.line_upgrade_late", "finding.line_upgrade_on_time"):
+            covered.add((tuple(item["players"]), params["line"], params["tech_id"]))
+        elif item["id"] == "finding.line_upgrade_not_ordered":
+            covered.update((tuple(item["players"]), params["line"], tech["tech_id"]) for tech in params["missing"])
+
+    best: dict[tuple[tuple[int, ...], str], Candidate] = {}
+    for candidate in candidates:
+        item = candidate.finding
+        if item["id"] != "finding.counter_upgrade_late":
+            yield candidate
+            continue
+        params = item["params"]
+        players = tuple(item["players"])
+        if (players, params["line"], params["tech_id"]) in covered:
+            continue
+        key = (players, params["opposing_line"])
+        if key not in best or params["delay_s"] > best[key].finding["params"]["delay_s"]:
+            best[key] = candidate
+    yield from best.values()
+
+
 def _recommend(candidate: Candidate, me: int, max_window: float) -> Iterable[Candidate]:
     finding = candidate.finding
     rule = RULES[finding["id"]]
@@ -1541,7 +1613,7 @@ def review(facts: Mapping, *, thresholds: Mapping[str, float] | None = None) -> 
             for rule in ("age_followthrough", "line_upgrade_not_ordered", "line_upgrade_on_time", "line_upgrade_late"):
                 checks.record(f"finding.{rule}", "insufficient")
         if duel and (not complete or catalog is None):
-            for rule in ("age_window", "counter_check", "counter_option", "counter_late"):
+            for rule in ("age_window", "counter_check", "counter_option", "counter_late", "counter_upgrade_late"):
                 checks.record(f"finding.{rule}", "insufficient")
     if catalog is not None:
         rival = others.get(own.player) if own is not None else None
@@ -1571,6 +1643,7 @@ def review(facts: Mapping, *, thresholds: Mapping[str, float] | None = None) -> 
                   if candidate.finding["params"].get("scope") != "counter_progression"
                   or (candidate.finding["id"], tuple(candidate.finding["players"]),
                       candidate.finding["params"]["line"]) not in military_upgrades]
+    candidates = list(_deduplicate_counter_upgrades(candidates))
     practice_origins: dict[int, int] = {}
     if own is not None:
         candidates.extend(_idle(own, others.get(own.player), facts.get("idle_tc") or {}, effective, limits, checks))
@@ -1602,5 +1675,5 @@ def review(facts: Mapping, *, thresholds: Mapping[str, float] | None = None) -> 
                 thresholds=effective, state=state, strategy=reads, findings=findings,
                 strengths=strengths, improvements=improvements, strategic=strategic,
                 practice=_diverse(practice.values(), 2), limits=sorted(limits),
-                checks=checks.report([item for item in findings if item["params"].get("scope") != "counter_progression"],
-                                     me), matchups=matchups)
+                checks=checks.report([item for item in findings if item["params"].get("scope") != "counter_progression"
+                                      or item["id"] == "finding.counter_upgrade_late"], me), matchups=matchups)

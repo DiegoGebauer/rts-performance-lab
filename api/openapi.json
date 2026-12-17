@@ -4912,7 +4912,8 @@
           "verdict": {
             "enum": [
               "strength",
-              "improvement"
+              "improvement",
+              "context"
             ],
             "title": "Verdict",
             "type": "string"

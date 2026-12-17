@@ -121,6 +121,14 @@ class PerformanceTests(unittest.TestCase):
         self.assertEqual(stats[strength].no_opportunity, 27)
         self.assertEqual(stats[flag].insufficient, 5)
 
+    def test_review_moments_are_not_habits_or_rule_coverage(self):
+        moment = ("finding.counter_upgrade_late", "context", "flagged")
+        games = [Game(str(i), "synthetic", played_at=(date(2026, 1, 1) + timedelta(days=i)).isoformat(),
+                      review=ReviewSignals(reviewed=True, checks=(moment,))) for i in range(30)]
+        report = aggregate(games)
+        self.assertEqual(report.habits, [])
+        self.assertEqual([rule for rule in report.rules if rule.verdict == "context"], [])
+
     def test_timeline_iso_week_month_boundary_and_ratings(self):
         games = [Game("a", "synthetic", played_at="2021-01-01T12:00:00", rating=1000, mode="ranked_1v1"),
                  Game("b", "synthetic", played_at="2021-05-01T12:00:00", rating=1100, mode="ranked_1v1"),

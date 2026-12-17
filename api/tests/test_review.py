@@ -127,7 +127,7 @@ class ReviewRoutesTests(TestCase):
         response = self.client.get(path).raise_for_status().json()
         self.assertEqual(response["contract_version"], "8")
         report = response["review"]
-        self.assertEqual((report["review_algorithm_version"], report["review_rules_version"]), (9, 8))
+        self.assertEqual((report["review_algorithm_version"], report["review_rules_version"]), (10, 9))
         self.assertNotIn("headline", report)
         self.assertTrue({"strengths", "improvements", "strategic", "practice", "checks", "matchups"} <= report.keys())
         self.assertTrue(all({"verdict", "theme"} <= item.keys() for item in report["findings"]))
@@ -161,3 +161,5 @@ class ReviewRoutesTests(TestCase):
         finding, = [row for row in report["findings"] if row["id"] == "finding.counter_late"]
         self.assertEqual(finding["params"]["instead"]["units"], [{"name": "Villager", "amount": 4}])
         self.assertIn(dict(id=finding["id"], verdict="improvement", status="flagged"), report["checks"])
+        self.assertIn(dict(id="finding.counter_upgrade_late", verdict="context", status="no_opportunity"),
+                      report["checks"])

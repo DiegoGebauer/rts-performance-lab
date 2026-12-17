@@ -3,7 +3,7 @@
 from typing import Literal, NamedTuple
 
 
-REVIEW_RULES_VERSION = 8
+REVIEW_RULES_VERSION = 9
 DEFAULT_THRESHOLDS: dict[str, int | float] = {
     "age_gap_min_s": 30,
     "feudal_military_share_gap_min": 0.20,
@@ -72,6 +72,7 @@ RULES = {rule.id: rule for rule in (
          verdict="strength"),
     Rule("finding.line_upgrade_late", "fact", "observed", ("metrics", "catalog"), "military", "upgrades",
          verdict="improvement", review_window="known_window", practice_habit="match_upgrade_with_line"),
+    Rule("finding.counter_upgrade_late", "fact", "observed", ("metrics", "catalog"), "military", "upgrades"),
     Rule("finding.counter_check", "hypothesis", "estimated", ("metrics", "catalog"), "military", "matchup",
          strategic=True),
     Rule("finding.counter_option", "hypothesis", "estimated", ("metrics", "catalog"), "military", "matchup",
@@ -93,15 +94,17 @@ RULES = {rule.id: rule for rule in (
 )}
 
 Verdict = Literal["strength", "improvement"]
+CheckVerdict = Verdict | Literal["context"]
 CheckStatus = Literal["flagged", "clear", "insufficient", "no_opportunity"]
 MatchupStatus = Literal["already_ordered", "composition", "answered", "late", "not_ordered", "too_short", "unknown"]
 AgeBasis = Literal["observed", "estimated"]
 
-CHECK_VERDICTS: dict[str, tuple[Verdict, ...]] = {
+CHECK_VERDICTS: dict[str, tuple[CheckVerdict, ...]] = {
     "finding.age_click_gap": ("strength", "improvement"),
     "finding.age_followthrough": ("strength", "improvement"),
     "finding.age_window": ("strength", "improvement"),
     "finding.counter_check": ("strength",),
+    "finding.counter_upgrade_late": ("context",),
     "finding.counter_option": ("improvement",),
     "finding.counter_late": ("improvement",),
     "finding.early_military_gap": ("improvement",),
@@ -121,7 +124,7 @@ class Checks:
             (id_, verdict): "no_opportunity" for id_, verdicts in CHECK_VERDICTS.items() for verdict in verdicts
         }
 
-    def record(self, id_: str, status: CheckStatus, verdict: Verdict | None = None) -> None:
+    def record(self, id_: str, status: CheckStatus, verdict: CheckVerdict | None = None) -> None:
         order = ("no_opportunity", "insufficient", "clear", "flagged")
         for side in CHECK_VERDICTS[id_] if verdict is None else (verdict,):
             key = (id_, side)

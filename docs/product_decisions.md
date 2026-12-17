@@ -244,3 +244,6 @@
     - «Execution» pasa a «Macro» (la ruta `/performance` se conserva) y Commands per Minute pasa a información secundaria.
 99. **Coach 9: diagnóstico de la ausencia de revisión de una mejora tardía** (2026-12-17).
     - Es un hueco entre reglas, no un umbral: una mejora ordenada tarde tras la presión no genera hallazgo si no hubo unidades nuevas de la línea durante la espera. Se propone un Key moment to review medido desde la amenaza, con el umbral existente de 180 s; requiere un identificador nuevo o un mensaje distinto, así que queda pendiente de autorización. No se modificó el algoritmo.
+100. **Coach 10: Late Counter Upgrade** (2026-12-18).
+    - Un hallazgo nuevo, `finding.counter_upgrade_late`, mide la orden de la mejora desde la presión, la acumulación de la línea y la disponibilidad por edad y civilización, con el umbral existente de 180 s como criterio experimental. Es un Key moment to review, no un error confirmado, y no atribuye causalidad a la derrota.
+    - Los momentos de revisión no se agregan como hábitos de Rendimiento del jugador.

@@ -1787,7 +1787,7 @@ export interface components {
              * Verdict
              * @enum {string}
              */
-            verdict: "strength" | "improvement";
+            verdict: "strength" | "improvement" | "context";
         };
         /** ReviewFinding */
         ReviewFinding: {
