@@ -557,13 +557,13 @@ time { color:var(--ink); white-space:nowrap; }
 .map-canvas-wrap { position:relative; min-width:0; }
 .map-canvas-label { position:absolute; z-index:1; transform:translate(-50%,-50%); pointer-events:none; white-space:nowrap; font-size:12px; font-weight:700; text-shadow:0 1px 2px var(--bg), 1px 0 2px var(--bg); }
 .map-review-label { border:1px solid var(--time); background:var(--bg); color:var(--ink); padding:0 .2rem; clip-path:polygon(50% 0,100% 20%,78% 100%,22% 100%,0 20%); }
-.map-town-center-label { color:var(--ink); }
 .match-map-canvas[data-zoom]:not([data-zoom="1"]) { cursor:grab; touch-action:none; }
 .match-map-canvas[data-orientation="top_down"] { aspect-ratio:1; }
 .match-map-canvas[data-zoom]:not([data-zoom="1"]):active { cursor:grabbing; }
 .match-map :focus-visible { outline:2px solid var(--select); outline-offset:2px; }
 .map-zoom, .map-player-buttons, .map-engine-notice { display:flex; align-items:center; flex-wrap:wrap; gap:.4rem; }
 .map-zoom { justify-content:flex-end; }
+.map-action-key { margin-inline-end:auto; color:var(--muted); font-size:13px; }
 .map-zoom .button, .map-player-buttons .button, .map-order-list .button { padding:.25rem .55rem; }
 .map-controls fieldset { border-top:1px solid var(--rule); padding-top:.35rem; }
 .map-controls legend { padding-right:.4rem; }
@@ -779,8 +779,12 @@ time { color:var(--ink); white-space:nowrap; }
   .military-page > :nth-child(1) .obsidian-columns { grid-template-columns:repeat(auto-fit,minmax(min(100%, 18rem),1fr)); }
 }
 .obsidian-comparison thead .player-name { white-space:nowrap; }
-.execution-page > h1 { margin-top:4px; }
-.execution-page > :nth-child(2) { grid-column:1 / -1; }
+.macro-page { align-items:start; }
+.macro-page > h1 { margin-top:4px; }
+.macro-series { max-height:18rem; overflow:auto; }
+@media (min-width:1300px) {
+  .macro-page > section:nth-of-type(-n+2) { grid-column:auto; }
+}
 
 @media (min-width:1300px) {
   .review-page { grid-template-columns:clamp(380px, 24vw, 460px) minmax(0,1fr); }

@@ -7,7 +7,7 @@ const resources = ["food", "wood", "gold", "stone"] as const;
 
 test("E1–E3 compare the four resources and the total, with one selectable series", async ({ page }) => {
   await page.goto(`/matches/${coachIds.investReady}/economy`);
-  await expect(page.locator(".obsidian-content h2")).toHaveText(["Resources invested", "Over time", "Where it went"]);
+  await expect(page.locator(".obsidian-content h2")).toHaveText(["Resources invested", "Over time", "Where it went", "Economic technology timings"]);
   const table = page.getByRole("table", { name: "Resource", exact: true });
   const [other, me] = snapshots.investReady.investment.participants;
   const rows = table.getByRole("rowheader");

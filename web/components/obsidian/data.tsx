@@ -61,7 +61,7 @@ function DataCoverage() {
       <dl className="data-coverage-list">
         <div><dt>Idle TC</dt><dd>
           {estimated ? <EvidenceTag evidence="estimated" /> : <strong>Not available for this match</strong>}
-          {" · "}<Link href={detailPath(id, "performance")}>{en.execution}</Link>
+          {" · "}<Link href={detailPath(id, "performance")}>{en.macro}</Link>
           {!estimated && reasonText && <p>{reasonText}</p>}
           <p>The estimate does not account for cancellations, rejected orders, time spent housed or bonuses.</p>
         </dd></div>

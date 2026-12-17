@@ -17,7 +17,7 @@ const teamColors = [
 ];
 export const sections = [
   ["", en.review], ["map", en.tacticalMap], ["economy", en.economy], ["military", en.military],
-  ["strategy", en.strategy], ["performance", en.execution],
+  ["strategy", en.strategy], ["performance", en.macro],
 ];
 const previousSections: Record<string, string> = {
   resumen: "", economia: "economy", militar: "military", actividad: "performance",

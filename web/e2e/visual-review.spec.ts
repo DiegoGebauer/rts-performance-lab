@@ -128,7 +128,7 @@ for (const width of [1280, 1920]) {
   });
 }
 
-test("Execution keeps its route and Compact survives reload without hiding timeline rows", async ({ page }) => {
+test("Macro keeps its route and Compact survives reload without hiding timeline rows", async ({ page }) => {
   await page.goto(path);
   const density = page.getByLabel("Interface density");
   const row = moments(page).locator('[data-layer="military"]').first();
@@ -140,9 +140,9 @@ test("Execution keeps its route and Compact survives reload without hiding timel
   await page.reload();
   await expect(density).toHaveValue("compact");
   await expect(row).toBeVisible();
-  await page.getByRole("navigation", { name: "Match sections" }).getByRole("link", { name: "Execution" }).click();
+  await page.getByRole("navigation", { name: "Match sections" }).getByRole("link", { name: "Macro" }).click();
   await expect(page).toHaveURL(`${path}/performance`);
-  await expect(page.getByRole("heading", { name: "Execution", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Macro", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Player Performance" })).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("data-density", "compact");
 });

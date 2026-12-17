@@ -4,7 +4,7 @@ import { coachIds, ids } from "./fixtures.mjs";
 const sections = [
   ["review", "", "What you did well"], ["economy", "/economy", "Resources invested"],
   ["military", "/military", /Units ordered/], ["strategy", "/strategy", "Build order"],
-  ["performance", "/performance", "Activity"], ["data", "/data", "Data & Methodology"],
+  ["performance", "/performance", "Macro"], ["data", "/data", "Data & Methodology"],
 ] as const;
 // RTSLAB_SHOTS=economy,military,performance (or 4v4) runs a subset; unset runs everything.
 const only = process.env.RTSLAB_SHOTS?.split(",").map((item) => item.trim()).filter(Boolean);
@@ -33,11 +33,12 @@ for (const [width, height] of [[1920, 1080], [2560, 1440], [1366, 768]]) {
         : view === "military" ? ids.complete : coachIds.strategyComparable;
       await page.goto(`/matches/${match}${route}`);
       await expect(page.getByRole("heading", { name: heading, exact: typeof heading === "string" }).first()).toBeVisible();
+      if (view === "performance") await page.locator("summary").filter({ hasText: /^Commands per minute$/ }).click();
       if (view === "economy" || view === "performance") {
         await expect(page.locator(".metric-chart .recharts-line")).toHaveCount(2);
       }
       if (view === "performance" && width === 1920) {
-        await expect(page.getByRole("heading", { name: "Activity", exact: true })).toHaveCount(1);
+        await expect(page.getByRole("heading", { name: "Commands per minute", exact: true })).toHaveCount(1);
         await expect(page.getByText(/commands\/min · Not eAPM/).first()).toBeVisible();
       }
       if (view === "military" && width === 1920) {

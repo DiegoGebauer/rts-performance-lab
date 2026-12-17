@@ -264,7 +264,7 @@ export const strategyStatusMessage = (id: string) => lookup(statuses, id, "Unkno
 
 export const en = {
   review: "Match Review", economy: "Economy", military: "Military", strategy: "Strategy",
-  execution: "Execution", data: "Data & Methodology", upload: "Upload replay", settings: "Settings",
+  macro: "Macro", data: "Data & Methodology", upload: "Upload replay", settings: "Settings",
   tabs: "Match sections", siteLinks: "Site links", you: "You", opponent: "Opponent",
   change: "Change", close: "Close", victory: "Victory", defeat: "Defeat", unknownResult: "Result unknown",
   unknownCiv: "Civilization unknown", unknownMap: "Map unknown", unknownMode: "Mode unknown",
@@ -294,7 +294,7 @@ export const en = {
   resource: "Resource", allResources: "All resources", food: "Food", wood: "Wood", gold: "Gold", stone: "Stone",
   overTime: "Over time", categories: "Where it went", market: "Market orders",
   coverage: "Coverage and sensitivity", investmentMethod: "How this is calculated",
-  econOrders: "Economic and construction orders", houses: "Houses ordered", townCenters: "Town Centers ordered",
+  econOrders: "Construction orders", houses: "Houses ordered", townCenters: "Town Centers ordered",
   allParticipants: "All participants", perAge: "Investment by age", resourceBreakdown: "Resources by category",
   amountSensitivity: "Alternative quantities and exclusions", resourceSamples: "Chart values",
   orderSamples: "Recorded order totals", orders: "Orders", byBuilding: "Per building scenario",
@@ -326,8 +326,8 @@ export const en = {
   noBuild: "No orders available for this selection.", loadMore: "Load more", retry: "Try again",
   buildError: "Could not load this page of orders.", firstLineOrder: "First line order", ageUpOrder: "Age-up order",
   buildMethod: "Filters apply to loaded rows. Grouping combines successive orders of the same kind within 60 seconds. Quantities may include a per-building alternative.",
-  villagerProduction: "Villager orders", activity: "Activity", commandsMinute: "Commands per minute",
-  idleTcTime: "TC-time (TC-seconds)",
+  villagerProduction: "Villager orders", commandsMinute: "Commands per minute",
+  idleTcTime: "Idle TC",
   notEapm: "Not eAPM", commandsPerMinUnit: "commands/min",
   whereImprove: "Where to improve", tcDetail: "Town Center detail", tcSeconds: "TC-seconds",
   idleSensitivity: "Idle TC sensitivity", notComparable: "Idle TC estimates in this selection have different coverage or assumptions.",
@@ -936,7 +936,28 @@ function catalogMessage(finding: Finding, context: MessageContext) {
   return render?.(finding.params, names, context, finding) ?? "Details are unavailable for this finding.";
 }
 
+export const economicTimingText = {
+  title: "Economic technology timings",
+  firstOrder: "First recorded order for each player.",
+  technology: "Technology",
+  noOrder: "No order recorded",
+  empty: "No economic technology orders recorded.",
+  incomplete: "Economic technology timings require a complete and verified order history.",
+  availability: "Technology availability by civilization and required ages are outside the recorded data. A missing order may mean it was never placed or the civilization lacks the technology.",
+  difference: "Order timing difference",
+  absolute: "Game time",
+  relative: "Time since age arrival",
+  ageUnknown: "Age at order unknown",
+  ageArrival: (seconds: number, age: string) => `+${formatNumber(seconds)}s after reaching ${age}`,
+  gap: (seconds: number) => `${seconds > 0 ? "+" : seconds < 0 ? "−" : ""}${formatNumber(Math.abs(seconds))}s`,
+  earlier: (name: string) => `${name} ordered first`,
+  earlierRelative: (name: string) => `${name} ordered sooner after reaching the age`,
+  tie: "Same order time",
+  relativeTie: "Same time since age arrival",
+};
+
 export const mapText = {
+  actionKey: "Order destination key",
   title: "Match map",
   subtitle: "Recorded orders and initial positions. The map does not show unit positions.",
   engines: "Map engines",
@@ -1041,7 +1062,7 @@ export const mapText = {
     linkUnavailable: "Building links unavailable", momentsCount: (count: number) => `Moments · ${count}`,
     clusterLabel: (count: number) => `${count} moments`, clusterMembers: "Moments in this time range", filter: "Filter by type", allTypes: "All types", showMore: "Show more",
     startingTownCenter: "Starting Town Center", reviewPin: (rank: number) => `Review moment ${rank}`,
-    townCenterLegend: "House symbol with player label", reviewLegend: "Flag pins identify individual moments",
+    townCenterLegend: "Double square at overview and intermediate zoom", reviewLegend: "Flag pins identify individual moments",
     play: "Play", pause: "Pause", replaySpeed: "Replay speed", backThirty: "−30 s", forwardThirty: "+30 s", previousReview: "Previous review moment", nextReview: "Next review moment", expandMap: "Expand map", exitExpandedMap: "Exit expanded map", replayNote: "Replay shows when orders were recorded. Units are not tracked.",
     unlocatedOrder: "This order is not shown on the map because it has no recorded location or its player is hidden.",
     range: (from: string, to: string) => `${from}–${to}`, order: "Order", identifiedCount: (count: number) => `${count} identified IDs`,

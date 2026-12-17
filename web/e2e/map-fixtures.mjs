@@ -138,16 +138,26 @@ const semantic = {
     { building_id: 109, name: "Town Center", category: "town_center", name_source: "objects" },
     { building_id: 72, name: "Palisade Wall", category: "wall", name_source: "catalog" },
     { building_id: 64, name: "Gate (up.)", category: "gate", name_source: "catalog" },
+    { building_id: 50, name: "Farm", category: "farm", name_source: "catalog" },
     { building_id: 9999, name: null, category: "unknown", name_source: "unknown" },
   ],
-  data: { ...spatial.data, constructions: [
-    ...(spatial.data.constructions ?? []),
-    { seq: 4, t_ms: 842_000, player: 1, building_id: 79, point: [17, 11], end: null, evidence: "observed" },
-    { seq: 5, t_ms: 800_000, player: 1, building_id: 109, point: [9, 22], end: null, evidence: "observed" },
-    { seq: 6, t_ms: 800_000, player: 1, building_id: 72, point: [2, 8], end: [16, 8], evidence: "observed" },
-    { seq: 7, t_ms: 800_000, player: 1, building_id: 64, point: [19, 8], end: null, evidence: "observed" },
-    { seq: 8, t_ms: 800_000, player: 2, building_id: 9999, point: [29, 23], end: null, evidence: "observed" },
-  ] },
+  data: {
+    ...spatial.data,
+    initial_resources: [...(spatial.data.initial_resources ?? []),
+      { type: "wood", point: [17, 17], evidence: "reconstructed", side: null, side_evidence: "unknown" },
+      { type: "gold", point: [15, 14], evidence: "reconstructed", side: null, side_evidence: "unknown" },
+    ],
+    constructions: [
+      ...(spatial.data.constructions ?? []).map((row) => row.building_id === 117
+        ? { ...row, point: /** @type {[number, number]} */ ([16, 19]), end: /** @type {[number, number]} */ ([19, 19]) } : row),
+      { seq: 4, t_ms: 842_000, player: 1, building_id: 79, point: [17, 11], end: null, evidence: "observed" },
+      { seq: 5, t_ms: 800_000, player: 1, building_id: 109, point: [9, 22], end: null, evidence: "observed" },
+      { seq: 6, t_ms: 800_000, player: 1, building_id: 72, point: [2, 8], end: [16, 8], evidence: "observed" },
+      { seq: 7, t_ms: 800_000, player: 1, building_id: 64, point: [17, 18], end: null, evidence: "observed" },
+      { seq: 71, t_ms: 800_000, player: 1, building_id: 50, point: [15, 17], end: null, evidence: "observed" },
+      { seq: 8, t_ms: 800_000, player: 2, building_id: 9999, point: [29, 23], end: null, evidence: "observed" },
+    ],
+  },
 };
 
 /** @type {Record<string, { map: MapResponse | null; tactical: TacticalResponse | null }>} */
@@ -183,7 +193,13 @@ const cases = {
     map: { ...spatial, status: "not_computed", reason: "catalog_changed", data: {}, buildings: [], limitations: [] },
     tactical: gatedTactical,
   },
-  [mapIds.semantic]: { map: semantic, tactical },
+  [mapIds.semantic]: { map: semantic, tactical: { ...tactical, data: { ...tactical.data, destinations: [
+    ...(tactical.data.destinations ?? []),
+    destination(3100, 1008, 1, "ORDER", [15, 16]),
+    destination(3101, 1008, 2, "PATROL", [16, 17]),
+    destination(3102, 1008, 1, "DE_ATTACK_MOVE", [17, 19]),
+    destination(3103, 1008, 2, "ATTACK_GROUND", [19, 16]),
+  ] } } },
   [mapIds.stress]: {
     map: { ...spatial, data: { ...spatial.data, fortifications: [], constructions: Array.from({ length: 500 }, (_, i) =>
       ({ seq: i + 1, t_ms: i * 7, player: 1 + i % 2, building_id: 70, point: [i % 32, i * 7 % 31],

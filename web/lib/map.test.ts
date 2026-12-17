@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { components } from "./api-types";
 import {
-  initialViewport, moveViewport, nearestMarker, momentsInView, orderDensity, orderInView, probableWater, project, relatedOrders, timelineRows, unproject, visibleCapabilities, clusterMoments, advanceReplay, seekReplay, nextReviewTime, spreadMarks,
+  detailLevel, presentActions, readableResources, type Marker, initialViewport, moveViewport, nearestMarker, momentsInView, orderDensity, orderInView, probableWater, project, relatedOrders, timelineRows, unproject, visibleCapabilities, clusterMoments, advanceReplay, seekReplay, nextReviewTime, spreadMarks,
 } from "./map.ts";
 import { mapLimitationMessage, mapReasonMessage, mapText } from "./messages/en.ts";
 
@@ -192,3 +192,31 @@ test("new map copy avoids prohibited claims outside the explicitly approved limi
   assert.deepEqual(strings(copy).filter((value) => forbidden.test(value) && !allowed.has(value)), []);
 });
 
+
+test("semantic zoom changes level at the exact presentation thresholds", () => {
+  assert.equal(detailLevel(1), "overview");
+  assert.equal(detailLevel(1.999), "overview");
+  assert.equal(detailLevel(2), "intermediate");
+  assert.equal(detailLevel(3.999), "intermediate");
+  assert.equal(detailLevel(4), "detail");
+  assert.equal(detailLevel(8), "detail");
+});
+
+test("the action key lists each present action once in legend order", () => {
+  const present = presentActions([{ action: "ATTACK_GROUND" }, { action: "MOVE" }, { action: "MOVE" }, { action: "PATROL" }]);
+  assert.deepEqual(present.map((action) => mapText.action[action]), ["Move", "Patrol", "Attack ground"]);
+  assert.deepEqual(presentActions([]), []);
+});
+
+test("resource clusters preserve types at overview and omit overlapping marks at detail", () => {
+  type Resource = Extract<Marker, { layer: "map.initial_resources" }>;
+  const resource = (key: string, type: Resource["type"], x: number, screenX: number) => ({
+    marker: { layer: "map.initial_resources", key, point: [x, 12], type,
+      evidence: "reconstructed", side: null, side_evidence: "unknown" } satisfies Resource,
+    screen: [screenX, 0.5] as const,
+  });
+  const rows = [resource("a", "gold", 12, 0.26), resource("b", "gold", 13, 0.30), resource("c", "stone", 13, 0.33)];
+  assert.deepEqual(readableResources(rows, "overview", 400, 400).map(({ marker }) => marker.key), ["a", "c"]);
+  assert.equal(readableResources(rows, "intermediate", 400, 400).length, 3);
+  assert.deepEqual(readableResources(rows, "detail", 400, 400).map(({ marker }) => marker.key), ["a", "c"]);
+});

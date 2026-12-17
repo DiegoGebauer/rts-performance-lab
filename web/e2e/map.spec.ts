@@ -257,7 +257,7 @@ test("semantic map selects wall segments and ordered buildings in both orientati
     const box = (await stage.boundingBox())!;
     await stage.click({ position: { x: x * box.width, y: y * box.height } });
   };
-  await expect(stage).toHaveAttribute("data-constructions", "6");
+  await expect(stage).toHaveAttribute("data-constructions", "7");
   await expect(stage).toHaveAttribute("data-fortifications", "1");
   await click([9, 22], "isometric");
   await expect(selection).toContainText("Ordered Town Center");
@@ -279,7 +279,7 @@ test("semantic map selects wall segments and ordered buildings in both orientati
   await click([29, 23], "top_down");
   await expect(selection).toContainText("Unknown building (ID 9999)");
   await map.getByRole("checkbox", { name: "Unknown", exact: true }).uncheck();
-  await expect(stage).toHaveAttribute("data-constructions", "5");
+  await expect(stage).toHaveAttribute("data-constructions", "6");
   await expect(selection).toHaveCount(0);
   await click([10, 12], "top_down");
   await expect(selection).toContainText("Starting Town Center");

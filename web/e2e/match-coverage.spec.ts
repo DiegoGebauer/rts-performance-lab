@@ -71,7 +71,7 @@ test("Data Coverage shows what is estimated and lists unavailable KPIs without q
   await expect(coverage.getByRole("heading", { name: "Data Coverage", exact: true })).toBeVisible();
   const idle = coverage.locator("dl > div").first();
   await expect(idle).toContainText("Estimated");
-  await expect(idle.getByRole("link", { name: "Execution" })).toHaveAttribute("href", `${review}/performance`);
+  await expect(idle.getByRole("link", { name: "Macro" })).toHaveAttribute("href", `${review}/performance`);
   const unavailable = coverage.locator("dl > div").filter({ hasText: "Not available" });
   await expect(unavailable.locator("dt")).toHaveText([
     "Idle Villager Time", "Housed Time", "Eco K/D", "Villagers alive over time", "Military K/D",

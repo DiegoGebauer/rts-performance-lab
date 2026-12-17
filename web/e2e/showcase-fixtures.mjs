@@ -87,7 +87,12 @@ export const showcaseMatch = {
   }),
   timeline: [...base.timeline.filter((row) => row.kind !== "train"),
     ...militaryRows.map(toTimeline)].sort((a, b) => a.t_s - b.t_s),
-  military: { ...base.military, units: militaryUnits, series: { ...base.military.series, points: militarySeries } },
+  military: { ...base.military, units: militaryUnits, series: { ...base.military.series, points: militarySeries },
+    techs: [...base.military.techs, ...[
+      [1, 700, "Double-Bit Axe"], [2, 660, "Double-Bit Axe"], [1, 615, "Double-Bit Axe"],
+      [1, 760, "Horse Collar"], [2, 1280, "Wheelbarrow"],
+    ].map(([player, t_s, tech]) => ({ player, t_s, tech, is_military: false, evidence: "observed" }))],
+  },
   build_order_totals: Object.fromEntries(base.players.map(({ number }) =>
     [number, showcaseBuild.filter((row) => row.player === number).length])),
 };

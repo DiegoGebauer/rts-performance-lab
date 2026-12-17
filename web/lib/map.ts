@@ -13,6 +13,19 @@ type VisibleCapability = { id: MapCapability; state: "enabled" | "experimental" 
 export type Point = readonly [number, number];
 export type Action = Schema["TacticalDestination"]["action"];
 export const actions: readonly Action[] = ["MOVE", "ORDER", "PATROL", "DE_ATTACK_MOVE", "ATTACK_GROUND"];
+const detailZoom = { intermediate: 2, detail: 4 } as const;
+export type DetailLevel = "overview" | keyof typeof detailZoom;
+
+export function detailLevel(zoom: number): DetailLevel {
+  if (zoom >= detailZoom.detail) return "detail";
+  return zoom >= detailZoom.intermediate ? "intermediate" : "overview";
+}
+
+export function presentActions(destinations: readonly { action: Action }[]) {
+  const present = new Set(destinations.map(({ action }) => action));
+  return actions.filter((action) => present.has(action));
+}
+
 export type OrderWindow = 60_000 | 300_000 | 0;
 export type Viewport = { zoom: number; x: number; y: number };
 export type Orientation = "isometric" | "top_down";
@@ -21,7 +34,7 @@ export type Building = Schema["MapBuilding"];
 export type BuildingCategory = Building["category"];
 export const buildingGlyphs: Record<BuildingCategory, string> = {
   town_center: "T", economic: "E", military: "M", fortification: "F", wall: "W",
-  gate: "G", farm: "+", house: "H", other: "•", unknown: "?",
+  gate: "G", farm: "F", house: "H", other: "•", unknown: "?",
 };
 // Formas que dibuja el lienzo antes de ×2; la clave de categorías las muestra junto a la letra.
 export const buildingShapes: Record<BuildingCategory, string> = {
@@ -37,6 +50,29 @@ export type Marker =
   | (Located<Schema["MapConstruction"]> & { layer: "map.constructions" })
   | (Located<Schema["MapFortification"]> & { layer: "map.fortifications" })
   | (Located<Schema["TacticalDestination"]> & { layer: "tactical.destinations" });
+type ResourceMarker = Extract<Marker, { layer: "map.initial_resources" }>;
+
+export function readableResources<T extends { marker: ResourceMarker; screen: Point }>(
+  resources: readonly T[], level: DetailLevel, width: number, height: number,
+) {
+  const occupied = new Map<string, Point>();
+  const clusters = new Set<string>();
+  const gap = level === "detail" ? 22 : level === "intermediate" ? 9 : 6;
+  return resources.filter(({ marker, screen }) => {
+    const [x, y] = [screen[0] * width, screen[1] * height];
+    const column = Math.floor(x / gap), row = Math.floor(y / gap);
+    const cluster = `${marker.type}/${Math.floor(marker.point[0] / 6)}/${Math.floor(marker.point[1] / 6)}`;
+    if (level === "overview" && clusters.has(cluster)) return false;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const near = occupied.get(`${column + dx}/${row + dy}`);
+      if (near && Math.hypot(x - near[0], y - near[1]) < gap) return false;
+    }
+    occupied.set(`${column}/${row}`, [x, y]);
+    if (level === "overview") clusters.add(cluster);
+    return true;
+  });
+}
+
 export type OrderMarker = Extract<Marker, { seq: number }>;
 
 export function visibleCapabilities(response: EngineResponse | undefined): VisibleCapability[] {

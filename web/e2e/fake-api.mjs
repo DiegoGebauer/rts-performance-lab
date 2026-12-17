@@ -170,7 +170,7 @@ async function route(request, response) {
   if (!result) return error(response, 404, "not_found");
 
   if (method === "GET" && (subroute === "map" || subroute === "tactical")) {
-    const payload = engineFixture(id === showcaseId ? mapIds.complete : id, subroute);
+    const payload = engineFixture(id === showcaseId ? mapIds.semantic : id, subroute);
     return payload ? send(response, 200, payload) : error(response, 500, "analysis_failed");
   }
   if (method === "GET" && subroute === "production") {

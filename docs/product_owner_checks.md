@@ -207,3 +207,12 @@ V3 de Visual 1 se comprueba ahora entre Match Review y Tactical Map.
 | C9-2 | Partida con la mejora ordenada a tiempo | Aparece como fortaleza y no como momento a revisar |
 | C9-3 | Partida sin esos matchups | Nada nuevo: el Coach no cambia |
 | C9-4 | El texto de los momentos nuevos (reutiliza los de las mejoras de línea) | ¿Se entiende sin sugerir que hubo un error confirmado? Anota cuáles confunden |
+
+## Visual 3 (2026-12-17)
+
+| # | Comprobación | Resultado esperado |
+|---|---|---|
+| V3-1 | Tactical Map de una partida con mapa: ampliar a 2× y a 4× | Más detalle (recursos, edificios, granjas, murallas y puertas) sin amontonarse; la clave plegable explica las acciones; el aviso de destinos sigue visible |
+| V3-2 | Economy: Economic technology timings con dos jugadores | Órdenes y diferencias claras; «No order recorded» y la nota de disponibilidad se entienden |
+| V3-3 | Pestaña Macro | Idle TC y Town Centers primero, órdenes de aldeanos después, Commands per minute al final |
+| V3-4 | 1080p y 1440p | Sin desbordamiento horizontal ni cortes en las tres pantallas |

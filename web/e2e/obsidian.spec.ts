@@ -15,7 +15,7 @@ test("six tabs, visible keyboard focus and reduced motion", async ({ page }) => 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(`/matches/${coachIds.investReady}/economy`);
   const nav = page.getByRole("navigation", { name: "Match sections" });
-  await expect(nav.getByRole("link")).toHaveText(["Match Review", "Tactical Map", "Economy", "Military", "Strategy", "Execution"]);
+  await expect(nav.getByRole("link")).toHaveText(["Match Review", "Tactical Map", "Economy", "Military", "Strategy", "Macro"]);
   await expect(nav.getByRole("link", { name: "Data & Methodology" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Data & Methodology" })).toBeVisible();
   const wood = page.getByRole("button", { name: "Wood", exact: true });
@@ -43,7 +43,7 @@ test("the team participant pair is direct and remains selected across tabs", asy
   await expect(second.locator("option[value='1']")).toBeDisabled();
   await second.selectOption("8");
   await expect(participants.locator("li").last().locator("[data-muted=true]")).toHaveCount(0);
-  await page.getByRole("link", { name: "Execution", exact: true }).click();
+  await page.getByRole("link", { name: "Macro", exact: true }).click();
   const table = page.getByRole("table", { name: "Idle TC estimated" }).first();
   await expect(table.getByRole("columnheader").last()).toHaveText("Demo Inv 1 vs Demo Inv 8");
   await page.getByRole("link", { name: "Economy", exact: true }).click();

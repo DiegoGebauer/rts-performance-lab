@@ -3,7 +3,7 @@
 import { useId, useMemo, useState, useEffect, useRef } from "react";
 import type { components } from "../../lib/api-types";
 import {
-  actions, buildingGlyphs, buildingShapes, initialViewport, locateRows, orderDensity, orderInView, probableWater, project, visibleCapabilities,
+  buildingGlyphs, buildingShapes, detailLevel, presentActions, initialViewport, locateRows, orderDensity, orderInView, probableWater, project, visibleCapabilities,
   type Action, type Building, type BuildingCategory, type CellSize, type MapCapability, type Marker,
   momentsInView, relatedOrders, advanceReplay, seekReplay, nextReviewTime, type OrderMarker, type OrderWindow, type Orientation, type TacticalMoment,
 } from "../../lib/map";
@@ -115,11 +115,8 @@ function MapLegend({ layers, water }: { layers: Layers; water: boolean }) {
             </span> {type === "food" ? t.food : t.resource[type]}
           </li>)}
         </ul>}
-        {id === "tactical.destinations" && <ul className="map-inline-keys">{actions.map((action) => <li key={action}>
-          <span aria-hidden="true">{actionGlyph[action]}</span> {t.action[action]}
-        </li>)}</ul>}
       </li>)}
-      {layers["map.town_centers"] != null && <li><span aria-hidden="true">⌂</span> <strong>{t.tacticalText.startingTownCenter}</strong> · {t.tacticalText.townCenterLegend}</li>}
+      {layers["map.town_centers"] != null && <li><span aria-hidden="true">{buildingShapes.town_center}</span> <strong>{t.tacticalText.startingTownCenter}</strong> · {t.tacticalText.townCenterLegend}</li>}
       {layers["tactical.review_suggestions"] != null && <li><span aria-hidden="true">R1</span> <strong>{t.tacticalText.review}</strong> · {t.tacticalText.reviewLegend}</li>}
       {water && <li><span className="map-water-key" aria-hidden="true" /> <strong>{t.water}</strong> · {t.waterNote} <EvidenceTag evidence="estimated" /></li>}
     </ul>
@@ -201,6 +198,8 @@ function MapInteractive({ layers, players, duration, buildings }: {
 }) {
   const { seconds, seekVersion, setSeconds } = useMatchTime();
   const { markers, latest, dimension } = useMemo(() => geometry(layers), [layers]);
+  const destinations = layers["tactical.destinations"];
+  const actionKeys = useMemo(() => presentActions(destinations ?? []), [destinations]);
   const [hiddenLayers, setHiddenLayers] = useState<ReadonlySet<MapCapability>>(new Set(["tactical.windows"]));
   const [hiddenPlayers, setHiddenPlayers] = useState<ReadonlySet<number>>(new Set());
   const [hiddenActions, setHiddenActions] = useState<ReadonlySet<Action>>(new Set());
@@ -334,7 +333,7 @@ function MapInteractive({ layers, players, duration, buildings }: {
     </div>}
     {hasLayer && <div className="map-primary">
       <MapCanvas terrain={terrain} terrainShown={terrainShown} water={water} waterShown={waterShown} dimension={dimension}
-        markers={screenMarkers} players={players} orientation={orientation} density={density}
+        markers={screenMarkers} orderActions={actionKeys} players={players} orientation={orientation} density={density}
         view={view} setView={setView} selected={active?.marker.key ?? null} select={(key) => { setPlaying(false); select(key); if (key) setSelectedMoment(null); }}
         overlays={{ contacts: tacticalVisible("tactical.contact") ? moments.contact : [],
           reviews: tacticalVisible("tactical.review_suggestions") ? moments.reviews : [],
@@ -391,10 +390,10 @@ function MapInteractive({ layers, players, duration, buildings }: {
             <option value={60000}>{t.minute}</option><option value={300000}>{t.fiveMinutes}</option><option value={0}>{t.soFar}</option>
           </select>
         </label>
-        <fieldset className="map-action-controls"><legend>{t.actions}</legend>{actions.map((action) => <label key={action}>
+        {actionKeys.length > 0 && <fieldset className="map-action-controls"><legend>{t.actions}</legend>{actionKeys.map((action) => <label key={action}>
           <input type="checkbox" checked={!hiddenActions.has(action)} onChange={() => setHiddenActions(toggle(hiddenActions, action))} />
-          <span aria-hidden="true">{actionGlyph[action]}</span> {t.action[action]}
-        </label>)}</fieldset>
+          <span aria-hidden="true">{actionGlyph(action, detailLevel(view.zoom))}</span> {t.action[action]}
+        </label>)}</fieldset>}
         <fieldset className="map-density-controls"><legend>{t.density}</legend>
           <label><input type="checkbox" checked={showDensity} onChange={(event) => setShowDensity(event.currentTarget.checked)} />
             {t.showDensity}</label>

@@ -238,3 +238,9 @@
 97. **Coach 9: revisar la progresión del counter, sin ids ni umbrales nuevos** (2026-12-17).
     - Haber ordenado un counter antes de la amenaza no invalida la revisión de sus mejoras posteriores. Knight → Spearman y Archer → Skirmisher son hipótesis curadas, experimentales y no generalizadas.
     - Una mejora disponible sin orden registrada es un **Key moment to review** (contexto con ventana), no un error confirmado. Reutiliza hallazgos, umbrales y contrato existentes; no cambia el frontend ni los gates.
+98. **Visual 3: Semantic Zoom, Economic Technology Timings y Macro** (2026-12-17).
+    - El mapa muestra más detalle al ampliar, pero sigue mostrando destinos de órdenes, no posiciones; los iconos de unidad quedan fuera mientras el contrato no traiga la identidad de la unidad.
+    - Las mejoras económicas se comparan por su orden, nunca como recursos recogidos ni mejoras completadas. La disponibilidad por civilización y la edad requerida no están en el contrato: la ausencia se muestra como «No order recorded» con esa nota, y ampliar el contrato es un encargo aparte.
+    - «Execution» pasa a «Macro» (la ruta `/performance` se conserva) y Commands per Minute pasa a información secundaria.
+99. **Coach 9: diagnóstico de la ausencia de revisión de una mejora tardía** (2026-12-17).
+    - Es un hueco entre reglas, no un umbral: una mejora ordenada tarde tras la presión no genera hallazgo si no hubo unidades nuevas de la línea durante la espera. Se propone un Key moment to review medido desde la amenaza, con el umbral existente de 180 s; requiere un identificador nuevo o un mensaje distinto, así que queda pendiente de autorización. No se modificó el algoritmo.

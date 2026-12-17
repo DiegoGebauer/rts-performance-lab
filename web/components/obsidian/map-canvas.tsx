@@ -4,8 +4,8 @@ import { useEffect, useId, useMemo, useRef, type Dispatch, type PointerEvent, ty
 import type { Participant } from "../match";
 import type { components } from "../../lib/api-types";
 import {
-  actions, buildingGlyphs, initialViewport, moveViewport, nearestMarker, project,
-  type Building, type BuildingCategory, type CellSize, type Marker, type Orientation, type Point,
+  buildingGlyphs, detailLevel, initialViewport, moveViewport, nearestMarker, project, readableResources,
+  type Action, type Building, type BuildingCategory, type DetailLevel, type CellSize, type Marker, type Orientation, type Point,
   type Viewport, type orderDensity,
 } from "../../lib/map";
 import { mapText as t } from "../../lib/messages/en";
@@ -18,7 +18,18 @@ export const resourceColors = {
   wood: "--wood", gold: "--gold-res", stone: "--stone", relic: "--relic",
   berries: "--food", herdable: "--food", huntable: "--food", fish: "--food",
 };
-export const actionGlyph = { MOVE: "●", ORDER: "◆", PATROL: "▲", DE_ATTACK_MOVE: "×", ATTACK_GROUND: "+" };
+const actionStyles = {
+  MOVE: { glyph: "●", detailGlyph: "●", filled: true, weight: 1.5 },
+  ORDER: { glyph: "◆", detailGlyph: "◇", filled: true, weight: 2 },
+  PATROL: { glyph: "▲", detailGlyph: "▲", filled: true, weight: 1.5 },
+  DE_ATTACK_MOVE: { glyph: "×", detailGlyph: "×", filled: false, weight: 1.5 },
+  ATTACK_GROUND: { glyph: "+", detailGlyph: "+", filled: false, weight: 2.5 },
+} satisfies Record<Action, { glyph: string; detailGlyph: string; filled: boolean; weight: number }>;
+
+export function actionGlyph(action: Action, level: DetailLevel) {
+  const style = actionStyles[action];
+  return level === "detail" ? style.detailGlyph : style.glyph;
+}
 
 function tileBitmap(terrain: Terrain, water: ReadonlySet<number> | null, style: CSSStyleDeclaration) {
   const bitmap = document.createElement("canvas");
@@ -190,107 +201,135 @@ function symbol(path: Path2D, x: number, y: number, shape: string) {
       path.lineTo(x - 5, y + 2);
       path.closePath();
       break;
-    case "town":
-      path.arc(x, y, 10, 0, 2 * Math.PI);
-      break;
+
   }
 }
 
 function drawBuilding(ctx: CanvasRenderingContext2D, category: BuildingCategory, name: string | null, x: number, y: number,
-  end: Point | undefined, zoom: number, bg: string, font: string) {
-  const path = new Path2D();
-  if (end) {
-    const palisade = /palisade/i.test(name ?? "");
-    ctx.lineWidth = category === "wall" ? (palisade ? 2 : 4) : 1.5;
-    if (category === "wall" && palisade) ctx.setLineDash([4, 3]);
-    path.moveTo(x, y);
-    path.lineTo(...end);
-    ctx.stroke(path);
-    ctx.setLineDash([]);
-    if (category === "wall" && zoom < 2) return;
-  }
+  end: Point | undefined, level: DetailLevel, bg: string, ink: string, font: string, width: number, height: number) {
   const quiet = category === "farm" || category === "house";
-  ctx.lineWidth = quiet && zoom < 2 ? 1 : 1.7;
-  if (quiet && zoom < 2) ctx.globalAlpha = 0.62;
-  if (zoom >= 2) {
-    const color = ctx.fillStyle;
+  const detail = level === "detail";
+  if (category === "wall" || (category === "gate" && (end || level === "overview"))) {
+    const palisade = category === "wall" && /palisade/i.test(name ?? "");
+    ctx.lineWidth = palisade ? 2 : 3;
+    if (palisade) ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.moveTo(end ? x : x - 4, y);
+    ctx.lineTo(...(end ?? [x + 4, y]));
+    ctx.stroke();
+    ctx.setLineDash([]);
+    if ((category === "wall" && !detail) || (category === "gate" && level === "overview")) return;
+  }
+
+  if (x < 0 || x > width || y < 0 || y > height) return;
+
+  ctx.save();
+  ctx.lineWidth = quiet && !detail ? 1 : 1.7;
+  ctx.globalAlpha = quiet && !detail ? 0.45 : 1;
+  const color = ctx.fillStyle;
+  if (detail) {
     ctx.fillStyle = bg;
-    ctx.fillRect(x - 7, y - 7, 14, 14);
-    ctx.strokeRect(x - 7, y - 7, 14, 14);
+    ctx.fillRect(x - 8, y - 8, 16, 16);
+    ctx.strokeRect(x - 8, y - 8, 16, 16);
     ctx.fillStyle = color;
     ctx.font = `bold 12px ${font}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(buildingGlyphs[category], x, y);
+    if (name) {
+      const labelWidth = Math.min(140, ctx.measureText(name).width) + 8;
+      const left = Math.max(0, Math.min(width - labelWidth, x - labelWidth / 2));
+      const top = y + 27 <= height ? y + 10 : y - 27;
+      ctx.fillStyle = bg;
+      ctx.fillRect(left, top, labelWidth, 17);
+      ctx.fillStyle = ink;
+      ctx.fillText(name, left + labelWidth / 2, top + 9, labelWidth - 8);
+    }
   } else {
     const icon = new Path2D();
-    symbol(icon, x, y, category);
+    const scale = level === "intermediate" && !quiet ? 1.25 : 1;
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+    symbol(icon, 0, 0, category);
     ctx.stroke(icon);
   }
-  ctx.globalAlpha = 1;
+  ctx.restore();
 }
 
 function drawMarkers(ctx: CanvasRenderingContext2D, markers: ScreenMarker[], position: Position,
-  colorOf: (marker: Marker) => string, width: number, height: number, ink: string, bg: string, font: string, zoom: number,
+  colorOf: (marker: Marker) => string, width: number, height: number, bg: string, ink: string, font: string, level: DetailLevel,
   dimDestinations: boolean) {
-  const destinations = new Map<string, { path: Path2D; color: string; fill: boolean }>();
+  const detail = level === "detail";
+  const destinations = new Map<string, { path: Path2D; color: string; action: Action }>();
   for (const { marker, screen } of markers) {
-    const [x, y] = [screen[0] * width, screen[1] * height];
+    if (marker.layer !== "tactical.destinations") continue;
     const color = colorOf(marker);
-    if (marker.layer === "tactical.destinations") {
-      const key = color + marker.action;
-      let batch = destinations.get(key);
-      if (!batch) {
-        batch = { path: new Path2D(), color, fill: actions.indexOf(marker.action) < 3 };
-        destinations.set(key, batch);
-      }
-      symbol(batch.path, x, y, marker.action);
+    const key = color + marker.action;
+    let batch = destinations.get(key);
+    if (!batch) {
+      batch = { path: new Path2D(), color, action: marker.action };
+      destinations.set(key, batch);
     }
+    symbol(batch.path, screen[0] * width, screen[1] * height, marker.action);
   }
 
-  ctx.lineWidth = 1.5;
   ctx.globalAlpha = dimDestinations ? 0.3 : 1;
-  for (const { path, color, fill } of destinations.values()) {
+  for (const { path, color, action } of destinations.values()) {
+    const style = actionStyles[action];
+    if (detail) {
+      ctx.strokeStyle = bg;
+      ctx.lineWidth = style.weight + 2;
+      ctx.stroke(path);
+    }
     ctx.strokeStyle = ctx.fillStyle = color;
-    if (fill) ctx.fill(path);
+    ctx.lineWidth = detail ? style.weight : 1.5;
+    if (style.filled && !(detail && action === "ORDER")) ctx.fill(path);
     else ctx.stroke(path);
   }
   ctx.globalAlpha = 1;
 
-  for (const { marker, screen, screenEnd, building } of markers) {
-    if (marker.layer === "tactical.destinations") continue;
+  const resources = markers.flatMap(({ marker, screen }) => marker.layer === "map.initial_resources" ? [{ marker, screen }] : []);
+  const drawn = readableResources(resources, level, width, height);
+  for (const { marker, screen } of drawn) {
     const [x, y] = [screen[0] * width, screen[1] * height];
-    const path = new Path2D();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = ctx.fillStyle = colorOf(marker);
+    ctx.fillStyle = colorOf(marker);
+    if (detail || level === "overview") {
+      const size = detail ? 17 : 3;
+      ctx.fillRect(x - size / 2, y - size / 2, size, size);
+      if (detail) {
+        ctx.fillStyle = bg;
+        ctx.font = `bold 12px ${font}`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(t.resource[marker.type][0], x, y);
+      }
+    } else {
+      const path = new Path2D();
+      symbol(path, x, y, marker.type === "relic" ? "relic" : "resource");
+      ctx.fill(path);
+    }
+  }
+
+  for (const { marker, screen, screenEnd, building } of markers) {
+    const [x, y] = [screen[0] * width, screen[1] * height];
     switch (marker.layer) {
       case "map.town_centers":
-        path.moveTo(x - 8, y - 1);
-        path.lineTo(x, y - 8);
-        path.lineTo(x + 8, y - 1);
-        path.lineTo(x + 6, y - 1);
-        path.lineTo(x + 6, y + 7);
-        path.lineTo(x - 6, y + 7);
-        path.lineTo(x - 6, y - 1);
-        path.closePath();
-        ctx.fillStyle = bg;
-        ctx.fill(path);
-        ctx.stroke(path);
-        break;
-      case "map.initial_resources":
-        symbol(path, x, y, marker.type === "relic" ? "relic" : "resource");
-        ctx.fill(path);
+        ctx.strokeStyle = ctx.fillStyle = colorOf(marker);
+        drawBuilding(ctx, "town_center", t.tacticalText.startingTownCenter, x, y, undefined, level, bg, ink, font, width, height);
         break;
       case "map.constructions":
+        ctx.strokeStyle = ctx.fillStyle = colorOf(marker);
         drawBuilding(ctx, building?.category ?? "unknown", building?.name ?? null, x, y,
-          screenEnd && [screenEnd[0] * width, screenEnd[1] * height], zoom, bg, font);
+          screenEnd && [screenEnd[0] * width, screenEnd[1] * height], level, bg, ink, font, width, height);
         break;
       case "map.fortifications":
+        ctx.strokeStyle = ctx.fillStyle = colorOf(marker);
         drawRange(ctx, marker, x, y, position);
-        drawBuilding(ctx, "fortification", building?.name ?? null, x, y, undefined, zoom, bg, font);
+        drawBuilding(ctx, "fortification", building?.name ?? null, x, y, undefined, level, bg, ink, font, width, height);
         break;
     }
   }
+  return new Set(drawn.map(({ marker }) => marker.key));
 }
 
 function drawSelection(ctx: CanvasRenderingContext2D, target: ScreenMarker, width: number, height: number, ink: string) {
@@ -309,7 +348,7 @@ function drawSelection(ctx: CanvasRenderingContext2D, target: ScreenMarker, widt
   ctx.stroke();
 }
 
-export function MapCanvas({ terrain, terrainShown, water, waterShown, dimension, markers, players, orientation,
+export function MapCanvas({ terrain, terrainShown, water, waterShown, dimension, markers, orderActions, players, orientation,
   density, view, setView, selected, select, overlays, instant }: {
   terrain: Terrain | null;
   terrainShown: boolean;
@@ -317,6 +356,7 @@ export function MapCanvas({ terrain, terrainShown, water, waterShown, dimension,
   waterShown: boolean;
   dimension: number;
   markers: ScreenMarker[];
+  orderActions: readonly Action[];
   players: Participant[];
   orientation: Orientation;
   density: Density | null;
@@ -329,6 +369,8 @@ export function MapCanvas({ terrain, terrainShown, water, waterShown, dimension,
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const help = useId();
+  const level = detailLevel(view.zoom);
+  const drawnResources = useRef<Set<string>>(new Set());
   const gesture = useRef<{ id: number; x: number; y: number; view: Viewport; moved: boolean } | null>(null);
   const bitmap = useRef<HTMLCanvasElement | null>(null);
   const waterBitmap = useRef<HTMLCanvasElement | null>(null);
@@ -382,7 +424,7 @@ export function MapCanvas({ terrain, terrainShown, water, waterShown, dimension,
         ctx.closePath();
         ctx.stroke();
       }
-      drawMarkers(ctx, markers, position, colorOf, width, height, ink, bg, token("--font-ui"), view.zoom, density !== null);
+      drawnResources.current = drawMarkers(ctx, markers, position, colorOf, width, height, bg, ink, token("--font-ui"), level, density !== null);
       const overlay = (point: readonly [number, number], player: number, shape: "contact" | "review" | "window", label?: string,
         active = false) => {
         const [x, y] = position(point);
@@ -404,7 +446,7 @@ export function MapCanvas({ terrain, terrainShown, water, waterShown, dimension,
     const observer = new ResizeObserver(draw);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [density, dimension, markers, orientation, players, selected, terrain, terrainShown, view, water, waterShown, overlays, instant]);
+  }, [density, dimension, level, markers, orientation, players, selected, terrain, terrainShown, view, water, waterShown, overlays, instant]);
 
   useEffect(() => {
     const element = canvas.current!;
@@ -423,7 +465,8 @@ export function MapCanvas({ terrain, terrainShown, water, waterShown, dimension,
     gesture.current = null;
     if (moved) return;
     const { left, top, width, height } = event.currentTarget.getBoundingClientRect();
-    const target = nearestMarker(markers, [(event.clientX - left) / width, (event.clientY - top) / height], width, height);
+    const clickable = markers.filter(({ marker }) => marker.layer !== "map.initial_resources" || drawnResources.current.has(marker.key));
+    const target = nearestMarker(clickable, [(event.clientX - left) / width, (event.clientY - top) / height], width, height);
     select(target?.marker.key ?? null);
   }
 
@@ -434,6 +477,11 @@ export function MapCanvas({ terrain, terrainShown, water, waterShown, dimension,
   for (const { marker } of markers) counts[marker.layer]++;
   return <div className="map-stage">
     <div className="map-zoom">
+      {orderActions.length > 0 && <details className="map-action-key"><summary>{t.actionKey}</summary>
+        <ul className="map-inline-keys">{orderActions.map((action) => <li key={action}>
+          <span aria-hidden="true">{actionGlyph(action, level)}</span> {t.action[action]}
+        </li>)}</ul>
+      </details>}
       <button type="button" className="button" aria-label={t.zoomIn} disabled={view.zoom >= 8}
         onClick={() => setView(moveViewport(view, view.zoom * 2))}>+</button>
       <button type="button" className="button" aria-label={t.zoomOut} disabled={view.zoom <= 1}
@@ -441,7 +489,7 @@ export function MapCanvas({ terrain, terrainShown, water, waterShown, dimension,
       <button type="button" className="button" aria-label={t.zoomReset} onClick={() => setView(initialViewport)}>{t.zoom(view.zoom)}</button>
     </div>
     <div className="map-canvas-wrap"><canvas className="match-map-canvas" ref={canvas} tabIndex={0} aria-label={t.title} aria-describedby={help}
-      data-zoom={view.zoom} data-terrain={terrainShown ? terrain?.terrain.length ?? 0 : 0}
+      data-detail-level={level} data-zoom={view.zoom} data-terrain={terrainShown ? terrain?.terrain.length ?? 0 : 0}
       data-orientation={orientation} data-density={density?.cells.length ?? 0}
       data-water={waterShown ? waterCount : 0}
       data-town-centers={counts["map.town_centers"]} data-resources={counts["map.initial_resources"]}
@@ -477,7 +525,7 @@ export function MapCanvas({ terrain, terrainShown, water, waterShown, dimension,
       onPointerCancel={() => { gesture.current = null; }}
       onLostPointerCapture={() => { gesture.current = null; }}
     />
-    {markers.filter(({ marker }) => marker.layer === "map.town_centers").map(({ marker, screen }) => marker.layer === "map.town_centers" && <span key={marker.key} className="map-canvas-label map-town-center-label" data-marker="town-center" role="img" aria-label={`${t.tacticalText.startingTownCenter} · ${players.find(({ number }) => number === marker.player)?.label ?? "TC"}`} style={{ left: `${screen[0] * 100}%`, top: `${screen[1] * 100}%` }}><span aria-hidden="true">⌂</span> {players.find(({ number }) => number === marker.player)?.label ?? "TC"}</span>)}
+    {markers.filter(({ marker }) => marker.layer === "map.town_centers").map(({ marker }) => marker.layer === "map.town_centers" && <span key={marker.key} className="sr-only" data-marker="town-center" role="img" aria-label={`${t.tacticalText.startingTownCenter} · ${players.find(({ number }) => number === marker.player)?.label ?? "TC"}`} />)}
     {overlays.reviews.slice(0, 5).map((row) => { const [x, y] = project(row.point, dimension, view, orientation); return <span key={row.id} className="map-canvas-label map-review-label" data-marker="review" role="img" aria-label={t.tacticalText.reviewPin(row.rank)} style={{ left: `${x * 100}%`, top: `${y * 100}%` }}>R{row.rank}</span>; })}</div>
     <p className="caption" id={help}>{t.canvasHelp}</p>
   </div>;

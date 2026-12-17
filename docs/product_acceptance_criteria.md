@@ -10,7 +10,7 @@ Origen: prueba personal de I1.3 con una partida real (decisión 74). Estos crite
 ## Navegación
 | Criterio | Cómo se comprueba |
 |---|---|
-| N1. Pestañas principales: **Match Review · Tactical Map · Economy · Military · Strategy · Execution** (decisiones 94 y 95) | e2e: la navegación muestra solo esas seis pestañas |
+| N1. Pestañas principales: **Match Review · Tactical Map · Economy · Military · Strategy · Macro** (decisiones 94, 95 y 98) | e2e: la navegación muestra solo esas seis pestañas |
 | N2. Técnica pasa a **Data & Methodology**, fuera de la navegación principal y sin perder información | e2e: todo el contenido actual de Técnica es accesible desde Data & Methodology |
 | N3. Informe y Resumen se consolidan en Match Review, sin bloques repetidos y con utilidad estratégica (C2) | Revisión: ningún dato aparece dos veces en Match Review |
 

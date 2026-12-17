@@ -1,8 +1,9 @@
 ﻿"use client";
 
+import { economicTimings } from "../../lib/economic-timings";
 import { categories, resourceValue, resources, type Resource } from "../../lib/investment";
 import { ProductionOrders } from "./production-orders";
-import { ageMessages, categoryMessages, en, eventNameMessage, formatNumber, formatTime, productionText, signalMessage } from "../../lib/messages/en";
+import { ageMessages, categoryMessages, economicTimingText as timingText, en, eventNameMessage, formatNumber, formatTime, productionText, signalMessage, versusMessage } from "../../lib/messages/en";
 import { netByUnit, productionCount, sumNet } from "../../lib/net-orders";
 import { useProduction } from "../../lib/use-production";
 import { LocalIcon } from "../local-icon";
@@ -118,6 +119,43 @@ export function OrdersTable({ title, series }: { title: string; series: Schema["
       <Datum key="building" value={point.per_building} evidence={series.evidence} />])} />;
 }
 
+function EconomicTechnologyTimings() {
+  const { match, all, pair, duel, name } = useReviewData();
+  const complete = match.completeness.state === "complete" && match.header.header_validated;
+  const { columns, comparison, rows } = economicTimings(match.military.techs, match.age_ups, all, pair, duel, complete);
+  return <Panel title={timingText.title} subtitle={rows.length ? timingText.firstOrder : undefined}>
+    {rows.length > 0 ? <DataTable label={timingText.title}
+      headings={[timingText.technology, ...columns.map((player) => <PlayerKey key={player.id} player={player} showCiv />),
+        ...(comparison ? [<span key="gap">{timingText.difference}
+          <small className="comparison-note">{versusMessage(comparison[0].name, comparison[1].name)}</small>
+        </span>] : [])]}
+      rows={rows.map(({ tech, timings, absolute, relative }) => [
+        eventNameMessage(tech),
+        ...columns.map(({ id }) => {
+          const timing = timings.get(id);
+          if (!timing) return <span key={id} className="caption">{timingText.noOrder}</span>;
+          const age = timing.age ? ageMessages[timing.age] : timingText.ageUnknown;
+          return <span key={id}>
+            <Datum value={timing.orderS} evidence="observed" time />
+            <small className="comparison-note">{timing.afterArrivalS === null
+              ? age : <Datum value={timingText.ageArrival(timing.afterArrivalS, age)} evidence="reconstructed" />}</small>
+          </span>;
+        }),
+        ...(comparison ? [<div key="difference">
+          {absolute ? <>
+            <span>{timingText.absolute} · <Datum value={timingText.gap(absolute.seconds)} evidence="reconstructed" /></span>
+            <small className="comparison-note">{absolute.earlier === null ? timingText.tie : timingText.earlier(name(absolute.earlier))}</small>
+            {relative && <>
+              <span>{timingText.relative} · <Datum value={timingText.gap(relative.seconds)} evidence="reconstructed" /></span>
+              <small className="comparison-note">{relative.earlier === null ? timingText.relativeTie : timingText.earlierRelative(name(relative.earlier))}</small>
+            </>}
+          </> : "—"}
+        </div>] : []),
+      ])} /> : <p className="empty">{complete ? timingText.empty : timingText.incomplete}</p>}
+    <p className="caption">{timingText.availability}</p>
+  </Panel>;
+}
+
 export function Economy() {
   const { id, match, all, visible, pair, duel, selectedPair, name } = useReviewData();
   const summary = useProduction(id)?.response.data.unit_orders;
@@ -148,8 +186,6 @@ export function Economy() {
       entry.player, amount(entry.views?.principal.by_category[key], "total", entry.coverage.partial),
     ])),
   }));
-  const techs = match.military.techs.filter((row) => !row.is_military).sort((a, b) => a.t_s - b.t_s);
-  const techNames = [...new Set(techs.map((row) => row.tech))];
   const tcs = match.timeline.filter((row) => row.kind === "build" && row.what === "Town Center");
 
   return <div className="obsidian-content review-layout economy-page" lang="en">
@@ -175,6 +211,7 @@ export function Economy() {
         : <ComparisonTable label={en.categories} players={all}
           rows={categoryValues.map((row) => ({ ...row, evidence }))} />}
     </Panel>}
+    <EconomicTechnologyTimings />
     {summary && <Panel title={en.villagers} secondary>
       <div className="obsidian-columns">{visible.map((player) => {
         const participant = summary.participants.find((row) => row.player === player.id);
@@ -208,14 +245,8 @@ export function Economy() {
           ]),
         ])} />
     </DetailPanel>
-    {/* When were economic upgrades, extra Town Centers and houses ordered? */}
+    {/* When were extra Town Centers and houses ordered? */}
     <DetailPanel title={en.econOrders} wide>
-      <ComparisonTable label={en.otherTech} players={all} pair={pair} duelConfirmed={duel}
-        rows={techNames.map((tech) => ({
-          id: tech, label: eventNameMessage(tech), evidence: "observed", format: "time",
-          values: Object.fromEntries(all.map(({ id }) => [id, techs.find((row) => row.player === id && row.tech === tech)?.t_s
-            ?? (match.completeness.state === "complete" && match.header.header_validated ? en.notOrdered : null)])),
-        }))} />
       <DataTable label={en.townCenters} headings={[en.participant, en.orders, en.time, en.age]}
         rows={tcs.map((row) => [name(row.player), eventNameMessage(row.what!), <Datum key="time" value={row.t_s} evidence={row.evidence} time />, row.age])} />
       <DataTable label={en.houses} headings={[en.participant, en.age, en.houses]}

@@ -24,7 +24,7 @@ test("la cabecera persiste al navegar las seis pestañas y la leyenda se abre co
   await openSection(page);
   const nav = page.getByRole("navigation", { name: "Match sections" });
   for (const [label, heading] of [["Tactical Map", "Match map"], ["Economy", "Resources invested"], ["Military", /Units ordered/], ["Strategy", "Build order"],
-    ["Execution", "Villager orders"], ["Match Review", "What you did well"]]) {
+    ["Macro", "Villager orders"], ["Match Review", "What you did well"]]) {
     await nav.getByRole("link", { name: label, exact: true }).click();
     await expect(page.getByRole("heading", { name: heading, exact: true }).first()).toBeVisible();
     await expect(nav.getByRole("link", { name: label, exact: true })).toHaveAttribute("aria-current", "page");
