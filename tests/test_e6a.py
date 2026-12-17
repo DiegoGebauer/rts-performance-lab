@@ -29,7 +29,7 @@ class IdleTCVersionTwoTests(unittest.TestCase):
         self.assertEqual(dark_idle(before)["idle_s"] - dark_idle(after)["idle_s"], 25)
         self.assertEqual(tail_starts(gaps), {1: 50_000, 2: 50_000})
         self.assertEqual(dark_idle(after)["ambiguous_multi_orders"], 0)
-        self.assertTrue(all(row["algorithm_version"] == 3 and row["evidence"] == "estimated"
+        self.assertTrue(all(row["algorithm_version"] == 4 and row["evidence"] == "estimated"
                             for row in after + gaps))
         self.assertTrue(all(g["multi_tc_rule"] == "earliest_finish" for g in gaps))
 
@@ -90,7 +90,7 @@ class IdleTCVersionTwoTests(unittest.TestCase):
         self.assertEqual(with_bonus["idle_tc"], without_bonus["idle_tc"])
         self.assertEqual(dark_idle(with_bonus["idle_tc"])["idle_s"], 75)
         self.assertEqual({k: cal[k] for k in ("idle_tc_version", "multi_tc_rule", "amount_rule_evidence")},
-                         dict(idle_tc_version=3, multi_tc_rule="earliest_finish", amount_rule_evidence="sage_build_175278"))
+                         dict(idle_tc_version=4, multi_tc_rule="earliest_finish", amount_rule_evidence="sage_build_175278"))
         self.assertIn("bonificaciones de producción de civilización", idle_tc.__doc__ or "")
 
     def test_streamlit_and_manual_read_only_the_primary_rule(self):

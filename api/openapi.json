@@ -1439,6 +1439,17 @@
             ],
             "title": "N Tcs"
           },
+          "n_tcs_identified": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "N Tcs Identified"
+          },
           "player": {
             "title": "Player",
             "type": "integer"
@@ -1485,6 +1496,7 @@
           "idle_inner_s",
           "idle_tail_s",
           "n_tcs",
+          "n_tcs_identified",
           "multi_target_orders",
           "unknown_tc_orders",
           "queue_resync_phantom_s",
@@ -1529,6 +1541,9 @@
           "n_tcs": {
             "$ref": "#/components/schemas/Metric"
           },
+          "n_tcs_identified": {
+            "$ref": "#/components/schemas/Metric"
+          },
           "note": {
             "title": "Note",
             "type": "string"
@@ -1541,6 +1556,9 @@
             "default": true,
             "title": "Stale",
             "type": "boolean"
+          },
+          "tc_equivalent": {
+            "$ref": "#/components/schemas/Metric"
           }
         },
         "required": [
@@ -1548,6 +1566,8 @@
           "age",
           "idle_s",
           "n_tcs",
+          "n_tcs_identified",
+          "tc_equivalent",
           "comparable",
           "issues",
           "note"
@@ -2883,7 +2903,7 @@
             "$ref": "#/components/schemas/Completeness"
           },
           "contract_version": {
-            "const": "8",
+            "const": "9",
             "title": "Contract Version",
             "type": "string"
           },

@@ -16,7 +16,7 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
-from api.adapter import adapt
+from api.adapter import adapt, idle_by_age
 from api.errors import ApiError
 from api.export_openapi import render_openapi
 from api.main import create_app
@@ -26,6 +26,7 @@ from api.schemas import StoredAnalysis, metric
 from api.settings import ROOT, Settings
 from api.tests.fixtures import DEMO_BLUE, SEEDS, complete_recording, engine_replay, engine_tables, recording
 from api.version import signature, versions
+from api.views import Age
 
 
 class AdapterTests(unittest.TestCase):
@@ -61,7 +62,7 @@ class AdapterTests(unittest.TestCase):
         replay["players"].append(dict(replay["players"][0], number=2))
         tables = engine_tables()
         legacy = tables["idle_tc"]
-        base = [dict(row, algorithm_version=3, multi_tc_rule="earliest_finish") for row in legacy]
+        base = [dict(row, algorithm_version=4, multi_tc_rule="earliest_finish", n_tcs_identified=1, tc_equivalent=1.0) for row in legacy]
         alternate = [dict(row, multi_tc_rule="per_building", idle_s=14) for row in base]
         tables["idle_tc"] = [*legacy, *base, *alternate, *(dict(row, player=2) for row in base + alternate)]
         analysis = adapt(replay, "complete", tables).analysis
@@ -69,9 +70,54 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(len({(row.player, row.age) for row in analysis.idle_tc}), 8)
         dark = [row for row in analysis.idle_tc if row.age == "Dark Age"]
         self.assertEqual([row.idle_s.value for row in dark], [2.5, 2.5])
-        self.assertTrue(all(row.algorithm_version == 3 and not row.stale for row in analysis.idle_tc))
+        self.assertTrue(all(row.algorithm_version == 4 and not row.stale for row in analysis.idle_tc))
         self.assertEqual([(row.player, row.idle_s, row.algorithm_version) for row in analysis.technical.idle_sensitivity],
-                         [(1, 99, 3), (2, 99, 3)])
+                         [(1, 99, 4), (2, 99, 4)])
+
+    def test_idle_tc_comparability_uses_identified_tcs_by_age(self):
+        arrivals: dict[int, dict[Age, int]] = {
+            player: {"Feudal Age": 600_000, "Castle Age": 1_200_000} for player in (1, 2)
+        }
+        rows = [
+            dict(player=player, age=age, batch_exponent=1.0, idle_s=0., n_tcs=player,
+                 n_tcs_identified=player if age == "Castle Age" else 1,
+                 tc_equivalent=1.5 if age == "Castle Age" and player == 2 else 1.0,
+                 algorithm_version=4, multi_tc_rule="earliest_finish", multi_target_orders=0, unknown_tc_orders=0)
+            for player in (1, 2) for age in ("Dark Age", "Feudal Age", "Castle Age")
+        ]
+
+        def project(input_rows):
+            return idle_by_age({1, 2}, {"idle_tc": input_rows}, arrivals)
+
+        different = "los participantes tienen distinto número de TC"
+        missing = "falta el número de TC de algún participante"
+        projected = project(rows)
+        self.assertEqual({row.age for row in projected if not row.comparable}, {"Castle Age"})
+        self.assertEqual({row.age for row in projected if different in row.issues}, {"Castle Age"})
+        castle = next(row for row in projected if row.player == 2 and row.age == "Castle Age")
+        self.assertEqual(castle.n_tcs_identified, metric(2, "reconstructed"))
+        self.assertEqual(castle.tc_equivalent, metric(1.5, "reconstructed"))
+        imperial = projected[-1]
+        self.assertEqual(imperial.n_tcs_identified, metric(None))
+        self.assertEqual(imperial.tc_equivalent, metric(None))
+
+        del rows[0]["n_tcs_identified"]
+        projected = project(rows)
+        self.assertEqual(projected[0].n_tcs_identified, metric(None))
+        self.assertEqual(projected[0].issues, [missing])
+
+        legacy = [dict(row, algorithm_version=3) for row in rows]
+        for row in legacy:
+            row.pop("n_tcs_identified", None)
+            del row["tc_equivalent"]
+        projected = project(legacy)
+        self.assertTrue(all(row.stale for row in projected))
+        self.assertTrue(all(different in row.issues for row in projected))
+
+        stored = projected[0].model_dump()
+        del stored["n_tcs_identified"], stored["tc_equivalent"]
+        stored["stale"] = False
+        self.assertEqual(type(projected[0]).model_validate(stored), projected[0])
 
     def test_idle_tc_version_one_is_stale_in_adapter_and_saved_json(self):
         analysis = adapt(engine_replay("complete"), "complete", engine_tables()).analysis
@@ -79,9 +125,9 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(analysis.technical.idle_sensitivity[0].algorithm_version, 1)
         saved = analysis.model_dump()
         for row in saved["idle_tc"]:
-            del row["algorithm_version"], row["stale"]
+            del row["algorithm_version"], row["stale"], row["n_tcs_identified"], row["tc_equivalent"]
         for row in saved["technical"]["idle_sensitivity"]:
-            del row["algorithm_version"]
+            del row["algorithm_version"], row["n_tcs_identified"]
         self.assertEqual(StoredAnalysis.model_validate(saved), analysis)
 
 
@@ -151,7 +197,7 @@ class ApiTests(unittest.TestCase):
             result = client.get("/api/matches/" + mid)
             self.assertEqual(result.status_code, 200)
             analysis = result.json()
-            self.assertEqual(analysis["contract_version"], "8")
+            self.assertEqual(analysis["contract_version"], "9")
             self.assertEqual(analysis["completeness"]["state"], "complete")
             self.assertEqual(analysis["players"][0]["alias"], "Jugador 1")
             self.assertEqual(analysis["players"][0]["name"], DEMO_BLUE)
@@ -201,7 +247,7 @@ class ApiTests(unittest.TestCase):
         replay = engine_replay("complete")
         tables = engine_tables()
         legacy = json.dumps(dict(adapt(replay, "complete", tables).analysis.model_dump(), contract_version="2"))
-        tables["idle_tc"] = [dict(row, algorithm_version=3, multi_tc_rule="earliest_finish")
+        tables["idle_tc"] = [dict(row, algorithm_version=4, multi_tc_rule="earliest_finish", n_tcs_identified=1, tc_equivalent=1.0)
                              for row in tables["idle_tc"]]
         with self.client(runner=lambda *_: adapt(replay, "complete", tables)) as client:
             repo = SQLiteRepository(self.data / "web.sqlite3")
@@ -218,7 +264,7 @@ class ApiTests(unittest.TestCase):
             self.assertEqual(self.wait(client, upload.json()["job_id"])["match_id"], mid)
             current = client.get(route)
             self.assertEqual(current.status_code, 200)
-            self.assertTrue(all(row["algorithm_version"] == 3 and not row["stale"] for row in current.json()["idle_tc"]))
+            self.assertTrue(all(row["algorithm_version"] == 4 and not row["stale"] for row in current.json()["idle_tc"]))
             self.assertEqual(self.upload(client).json()["duplicate"], True)
             with repo.connect() as db:
                 stored = dict(db.execute("SELECT signature, result_json FROM matches WHERE match_id = ?", (mid,)))
@@ -554,7 +600,7 @@ class ApiTests(unittest.TestCase):
             self.empty_temporaries()
 
     def test_openapi_and_import_boundary(self):
-        expected = (ROOT / "api" / "openapi.json").read_bytes()
+        expected = (ROOT / "api" / "openapi.json").read_text(encoding="utf8").encode("utf8")
         self.assertEqual(render_openapi(), expected)
         self.assertEqual(render_openapi(), expected)
         for path in (ROOT / "src" / "rtslab").rglob("*.py"):

@@ -749,6 +749,8 @@ export interface components {
             multi_target_orders: number | null;
             /** N Tcs */
             n_tcs: number | null;
+            /** N Tcs Identified */
+            n_tcs_identified: number | null;
             /** Player */
             player: number;
             /** Queue Resync Phantom S */
@@ -776,6 +778,7 @@ export interface components {
             /** Issues */
             issues: string[];
             n_tcs: components["schemas"]["Metric"];
+            n_tcs_identified: components["schemas"]["Metric"];
             /** Note */
             note: string;
             /** Player */
@@ -785,6 +788,7 @@ export interface components {
              * @default true
              */
             stale: boolean;
+            tc_equivalent: components["schemas"]["Metric"];
         };
         /** Investment */
         Investment: {
@@ -1194,7 +1198,7 @@ export interface components {
              * Contract Version
              * @constant
              */
-            contract_version: "8";
+            contract_version: "9";
             economy: components["schemas"]["Economy"];
             header: components["schemas"]["Header"];
             identity: components["schemas"]["Identity"];

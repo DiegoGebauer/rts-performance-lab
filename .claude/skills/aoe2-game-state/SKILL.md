@@ -49,6 +49,8 @@ Docs y research citados arriba; muestras SAGE públicas (`data/external/sage`) y
 - Presentar «≤» o una cota como valor exacto; contar ganado propio (Gaia) o pesqueros como militares.
 - Editar un módulo baseline en vez de añadir versión.
 
+- Contar entidades (p. ej. TC) de toda la partida en cada edad: incorpora retrospectivamente lo detectado después. Cuenta por edad desde la primera orden de cada una (`n_tcs_identified`, Idle TC v4) y versiona el cambio de semántica; un conteo por órdenes no prueba un edificio activo.
+
 ## Detente y consulta si
 La mejora exige un campo que solo saldría del DAT o del juego, abrir una grabación sin nombrarla, abrir una Capability Gate (requiere P1-B y comprobaciones del usuario), cambiar el parser o `metrics/`, o presentar housed, recursos o bajas.
 

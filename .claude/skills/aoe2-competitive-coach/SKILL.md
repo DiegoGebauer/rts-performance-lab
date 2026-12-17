@@ -56,6 +56,8 @@ Pruebas sintéticas y de límites (`api/tests/test_coach_eval.py`, `scripts/coac
 - Duplicar un hallazgo existente con otro umbral.
 - Presentar el valor estimado como observado.
 
+- Dividir el Idle de Castle entre el total de TC de la partida: el denominador es `tc_equivalent` (TC activos ponderados por la parte de la edad; `n_tcs` solo si faltan datos v3). No cambies el umbral al cambiar el denominador.
+
 ## Detente y consulta si
 La regla exige un umbral nuevo, un cambio de contrato o de componentes web no autorizados, estado del juego que no existe (unidades vivas, bajas), o leer una grabación sin nombrarla.
 

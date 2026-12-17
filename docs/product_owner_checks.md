@@ -228,3 +228,6 @@ V3 de Visual 1 se comprueba ahora entre Match Review y Tactical Map.
 | MDQ-1 | Macro: ¿se ve el CPM y el gráfico de aldeanos sin desplegar nada, y el total de Town Centers aparece una vez por jugador? | Anota lo que falte o confunda |
 | MDQ-2 | Economy: ¿las diferencias en mm:ss y los dos paneles de tecnologías se leen bien? | Anota las tecnologías que esperabas ver en el otro panel |
 | MDQ-3 | ¿Las órdenes de Town Center por edad coinciden con lo que construiste? | Anota las diferencias (son órdenes, no TC terminados) |
+| CK2-1 | Reutiliza Core KPI 1 (`docs/idle_tc_validation.md`) con una partida en la que construyas un 2.º TC tras Castle: ¿Dark y Feudal siguen siendo comparables y el Idle por TC de Castle tiene sentido? | Anota la partida y lo que no cuadre |
+| CK2-2 | Macro: la columna «Town Centers identified (from orders)» ¿coincide con los TC que ya habías usado en cada edad? | Anota las diferencias (son órdenes, no edificios activos) |
+| CK2-3 | Vuelve a subir una partida guardada con Idle TC v3 | Debe aparecer «stale» hasta que se reanalice |

@@ -20,7 +20,7 @@ from .strategy_rules import LEVELS
 
 from .age_estimate import IDLE_ESTIMATED_BOUNDARY_ISSUE
 
-REVIEW_ALGORITHM_VERSION = 10
+REVIEW_ALGORITHM_VERSION = 11
 _DARK, _FEUDAL, _CASTLE, _IMPERIAL = AGES
 Row = Mapping[str, Any]
 Window = tuple[float, float]
@@ -1252,7 +1252,9 @@ def _comparable_idle(row, age: str, *, allow_estimated: bool = False) -> float |
     idle = row.get("idle_s")
     if idle is None or age != _CASTLE:
         return idle
-    count = row.get("n_tcs")
+    count = row.get("tc_equivalent")
+    if count is None:
+        count = row.get("n_tcs")
     return idle / max(count, 1) if count is not None else None
 
 

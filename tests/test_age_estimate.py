@@ -3,7 +3,8 @@
 import unittest
 
 from rtslab.analysis.age_estimate import (
-    IDLE_BOUND_EXCEEDED_ISSUE, IDLE_ESTIMATED_BOUNDARY_ISSUE, estimate_arrivals, usable,
+    IDLE_BOUND_EXCEEDED_ISSUE, IDLE_BOUND_TOLERANCE_S, IDLE_ESTIMATED_BOUNDARY_ISSUE,
+    estimate_arrivals, idle_age_bound, usable,
 )
 from rtslab.analysis.review import review
 from rtslab.analysis.strategy import classify
@@ -112,6 +113,96 @@ class BoundedIdleTests(unittest.TestCase):
         self.assertEqual(estimates[0].status, "not_reached")
         dark = run_idle([vq(0)], [research], 150_000, estimates)[DARK]
         self.assertEqual((dark["idle_s"], dark["idle_bound_s"]), (125, 150))
+
+    def test_tc_count_uses_first_modelled_order_and_half_open_age_windows(self):
+        prod = [vq(5_000), vq(200_000, tc=2), vq(300_000, tc=3), vq(350_000, tc=4),
+                dict(vq(100_000, tc=5), unit="Unknown"), vq(600_000, tc=6)]
+        research = [dict(ageres(250_000, tc=4), tech="Loom", is_age_up=False)]
+        ages = [age_row(1, FEUDAL, None, 200_000)]
+        rows, _ = idle_tc(prod, research, ages, 600_000, 1.0)
+        dark, feudal, castle, imperial = rows_by_age(rows).values()
+        fields = ("n_tcs_identified", "tc_active_s", "tc_equivalent")
+        self.assertEqual([tuple(row[key] for key in fields) for row in (dark, feudal, castle, imperial)],
+                         [(1, 200.0, 1.0), (4, 1450.0, 3.62), (None, None, None), (None, None, None)])
+        self.assertEqual({row["n_tcs"] for row in rows}, {6})
+        self.assertEqual({row["unknown_tc_orders"] for row in rows}, {1})
+
+    def test_zero_length_reached_age_has_no_tc_equivalent(self):
+        rows, _ = idle_tc([vq(0)], [], [age_row(1, FEUDAL, None, 50_000)], 50_000, 1.0)
+        feudal = rows_by_age(rows)[FEUDAL]
+        self.assertEqual((feudal["n_tcs_identified"], feudal["tc_active_s"]), (1, 0.0))
+        self.assertIsNone(feudal["tc_equivalent"])
+
+    def test_observed_scenarios_preserve_the_v3_idle_components(self):
+        from scripts.idle_tc_tc_count_repro import MID_CASTLE_TC, ONE_TC, SECOND_TC, rows_for
+
+        cases = [
+            (ONE_TC, [0, 0, 0, 0], [0, 0, 0, 0], [1, 1, 1, 1], [600, 600, 600, 200]),
+            (ONE_TC + SECOND_TC, [0, 0, 475, 200], [0, 0, 475, 200], [1, 1, 2, 2], [600, 600, 1100, 400]),
+            (ONE_TC + MID_CASTLE_TC, [0, 0, 275, 200], [0, 0, 275, 200], [1, 1, 2, 2], [600, 600, 900, 400]),
+        ]
+        for prod, totals, tails, counts, bounds in cases:
+            with self.subTest(counts=counts, bounds=bounds):
+                rows = rows_for(prod)
+                self.assertEqual([row["n_tcs"] for row in rows], [counts[-1]] * 4)
+                self.assertEqual([row["idle_s"] for row in rows], totals)
+                self.assertEqual([row["idle_inner_s"] for row in rows], [0] * 4)
+                self.assertEqual([row["idle_tail_s"] for row in rows], tails)
+                self.assertEqual([row["n_tcs_identified"] for row in rows], counts)
+                self.assertEqual([row["idle_bound_s"] for row in rows], bounds)
+                for row in rows:
+                    self.assertLessEqual(row["idle_s"], row["idle_bound_s"] + IDLE_BOUND_TOLERANCE_S)
+        self.assertEqual(rows_for(ONE_TC + MID_CASTLE_TC)[2]["tc_equivalent"], 1.5)
+
+    def test_estimated_windows_use_end_hi_for_identified_tcs(self):
+        estimates = one([100_000], duration=600_000)
+        lo, hi = estimates[0].lo_ms / 1000, estimates[0].hi_ms / 1000
+        for late_order in (None, 200_000, 250_000, 400_000):
+            for research in ([], [ageres(100_000)]):
+                with self.subTest(late_order=late_order, research=bool(research)):
+                    prod = [vq(0)] + ([vq(late_order, tc=2)] if late_order is not None else [])
+                    rows = run_idle(prod, research, 600_000, estimates)
+                    dark = rows[DARK]
+                    first_orders = [0.]
+                    if late_order == 200_000:
+                        first_orders.append(200.)
+                    clicks = [100.] if research else []
+                    self.assertEqual(dark["n_tcs_identified"], len(first_orders))
+                    self.assertAlmostEqual(dark["tc_active_s"], sum(lo - start for start in first_orders))
+                    self.assertAlmostEqual(dark["idle_bound_s"], idle_age_bound(DARK, first_orders, 0., hi, clicks, "Franks"))
+                    for row in rows.values():
+                        self.assertNotIn("bound_exceeded", row)
+                        self.assertLessEqual(row["idle_s"], row["idle_bound_s"] + IDLE_BOUND_TOLERANCE_S)
+
+    def test_late_tc_no_longer_masks_bound_exceeded_from_untargeted_research(self):
+        research = dict(ageres(10_000), building_ids=[])
+        estimates = one([10_000], duration=600_000)
+        hi = estimates[0].hi_ms / 1000
+        v3_idle = round((estimates[0].lo_ms - 25_000) / 1000, 1)
+        self.assertEqual(v3_idle, 112.5)
+        v3_bound = idle_age_bound(DARK, 2, 0., hi, [10.], "Franks")
+        self.assertAlmostEqual(v3_bound, 332.55, places=2)
+        self.assertLess(v3_idle, v3_bound)
+
+        dark = run_idle([vq(0), vq(400_000, tc=2)], [research], 600_000, estimates)[DARK]
+        self.assertEqual((dark["n_tcs"], dark["n_tcs_identified"]), (2, 1))
+        self.assertAlmostEqual(dark["idle_bound_s"], 102.55, places=2)
+        self.assertGreater(v3_idle, dark["idle_bound_s"] + IDLE_BOUND_TOLERANCE_S)
+        self.assertTrue(dark["bound_exceeded"])
+        self.assertEqual([dark[field] for field in ("idle_s", "idle_inner_s", "idle_tail_s")], [None] * 3)
+
+    def test_physical_bound_also_applies_to_the_published_rounding(self):
+        prod = [vq(1_452, n=5), vq(300_000, tc=2)]
+        research = dict(ageres(50_000), building_ids=[])
+        ages = [age_row(1, FEUDAL, 50_000, 200_012)]
+        rows, _ = idle_tc(prod, [research], ages, 600_000, 1.0, civs={1: "Franks"})
+        dark = rows_by_age(rows)[DARK]
+        total = (200_012 - 126_452) / 1000
+        limit = dark["idle_bound_s"] + IDLE_BOUND_TOLERANCE_S
+        self.assertLessEqual(total, limit)
+        self.assertGreater(round(total, 1), limit)
+        self.assertTrue(dark["bound_exceeded"])
+        self.assertIsNone(dark["idle_s"])
 
     def test_manual_validation_does_not_add_up_a_withheld_row(self):
         row = dict(player=1, age=DARK, batch_exponent=1.0, idle_s=None, algorithm_version=3,

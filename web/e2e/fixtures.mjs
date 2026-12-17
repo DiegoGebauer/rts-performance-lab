@@ -102,7 +102,9 @@ const timeline = [...fullBuild.filter((r) => !isVillager(r)), ...marketEvents, .
   })).sort((a, b) => a.t_s - b.t_s);
 const idle = participants.flatMap((player) => ages.map((age, i) => ({
   player, age, idle_s: metric([12, 31, 122, 43][i] + (player - 1) * 17, "estimated", "TC-s"),
-  n_tcs: metric(i < 2 ? 1 : 2, "reconstructed"), comparable: true, issues: [], note: idleNote, algorithm_version: 2, stale: false,
+  n_tcs: metric(2, "reconstructed"), n_tcs_identified: metric(i < 2 ? 1 : 2, "reconstructed"),
+  tc_equivalent: metric([1, 1, 1.5, 2][i], "reconstructed"),
+  comparable: true, issues: [], note: idleNote, algorithm_version: 4, stale: false,
 })));
 const commands = participants.flatMap((player) => Array.from({ length: 40 }, (_, minute) => ({
   player, minute, commands: Math.round(29 + minute * .19 + 12 * Math.sin(minute * 1.07 + player) + minute % 7 * 2), evidence: "observed",
@@ -153,9 +155,9 @@ const unavailableProgression = (reason) => ({
 });
 
 const complete = {
-  contract_version: "8",
+  contract_version: "9",
   review: { state: "limited", findings: [], strengths: [], improvements: [], strategic: [], practice: [], limits: ["orders_not_execution"],
-    strategy: [], checks: [], matchups: [], thresholds: {}, review_algorithm_version: 8, review_rules_version: 8 },
+    strategy: [], checks: [], matchups: [], thresholds: {}, review_algorithm_version: 11, review_rules_version: 10 },
   strategy: { experimental: true, algorithm_version: 4, rules_version: 4, catalog_id: null,
     thresholds: {}, context: { map_name: null, map_class: "unknown", game_type: "1v1" }, participants: [], limits: [] },
   investment: unavailableInvestment("no_orders"),
@@ -189,9 +191,9 @@ const complete = {
   activity: { per_minute: commands, commands_per_min: cpm, by_type: byType },
   limitations,
   technical: { parser: "fixture-parser", header_parser: "fixture-header", refdata: "fixture-catalog", result_schema: 2, engine: "fixture-engine",
-    idle_sensitivity: idle.map((row) => ({ player: row.player, age: row.age, batch_exponent: .8, evidence: "estimated", algorithm_version: 2,
+    idle_sensitivity: idle.map((row) => ({ player: row.player, age: row.age, batch_exponent: .8, evidence: "estimated", algorithm_version: row.algorithm_version,
       idle_s: row.idle_s.value + 3, idle_inner_s: row.idle_s.value, idle_tail_s: 3, speed: 1,
-      n_tcs: row.n_tcs.value, multi_target_orders: 0, unknown_tc_orders: 0, queue_resync_phantom_s: 0 })) },
+      n_tcs: row.n_tcs.value, n_tcs_identified: row.n_tcs_identified.value, multi_target_orders: 0, unknown_tc_orders: 0, queue_resync_phantom_s: 0 })) },
 
   warnings: [],
 };
@@ -232,9 +234,9 @@ export const fixtures = new Map([
     ...r, comparable: false, issues: [r.player === 1 ? "hay órdenes dirigidas a varios TC" : "hay órdenes de TC de duración desconocida"],
   })) }],
   [ids.staleIdle, { ...complete,
-    idle_tc: idle.map((row) => ({ ...row, algorithm_version: 1, stale: true })),
+    idle_tc: idle.map((row) => ({ ...row, algorithm_version: 3, stale: true, n_tcs_identified: missing(null), tc_equivalent: missing(null) })),
     technical: { ...complete.technical, idle_sensitivity: [
-      ...complete.technical.idle_sensitivity.map((row) => ({ ...row, algorithm_version: 1 })),
+      ...complete.technical.idle_sensitivity.map((row) => ({ ...row, algorithm_version: 3, n_tcs_identified: null })),
       { ...complete.technical.idle_sensitivity[0], idle_s: 999 },
     ] },
   }],

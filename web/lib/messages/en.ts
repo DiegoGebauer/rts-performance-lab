@@ -339,7 +339,8 @@ export const en = {
   actionCounts: "Command totals by action", average: "Average commands per minute", villagersTen: "Villagers ordered by 10:00",
   villagerSeries: "Cumulative villager orders", houseSeries: "Cumulative house orders",
   totalOrders: "Total orders", table: "Table", tcWholeGame: "Town Centers with villager orders (whole game)",
-  tcWholeGameNote: "This whole-game total is used by the Idle TC calculation; it is not the number of Town Centers in each age.",
+  tcIdentified: "Town Centers identified (from orders)",
+  tcWholeGameNote: "The whole-game total counts Town Centers with villager orders. The column by age counts Town Centers identified from orders before the end of that age. These orders do not establish whether a Town Center was built or active.",
   tcOrders: "Town Center construction orders",
   provenance: "Versions and provenance", matchContext: "Match context", compatibility: "Completeness and compatibility",
   limits: "Replay and analysis limits", methodology: "Metric methodology", timeline: "Full event timeline",
@@ -468,7 +469,7 @@ export const idleIssueMessage = (issue: string) => lookup({
   "hay órdenes dirigidas a varios TC": "Some orders target several Town Centers.",
   "hay órdenes de TC de duración desconocida": "Some Town Center orders have unknown duration.",
   "falta el número de TC de algún participante": "A participant’s Town Center count is unavailable.",
-  "los participantes tienen distinto número de TC": "Participants used different numbers of Town Centers over the whole game.",
+  "los participantes tienen distinto número de TC": "Participants had identified different numbers of Town Centers by this age.",
 }, issue, en.notComparable);
 export const earlierLaterMessage = (seconds: number, earlier: boolean) =>
   seconds === 0 ? "At the same time" : `${formatNumber(seconds)} s ${earlier ? "earlier" : "later"}`;

@@ -9,7 +9,7 @@ from .views import Age
 
 API_VERSION = "1"
 STORED_FORMAT_VERSION = "3"
-CONTRACT_VERSION = "8"
+CONTRACT_VERSION = "9"
 ID_PATTERN = r"^[0-9a-f]{32}$"
 PROFILE_PATTERN = r"^[0-9]{1,12}$"
 Evidence = Literal["observed", "reconstructed", "estimated", "unknown"]
@@ -150,11 +150,20 @@ class IdleTC(ContractModel):
     age: Age
     idle_s: Metric
     n_tcs: Metric
+    n_tcs_identified: Metric
+    tc_equivalent: Metric
     comparable: bool
     issues: list[str]
     note: str
     algorithm_version: int = 1
     stale: bool = True
+
+    @model_validator(mode="before")
+    @classmethod
+    def legacy_counts(cls, row):
+        if isinstance(row, dict) and type(version := row.get("algorithm_version", 1)) is int and version < 4:
+            return {"n_tcs_identified": metric(None), "tc_equivalent": metric(None), **row, "stale": True}
+        return row
 
 
 class TimedEvent(ContractModel):
@@ -325,12 +334,20 @@ class IdleSensitivity(ContractModel):
     idle_inner_s: float | None
     idle_tail_s: float | None
     n_tcs: int | None
+    n_tcs_identified: int | None
     multi_target_orders: int | None
     unknown_tc_orders: int | None
     queue_resync_phantom_s: float | None
     speed: float | None
     evidence: Literal["estimated"]
     algorithm_version: int = 1
+
+    @model_validator(mode="before")
+    @classmethod
+    def legacy_count(cls, row):
+        if isinstance(row, dict) and type(version := row.get("algorithm_version", 1)) is int and version < 4:
+            return {"n_tcs_identified": None, **row}
+        return row
 
 
 class Technical(ContractModel):
@@ -619,7 +636,7 @@ class Progression(ContractModel):
 
 
 class MatchAnalysis(AnalysisFields):
-    contract_version: Literal["8"]
+    contract_version: Literal["9"]
     identity: Identity
     investment: Investment
     progression: Progression

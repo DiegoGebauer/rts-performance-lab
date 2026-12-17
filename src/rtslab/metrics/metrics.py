@@ -15,7 +15,7 @@ ECON = QUEUE | {"BUILD", "RESEARCH", "GATHER_POINT", "DE_MULTI_GATHERPOINT", "BU
 MIN_IDLE_S = 2.0      # huecos de cola menores se ignoran (ruido de reencolado)
 GAP_S = 30.0          # umbral "sin órdenes"
 BATCH_EXPONENTS = (1.0, 0.8)  # sin descuento por lote / n^0.8 (supuesto; rango bajo-alto)
-IDLE_TC_VERSION = 3
+IDLE_TC_VERSION = 4
 IDLE_TC_RULES = ("earliest_finish", "per_building")
 IDLE_TC_AMOUNT_EVIDENCE = "sage_build_175278"
 
@@ -108,6 +108,11 @@ def idle_tc(prod, res, ages, duration_ms, speed, *, estimates=(), civs=None):
     """Estima el tiempo sin cola desde la primera orden de cada TC (desde 0 si es anterior a 10 s)
     hasta el final de la partida, incluido el tramo tras la última cola.
 
+    `n_tcs` conserva el total de TC con órdenes de aldeanos de toda la partida.
+    Por edad solo se cuentan TC desde su primera orden modelada, incluida una investigación
+    sobre un TC conocido por órdenes de aldeanos. Un TC con órdenes de duración exclusivamente
+    desconocida (`unknown_tc_orders`) queda fuera del modelo y del conteo por edad.
+
     SAGE respalda `amount=1` como total en el build 175278. Su equivalencia en el 188329 y usar el
     total para `amount>1` son hipótesis. Se estima el reparto por la cola que termina antes.
     `per_building` conserva la regla anterior para sensibilidad. El modelo omite cancelaciones,
@@ -139,17 +144,6 @@ def idle_tc(prod, res, ages, duration_ms, speed, *, estimates=(), civs=None):
     for pl, ids in sorted(tcs.items()):
         reached = [(age, bounds[pl][age]) for age in AGE_NAMES[1:] if age in bounds[pl]]
         starts = [(AGE_NAMES[0], 0), *reached]
-        physical = {}
-        for (age, start), (next_age, end) in zip(starts, [*reached, (None, duration_ms)]):
-            following = AGE_NAMES[AGE_NAMES.index(age) + 1:][:1]
-            # Solo una edad alcanzada garantiza que su investigación ocupó el TC; una cancelada o
-            # cortada por el final de la partida no se puede descontar.
-            clicks = age_clicks.get((pl, following[0]), ()) if following and following[0] in bounds[pl] else ()
-            end_hi = estimated_hi.get((pl, next_age), end)
-            bound = idle_age_bound(age, len(ids), start / 1000, end_hi / 1000, clicks,
-                                   (civs or {}).get(pl))
-            boundary = "estimated" if (pl, age) in estimated_hi or (pl, next_age) in estimated_hi else "observed"
-            physical[age] = boundary, bound
         orders = []
         unknown = multi = ambiguous = 0
         for is_production, source in ((True, prod), (False, res)):
@@ -172,14 +166,31 @@ def idle_tc(prod, res, ages, duration_ms, speed, *, estimates=(), civs=None):
                 orders.append((t, o["seq"], d, amount, eff, targets, distribute))
         orders.sort(key=lambda o: (o[0], o[1]))
 
+        first_orders = {}
+        for t, _, _, _, _, targets, _ in orders:
+            for tc in targets:
+                first_orders.setdefault(tc, 0 if t < 10_000 else t)
+
+        physical = {}
+        for (age, start), (next_age, end) in zip(starts, [*reached, (None, duration_ms)]):
+            following = AGE_NAMES[AGE_NAMES.index(age) + 1:][:1]
+            # Solo una edad alcanzada garantiza que su investigación ocupó el TC; una cancelada o
+            # cortada por el final de la partida no se puede descontar.
+            clicks = age_clicks.get((pl, following[0]), ()) if following and following[0] in bounds[pl] else ()
+            end_hi = estimated_hi.get((pl, next_age), end)
+            identified = [first for first in first_orders.values() if first < end]
+            active_ms = sum(max(0, end - max(start, first)) for first in identified)
+            equivalent = round(active_ms / (end - start), 2) if end > start else None
+            bound = idle_age_bound(age, (first / 1000 for first in identified), start / 1000,
+                                   end_hi / 1000, clicks, (civs or {}).get(pl))
+            boundary = "estimated" if (pl, age) in estimated_hi or (pl, next_age) in estimated_hi else "observed"
+            physical[age] = boundary, bound, len(identified), active_ms / 1000, equivalent
+
         for rule in IDLE_TC_RULES:
             for exp in BATCH_EXPONENTS:
                 provenance = dict(algorithm_version=IDLE_TC_VERSION, multi_tc_rule=rule, evidence="estimated")
-                busy, tc_gaps, tc_phantom = {}, defaultdict(list), defaultdict(list)
+                busy, tc_gaps, tc_phantom = first_orders.copy(), defaultdict(list), defaultdict(list)
                 for t, _, d, amount, eff, targets, distribute in orders:
-                    for tc in targets:
-                        busy.setdefault(tc, 0 if t < 10_000 else t)
-
                     if distribute and rule == "earliest_finish":
                         # El descuento del lote se aplica a las unidades que recibe cada TC en esta orden.
                         allocated = defaultdict(int)
@@ -218,14 +229,18 @@ def idle_tc(prod, res, ages, duration_ms, speed, *, estimates=(), civs=None):
                                                  end_ms=int(end), seconds=round(ms / 1000, 1), **provenance))
                 # Conserva las filas vacías de v2 cuando no hay avances pendientes de estimar.
                 for age in physical if pl in unmatched_clicks else AGE_NAMES:
-                    boundary, bound = physical.get(age, ("observed", None))
+                    boundary, bound, identified, active_s, equivalent = physical.get(
+                        age, ("observed", None, None, None, None))
                     total = inner[age] + tail[age]
-                    exceeded = bound is not None and total > bound + IDLE_BOUND_TOLERANCE_S
+                    reported_total = round(total, 1)
+                    # El valor publicado también debe quedar dentro de la tolerancia de la cota.
+                    exceeded = bound is not None and max(total, reported_total) > bound + IDLE_BOUND_TOLERANCE_S
                     rows.append(dict(player=pl, age=age, batch_exponent=exp,
-                                     idle_s=None if exceeded else round(total, 1),
+                                     idle_s=None if exceeded else reported_total,
                                      idle_inner_s=None if exceeded else round(inner[age], 1),
                                      idle_tail_s=None if exceeded else round(tail[age], 1),
                                      boundary=boundary, idle_bound_s=bound, n_tcs=len(ids),
+                                     n_tcs_identified=identified, tc_active_s=active_s, tc_equivalent=equivalent,
                                      multi_target_orders=multi, ambiguous_multi_orders=ambiguous, unknown_tc_orders=unknown,
                                      queue_resync_phantom_s=round(phantom_s, 1), speed=speed, **provenance))
                     if exceeded:

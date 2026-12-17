@@ -125,15 +125,15 @@ class ReviewRoutesTests(TestCase):
         self.assertNotIn('"strategy"', stored)
         self.assertNotIn('"progression"', stored)
         response = self.client.get(path).raise_for_status().json()
-        self.assertEqual(response["contract_version"], "8")
+        self.assertEqual(response["contract_version"], "9")
         report = response["review"]
-        self.assertEqual((report["review_algorithm_version"], report["review_rules_version"]), (10, 9))
+        self.assertEqual((report["review_algorithm_version"], report["review_rules_version"]), (11, 10))
         self.assertNotIn("headline", report)
         self.assertTrue({"strengths", "improvements", "strategic", "practice", "checks", "matchups"} <= report.keys())
         self.assertTrue(all({"verdict", "theme"} <= item.keys() for item in report["findings"]))
         self.assertIn("strategy", response)
         self.assertEqual(response["progression"]["status"], "ready")
-        self.assertEqual(self.client.get("/api/version").json()["contract"], "8")
+        self.assertEqual(self.client.get("/api/version").json()["contract"], "9")
         with self.repo.connect() as db:
             self.assertEqual(db.execute("SELECT result_json FROM matches WHERE match_id = ?",
                                         (match_id,)).fetchone()[0], stored)

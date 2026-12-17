@@ -42,11 +42,12 @@ export function Performance() {
     <Panel title={en.tcDetail}>
       {idle.length > 0 && <p className="caption">{en.idleAlgorithm} · {idle[0].algorithm_version}
         {idle.some((row) => row.stale) && <> · {en.staleIdle}</>}</p>}
-      <DataTable label={en.tcDetail} headings={[en.participant, en.tcWholeGame, en.age, en.tcOrders, en.idleIssues]}
+      <DataTable label={en.tcDetail} headings={[en.participant, en.tcWholeGame, en.age, en.tcOrders, en.tcIdentified, en.idleIssues]}
         rows={idle.map((row, index) => [name(row.player), index === 0 || idle[index - 1].player !== row.player
           ? <span key="total"><small>{en.tcWholeGame}</small><MetricValue metric={idle.find((item) => item.player === row.player)?.n_tcs} /></span> : null,
           ageMessages[row.age], <Datum key="orders" value={tcHistoryAvailable ? tcOrders.get(row.player)?.get(row.age) ?? 0 : null}
             evidence={tcHistoryAvailable ? "observed" : "unknown"} />,
+          <MetricValue key="identified" metric={row.n_tcs_identified} />,
           [...new Set(row.issues.map(idleIssueMessage))].join(" · ") || null])} />
       <p className="caption">{en.tcWholeGameNote}</p>
       <Link href={detailPath(id, "data") + "#idle-sensitivity"}>{en.idleSensitivity}</Link>

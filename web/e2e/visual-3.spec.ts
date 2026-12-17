@@ -157,8 +157,11 @@ test("Macro keeps its route, shows CPM and villager order comparison before find
   await expect(tableSummary).toHaveCSS("outline-style", "solid");
   await tableSummary.press("Enter");
   await expect(macro.getByRole("table", { name: "Cumulative villager orders" })).toBeVisible();
-  await expect(macro.getByRole("table", { name: "Town Center detail" }).getByRole("columnheader", { name: "Town Centers with villager orders (whole game)" })).toBeVisible();
-  await expect(macro.getByRole("table", { name: "Town Center detail" }).locator("tbody")
+  const townCenters = macro.getByRole("table", { name: "Town Center detail" });
+  await expect(townCenters.getByRole("columnheader", { name: "Town Centers with villager orders (whole game)" })).toBeVisible();
+  await expect(townCenters.getByRole("columnheader", { name: "Town Centers identified (from orders)" })).toBeVisible();
+  await expect(townCenters.locator("tbody tr").first().getByRole("cell").nth(3)).toContainText("1");
+  await expect(townCenters.locator("tbody")
     .getByText("Town Centers with villager orders (whole game)", { exact: true })).toHaveCount(2);
   await expect(macro.getByRole("table", { name: "Command totals by action" })).toBeHidden();
   const actionSummary = macro.locator("details summary").filter({ hasText: /^Command totals by action$/ });
@@ -169,7 +172,21 @@ test("Macro keeps its route, shows CPM and villager order comparison before find
   await sensitivity.locator("summary").first().click();
   const sensitivityTable = sensitivity.getByRole("table", { name: "Idle TC sensitivity" });
   await expect(sensitivityTable.getByRole("columnheader", { name: "Town Center construction orders" })).toBeVisible();
+  await expect(sensitivityTable.getByRole("columnheader", { name: "Town Centers identified (from orders)" })).toBeVisible();
+  await expect(sensitivityTable.locator("tbody tr").first().getByRole("cell").nth(3)).toContainText("1");
   await expect(sensitivityTable.locator("tbody").getByText("Town Centers with villager orders (whole game)", { exact: true })).toHaveCount(2);
+});
+
+test("Idle TC v3 shows missing per-age Town Centers in Macro and Data & Methodology", async ({ page }) => {
+  await page.goto(`/matches/${ids.staleIdle}/performance`);
+  const townCenters = page.getByRole("table", { name: "Town Center detail" });
+  await expect(townCenters.locator("tbody tr").first().getByRole("cell").nth(3)).toContainText("—");
+  await expect(page.getByText("This estimate uses an earlier Idle TC algorithm.")).toBeVisible();
+
+  await page.getByRole("link", { name: "Idle TC sensitivity" }).click();
+  await page.locator("#idle-sensitivity summary").filter({ hasText: /^Idle TC sensitivity$/ }).click();
+  const sensitivity = page.getByRole("table", { name: "Idle TC sensitivity" });
+  await expect(sensitivity.locator("tbody tr").first().getByRole("cell").nth(3)).toContainText("—");
 });
 
 const assertFits = (page: Page, width: number) =>

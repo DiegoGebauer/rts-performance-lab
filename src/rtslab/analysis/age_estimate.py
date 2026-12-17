@@ -75,12 +75,17 @@ def usable(estimates: Iterable[AgeEstimate]) -> dict[int, dict[str, int]]:
     return dict(arrivals)
 
 
-def idle_age_bound(age: str, n_tcs: int, start_s: float, end_s: float,
+def idle_age_bound(age: str, n_tcs: int | Iterable[float], start_s: float, end_s: float,
                    next_clicks_s: Iterable[float], civ: str | None) -> float:
-    """Máximo de TC-s en la ventana, descontando una investigación necesaria."""
+    """Máximo de TC-s desde las primeras órdenes, menos una investigación necesaria.
+
+    Un entero conserva el cálculo histórico con todos los TC desde el inicio.
+    """
     next_age = AGE_NAMES[AGE_NAMES.index(age) + 1:][:1]
     research_s = 0.0
     if next_age and any(start_s <= click < end_s for click in next_clicks_s):
         target = next_age[0]
         research_s = NOMINAL_S[target] / (speed_factor_max(civ, target) * CLOCK_TOLERANCE)
-    return n_tcs * (end_s - start_s) - research_s
+    capacity_s = (n_tcs * (end_s - start_s) if isinstance(n_tcs, int)
+                  else sum(max(0.0, end_s - max(start_s, first)) for first in n_tcs))
+    return capacity_s - research_s

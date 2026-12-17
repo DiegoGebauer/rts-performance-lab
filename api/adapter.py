@@ -104,7 +104,7 @@ def production(players: set[int], tables: Tables, arrivals: dict[int, dict[Age, 
     return result
 
 
-def idle_issues(players: set[int], rows: list[Row]) -> list[str]:
+def idle_issues(players: set[int], rows: list[Row], *, age_rows: list[Row] | None = None) -> list[str]:
     missing = players != {r["player"] for r in rows}
     issues = []
     if missing or any(r.get(key) is None for r in rows for key in ("multi_target_orders", "unknown_tc_orders")):
@@ -113,9 +113,13 @@ def idle_issues(players: set[int], rows: list[Row]) -> list[str]:
                         ("unknown_tc_orders", "hay órdenes de TC de duración desconocida")):
         if any(row.get(key) not in (None, 0) for row in rows):
             issues.append(reason)
-    if missing or any(row.get("n_tcs") is None for row in rows):
+    count_rows = rows if age_rows is None else age_rows
+    count_key = "n_tcs_identified"
+    if any(count_key not in row and row.get("algorithm_version", 1) < 4 for row in count_rows):
+        count_rows, count_key = rows, "n_tcs"
+    if missing or any(row.get(count_key) is None for row in count_rows):
         issues.append("falta el número de TC de algún participante")
-    elif len({row["n_tcs"] for row in rows}) > 1:
+    elif len({row[count_key] for row in count_rows}) > 1:
         issues.append("los participantes tienen distinto número de TC")
     return issues
 
@@ -130,15 +134,20 @@ def idle_by_age(players: set[int], tables: Tables, arrivals: dict[int, dict[Age,
     indexed = {(r["player"], r["age"]): r for r in rows}
     estimated = {(r["player"], r["age"]) for r in tables.get("age_estimates", [])
                  if r["status"] == "bounded"}
-    issues = idle_issues(players, rows)
+    reached = {(player, age) for player in players for age in (AGES[0], *arrivals[player])} | estimated
     algorithm_version = rows[0].get("algorithm_version", 1)
+    issues_by_age = {
+        age: idle_issues(players, rows, age_rows=None if algorithm_version < 4 else [
+            row for (player, row_age), row in indexed.items() if row_age == age and (player, age) in reached
+        ])
+        for age in AGES
+    }
     stale = algorithm_version < versions().idle_tc_version
     result = []
     for player in sorted(players):
-        reached = {AGES[0]} | set(arrivals[player])
         for age in AGES:
-            row = indexed.get((player, age), {}) if age in reached or (player, age) in estimated else {}
-            row_issues = list(issues)
+            row = indexed.get((player, age), {}) if (player, age) in reached else {}
+            row_issues = list(issues_by_age[age])
             if row.get("boundary") == "estimated":
                 row_issues.append(IDLE_ESTIMATED_BOUNDARY_ISSUE)
             if row.get("bound_exceeded"):
@@ -147,6 +156,8 @@ def idle_by_age(players: set[int], tables: Tables, arrivals: dict[int, dict[Age,
                           note=None if row.get("idle_s") is not None else "Sin estimación para esta edad.")
             result.append(IdleTC(player=player, age=age, idle_s=idle,
                                  n_tcs=metric(row.get("n_tcs"), "reconstructed"),
+                                 n_tcs_identified=metric(row.get("n_tcs_identified"), "reconstructed"),
+                                 tc_equivalent=metric(row.get("tc_equivalent"), "reconstructed"),
                                  comparable=not row_issues, issues=row_issues, note=IDLE_NOTE,
                                  algorithm_version=algorithm_version, stale=stale))
     return result
@@ -203,7 +214,8 @@ def technical(tables: Tables, arrivals: dict[int, dict[Age, int]]) -> Technical:
             continue
         sensitivity.append(IdleSensitivity(
             player=player, age=age, batch_exponent=.8, idle_s=row["idle_s"], idle_inner_s=row.get("idle_inner_s"),
-            idle_tail_s=row.get("idle_tail_s"), n_tcs=row.get("n_tcs"), speed=row.get("speed"),
+            idle_tail_s=row.get("idle_tail_s"), n_tcs=row.get("n_tcs"),
+            n_tcs_identified=row.get("n_tcs_identified"), speed=row.get("speed"),
             multi_target_orders=row.get("multi_target_orders"), unknown_tc_orders=row.get("unknown_tc_orders"),
             queue_resync_phantom_s=row.get("queue_resync_phantom_s"), evidence="estimated",
             algorithm_version=row.get("algorithm_version", 1),

@@ -36,7 +36,7 @@ function IdleSensitivity() {
   const sensitivity = match.technical.idle_sensitivity.filter((row) => (row.algorithm_version ?? 1) === version);
   return <>
     <p className="caption">{en.tcWholeGameNote}</p>
-    <DataTable label={en.idleSensitivity} headings={[en.participant, en.tcWholeGame, en.age, en.tcOrders, en.baseline, en.alternative, en.idleAlgorithm, en.comparable]}
+    <DataTable label={en.idleSensitivity} headings={[en.participant, en.tcWholeGame, en.age, en.tcOrders, en.tcIdentified, en.baseline, en.alternative, en.idleAlgorithm, en.comparable]}
     rows={sensitivity.map((row) => {
       const comparison = match.idle_tc.find((item) => item.player === row.player && item.age === row.age &&
         (item.algorithm_version ?? 1) === (row.algorithm_version ?? 1));
@@ -45,6 +45,7 @@ function IdleSensitivity() {
         <Datum value={sensitivity.find((item) => item.player === row.player)?.n_tcs ?? null} evidence={row.evidence} /></span> : null,
         ageMessages[row.age], <Datum key="orders" value={tcHistoryAvailable ? tcOrders.get(row.player)?.get(row.age) ?? 0 : null}
           evidence={tcHistoryAvailable ? "observed" : "unknown"} />,
+        <Datum key="identified" value={row.n_tcs_identified} evidence="reconstructed" />,
         <MetricValue key="baseline" metric={comparison?.idle_s} />,
         <Datum key="alternative" value={row.idle_s} evidence={row.evidence} />, <span key="version">{row.algorithm_version}
           {comparison?.stale && <> · {en.staleIdle}</>}</span>,

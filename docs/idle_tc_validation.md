@@ -1,6 +1,6 @@
 # Idle TC: validación con sesiones controladas (Core KPI 1)
 
-**Qué es.** Un procedimiento para medir cuánto se equivoca Idle TC v3 en el build actual (188329, formato 68.9), con observaciones tuyas, independientes del algoritmo. **No recalibra nada**: produce el error por escenario para decidir después, con evidencia, si algo debe cambiar.
+**Qué es.** Un procedimiento para medir cuánto se equivoca Idle TC (v3 y v4: la v4 solo cambia la cota física, la comparabilidad y el denominador del Coach, no `idle_s`) en el build actual (188329, formato 68.9), con observaciones tuyas, independientes del algoritmo. **No recalibra nada**: produce el error por escenario para decidir después, con evidencia, si algo debe cambiar.
 
 **Qué no es.** Las pruebas sintéticas del repositorio demuestran que la herramienta cuenta bien; no dicen nada de la precisión de Idle TC. La precisión solo sale de estas sesiones. Una sola ronda es **evidencia de diagnóstico** (`role: development`): sirve para localizar errores, no para declarar validado el estimador. Para confirmar hace falta una segunda ronda independiente (`role: confirmation`), después de cualquier cambio.
 

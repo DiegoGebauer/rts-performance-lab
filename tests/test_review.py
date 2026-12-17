@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from rtslab.analysis.counters import COUNTERS, CounterOption, Matchup
 from rtslab.analysis.investment import summarize
-from rtslab.analysis.review import REVIEW_ALGORITHM_VERSION, review
+from rtslab.analysis.review import REVIEW_ALGORITHM_VERSION, _comparable_idle, review
 from rtslab.analysis.review_rules import CHECK_VERDICTS, DEFAULT_THRESHOLDS, REVIEW_RULES_VERSION, RULES
 from rtslab.analysis.strategy import classify
 from rtslab.knowledge.catalog import Catalog
@@ -1260,6 +1260,25 @@ class ReviewTests(unittest.TestCase):
             self.facts["idle_tc"] = {1: {CASTLE: unavailable}}
             self.check(finding, 0)
 
+    def test_castle_idle_uses_fractional_tc_equivalent_and_preserves_legacy_fallback(self):
+        from scripts.idle_tc_tc_count_repro import MID_CASTLE_TC, ONE_TC, rows_for
+
+        castle = dict(next(row for row in rows_for(ONE_TC + MID_CASTLE_TC) if row["age"] == CASTLE),
+                      comparable=True)
+        legacy = dict(castle)
+        del legacy["tc_equivalent"]
+        per_tc = _comparable_idle(castle, CASTLE)
+        assert per_tc is not None
+        self.assertAlmostEqual(per_tc, 275 / 1.5)
+        self.assertEqual(_comparable_idle(legacy, CASTLE), 275 / 2)
+        self.assertEqual(_comparable_idle(dict(castle, tc_equivalent=0.75), CASTLE), 275)
+        self.assertEqual(_comparable_idle(castle, FEUDAL), 275)
+        self.assertIsNone(_comparable_idle(dict(legacy, n_tcs=None), CASTLE))
+
+        self.facts["idle_tc"] = {1: {CASTLE: castle}}
+        finding, = entries(review(self.facts), "finding.villager_production_gap")
+        self.assertAlmostEqual(finding["params"]["idle_tc_s"], 275 / 1.5)
+
     def test_long_windows_and_imperial_do_not_prompt_practice(self):
         self.facts["ages"][1]["Imperial Age"] = dict(click_s=1500, arrival_s=1690)
         self.facts["ages"][2]["Imperial Age"] = dict(click_s=1400, arrival_s=1590)
@@ -1409,7 +1428,7 @@ class ReviewTests(unittest.TestCase):
         expected = review(self.facts)
         self.assertEqual(expected["review_algorithm_version"], REVIEW_ALGORITHM_VERSION)
         self.assertEqual(expected["review_rules_version"], REVIEW_RULES_VERSION)
-        self.assertEqual((REVIEW_ALGORITHM_VERSION, REVIEW_RULES_VERSION), (10, 9))
+        self.assertEqual((REVIEW_ALGORITHM_VERSION, REVIEW_RULES_VERSION), (11, 10))
         self.assertEqual(expected["thresholds"], DEFAULT_THRESHOLDS)
         self.assertEqual(self.facts["catalog"].data, initial["catalog"].data)
         self.assertEqual({k: v for k, v in self.facts.items() if k != "catalog"},

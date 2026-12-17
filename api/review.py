@@ -149,7 +149,9 @@ def build_facts(analysis: StoredAnalysis, identity: Identity, orders: list[Row],
     for entry in analysis.idle_tc:
         idle_tc[entry.player][entry.age] = dict(idle_s=_number(entry.idle_s, "estimated"),
                                                comparable=entry.comparable, issues=entry.issues,
-                                               n_tcs=_number(entry.n_tcs))
+                                               n_tcs=_number(entry.n_tcs),
+                                               n_tcs_identified=_number(entry.n_tcs_identified),
+                                               tc_equivalent=_number(entry.tc_equivalent))
 
     return dict(
         players=_players(analysis), me=identity.me if identity.state in ("manual", "profile") else None,

@@ -3,7 +3,7 @@
 from typing import Literal, NamedTuple
 
 
-REVIEW_RULES_VERSION = 9
+REVIEW_RULES_VERSION = 10
 DEFAULT_THRESHOLDS: dict[str, int | float] = {
     "age_gap_min_s": 30,
     "feudal_military_share_gap_min": 0.20,
