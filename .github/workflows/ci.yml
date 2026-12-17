@@ -37,6 +37,10 @@ jobs:
       PYTHONPATH: ${{ matrix.module-path }}
       PYTHONUTF8: '1'
       RTSLAB_ALLOW_PRIVATE_RECORDINGS: ''
+      # The Windows runner's default temp path uses an 8.3 short name (RUNNER~1) that Path.resolve() expands,
+      # so tests comparing a temp path with a resolved one fail. runner.temp has no short names.
+      TEMP: ${{ runner.temp }}
+      TMP: ${{ runner.temp }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -77,6 +81,10 @@ jobs:
       PYTHONPATH: ${{ matrix.module-path }}
       PYTHONUTF8: '1'
       RTSLAB_ALLOW_PRIVATE_RECORDINGS: ''
+      # The Windows runner's default temp path uses an 8.3 short name (RUNNER~1) that Path.resolve() expands,
+      # so tests comparing a temp path with a resolved one fail. runner.temp has no short names.
+      TEMP: ${{ runner.temp }}
+      TMP: ${{ runner.temp }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
