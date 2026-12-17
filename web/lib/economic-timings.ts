@@ -14,6 +14,18 @@ type TimingRow = {
   relative: TimingGap | null;
 };
 
+// Contract gap: sourced from src/rtslab/analysis/production_modifiers.py (OTHER_ECONOMY and WEI_VERIFIED via refdata.tech); expose the category from the engine.
+export const ECONOMIC_TECHS = [
+  "Crop Rotation", "Two-Man Saw", "Gold Shaft Mining", "Stone Shaft Mining", "Wheelbarrow",
+  "Hand Cart", "Gillnets", "Caravan", "Loom", "Guilds", "Banking", "Coinage",
+  "Heavy Plow", "Horse Collar", "Gold Mining", "Double-Bit Axe", "Bow Saw", "Stone Mining",
+] as const;
+
+export function partitionEconomicTechs<T extends { tech: string }>(rows: readonly T[]) {
+  const economic = new Set<string>(ECONOMIC_TECHS);
+  return { economic: rows.filter(({ tech }) => economic.has(tech)), other: rows.filter(({ tech }) => !economic.has(tech)) };
+}
+
 function observedSeconds(metric: AgeUp["arrival_s"]) {
   return metric.evidence === "observed" && typeof metric.value === "number" &&
     Number.isFinite(metric.value) && metric.value >= 0 ? metric.value : null;

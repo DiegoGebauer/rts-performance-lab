@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { components } from "./api-types";
-import { economicTimings } from "./economic-timings.ts";
+import { economicTimings, ECONOMIC_TECHS, partitionEconomicTechs } from "./economic-timings.ts";
+import { formatSignedTime } from "./messages/en.ts";
 
 type Schema = components["schemas"];
 const players = [{ id: 1 }, { id: 2 }, { id: 3 }];
@@ -70,4 +71,20 @@ test("does not compare time since arrival when the orders followed different age
   const { rows } = economicTimings(mixed, ages, players.slice(0, 2), null, true, true);
   assert.deepEqual(rows[0].absolute, { seconds: 100, earlier: 2 });
   assert.equal(rows[0].relative, null);
+});
+
+test("partitions economic and other technology orders without dropping or duplicating rows", () => {
+  const rows = [{ tech: "Double-Bit Axe" }, { tech: "Loom" }, { tech: "Fletching" }, { tech: "Unknown Tech" }];
+  const split = partitionEconomicTechs(rows);
+  assert.deepEqual(split.economic.map(({ tech }) => tech), ["Double-Bit Axe", "Loom"]);
+  assert.deepEqual(split.other.map(({ tech }) => tech), ["Fletching", "Unknown Tech"]);
+  assert.equal(split.economic.length + split.other.length, rows.length);
+  assert.equal(new Set([...split.economic, ...split.other]).size, rows.length);
+  assert.ok(ECONOMIC_TECHS.includes("Heavy Plow"));
+});
+
+test("formats signed time differences as m:ss", () => {
+  assert.equal(formatSignedTime(0), "00:00");
+  assert.equal(formatSignedTime(40), "+00:40");
+  assert.equal(formatSignedTime(-45), "−00:45");
 });

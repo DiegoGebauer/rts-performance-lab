@@ -33,9 +33,9 @@ for (const [width, height] of [[1920, 1080], [2560, 1440], [1366, 768]]) {
         : view === "military" ? ids.complete : coachIds.strategyComparable;
       await page.goto(`/matches/${match}${route}`);
       await expect(page.getByRole("heading", { name: heading, exact: typeof heading === "string" }).first()).toBeVisible();
-      if (view === "performance") await page.locator("summary").filter({ hasText: /^Commands per minute$/ }).click();
+      if (view === "performance") await expect(page.getByRole("heading", { name: "Commands per minute", exact: true })).toBeVisible();
       if (view === "economy" || view === "performance") {
-        await expect(page.locator(".metric-chart .recharts-line")).toHaveCount(2);
+        await expect(page.locator(".metric-chart .recharts-line")).toHaveCount(2); // Macro: only the CPM lines; this fixture has no villager-order points (visual-3.spec covers that chart)
       }
       if (view === "performance" && width === 1920) {
         await expect(page.getByRole("heading", { name: "Commands per minute", exact: true })).toHaveCount(1);

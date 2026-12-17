@@ -119,20 +119,22 @@ test("Economy shows first orders, age offsets, differences and explicit missing 
   await expect(table.getByRole("columnheader").last()).toContainText("Order timing difference");
   const row = table.getByRole("row", { name: /Double-Bit Axe/ });
   await expect(row).toHaveCount(1);
-  await expect(row.getByRole("cell").nth(0)).toHaveText(/10:15.*\+40s after reaching Feudal Age/);
-  await expect(row.getByRole("cell").nth(1)).toHaveText(/11:00.*\+57s after reaching Feudal Age/);
-  await expect(row).toContainText("−45s");
-  await expect(row).toContainText("−17s");
+  await expect(row.getByRole("cell").nth(0)).toHaveText(/10:15.*\+00:40 after reaching Feudal Age/);
+  await expect(row.getByRole("cell").nth(1)).toHaveText(/11:00.*\+00:57 after reaching Feudal Age/);
+  await expect(row).toContainText("−00:45");
+  await expect(row).toContainText("−00:17");
   await expect(row).toContainText("You ordered first");
   await expect(row.getByRole("cell").last().locator('[data-evidence="reconstructed"]')).toHaveCount(2);
   await expect(table.getByRole("row", { name: /Horse Collar/ })).toContainText("No order recorded");
+  await expect(page.getByRole("heading", { name: "Other technology orders" })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Other technology orders" }).getByRole("row", { name: /Fletching/ })).toBeVisible();
   await page.goto(`/matches/${ids.noMilitary}/economy`);
   await expect(page.getByText("No economic technology orders recorded.")).toBeVisible();
   await page.goto(`/matches/${ids.awaiting}/economy`);
-  await expect(page.getByText("Economic technology timings require a complete and verified order history.")).toBeVisible();
+  await expect(page.getByText("Economic technology timings require a complete and verified order history.")).toHaveCount(2);
 });
 
-test("Macro keeps its route and puts command activity after orders and findings", async ({ page }) => {
+test("Macro keeps its route, shows CPM and villager order comparison before findings", async ({ page }) => {
   const base = `/matches/${coachIds.investReady}`;
   await page.goto(`${base}/economy`);
   await page.getByRole("navigation", { name: "Match sections" }).getByRole("link", { name: "Macro", exact: true }).click();
@@ -140,18 +142,34 @@ test("Macro keeps its route and puts command activity after orders and findings"
   await expect(page).toHaveTitle(/Macro/);
   const macro = page.locator(".macro-page");
   await expect(macro.locator(":scope > h1, :scope > section > .panel-head h2, :scope > details > summary")).toHaveText([
-    "Macro", "Idle TC", "Town Center detail", "Villager orders", "Where to improve", "Commands per minute",
+    "Macro", "Idle TC", "Town Center detail", "Villager orders", "Commands per minute", "Where to improve", "Command totals by action",
   ]);
-  await expect(macro.getByRole("table", { name: "Cumulative villager orders" })).toBeVisible();
-  const commands = macro.locator(".obsidian-detail > summary");
-  await commands.focus();
-  await page.keyboard.press("Shift+Tab");
+  const commands = macro.getByRole("heading", { name: "Commands per minute" });
+  await expect(commands).toBeVisible();
+  await expect(macro.locator(".metric-chart").nth(1)).toBeVisible();
+  await expect(macro.getByRole("table", { name: "Cumulative villager orders" })).toBeHidden();
+  await expect(macro.getByRole("button", { name: "Total orders" })).toBeVisible();
+  await expect(macro.getByRole("button", { name: "Per building scenario" })).toBeVisible();
+  const tableSummary = macro.locator("details summary").filter({ hasText: /Cumulative villager orders/ });
+  await tableSummary.focus();
   await page.keyboard.press("Tab");
-  await expect(commands).toBeFocused();
-  await expect(commands).toHaveCSS("outline-style", "solid");
-  await commands.press("Enter");
-  await expect(macro.getByRole("heading", { name: "Commands per minute" })).toBeVisible();
+  await page.keyboard.press("Shift+Tab");
+  await expect(tableSummary).toHaveCSS("outline-style", "solid");
+  await tableSummary.press("Enter");
+  await expect(macro.getByRole("table", { name: "Cumulative villager orders" })).toBeVisible();
+  await expect(macro.getByRole("table", { name: "Town Center detail" }).getByRole("columnheader", { name: "Town Centers with villager orders (whole game)" })).toBeVisible();
+  await expect(macro.getByRole("table", { name: "Town Center detail" }).locator("tbody")
+    .getByText("Town Centers with villager orders (whole game)", { exact: true })).toHaveCount(2);
+  await expect(macro.getByRole("table", { name: "Command totals by action" })).toBeHidden();
+  const actionSummary = macro.locator("details summary").filter({ hasText: /^Command totals by action$/ });
+  await actionSummary.click();
   await expect(macro.getByRole("table", { name: "Command totals by action" })).toBeVisible();
+  await macro.getByRole("link", { name: "Idle TC sensitivity" }).click();
+  const sensitivity = page.locator("#idle-sensitivity");
+  await sensitivity.locator("summary").first().click();
+  const sensitivityTable = sensitivity.getByRole("table", { name: "Idle TC sensitivity" });
+  await expect(sensitivityTable.getByRole("columnheader", { name: "Town Center construction orders" })).toBeVisible();
+  await expect(sensitivityTable.locator("tbody").getByText("Town Centers with villager orders (whole game)", { exact: true })).toHaveCount(2);
 });
 
 const assertFits = (page: Page, width: number) =>
@@ -172,7 +190,7 @@ for (const [width, height] of [[1280, 720], [1920, 1080], [2560, 1440]]) {
     await assertFits(page, width);
     await page.goto(`/matches/${showcaseId}/performance`);
     await expect(page.getByRole("heading", { name: "Macro", exact: true })).toBeVisible();
-    await page.locator(".macro-page summary").filter({ hasText: /^Commands per minute$/ }).click();
+    await expect(page.locator(".macro-page .metric-chart").first()).toBeVisible();
     await assertFits(page, width);
   });
 }

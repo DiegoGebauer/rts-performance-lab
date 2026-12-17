@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import { economicTimings } from "../../lib/economic-timings";
+import { economicTimings, partitionEconomicTechs } from "../../lib/economic-timings";
 import { categories, resourceValue, resources, type Resource } from "../../lib/investment";
 import { ProductionOrders } from "./production-orders";
 import { ageMessages, categoryMessages, economicTimingText as timingText, en, eventNameMessage, formatNumber, formatTime, productionText, signalMessage, versusMessage } from "../../lib/messages/en";
@@ -122,9 +122,9 @@ export function OrdersTable({ title, series }: { title: string; series: Schema["
 function EconomicTechnologyTimings() {
   const { match, all, pair, duel, name } = useReviewData();
   const complete = match.completeness.state === "complete" && match.header.header_validated;
-  const { columns, comparison, rows } = economicTimings(match.military.techs, match.age_ups, all, pair, duel, complete);
-  return <Panel title={timingText.title} subtitle={rows.length ? timingText.firstOrder : undefined}>
-    {rows.length > 0 ? <DataTable label={timingText.title}
+  const { columns, comparison, rows: allRows } = economicTimings(match.military.techs, match.age_ups, all, pair, duel, complete);
+  const { economic, other } = partitionEconomicTechs(allRows);
+  const table = (rows: typeof economic, title: string) => rows.length > 0 && <DataTable label={title}
       headings={[timingText.technology, ...columns.map((player) => <PlayerKey key={player.id} player={player} showCiv />),
         ...(comparison ? [<span key="gap">{timingText.difference}
           <small className="comparison-note">{versusMessage(comparison[0].name, comparison[1].name)}</small>
@@ -151,9 +151,19 @@ function EconomicTechnologyTimings() {
             </>}
           </> : "—"}
         </div>] : []),
-      ])} /> : <p className="empty">{complete ? timingText.empty : timingText.incomplete}</p>}
-    <p className="caption">{timingText.availability}</p>
-  </Panel>;
+      ])} />;
+  const unavailable = !complete ? <p className="empty">{timingText.incomplete}</p> : null;
+  return <>
+    <Panel title={timingText.title} subtitle={economic.length ? timingText.firstOrder : undefined}>
+      {economic.length ? table(economic, timingText.title) : unavailable ?? <p className="empty">{timingText.empty}</p>}
+      <p className="caption">{timingText.availability}</p>
+    </Panel>
+    <Panel title={timingText.otherTitle} secondary={other.length === 0}>
+      {other.length ? table(other, timingText.otherTitle)
+        : unavailable ?? <p className="empty">{timingText.otherEmpty}</p>}
+      <p className="caption">{timingText.otherNote}</p>
+    </Panel>
+  </>;
 }
 
 export function Economy() {

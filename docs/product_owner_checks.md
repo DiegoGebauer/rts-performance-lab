@@ -225,3 +225,6 @@ V3 de Visual 1 se comprueba ahora entre Match Review y Tactical Map.
 | C10-2 | Partida con la mejora ordenada poco después de la presión | No aparece el momento |
 | C10-3 | ¿El texto se entiende sin sugerir un error confirmado ni una causa de la derrota? | Anota las frases que confundan |
 | C10-4 | Rendimiento del jugador | No aparece ningún hábito nuevo del Coach 10 |
+| MDQ-1 | Macro: ¿se ve el CPM y el gráfico de aldeanos sin desplegar nada, y el total de Town Centers aparece una vez por jugador? | Anota lo que falte o confunda |
+| MDQ-2 | Economy: ¿las diferencias en mm:ss y los dos paneles de tecnologías se leen bien? | Anota las tecnologías que esperabas ver en el otro panel |
+| MDQ-3 | ¿Las órdenes de Town Center por edad coinciden con lo que construiste? | Anota las diferencias (son órdenes, no TC terminados) |

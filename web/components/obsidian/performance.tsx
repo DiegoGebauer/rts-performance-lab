@@ -7,6 +7,7 @@ import { Panel, EvidenceTag, PlayerKey } from "./index";
 import { ComparisonTable, type ComparisonRow } from "./comparisons";
 import { MetricChart } from "./metric-chart";
 import { OrdersTable } from "./economy";
+import { townCenterOrdersByAge } from "../../lib/town-center-orders";
 import { DataTable, Datum, DetailPanel, MetricValue, ageKeys, currentIdle, metricValue, numeric, useReviewData } from "./match-data";
 
 export function Performance() {
@@ -25,6 +26,8 @@ export function Performance() {
     .filter((row) => row.section === "performance" && row.players.every((id) => visible.some((player) => player.id === id)));
   const villagerTen = match.comparison.find((row) => row.key === "villagers_by_10");
   const { per_minute, commands_per_min, by_type } = match.activity;
+  const tcOrders = townCenterOrdersByAge(match.timeline, match.completeness.state === "complete", match.header.header_validated);
+  const tcHistoryAvailable = match.completeness.state === "complete" && match.header.header_validated;
 
   return <div className="obsidian-content review-layout macro-page" lang="en">
     <h1>{en.macro}</h1>
@@ -39,9 +42,13 @@ export function Performance() {
     <Panel title={en.tcDetail}>
       {idle.length > 0 && <p className="caption">{en.idleAlgorithm} · {idle[0].algorithm_version}
         {idle.some((row) => row.stale) && <> · {en.staleIdle}</>}</p>}
-      <DataTable label={en.tcDetail} headings={[en.participant, en.age, en.townCenters, en.idleIssues]}
-        rows={idle.map((row) => [name(row.player), ageMessages[row.age], <MetricValue key="tc" metric={row.n_tcs} />,
+      <DataTable label={en.tcDetail} headings={[en.participant, en.tcWholeGame, en.age, en.tcOrders, en.idleIssues]}
+        rows={idle.map((row, index) => [name(row.player), index === 0 || idle[index - 1].player !== row.player
+          ? <span key="total"><small>{en.tcWholeGame}</small><MetricValue metric={idle.find((item) => item.player === row.player)?.n_tcs} /></span> : null,
+          ageMessages[row.age], <Datum key="orders" value={tcHistoryAvailable ? tcOrders.get(row.player)?.get(row.age) ?? 0 : null}
+            evidence={tcHistoryAvailable ? "observed" : "unknown"} />,
           [...new Set(row.issues.map(idleIssueMessage))].join(" · ") || null])} />
+      <p className="caption">{en.tcWholeGameNote}</p>
       <Link href={detailPath(id, "data") + "#idle-sensitivity"}>{en.idleSensitivity}</Link>
     </Panel>
     <Panel title={en.villagerProduction}>
@@ -52,28 +59,34 @@ export function Performance() {
             rows={villagerTen.values.map((row) => [name(row.player), <MetricValue key="orders" metric={row.metric} />])} />}
         </section>
         <section>
-          <h3>{en.villagerSeries}</h3>
-          <div className="macro-series" role="region" aria-label={en.villagerSeries} tabIndex={0}>
+          <MetricChart title={en.villagerSeries} players={visible} duration={numeric(match.header.duration_s)} metrics={[
+            { id: "total", label: en.totalOrders, evidence: match.economy.villager_series.evidence,
+              samples: Object.fromEntries(visible.map((player) => [player.id, match.economy.villager_series.points
+                .filter((point) => point.player === player.id).map((point) => ({ seconds: point.minute * 60, value: point.total }))])) },
+            { id: "per-building", label: en.byBuilding, evidence: match.economy.villager_series.evidence,
+              samples: Object.fromEntries(visible.map((player) => [player.id, match.economy.villager_series.points
+                .filter((point) => point.player === player.id).map((point) => ({ seconds: point.minute * 60, value: point.per_building }))])) },
+          ]} />
+          <details className="method"><summary>{en.villagerSeries} · {en.table}</summary>
             <OrdersTable title={en.villagerSeries} series={match.economy.villager_series} />
-          </div>
+          </details>
         </section>
       </div>
     </Panel>
-    {/* Which observed orders or estimates suggest something to revisit or practise? */}
-    {findings.some((row) => row.type !== "recommendation") && <Panel title={en.whereImprove}>
-      <ul className="improvement-list">{findings.map((row) => <li key={row.priority}>
-        {findingMessage(row, context)} <EvidenceTag evidence={row.evidence} />
-      </li>)}</ul>
-    </Panel>}
-    <DetailPanel title={en.commandsMinute} wide>
-      <MetricChart title={en.commandsMinute} note={visible.map((player) => `${name(player.id)}: ${metricValue(commands_per_min[player.id]) ?? "—"} ${en.commandsPerMinUnit} · ${en.notEapm}`).join(" · ")} players={visible} duration={numeric(match.header.duration_s)} metrics={[{
+    <MetricChart title={en.commandsMinute} note={visible.map((player) => `${name(player.id)}: ${metricValue(commands_per_min[player.id]) ?? "—"} ${en.commandsPerMinUnit} · ${en.notEapm}`).join(" · ")} players={visible} duration={numeric(match.header.duration_s)} metrics={[{
         id: "commands", label: en.commandsMinute, evidence: per_minute.length ? "observed" : "unknown", allowDecimals: false,
         samples: Object.fromEntries(visible.map((player) => [
           player.id, per_minute.filter((point) => point.player === player.id)
             .map((point) => ({ seconds: point.minute * 60, value: point.commands })),
         ])),
       }]} />
-      <h3>{en.actionCounts}</h3>
+    {/* Which observed orders or estimates suggest something to revisit or practise? */}
+    {findings.some((row) => row.type !== "recommendation") && <Panel title={en.whereImprove}>
+      <ul className="improvement-list">{findings.map((row) => <li key={row.priority}>
+        {findingMessage(row, context)} <EvidenceTag evidence={row.evidence} />
+      </li>)}</ul>
+    </Panel>}
+    <DetailPanel title={en.actionCounts} wide>
       <DataTable label={en.average} headings={[en.participant, en.average]} rows={all.map((player) => [
         <PlayerKey key="player" player={player} />, <MetricValue key="average" metric={commands_per_min[player.id]} />,
       ])} />

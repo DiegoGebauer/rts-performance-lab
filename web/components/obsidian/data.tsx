@@ -10,6 +10,7 @@ import { DataTable, Datum, DetailPanel, MetricValue, idleVersion, metricValue, n
 import { Timeline } from "../timeline";
 import { detailPath } from "../match";
 import { EngineFacts, EngineNotices, useMapEngines } from "./map-engines";
+import { townCenterOrdersByAge } from "../../lib/town-center-orders";
 
 function MapEnginesPanel({ id }: { id: string }) {
   const model = useMapEngines(id);
@@ -29,17 +30,27 @@ function Facts({ items }: { items: [string, ReactNode][] }) {
 
 function IdleSensitivity() {
   const { match, name } = useReviewData();
+  const tcOrders = townCenterOrdersByAge(match.timeline, match.completeness.state === "complete", match.header.header_validated);
+  const tcHistoryAvailable = match.completeness.state === "complete" && match.header.header_validated;
   const version = idleVersion(match.idle_tc);
   const sensitivity = match.technical.idle_sensitivity.filter((row) => (row.algorithm_version ?? 1) === version);
-  return <DataTable label={en.idleSensitivity} headings={[en.participant, en.age, en.baseline, en.alternative, en.idleAlgorithm, en.comparable]}
+  return <>
+    <p className="caption">{en.tcWholeGameNote}</p>
+    <DataTable label={en.idleSensitivity} headings={[en.participant, en.tcWholeGame, en.age, en.tcOrders, en.baseline, en.alternative, en.idleAlgorithm, en.comparable]}
     rows={sensitivity.map((row) => {
       const comparison = match.idle_tc.find((item) => item.player === row.player && item.age === row.age &&
         (item.algorithm_version ?? 1) === (row.algorithm_version ?? 1));
-      return [name(row.player), ageMessages[row.age], <MetricValue key="baseline" metric={comparison?.idle_s} />,
+      const firstForPlayer = sensitivity.findIndex((item) => item.player === row.player) === sensitivity.indexOf(row);
+      return [name(row.player), firstForPlayer ? <span key="total"><small>{en.tcWholeGame}</small>
+        <Datum value={sensitivity.find((item) => item.player === row.player)?.n_tcs ?? null} evidence={row.evidence} /></span> : null,
+        ageMessages[row.age], <Datum key="orders" value={tcHistoryAvailable ? tcOrders.get(row.player)?.get(row.age) ?? 0 : null}
+          evidence={tcHistoryAvailable ? "observed" : "unknown"} />,
+        <MetricValue key="baseline" metric={comparison?.idle_s} />,
         <Datum key="alternative" value={row.idle_s} evidence={row.evidence} />, <span key="version">{row.algorithm_version}
           {comparison?.stale && <> · {en.staleIdle}</>}</span>,
         comparison ? (comparison.comparable ? en.yes : en.no) : null];
-    })} />;
+    })} />
+  </>;
 }
 
 const unavailableKpis = [
@@ -130,7 +141,7 @@ export function MethodologyPage({ version }: { version: Schema["Version"] | null
         {technical.idle_sensitivity.filter((row) => (row.algorithm_version ?? 1) === idleVersion(match.idle_tc)).map((row, index) => <details className="method" key={index}>
           <summary>{name(row.player)} · {ageMessages[row.age]}</summary>
           <Facts items={([
-            [en.idleInner, row.idle_inner_s], [en.idleTail, row.idle_tail_s], [en.townCenters, row.n_tcs],
+            [en.idleInner, row.idle_inner_s], [en.idleTail, row.idle_tail_s],
             [en.multiTarget, row.multi_target_orders], [en.unknownTc, row.unknown_tc_orders],
             [en.queueCorrection, row.queue_resync_phantom_s], [en.speed, row.speed], [en.threshold, row.batch_exponent],
           ] as const).map(([label, value]) => [label, <Datum key="value" value={value} evidence={row.evidence} />])} />

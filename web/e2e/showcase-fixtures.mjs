@@ -86,11 +86,15 @@ export const showcaseMatch = {
     }) };
   }),
   timeline: [...base.timeline.filter((row) => row.kind !== "train"),
-    ...militaryRows.map(toTimeline)].sort((a, b) => a.t_s - b.t_s),
+    ...militaryRows.map(toTimeline),
+    { player: 1, t_s: 300, kind: "build", what: "Town Center", age: "Dark Age", evidence: "observed" },
+    { player: 1, t_s: 1200, kind: "build", what: "Town Center", age: "Castle Age", evidence: "observed" },
+    { player: 2, t_s: 800, kind: "build", what: "Town Center", age: "Feudal Age", evidence: "observed" },
+  ].sort((a, b) => a.t_s - b.t_s),
   military: { ...base.military, units: militaryUnits, series: { ...base.military.series, points: militarySeries },
     techs: [...base.military.techs, ...[
       [1, 700, "Double-Bit Axe"], [2, 660, "Double-Bit Axe"], [1, 615, "Double-Bit Axe"],
-      [1, 760, "Horse Collar"], [2, 1280, "Wheelbarrow"],
+      [1, 760, "Horse Collar"], [2, 1280, "Wheelbarrow"], [1, 900, "Fletching"],
     ].map(([player, t_s, tech]) => ({ player, t_s, tech, is_military: false, evidence: "observed" }))],
   },
   build_order_totals: Object.fromEntries(base.players.map(({ number }) =>

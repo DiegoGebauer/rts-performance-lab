@@ -151,6 +151,10 @@ export function formatTime(seconds: number) {
   const whole = Math.floor(Math.abs(seconds));
   return `${String(Math.floor(whole / 60)).padStart(2, "0")}:${String(whole % 60).padStart(2, "0")}`;
 }
+export function formatSignedTime(seconds: number) {
+  const sign = seconds > 0 ? "+" : seconds < 0 ? "−" : "";
+  return `${sign}${formatTime(seconds)}`;
+}
 export function possessive(name: string, capital = false) {
   if (name === "You") return capital ? "Your" : "your";
   return `${name}’s`;
@@ -334,6 +338,9 @@ export const en = {
   idleSensitivity: "Idle TC sensitivity", notComparable: "Idle TC estimates in this selection have different coverage or assumptions.",
   actionCounts: "Command totals by action", average: "Average commands per minute", villagersTen: "Villagers ordered by 10:00",
   villagerSeries: "Cumulative villager orders", houseSeries: "Cumulative house orders",
+  totalOrders: "Total orders", table: "Table", tcWholeGame: "Town Centers with villager orders (whole game)",
+  tcWholeGameNote: "This whole-game total is used by the Idle TC calculation; it is not the number of Town Centers in each age.",
+  tcOrders: "Town Center construction orders",
   provenance: "Versions and provenance", matchContext: "Match context", compatibility: "Completeness and compatibility",
   limits: "Replay and analysis limits", methodology: "Metric methodology", timeline: "Full event timeline",
   evidenceLegend: "Reading the evidence", fullAges: "Age-up reconstruction", api: "API", contract: "Contract",
@@ -461,7 +468,7 @@ export const idleIssueMessage = (issue: string) => lookup({
   "hay órdenes dirigidas a varios TC": "Some orders target several Town Centers.",
   "hay órdenes de TC de duración desconocida": "Some Town Center orders have unknown duration.",
   "falta el número de TC de algún participante": "A participant’s Town Center count is unavailable.",
-  "los participantes tienen distinto número de TC": "Participants have different numbers of Town Centers.",
+  "los participantes tienen distinto número de TC": "Participants used different numbers of Town Centers over the whole game.",
 }, issue, en.notComparable);
 export const earlierLaterMessage = (seconds: number, earlier: boolean) =>
   seconds === 0 ? "At the same time" : `${formatNumber(seconds)} s ${earlier ? "earlier" : "later"}`;
@@ -954,6 +961,9 @@ function catalogMessage(finding: Finding, context: MessageContext) {
 
 export const economicTimingText = {
   title: "Economic technology timings",
+  otherTitle: "Other technology orders",
+  otherEmpty: "No other non-military technology orders recorded.",
+  otherNote: "These technologies are not classified as economic. Technologies outside the economic list are not confirmed to be non-economic.",
   firstOrder: "First recorded order for each player.",
   technology: "Technology",
   noOrder: "No order recorded",
@@ -964,8 +974,8 @@ export const economicTimingText = {
   absolute: "Game time",
   relative: "Time since age arrival",
   ageUnknown: "Age at order unknown",
-  ageArrival: (seconds: number, age: string) => `+${formatNumber(seconds)}s after reaching ${age}`,
-  gap: (seconds: number) => `${seconds > 0 ? "+" : seconds < 0 ? "−" : ""}${formatNumber(Math.abs(seconds))}s`,
+  ageArrival: (seconds: number, age: string) => `${formatSignedTime(seconds)} after reaching ${age}`,
+  gap: formatSignedTime,
   earlier: (name: string) => `${name} ordered first`,
   earlierRelative: (name: string) => `${name} ordered sooner after reaching the age`,
   tie: "Same order time",

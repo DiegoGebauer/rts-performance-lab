@@ -59,6 +59,7 @@ Lee `docs/p1_protocolo.md`. Para cada paso, compara las órdenes del archivo (ti
 - Llamar «unidad producida» a una orden de cola, o sumar `amount` como si fuera por edificio.
 - Fiar la llegada de edad del clic, o dar un archivo cortado por completo.
 - Presentar Idle TC como observado (es `estimated`) o descontar cancelaciones que el archivo no prueba.
+- Mostrar `n_tcs` de Idle TC por edad: es el total de TC con órdenes de aldeanos **en toda la partida**, repetido en cada fila (`docs/tasks/macro_dq_1_diagnostico.md`). Por edad solo hay órdenes de construcción de TC (cronología, `observed`). Antes de mostrar un campo repetido en varias filas, comprueba si varía por fila.
 
 ## Detente y consulta si
 Piden un dato que requiere el estado del juego, abrir una grabación sin nombrarla, o cambiar el parser o `metrics/` sin validación documentada y aprobación.
