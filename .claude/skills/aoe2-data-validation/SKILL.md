@@ -13,6 +13,7 @@ Skill de desarrollo para Claude y Codex. No forma parte del producto, del Knowle
 - Las pruebas con partidas reales piden sus rutas a `tests/private_data.py`. Están bloqueadas salvo que el usuario defina `RTSLAB_ALLOW_PRIVATE_RECORDINGS=1` para una ejecución concreta. **Nunca la definas tú.** Un acceso directo a `data/` desde una prueba hace fallar `tests/test_private_guard.py`.
 - Para verificar cambios, ejecuta las pruebas en un worktree o en una copia limpia, no en el repositorio principal.
 - Codex nunca recibe datos privados ni resultados derivados de ellos.
+- Los resultados y cifras derivados de grabaciones propias, agregados y rangos incluidos, no se publican. Antes de cada push: `python scripts/prepush_check.py`, revisión manual de cada aviso y push en un paso aparte (`docs/agent_workflow.md`, «Sincronización»). Las evaluaciones reservadas y las grabaciones con rol de evaluación no se abren para diagnosticar.
 
 ## 2. Nivel de evidencia
 Cada dato es `observed`, `reconstructed` o `estimated` (definiciones: `ARCHITECTURE.md`, "Principio rector"). Un dato ausente es desconocido, nunca 0. Una orden no prueba una unidad producida. Antes de subir el nivel de un dato, cita la verdad de campo que lo sostiene.
@@ -28,7 +29,7 @@ Cada dato es `observed`, `reconstructed` o `estimated` (definiciones: `ARCHITECT
 
 ## 4. Herramientas
 - Idle TC frente a SAGE: `scripts/validate_idle_tc_sage.py`. Sus entradas y límites están en su docstring.
-- Observación manual: `docs/validation_procedure.md`.
+- Observación manual: `docs/validation_procedure.md`. Idle TC con sesiones controladas: `scripts/idle_tc_eval.py` y `docs/idle_tc_validation.md` (la verdad es una observación independiente, anotada antes de ver el resultado; una ronda es evidencia de diagnóstico, `role: development`; no se recalibra sin una discrepancia sistemática explicada).
 - Partida de control P1: `docs/p1_protocolo.md`. El análisis solo lee los archivos que el usuario nombre.
 - Lectura de grabaciones y sus trampas: skill `aoe2-replay-analytics`.
 
@@ -40,3 +41,11 @@ Cada dato es `observed`, `reconstructed` o `estimated` (definiciones: `ARCHITECT
 | Evidencia y estado de cada métrica | `docs/metrics_history_audit.md` (Matriz) |
 | Viabilidad de cada dato del estado de juego | `research/game_state_engine.md` (Matriz por dato) |
 | Licencias de las fuentes | `research/licensing.md` |
+
+## Errores frecuentes
+- Usar para evaluar la muestra con la que se diseñó, o sumar una mejora media que oculta regresiones.
+- Citar cifras de una grabación propia en documentos versionados.
+- Recalibrar un umbral con una sola partida; encadenar el check de privacidad y el push en un solo comando.
+
+## Detente y consulta si
+La verdad de campo exige una grabación no nombrada por el usuario, una evaluación reservada, o definir `RTSLAB_ALLOW_PRIVATE_RECORDINGS`.

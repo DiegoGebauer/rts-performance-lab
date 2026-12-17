@@ -247,3 +247,6 @@
 100. **Coach 10: Late Counter Upgrade** (2026-12-18).
     - Un hallazgo nuevo, `finding.counter_upgrade_late`, mide la orden de la mejora desde la presión, la acumulación de la línea y la disponibilidad por edad y civilización, con el umbral existente de 180 s como criterio experimental. Es un Key moment to review, no un error confirmado, y no atribuye causalidad a la derrota.
     - Los momentos de revisión no se agregan como hábitos de Rendimiento del jugador.
+101. **Skill Consolidation 1** (2026-12-18).
+    - Se crean `aoe2-game-state` y `aoe2-spatial-analysis`; se actualizan `aoe2-competitive-coach`, `aoe2-domain-expert`, `aoe2-replay-analytics` y `aoe2-data-validation`; `aoe2-strategy-analyst` sigue vigente. `aoe2-combat-analysis` y `aoe2-player-modeling` se evaluaron y no se crean todavía por falta de procedimientos consolidados.
+    - Procedimiento ligero de mantenimiento en `docs/agent_workflow.md`: la skill guarda procedimientos, errores frecuentes y criterios de detención, y enlaza a la documentación técnica en vez de copiarla.

@@ -54,6 +54,8 @@ research/_local/
 !.claude/skills/aoe2-domain-expert/
 !.claude/skills/aoe2-strategy-analyst/
 !.claude/skills/aoe2-competitive-coach/
+!.claude/skills/aoe2-game-state/
+!.claude/skills/aoe2-spatial-analysis/
 .claude/skills/aoe2-*/*
 !.claude/skills/aoe2-*/SKILL.md
 .codex/

@@ -135,7 +135,10 @@ La especificación indica en una línea `Skills:` cuáles aplican; Codex lee sol
 | Parser, métricas o eventos | `aoe2-replay-analytics`, `aoe2-data-validation` |
 | Catálogo, disponibilidad, contras, costes | `aoe2-domain-expert` |
 | Clasificación de estrategia | `aoe2-strategy-analyst` |
-| Redacción del Match Review y hallazgos | `aoe2-competitive-coach` |
+| Redacción del Match Review, hallazgos, Key moments y su registro en contrato y catálogo web | `aoe2-competitive-coach` |
+| Game State Engine: colas, cancelaciones, órdenes netas, cotas, producción | `aoe2-game-state` (con `aoe2-replay-analytics`) |
+| Análisis espacial y táctico, recursos, destinos y Tactical Map | `aoe2-spatial-analysis` |
+| Validación con verdad de campo, datos privados, publicación | `aoe2-data-validation` |
 
 Herramientas, siempre bajo demanda y sin ampliar permisos:
 - `frontend-design`: solo para una pantalla nueva. El frontend Obsidian actual es suficiente para esta etapa.
@@ -146,7 +149,15 @@ Herramientas, siempre bajo demanda y sin ampliar permisos:
 - `systematic-debugging`: Feature y Critical con un fallo no trivial o tras dos intentos fallidos. `verification-before-completion`: antes de afirmar «terminado» en Feature y Critical; en Fast Fix basta ejecutar y leer el comando de verificación. Ambas viven como skills independientes en `.claude/skills/` (copias locales, no versionadas; MIT, procedencia en cada carpeta) y el plugin Superpowers está desactivado solo en este proyecto.
 - `ml-system-design-review` y `ai-stage-gate` (globales): para las fases de Machine Learning y para hitos de producto, no para los incrementos habituales.
 
-Skills de dominio futuras, **registradas y sin crear** (se crean con la tarea de investigación de su motor): `aoe2-game-state`, `aoe2-spatial-analysis`, `aoe2-combat-analysis`, `aoe2-player-modeling`. Ver `docs/dev_tooling_proposal.md`.
+Skills de dominio **creadas**: `aoe2-game-state` y `aoe2-spatial-analysis` (Skill Consolidation 1, 2026-12-18). **Evaluadas y sin crear** por falta de procedimientos consolidados: `aoe2-combat-analysis` (counters y progresión ya viven en `aoe2-competitive-coach` y `aoe2-domain-expert`; los hechos de combate son teóricos y sin proveedor de efectos verificado) y `aoe2-player-modeling` (un solo bloque descriptivo, Player Performance v1, sin fase de ML). Se crean cuando dos bloques repitan el mismo procedimiento y el usuario lo apruebe. Ver `docs/dev_tooling_proposal.md`.
+
+### Mantenimiento de las skills (ligero)
+Al cerrar un bloque, antes del commit y en el mismo commit, Claude se pregunta en un minuto: ¿el desarrollo aportó un procedimiento repetible, un error frecuente o un criterio de detención nuevos, o dejó desactualizada una afirmación de una skill?
+1. **Dónde vive:** una regla o un contrato, en el código y su documento técnico; una decisión, en `product_decisions.md`; el estado, en `TECHNICAL_STATE.md`; un procedimiento, error frecuente o criterio de detención reutilizables, en la skill. La skill enlaza al documento y no copia cifras ni reglas.
+2. **Cómo:** edita solo la sección afectada; `SKILL.md` conciso (unos 6 KB como máximo) con detalle bajo demanda en las referencias; sin duplicar `AGENTS.md`, `CLAUDE.md` ni los documentos técnicos.
+3. **Comprueba** que las rutas que cita existen (`git ls-files`) y que el registro de esta tabla sigue vigente.
+4. **Anota** en el «Resultado» del encargo una línea `Skill delta:` (ninguno, o la skill y la sección). Una skill nueva, o un archivo de referencia nuevo dentro de una skill, necesita aprobación y su entrada en `.gitignore`.
+Las skills las edita Claude; Codex solo lee las que cita la línea `Skills:` del encargo.
 
 ## Aislamiento
 

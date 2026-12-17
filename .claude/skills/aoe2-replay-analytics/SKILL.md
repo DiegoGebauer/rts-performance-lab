@@ -17,7 +17,7 @@ Skill de desarrollo para Claude y Codex. No forma parte del producto, del Knowle
 |---|---|---|
 | Lo obtiene nuestro parser | Hay código y pruebas en `events/` | Acciones del cuerpo (órdenes de cola con `amount` y edificios, investigaciones, `RESIGN`), llegadas de edad por mensaje del chat, `world_time` y leaderboards del postgame |
 | Aún no sabemos extraerlo | Puede estar en el archivo, pero no lo leemos ni lo hemos buscado | Otros campos de operaciones o del postgame no decodificados |
-| Requiere reconstruir el estado | No es un campo: saldría de simular el juego sobre los comandos | Recursos, población, unidades producidas (`research/game_state_engine.md`) |
+| Requiere reconstruir el estado | No es un campo: saldría de simular el juego sobre los comandos | Recursos, población, unidades producidas: skill `aoe2-game-state` |
 | Viabilidad pendiente | Hipótesis que decide un experimento | Cancelaciones, órdenes rechazadas y housed: P1 (partidas B, C y D) |
 
 Una hipótesis pasa de categoría solo con evidencia registrada (`aoe2-data-validation`).
@@ -28,7 +28,7 @@ Una hipótesis pasa de categoría solo con evidencia registrada (`aoe2-data-vali
 | `amount > 1` con varios edificios seleccionados | El total se reparte entre los edificios; no es `amount` por edificio | `idle_tc` v2 en `metrics.py`; `research/sage_s2c.md` §3 |
 | Varios TC y Shift+clic | El reparto exacto sigue siendo una hipótesis | P1, pasos A1–A7 |
 | Clic de avance de edad frente a llegada | La llegada sale del mensaje del juego (`age_arrivals`); el clic no la garantiza | `events/parse.py`; `metrics.age_ups` |
-| Cancelaciones, rechazos, housed | Nuestro parser no los obtiene hoy; si el archivo los registra está por comprobar | P1 (partidas B, C y D); `research/housed_time.md` |
+| Cancelaciones, rechazos, housed | Las cancelaciones (`SPECIAL` orden 4) se decodifican en `ingest/queue_commands.py` y se interpretan en Game State; rechazos y housed no se obtienen | `aoe2-game-state`; P1; `research/housed_time.md` |
 | Bonificaciones de civ sobre tiempos | El modelo usa tiempos base (`refdata.TC_SECONDS`) | Pendiente; decláralo como límite |
 | Versión de guardado nueva | Cabecera con parser propio; cuerpo con `mgz` fast | `research/data_sources_briefing.md` §2.3; `ARCHITECTURE.md` |
 | Grabación incompleta | `usable = header_ok and parse_complete`; sin eso no hay métricas. `usable` no implica partida terminada: un archivo cortado puede dar `parse_complete=True`. El final lo prueba `end_confirmed` (postgame presente y `world_time` igual a la duración); E1 clasifica `complete`, `awaiting_end`, `end_unverified` o `unreadable` | `ARCHITECTURE.md` "Procedencia y calidad"; `ingest/completeness.py` (E1) |
@@ -51,4 +51,14 @@ Lee `docs/p1_protocolo.md`. Para cada paso, compara las órdenes del archivo (ti
 | Magnitudes económicas que no se mezclan | `docs/economy_engine_proposal.md` |
 | Inversión nominal (I1) | `docs/investment_engine.md` |
 | Historia y estado de cada métrica | `docs/metrics_history_audit.md` |
+| Idle TC: validación con sesiones controladas | `docs/idle_tc_validation.md`, `scripts/idle_tc_eval.py` |
+| Estado reconstruido; posiciones y mapa | `aoe2-game-state`; `aoe2-spatial-analysis` |
 | Órdenes frente a producción efectiva | `research/sage_s2c.md` §5 |
+
+## Errores frecuentes
+- Llamar «unidad producida» a una orden de cola, o sumar `amount` como si fuera por edificio.
+- Fiar la llegada de edad del clic, o dar un archivo cortado por completo.
+- Presentar Idle TC como observado (es `estimated`) o descontar cancelaciones que el archivo no prueba.
+
+## Detente y consulta si
+Piden un dato que requiere el estado del juego, abrir una grabación sin nombrarla, o cambiar el parser o `metrics/` sin validación documentada y aprobación.

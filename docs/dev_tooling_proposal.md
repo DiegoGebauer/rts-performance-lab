@@ -33,7 +33,9 @@ Las dos skills siguen disponibles como skills del proyecto. Para volver atrás b
 - **Riesgo de confusión:** su «Fast Track» y nuestro «Fast Fix» suenan parecido. Son cosas distintas.
 - **Recomendación:** conservarla global, sin uso en incrementos habituales. Candidata natural para hitos como el inicio de Machine Learning o de Player Intelligence, y el lanzamiento del micro-SaaS. Con `ml-system-design-review` forma el par para las fases de ML.
 
-## 3. Skills de dominio futuras (registradas, no creadas)
+## 3. Skills de dominio futuras (actualizado el 2026-12-18)
+
+**Creadas** en Skill Consolidation 1: `aoe2-game-state` y `aoe2-spatial-analysis`. **Evaluadas y sin crear**: `aoe2-combat-analysis` y `aoe2-player-modeling` (motivos en `docs/tasks/skill_consolidation_1.md`). El resto de esta sección es la propuesta original.
 
 Se crean con la tarea de investigación de su motor (nivel Research & Critical), con `skill-creator`, de unos 3–5 KB cada una, y sin guardar datos del juego (el conocimiento sigue viviendo en el catálogo).
 
