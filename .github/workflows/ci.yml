@@ -1,0 +1,119 @@
+name: CI
+
+on:
+  push:
+    branches: [main, 'feature/**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            python-path: Scripts/python.exe
+            module-path: 'src;.'
+            experimental: false
+          - os: ubuntu-latest
+            python-path: bin/python
+            module-path: 'src:.'
+            experimental: true
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.experimental }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONPATH: ${{ matrix.module-path }}
+      PYTHONUTF8: '1'
+      RTSLAB_ALLOW_PRIVATE_RECORDINGS: ''
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Install core and UI dependencies
+        run: |
+          python -m venv .venv
+          .venv/${{ matrix.python-path }} -m pip --require-virtualenv install -r requirements-ui.lock
+      - name: Run core tests
+        run: .venv/${{ matrix.python-path }} -m unittest discover -s tests -v
+      # Parity with Streamlit needs pandas, which only the core environment has.
+      - name: Run API/Streamlit parity tests
+        run: .venv/${{ matrix.python-path }} -m unittest api.tests.test_parity -v
+
+  api:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            python-path: Scripts/python.exe
+            module-path: 'src;.'
+            experimental: false
+          - os: ubuntu-latest
+            python-path: bin/python
+            module-path: 'src:.'
+            experimental: true
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.experimental }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONPATH: ${{ matrix.module-path }}
+      PYTHONUTF8: '1'
+      RTSLAB_ALLOW_PRIVATE_RECORDINGS: ''
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Install API dependencies
+        run: |
+          python -m venv .venv-web
+          .venv-web/${{ matrix.python-path }} -m pip --require-virtualenv install -r requirements-web.lock
+      # The API suite already checks the committed OpenAPI schema against the export.
+      - name: Run API tests
+        run: .venv-web/${{ matrix.python-path }} -m unittest discover -s api/tests -t .
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: "26"
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run test:unit
+      - name: Check generated API types
+        run: |
+          npm run gen:api
+          git diff --exit-code -- lib/api-types.ts
+      # Not run here: Playwright e2e (needs browsers, servers and fixed ports) and the production build.

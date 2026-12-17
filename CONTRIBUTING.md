@@ -13,6 +13,15 @@ Todo cambio no trivial va por PR hacia `main`, revisado por la otra persona. El 
 ## Pruebas
 `run_tests.bat` debe pasar. Cada lógica nueva no trivial lleva su prueba. Las pruebas no pueden depender de grabaciones privadas: usa fixtures sintéticos o salta la prueba si faltan datos. No cambies algoritmos de métricas sin una validación documentada.
 
+## CI
+
+GitHub Actions ejecuta núcleo y API con Python 3.13 en Windows y Linux, y la web en Linux con Node 26. Si falla Windows o la web, falla el workflow; las variantes Linux de Python son solo informativas. Que se exija para fusionar depende de la configuración de GitHub. No ejecuta Playwright, el build de producción de Next.js ni pruebas con grabaciones privadas, y no construye ni instala wheel o sdist: el modo comprobado es el checkout. Python 3.13 es la única versión probada (`README.md` y `setup.bat` aún dicen 3.11).
+Para reproducirlo en local, crea dos entornos virtuales con Python 3.13 e instala `requirements-ui.lock` en `.venv` y `requirements-web.lock` en `.venv-web` con `python -m pip --require-virtualenv install -r <lock>`.
+
+- Núcleo en Windows con `run_tests.bat`. En Linux, ejecuta `PYTHONPATH=src PYTHONUTF8=1 .venv/bin/python -m unittest discover -s tests -v`. La paridad de la API con Streamlit necesita pandas, así que se ejecuta con `.venv` desde la raíz: `python -m unittest api.tests.test_parity` con `PYTHONPATH=src;.` (Windows) o `src:.` (Linux).
+- API desde la raíz con `python -m unittest discover -s api/tests -t .` en `.venv-web`, `PYTHONUTF8=1` y `PYTHONPATH=src;.` en Windows o `PYTHONPATH=src:.` en Linux. Mantén `RTSLAB_ALLOW_PRIVATE_RECORDINGS` sin valor para ambas suites.
+- Web desde `web/` con `npm ci --ignore-scripts`, `npm run typecheck`, `npm run lint` y `npm run test:unit`. Comprueba los tipos del contrato con `npm run gen:api` y `git diff --exit-code -- lib/api-types.ts`.
+
 ## Documentación
 Actualiza `README.md`/`ARCHITECTURE.md` si cambia el comportamiento o la estructura. Mantén separado lo implementado de lo planificado.
 

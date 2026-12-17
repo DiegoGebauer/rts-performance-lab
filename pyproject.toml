@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rtslab"
+version = "0.1.0"
+description = "Local replay analysis for Age of Empires II: Definitive Edition."
+requires-python = ">=3.13,<3.14"
+dynamic = ["dependencies", "optional-dependencies"]
+
+[tool.setuptools.dynamic]
+dependencies = { file = ["requirements.lock"] }
+
+# The ui and web extras pin different uvicorn versions: install them in separate environments.
+# Only src/rtslab is packaged; api/ and web/ run from the checkout, which is the tested mode.
+[tool.setuptools.dynamic.optional-dependencies]
+ui = { file = ["requirements-ui.lock"] }
+web = { file = ["requirements-web.lock"] }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["rtslab*"]
+
+[tool.setuptools.package-data]
+"rtslab.knowledge" = ["builds.json", "overrides/*.json"]
+"rtslab.analysis" = ["*.html"]

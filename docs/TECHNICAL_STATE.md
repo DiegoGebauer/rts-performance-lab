@@ -23,6 +23,7 @@ catálogo por build (data/knowledge) → analysis/ (inversión, estrategia, revi
 - **API:** FastAPI 0.166.0, Uvicorn 0.56.0, Pydantic 2.14.4; SQLite; worker con subproceso de análisis.
 - **Web:** Next.js 16.5.1, React 19.3.1, TypeScript 5.9.3, Tailwind 4.3.5, Recharts 3.11.3, Playwright 1.65.2.
 - **Laboratorio:** Streamlit 1.68.0 + pandas.
+- **CI y empaquetado (Engineering Foundations 1):** `.github/workflows/ci.yml` (GitHub Actions; acciones oficiales fijadas por SHA, permisos de solo lectura, sin secretos) y `pyproject.toml` (paquete `rtslab`, Python `>=3.13,<3.14`; dependencias leídas de los tres `requirements*.lock`). Núcleo y API con Python 3.13 en Windows (obligatorio) y Linux (informativo); web con Node 26 en Linux. Sin e2e de Playwright, sin build de producción y sin grabaciones privadas. El modo comprobado de ejecución sigue siendo el checkout con `PYTHONPATH=src`; la CI no construye wheel ni sdist.
 - Todo local, sin APIs externas ni telemetría. Lanzadores: `setup.bat`, `run_web.bat` (web, puertos 3000/8000), `iniciar_alpha.bat` (Streamlit), `run_tests.bat`.
 
 | Ruta | Contenido |
@@ -208,7 +209,7 @@ Núcleo y API: bloque Coach 8; web: Visual 2 (2026-12-16). La fila de motores es
 - Cabecera propia atada a 68.9: un parche puede degradar el análisis (E5, compatibilidad por build, pendiente).
 - Versionado (E2), mínimo hecho en R2a: se conservan los análisis de firmas anteriores y los resultados de motor sustituidos. La web no conserva la grabación, así que reanalizar exige volver a subirla; un análisis antiguo aparece en el historial como desactualizado.
 - R2a: no hay borrado desde la interfaz, y la copia `web.sqlite3.v0.bak` contiene los mismos datos que la base (a tener en cuenta en la política de retención).
-- Persistencia duplicada entre web y laboratorio. Sin CI ni `pyproject.toml`.
+- Persistencia duplicada entre web y laboratorio. CI mínima y `pyproject.toml` desde Engineering Foundations 1; los locks de Python siguen sin hashes y sin escaneo de vulnerabilidades. `README.md` y `setup.bat` aún anuncian Python 3.11 o superior, y solo 3.13 está validado.
 - PI-0: sin catálogo de esquema 4 la producción no estima tipos en parte de los edificios ni capacidad; los límites por `rlimit` (no Windows) no se han ejecutado; el análisis de una subida puede alargarse hasta 90 s si los tres motores agotan su plazo.
 - PI-1 y PI-1.1: el mapa no está comprobado en un dispositivo táctil y solo parcialmente con una grabación 68.9 (TC y recursos, por el Product Owner); con ×1 las casas, granjas y «otros» se distinguen poco; el color del terreno solo separa tipos; «Probable water» es una estimación a partir de los peces iniciales; sin catálogo de esquema 4 no hay alcances de fortificaciones.
 - `aocref` sin licencia: sustituir antes de distribuir o comercializar.
