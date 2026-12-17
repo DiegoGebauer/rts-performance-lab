@@ -231,3 +231,7 @@
     - Un momento para revisar no es una recomendación: solo se recomienda lo verificable desde las órdenes.
     - Lo no disponible se declara sin cifras ni ceros, en poco espacio.
     - **Core KPI Coverage** (Idle TC, Idle Villager Time, Housed Time, Eco K/D, aldeanos vivos y Military K/D) queda como prioridad técnica posterior; no abre motores ni investigaciones sin un encargo.
+96. **Idle TC: validar antes de recalibrar** (2026-12-17).
+    - Core KPI 1 entrega la herramienta de validación (`idle_tc_eval.py`), no un cambio del estimador. Reutiliza los huecos que ya publica Idle TC v3 y el protocolo P1; no duplica `validate_idle_tc_sage.py`.
+    - La verdad es una observación manual independiente (reloj de cola vacía), anotada antes de ver el resultado. Las pruebas sintéticas validan la herramienta y se rotulan así en los informes; nunca se presentan como precisión.
+    - Una ronda es evidencia de diagnóstico (`role: development`). Recalibrar exige una discrepancia sistemática explicada y una segunda ronda independiente (`role: confirmation`); el veredicto por escenario es provisional (mediana del error de inicio ≤ 3 s, cobertura ≥ 90 %, ≥ 5 segmentos de ≥ 2 sesiones).

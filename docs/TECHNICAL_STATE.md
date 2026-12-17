@@ -91,6 +91,7 @@ Una orden de producción, construcción o investigación **no** demuestra que se
 - Frente a SAGE (3 partidas, 6 jugadores, build 175278): MAE 150,3 → 76,6 s. No es una evaluación independiente.
 - **Sigue subestimando en 6/6.** Sin cancelaciones, rechazos, housed ni bonificaciones. Nunca se publica como cota inferior (decisión 54).
 - Las observaciones manuales propias (~34 s de error por edad) son de la v1 y no se han recalculado.
+- **Core KPI 1 (2026-12-17): herramienta de validación con sesiones controladas.** `scripts/idle_tc_eval.py` (`template`, `players`, `run`, `aggregate`) y `validation/idle_tc_obs.py` comparan los huecos publicados por Idle TC con observaciones manuales del reloj de cola (un TC y varios, avances y cancelación de edad, cancelaciones, rechazos, housed y civ con bonificación). Informan error de inicio con signo, MAE, sesgo, cobertura, explicaciones por causa y desfase del reloj, por etiqueta, edad, civ, build y rol. **No cambia el estimador.** Procedimiento y sesiones: [idle_tc_validation.md](idle_tc_validation.md). Las pruebas son sintéticas: comprueban la herramienta, no la precisión de Idle TC, que sigue sin medirse en 188329.
 
 ## Investment Engine
 - `analysis/investment.py`, `ALGORITHM_VERSION = 1`, clasificación 1. Puro; se calcula al leer a partir de órdenes guardadas.
@@ -286,7 +287,7 @@ El MAE de aldeanos **no superaba su criterio tal como se registró** (1,35; ped�
 | Visual 1: comprobar V1–V5 en tu monitor, con iconos y partidas propias | Product Owner: [product_owner_checks.md](product_owner_checks.md) |
 | Coach 8: juzgar si las señales nuevas son útiles (C8-1 a C8-5) | Product Owner: volver a subir las grabaciones y revisar [product_owner_checks.md](product_owner_checks.md) |
 | Player Performance: comprobar PP1–PP4 con el historial real | Product Owner: volver a subir las grabaciones y revisar [product_owner_checks.md](product_owner_checks.md) |
-| **Core KPI Coverage** (prioridad técnica posterior, 2026-12-16): Idle TC, Idle Villager Time, Housed Time, Eco K/D, aldeanos vivos y Military K/D ([disponibilidad](tasks/visual_1_diagnostico.md)) | Encargo nuevo. Idle TC: validación y P1. Los otros cinco: una fuente de estado completo, hoy sin vía |
+| **Core KPI Coverage** (prioridad técnica posterior, 2026-12-16): Idle TC, Idle Villager Time, Housed Time, Eco K/D, aldeanos vivos y Military K/D ([disponibilidad](tasks/visual_1_diagnostico.md)) | Idle TC: herramientas de validación listas (Core KPI 1); faltan las sesiones controladas del usuario ([procedimiento](idle_tc_validation.md)). Los otros cinco: una fuente de estado completo, hoy sin vía |
 | Ampliar la validación de Military (GS-T nivel 2) a otras líneas y civilizaciones | Partidas ya analizadas por el usuario |
 | Validación funcional de #27 en Strategy y Match Review | Product Owner, con la partida de referencia |
 | Validar S1 y Coach con partidas etiquetadas | Autorización de cada grabación |

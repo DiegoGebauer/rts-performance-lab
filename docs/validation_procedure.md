@@ -18,3 +18,5 @@ El juego (menú Partidas guardadas / Replays; busca por la fecha del nombre del 
 - Build order: >= 90 % de las órdenes coinciden (±2 s).
 - Idle TC: error <= 10 s por edad frente a lo que mides; si se incumple, documentar causa (cancelaciones, bloqueo por población/recursos, lotes).
 - Resultado y civs: coinciden con la pantalla de resultados del juego.
+
+**Idle TC en 188329:** para una medición por escenario (varios TC, cancelaciones, rechazos, housed, edades, civilización) usa [idle_tc_validation.md](idle_tc_validation.md).

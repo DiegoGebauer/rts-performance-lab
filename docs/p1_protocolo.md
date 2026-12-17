@@ -11,6 +11,8 @@
 
 > Lo que no está verificado del juego: la ubicación exacta de algunas opciones del lobby y de algunas teclas puede variar con la versión. Antes de A, haz el **ensayo de 30 s** (paso 0) para confirmar que la grabación se guarda.
 
+> **Idle TC:** las partidas A, C y D y la parte de TC de B se miden ahora con las sesiones de [idle_tc_validation.md](idle_tc_validation.md) (Core KPI 1), que añaden una hoja de observaciones por paso y la herramienta de comparación. Este protocolo sigue vigente para las preguntas de Game State (huecos de cola B7-B11).
+
 ## 0. Preparación (una sola vez)
 1. **Ensayo:**
    - Inicia una partida rápida contra la IA, espera 30 s y ríndete (`F10` → Rendirse / *Resign*).

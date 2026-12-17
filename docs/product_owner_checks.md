@@ -190,3 +190,11 @@ Las capas del mapa necesitan la API en modo experimental.
 | V2-6 | Data Coverage | se entiende qué falta y ocupa poco |
 
 V3 de Visual 1 se comprueba ahora entre Match Review y Tactical Map.
+
+## Core KPI 1 (2026-12-17)
+
+| # | Comprobación | Resultado esperado |
+|---|---|---|
+| CK1-1 | Sesión S3 (y S2, S1) con [idle_tc_validation.md](idle_tc_validation.md): hoja, `run` y `aggregate` | Los comandos funcionan con tu grabación y el informe nombra cada paso de tu hoja |
+| CK1-2 | ¿Un paso de la hoja resulta difícil de observar o ambiguo? | Anótalo: se simplifica antes de la segunda ronda |
+| CK1-3 | Tiempo real de cada sesión | Cabe en lo estimado (25, 25, 20 y 12 min) |
