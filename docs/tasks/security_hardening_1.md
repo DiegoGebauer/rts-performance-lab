@@ -57,3 +57,5 @@ Skill delta: ninguno.
 **Revisión independiente: 6 de 7 resueltos.** Corregidos: límite de CPU, volcados, registros y trazas, aviso fijo ante fallos inesperados, comentario de `PDEATHSIG` y pruebas de cancelación sincronizadas con los casos que faltaban. No implementado (defensa adicional opcional, riesgo bajo, sin incidencias): rechazar `Transfer-Encoding` junto con `Content-Length`; el servidor ya normaliza las cabeceras duplicadas. Descartada tras análisis la ventana «fallo tras confirmar SQLite»: con el hilo ya iniciado, el `finally` externo no borra la entrada.
 
 **Cierre de delegación.** Integrado y publicado; worktree `rts-performance-lab-codex` sin cambios pendientes ni procesos y disponible (stash identificado `sec-hardening-1`, verificado, junto a los de `ef-1-1` y `core-kpi-2`, ninguno eliminado).
+
+**Actualización:** H3 (tope global de trabajos y subidas) y el séptimo punto (`Transfer-Encoding` con `Content-Length`) se resolvieron en [Security Hardening 1.1](security_hardening_1_1_capacidad.md).

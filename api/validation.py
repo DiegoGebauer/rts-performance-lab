@@ -35,9 +35,10 @@ def played_at_from_filename(filename: bytes) -> str | None:
 
 
 class Upload:
-    def __init__(self, target: BinaryIO, limit: int):
+    def __init__(self, target: BinaryIO, limit: int, declared: int | None = None):
         self.target = target
         self.limit = limit
+        self.declared = declared
         self.size = 0
         self.digest = hashlib.sha256()
         self.parts = 0
@@ -86,6 +87,10 @@ class Upload:
         self.size += end - start
         if self.size > self.limit:
             raise ApiError("too_large")
+        # No escribir fuera de la reserva. Seguimos contando para conservar
+        # el 413 si además se rebasa el límite, o el 400 final por longitud.
+        if self.declared is not None and self.size > self.declared:
+            return
         block = memoryview(data)[start:end]
         self.target.write(block)
         self.digest.update(block)
@@ -94,13 +99,12 @@ class Upload:
         self.finished = True
 
 
-async def receive_upload(request: Request, path: Path, limit: int) -> tuple[str, int, str | None]:
-    """Escribe el contenido del archivo mientras llega el multipart."""
+def declared_length(request: Request, limit: int) -> int | None:
     max_body = limit + MULTIPART_OVERHEAD
     lengths = request.headers.getlist("content-length")
     declared = None
     if lengths:
-        if len(lengths) != 1:
+        if len(lengths) != 1 or "transfer-encoding" in request.headers:
             raise ApiError("bad_request")
         length = lengths[0]
         if not re.fullmatch(r"[0-9]+", length):
@@ -109,13 +113,20 @@ async def receive_upload(request: Request, path: Path, limit: int) -> tuple[str,
         if len(digits) > len(str(max_body)) or int(digits) > max_body:
             raise ApiError("too_large")
         declared = int(digits)
+    return declared
+
+
+async def receive_upload(request: Request, path: Path, limit: int) -> tuple[str, int, str | None]:
+    """Escribe el contenido del archivo mientras llega el multipart."""
+    max_body = limit + MULTIPART_OVERHEAD
+    declared = declared_length(request, limit)
     content_type, options = parse_options_header(request.headers.get("content-type"))
     boundary = options.get(b"boundary", b"")
     if content_type.lower() != b"multipart/form-data" or not re.fullmatch(rb"[ -~]{1,70}", boundary):
         raise ApiError("bad_request")
 
     with path.open("xb") as target:
-        upload = Upload(target, limit)
+        upload = Upload(target, limit, declared)
         parser = MultipartParser(boundary, {
             "on_part_begin": upload.begin,
             "on_header_field": upload.header_field,

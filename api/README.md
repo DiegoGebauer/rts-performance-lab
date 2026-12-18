@@ -156,6 +156,13 @@ A partir de 5 MiB de JSON, el subproceso intenta comprimir la salida. El archivo
 un tope de 5 MiB. El JSON del análisis principal tiene un tope de expansión de 32 MiB. Si el análisis
 principal excede sus límites, falla el trabajo.
 En POSIX el subproceso fija además `RLIMIT_CPU` (el plazo de pared más 2 s de margen blando y 3 s duro; una terminación por `SIGXCPU` se informa como `analysis_timeout`, sin reintento) y `RLIMIT_CORE=0`; en Linux desactiva los volcados (`PR_SET_DUMPABLE`) y pide la señal de muerte del padre (`PR_SET_PDEATHSIG`, asociada al hilo del worker). En Windows el Job Object termina el árbol si el servidor muere. `run_web.bat` y este comando arrancan Uvicorn con `--no-access-log`.
+`RTSLAB_WEB_MAX_CONCURRENT_UPLOADS` = 4 · `RTSLAB_WEB_MAX_PENDING_JOBS` = 64 · `RTSLAB_WEB_MAX_PENDING_BYTES` = 2147483648 (2 GiB).
+
+`RTSLAB_WEB_UPLOAD_TIMEOUT_S` limita la recepción completa de cada cuerpo a 120 s por defecto (valor positivo y finito). Al vencer, la API devuelve 408 (`upload_timeout`, con `Connection: close`) y libera la reserva.
+Las pestañas comparten la cuota. La deduplicación ocurre después de la admisión, por lo que un duplicado o reintento puede recibir 503 (`capacity_exceeded`, con `Retry-After: 5`) al alcanzar el límite. Los tres topes son globales del servidor, no por usuario; 429 queda reservado para una limitación individual futura y hoy no se emite.
+
+Si falla el guardado del estado final, el worker conserva la subida y reencola el trabajo una vez. En el segundo intento trata de registrar el fallo. Si SQLite tampoco permite guardar esa transición o el reencolado, el archivo y la cuota quedan retenidos hasta reiniciar. Al arrancar, `recover` reconoce resultados ya guardados, reencola trabajos con archivo e intentos disponibles y marca los demás como fallidos. El barrido elimina los archivos que ya no se necesitan.
+
 Ajusta los demás límites con `RTSLAB_WEB_MAX_UPLOAD_BYTES`, `RTSLAB_WEB_ANALYSIS_TIMEOUT_S` y `RTSLAB_WEB_ANALYSIS_MEMORY_MB`.
 Usa `RTSLAB_WEB_CORS_ORIGIN` para cambiar el único origen permitido. El valor inicial es `http://localhost:3000`.
 Regenera el contrato con `& $pythonWeb -m api.export_openapi`.

@@ -546,7 +546,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "empty_file" | "bad_extension" | "too_large" | "invalid_header" | "header_too_large" | "unreadable_recording" | "analysis_timeout" | "analysis_memory" | "analysis_failed" | "not_found" | "bad_request" | "outdated_analysis";
+            code: "empty_file" | "bad_extension" | "too_large" | "capacity_exceeded" | "upload_timeout" | "invalid_header" | "header_too_large" | "unreadable_recording" | "analysis_timeout" | "analysis_memory" | "analysis_failed" | "not_found" | "bad_request" | "outdated_analysis";
             /** Message */
             message: string;
         };
@@ -3290,6 +3290,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Request Timeout */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Content Too Large */
             413: {
                 headers: {
@@ -3320,6 +3329,16 @@ export interface operations {
             /** @description Internal Server Error */
             500: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {

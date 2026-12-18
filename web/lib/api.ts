@@ -6,6 +6,8 @@ type ErrorCode = components["schemas"]["Error"]["code"];
 
 const messages = {
   empty_file: "El archivo está vacío. Selecciona otra grabación.",
+  capacity_exceeded: "Espera a que terminen los análisis y vuelve a enviar las grabaciones.",
+  upload_timeout: "La recepción del archivo tardó demasiado. Vuelve a intentarlo.",
   bad_extension: "Selecciona un archivo con extensión .aoe2record.",
   too_large: "El archivo supera el límite de subida. Elige una grabación más pequeña.",
   invalid_header: "La cabecera de la grabación no es válida. Prueba con otra copia o con otra grabación.",

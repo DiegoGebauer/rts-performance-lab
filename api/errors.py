@@ -1,6 +1,8 @@
 from .schemas import Error, ErrorCode
 
 MESSAGES: dict[ErrorCode, str] = {
+    "capacity_exceeded": "Espera a que terminen los análisis y vuelve a intentarlo.",
+    "upload_timeout": "Se agotó el plazo de recepción de la subida.",
     "empty_file": "El archivo está vacío.",
     "bad_extension": "Selecciona un archivo con extensión .aoe2record.",
     "too_large": "El archivo supera el tamaño máximo permitido.",
@@ -15,7 +17,7 @@ MESSAGES: dict[ErrorCode, str] = {
     "outdated_analysis": "Esta partida se analizó con una versión anterior del motor; vuelve a subir la grabación.",
 }
 STATUS: dict[ErrorCode, int] = {
-    "empty_file": 422, "bad_extension": 415, "too_large": 413,
+    "capacity_exceeded": 503, "upload_timeout": 408, "empty_file": 422, "bad_extension": 415, "too_large": 413,
     "invalid_header": 422, "header_too_large": 422, "unreadable_recording": 422,
     "analysis_timeout": 500, "analysis_memory": 500, "analysis_failed": 500,
     "not_found": 404, "bad_request": 400, "outdated_analysis": 409,

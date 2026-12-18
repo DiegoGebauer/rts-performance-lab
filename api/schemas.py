@@ -15,7 +15,7 @@ PROFILE_PATTERN = r"^[0-9]{1,12}$"
 Evidence = Literal["observed", "reconstructed", "estimated", "unknown"]
 State = Literal["complete", "awaiting_end", "end_unverified"]
 Status = Literal["queued", "running", "done", "failed"]
-ErrorCode = Literal["empty_file", "bad_extension", "too_large", "invalid_header", "header_too_large",
+ErrorCode = Literal["empty_file", "bad_extension", "too_large", "capacity_exceeded", "upload_timeout", "invalid_header", "header_too_large",
                     "unreadable_recording", "analysis_timeout", "analysis_memory", "analysis_failed",
                     "not_found", "bad_request", "outdated_analysis"]
 Reason = Literal["header", "meta", "body", "inconsistent_header"]

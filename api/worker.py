@@ -133,7 +133,7 @@ class Worker:
 
     def process(self, work: Work):
         source = self.settings.uploads / work.job_id
-        retain = False
+        retain = True
         error = None
         match_id = None
         analysis = None
@@ -155,7 +155,6 @@ class Worker:
             except Exception:
                 if work.attempts < 2 and source.is_file():
                     self.repo.retry_job(work.job_id)
-                    retain = True
                     return
                 error = ApiError("analysis_failed").detail
 
@@ -167,7 +166,16 @@ class Worker:
                         self.process_engines(match_id, analysis, source)
                 except Exception:
                     LOGGER.error("No se pudo preparar la ejecución de los motores.")
-            self.repo.finish_job(work.job_id, match_id=match_id, error=error)
+            try:
+                self.repo.finish_job(work.job_id, match_id=match_id, error=error)
+            except Exception:
+                LOGGER.error("No se pudo guardar el resultado del trabajo.")
+                if work.attempts < 2 and source.is_file():
+                    self.repo.retry_job(work.job_id)
+                    return
+                self.repo.finish_job(work.job_id, error=ApiError("analysis_failed").detail)
+            # Si tampoco se pudo persistir la recuperación, recover necesitará la entrada.
+            retain = False
         finally:
             if not retain:
                 discard_upload(source)

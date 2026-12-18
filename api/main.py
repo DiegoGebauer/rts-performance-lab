@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import sqlite3
 from collections.abc import AsyncIterator
@@ -16,6 +17,7 @@ from rtslab.analysis.player_performance import Filters, PerformanceReport
 from rtslab.knowledge.catalog import load as load_catalog
 
 from . import icons
+from .capacity import Capacity
 from .catalogs import name_build
 from .engine_schemas import MapResponse, ProductionResponse, TacticalResponse
 from .engine_views import coach_removals, engine_view
@@ -34,13 +36,14 @@ from .schemas import (
     RememberProfileInput, Review, Strategy, UploadResult, Version,
 )
 from .settings import Settings
-from .validation import receive_upload, validate_header
+from .validation import declared_length, receive_upload, validate_header
 from .version import signature, versions
 from .worker import AnalysisRunner, EngineRunner, Worker, discard_upload, exclusive_instance, sweep
 
 LOGGER = logging.getLogger(__name__)
 Identifier = Annotated[str, Path(pattern=ID_PATTERN)]
 ERROR = {"model": ErrorResponse}
+CAPACITY_ERROR = {**ERROR, "headers": {"Retry-After": {"schema": {"type": "integer"}}}}
 UPLOAD_BODY = {"requestBody": {"required": True, "content": {"multipart/form-data": {"schema": {
     "type": "object", "required": ["file"], "properties": {"file": {"type": "string", "format": "binary"}},
 }}}}}
@@ -55,6 +58,7 @@ def create_app(settings: Settings | None = None, *, runner: AnalysisRunner = run
         with exclusive_instance(config.data_dir):
             repo = SQLiteRepository(config.data_dir / "web.sqlite3", catalog_dir=config.catalog_dir)
             sweep(config, repo)
+            app.state.capacity = Capacity(config, repo)
             worker = Worker(config, repo, runner, engine_runner)
             app.state.repo = repo
             app.state.performance = PerformanceService(config)
@@ -81,7 +85,9 @@ def create_app(settings: Settings | None = None, *, runner: AnalysisRunner = run
 
     @app.exception_handler(ApiError)
     async def api_error(_request: Request, exc: ApiError):
-        return JSONResponse(ErrorResponse(error=exc.detail).model_dump(), status_code=exc.status)
+        # RFC 9110: 503 admite Retry-After; con 408 el servidor debería cerrar la conexión (el cuerpo quedó a medias).
+        headers = {"capacity_exceeded": {"Retry-After": "5"}, "upload_timeout": {"Connection": "close"}}.get(exc.detail.code)
+        return JSONResponse(ErrorResponse(error=exc.detail).model_dump(), status_code=exc.status, headers=headers)
 
     @app.exception_handler(RequestValidationError)
     async def invalid_parameter(_request: Request, _exc: RequestValidationError):
@@ -101,7 +107,8 @@ def create_app(settings: Settings | None = None, *, runner: AnalysisRunner = run
         return JSONResponse(ErrorResponse(error=detail).model_dump(), status_code=500)
 
     @app.post("/api/uploads", status_code=202, response_model=UploadResult,
-              responses={200: {"model": UploadResult}, 400: ERROR, 413: ERROR, 415: ERROR, 422: ERROR, 500: ERROR},
+              responses={200: {"model": UploadResult}, 400: ERROR, 413: ERROR, 415: ERROR, 422: ERROR,
+                         408: ERROR, 500: ERROR, 503: CAPACITY_ERROR},
               openapi_extra=UPLOAD_BODY, dependencies=mutating)
     async def upload(request: Request, response: Response) -> UploadResult:
         job_id = uuid4().hex
@@ -109,6 +116,21 @@ def create_app(settings: Settings | None = None, *, runner: AnalysisRunner = run
         # Cancelar la espera no detiene el hilo. Solo el propietario limpia la entrada.
         handoff = Lock()
         started = cancelled = False
+        capacity: Capacity = request.app.state.capacity
+
+        def finish_upload(retained: bool = False) -> None:
+            try:
+                if not retained:
+                    discard_upload(source)
+            except Exception:
+                LOGGER.warning("Falló la limpieza de una subida.")
+            # release es idempotente incluso si el fallo ocurre después de retirar la reserva.
+            for _ in range(2):
+                try:
+                    capacity.release(job_id)
+                    break
+                except Exception:
+                    LOGGER.error("Falló la liberación de una reserva de subida.")
 
         def validate_and_queue() -> UploadResult:
             nonlocal started
@@ -129,11 +151,20 @@ def create_app(settings: Settings | None = None, *, runner: AnalysisRunner = run
                     request.app.state.worker.notify()
                 return result
             finally:
-                if not retained:
-                    discard_upload(source)
+                finish_upload(retained)
 
+        reserved = False
         try:
-            sha, size, played_at = await receive_upload(request, source, config.max_upload_bytes)
+            capacity.reserve(job_id, declared_length(request, config.max_upload_bytes))
+            reserved = True
+            deadline = asyncio.timeout(config.upload_timeout_s)
+            try:
+                async with deadline:
+                    sha, size, played_at = await receive_upload(request, source, config.max_upload_bytes)
+            except TimeoutError:
+                if not deadline.expired():
+                    raise
+                raise ApiError("upload_timeout") from None
             result = await run_in_threadpool(validate_and_queue)
             if result.duplicate:
                 response.status_code = 200
@@ -147,8 +178,8 @@ def create_app(settings: Settings | None = None, *, runner: AnalysisRunner = run
         finally:
             with handoff:
                 cancelled = True
-            if not started:
-                discard_upload(source)
+            if reserved and not started:
+                finish_upload()
 
     @app.get("/api/jobs/{job_id}", responses={404: ERROR, 422: ERROR, 500: ERROR})
     def get_job(job_id: Identifier, request: Request) -> JobStatus:

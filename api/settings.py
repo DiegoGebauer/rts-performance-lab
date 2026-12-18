@@ -22,6 +22,10 @@ class Settings:
     engines: bool = True
     experimental: bool = False
     engine_timeout_s: float = 30
+    max_concurrent_uploads: int = 4
+    max_pending_jobs: int = 64
+    max_pending_bytes: int = 2 * 1024**3
+    upload_timeout_s: float = 120
 
     def __post_init__(self):
         object.__setattr__(self, "data_dir", self.data_dir.resolve())
@@ -30,9 +34,13 @@ class Settings:
                for directory in (self.data_dir, *self.data_dir.parents)):
             raise ValueError("La API requiere una carpeta de datos propia.")
         if (min(self.max_upload_bytes, self.max_header_inflated_bytes, self.analysis_memory_mb) <= 0
+                or any(type(value) is not int or value <= 0 for value in (
+                    self.max_concurrent_uploads, self.max_pending_jobs, self.max_pending_bytes))
                 or any(not math.isfinite(timeout) or timeout <= 0
-                       for timeout in (self.analysis_timeout_s, self.engine_timeout_s))):
+                       for timeout in (self.analysis_timeout_s, self.engine_timeout_s, self.upload_timeout_s))):
             raise ValueError("Los límites de la API deben ser positivos y finitos.")
+        if self.max_pending_bytes < self.max_upload_bytes:
+            raise ValueError("El presupuesto de subidas debe admitir al menos un archivo de tamaño máximo.")
         origin = urlsplit(self.cors_origin)
         if (origin.scheme not in ("http", "https") or not origin.hostname or "*" in origin.netloc
                 or origin.username is not None or origin.path or origin.query or origin.fragment):
@@ -47,6 +55,11 @@ class Settings:
             data_dir=Path(os.environ.get("RTSLAB_WEB_DATA_DIR", str(defaults.data_dir))),
             catalog_dir=Path(os.environ.get("RTSLAB_WEB_CATALOG_DIR", str(defaults.catalog_dir))),
             max_upload_bytes=int(os.environ.get("RTSLAB_WEB_MAX_UPLOAD_BYTES", defaults.max_upload_bytes)),
+            upload_timeout_s=float(os.environ.get("RTSLAB_WEB_UPLOAD_TIMEOUT_S", defaults.upload_timeout_s)),
+            max_concurrent_uploads=int(os.environ.get(
+                "RTSLAB_WEB_MAX_CONCURRENT_UPLOADS", defaults.max_concurrent_uploads)),
+            max_pending_jobs=int(os.environ.get("RTSLAB_WEB_MAX_PENDING_JOBS", defaults.max_pending_jobs)),
+            max_pending_bytes=int(os.environ.get("RTSLAB_WEB_MAX_PENDING_BYTES", defaults.max_pending_bytes)),
             max_header_inflated_bytes=int(os.environ.get(
                 "RTSLAB_WEB_MAX_HEADER_INFLATED_BYTES", defaults.max_header_inflated_bytes)),
             analysis_timeout_s=float(os.environ.get("RTSLAB_WEB_ANALYSIS_TIMEOUT_S", defaults.analysis_timeout_s)),

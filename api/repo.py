@@ -176,6 +176,8 @@ def engine_build(analysis: StoredAnalysis) -> tuple[int | None, float | None]:
 
 
 class Repository(Protocol):
+    def pending_job_ids(self) -> set[str]: ...
+
     def create_job(self, job_id: str, sha: str, signature: str, *, engines: bool = False,
                    played_at: str | None = None) -> UploadResult: ...
     def get_job(self, job_id: str) -> JobStatus | None: ...
@@ -274,6 +276,10 @@ class SQLiteRepository:
                 yield db
         finally:
             db.close()
+
+    def pending_job_ids(self) -> set[str]:
+        with self.connect() as db:
+            return {row[0] for row in db.execute("SELECT job_id FROM jobs WHERE status IN ('queued', 'running')")}
 
     def create_job(self, job_id: str, sha: str, signature: str, *, engines: bool = False,
                    played_at: str | None = None) -> UploadResult:
@@ -793,14 +799,14 @@ class SQLiteRepository:
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             rows = db.execute("""
-                SELECT jobs.job_id, jobs.status, jobs.identity_only, matches.match_id,
+                SELECT jobs.job_id, jobs.status, jobs.attempts, jobs.identity_only, matches.match_id,
                        COALESCE(recordings.identity_version, 0) AS identity_version FROM jobs
                 LEFT JOIN matches ON jobs.sha = matches.sha AND jobs.signature = matches.signature
                 LEFT JOIN recordings ON jobs.sha = recordings.sha
                 WHERE jobs.status IN ('running', 'queued')
                 """).fetchall()
             for row in rows:
-                job_id, status, identity_only, match_id, identity_version = row
+                job_id, status, attempts, identity_only, match_id, identity_version = row
                 source = uploads / job_id
                 source_exists = not source.is_symlink() and source.is_file()
                 needs_identity = identity_only and identity_version < IDENTITY_VERSION and source_exists
@@ -809,7 +815,7 @@ class SQLiteRepository:
                 if match_id is not None and not (needs_identity or needs_engines):
                     db.execute("UPDATE jobs SET status = 'done', match_id = ?, finished_at = ? WHERE job_id = ?",
                                (match_id, utc_now(), job_id))
-                elif source_exists:
+                elif source_exists and attempts < 2:
                     db.execute("""
                         UPDATE jobs SET status = 'queued', signature = CASE WHEN identity_only THEN signature ELSE ? END
                         WHERE job_id = ?

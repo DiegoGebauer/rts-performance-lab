@@ -102,7 +102,7 @@ jobs:
           .venv-web/${{ matrix.python-path }} -m pip --require-virtualenv install -r requirements-web.lock
       # The API suite already checks the committed OpenAPI schema against the export.
       - name: Run API tests
-        run: .venv-web/${{ matrix.python-path }} -m unittest discover -s api/tests -t .
+        run: .venv-web/${{ matrix.python-path }} -m unittest discover -s api/tests -t . -v
 
   web:
     runs-on: ubuntu-latest

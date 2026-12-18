@@ -758,6 +758,8 @@
               "empty_file",
               "bad_extension",
               "too_large",
+              "capacity_exceeded",
+              "upload_timeout",
               "invalid_header",
               "header_too_large",
               "unreadable_recording",
@@ -8209,6 +8211,16 @@
             },
             "description": "Bad Request"
           },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request Timeout"
+          },
           "413": {
             "content": {
               "application/json": {
@@ -8248,6 +8260,23 @@
               }
             },
             "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
           }
         },
         "summary": "Upload"
