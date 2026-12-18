@@ -155,6 +155,7 @@ La cabecera descomprimida tiene un límite de 64 MiB por defecto (`RTSLAB_WEB_MA
 A partir de 5 MiB de JSON, el subproceso intenta comprimir la salida. El archivo de intercambio tiene
 un tope de 5 MiB. El JSON del análisis principal tiene un tope de expansión de 32 MiB. Si el análisis
 principal excede sus límites, falla el trabajo.
+En POSIX el subproceso fija además `RLIMIT_CPU` (el plazo de pared más 2 s de margen blando y 3 s duro; una terminación por `SIGXCPU` se informa como `analysis_timeout`, sin reintento) y `RLIMIT_CORE=0`; en Linux desactiva los volcados (`PR_SET_DUMPABLE`) y pide la señal de muerte del padre (`PR_SET_PDEATHSIG`, asociada al hilo del worker). En Windows el Job Object termina el árbol si el servidor muere. `run_web.bat` y este comando arrancan Uvicorn con `--no-access-log`.
 Ajusta los demás límites con `RTSLAB_WEB_MAX_UPLOAD_BYTES`, `RTSLAB_WEB_ANALYSIS_TIMEOUT_S` y `RTSLAB_WEB_ANALYSIS_MEMORY_MB`.
 Usa `RTSLAB_WEB_CORS_ORIGIN` para cambiar el único origen permitido. El valor inicial es `http://localhost:3000`.
 Regenera el contrato con `& $pythonWeb -m api.export_openapi`.

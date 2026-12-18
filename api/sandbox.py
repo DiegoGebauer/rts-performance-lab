@@ -1,3 +1,4 @@
+import math
 import os
 import signal
 import subprocess
@@ -16,6 +17,7 @@ from .windows_job import WindowsJob
 CHILD = Path(__file__).with_name("analysis_child.py").resolve()
 POLL_S = 0.025
 FILE_LIMIT_SIGNAL = getattr(signal, "SIGXFSZ", None)
+CPU_LIMIT_SIGNAL = getattr(signal, "SIGXCPU", None)
 WINDOWS_MEMORY_STATUS = {0xC0000017, 0xC000009A, 0xC000012D}
 
 
@@ -74,7 +76,8 @@ def _run_child(source: Path, work_dir: Path, memory_mb: int, timeout: float, opt
     output = work_dir / "analysis.json"
     memory = memory_mb * 1024 * 1024
     command = [sys.executable, "-X", "utf8", "-P", "-E", "-B", "-s", str(CHILD),
-               str(source), str(output), str(memory), str(OUTPUT_LIMIT), *options]
+               str(source), str(output), str(memory), str(OUTPUT_LIMIT),
+               str(math.ceil(timeout)), str(os.getpid()), *options]
     if stub is not None:
         command.append(str(stub))
     env = {"TMP": str(work_dir), "TEMP": str(work_dir), "TMPDIR": str(work_dir)}
@@ -99,6 +102,9 @@ def _run_child(source: Path, work_dir: Path, memory_mb: int, timeout: float, opt
                 process.stdin.close()
                 while True:
                     status = process.poll()
+                    # SIGKILL por sí solo no distingue el límite duro de otras causas.
+                    if CPU_LIMIT_SIGNAL is not None and status == -CPU_LIMIT_SIGNAL:
+                        raise ApiError("analysis_timeout")
                     if (job is not None and job.memory_exceeded()) or status == MEMORY_EXIT or (
                             os.name == "nt" and status is not None and status & 0xFFFFFFFF in WINDOWS_MEMORY_STATUS):
                         raise ApiError("analysis_memory")

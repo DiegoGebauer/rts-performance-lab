@@ -3,6 +3,7 @@ import errno
 import os
 import re
 import runpy
+import signal
 import sys
 from pathlib import Path
 from typing import cast
@@ -13,12 +14,40 @@ START = b"\x01"
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def restrict_child(memory: int, output_limit: int):
+def restrict_child(memory: int, output_limit: int, cpu_seconds: int, parent_pid: int):
     if os.name != "nt":
         import resource
 
+        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+        # El plazo de pared actúa primero en uso normal. Dejamos un segundo
+        # entre SIGXCPU y SIGKILL siempre que el límite heredado lo permita.
+        inherited_soft, inherited_hard = resource.getrlimit(resource.RLIMIT_CPU)
+        hard = cpu_seconds + 3
+        if inherited_hard != resource.RLIM_INFINITY:
+            hard = min(hard, inherited_hard)
+        soft = max(1, hard - 1) if hard else 0
+        if inherited_soft != resource.RLIM_INFINITY:
+            soft = min(soft, inherited_soft)
+        resource.setrlimit(resource.RLIMIT_CPU, (soft, hard))
         resource.setrlimit(resource.RLIMIT_AS, (memory, memory))
         resource.setrlimit(resource.RLIMIT_FSIZE, (output_limit, output_limit))
+        if sys.platform == "linux":
+            import ctypes
+
+            # Ya en el intérprete hijo, sin preexec_fn en el servidor multihilo.
+            prctl = ctypes.CDLL(None).prctl
+            # También impide volcados canalizados a un programa por core_pattern.
+            pr_set_dumpable = 4
+            if prctl(pr_set_dumpable, 0, 0, 0, 0) != 0:
+                raise RuntimeError("No se pudieron desactivar los volcados del análisis.")
+            # PDEATHSIG se vincula al hilo que lanzó al hijo. El worker sigue
+            # vivo mientras espera al hijo y el cierre hace join de ese hilo.
+            pr_set_pdeathsig = 1
+            if prctl(pr_set_pdeathsig, signal.SIGKILL, 0, 0, 0) != 0:
+                raise RuntimeError("No se pudo proteger el proceso de análisis.")
+            # El padre pudo morir entre START y prctl.
+            if os.getppid() != parent_pid:
+                raise RuntimeError("El servidor ya no está activo.")
 
     def deny_network(event, _args):
         if event.startswith("socket."):
@@ -79,9 +108,9 @@ def main():
     # En Windows el padre asigna primero el Job Object. Hasta entonces no se abre la grabación.
     if sys.stdin.buffer.read(1) != START:
         return 1
-    source, target, memory, output_limit, *options = sys.argv[1:]
+    source, target, memory, output_limit, cpu_seconds, parent_pid, *options = sys.argv[1:]
     limit = int(output_limit)
-    restrict_child(int(memory), limit)
+    restrict_child(int(memory), limit, int(cpu_seconds), int(parent_pid))
     sys.path[:0] = [str(ROOT), str(ROOT / "src")]
     engine = None
     catalog_dir = ""

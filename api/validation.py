@@ -1,4 +1,5 @@
 import hashlib
+import logging
 import re
 import struct
 import zlib
@@ -12,6 +13,9 @@ from python_multipart.multipart import parse_options_header
 from starlette.requests import ClientDisconnect, Request
 
 from .errors import ApiError
+
+# El parser registra bytes de entrada antes de lanzar MultipartParseError.
+logging.getLogger("python_multipart.multipart").setLevel(logging.CRITICAL + 1)
 
 BLOCK = 64 * 1024
 MULTIPART_OVERHEAD = 16 * 1024
@@ -93,13 +97,18 @@ class Upload:
 async def receive_upload(request: Request, path: Path, limit: int) -> tuple[str, int, str | None]:
     """Escribe el contenido del archivo mientras llega el multipart."""
     max_body = limit + MULTIPART_OVERHEAD
-    length = request.headers.get("content-length")
-    if length is not None:
+    lengths = request.headers.getlist("content-length")
+    declared = None
+    if lengths:
+        if len(lengths) != 1:
+            raise ApiError("bad_request")
+        length = lengths[0]
         if not re.fullmatch(r"[0-9]+", length):
             raise ApiError("bad_request")
         digits = length.lstrip("0") or "0"
         if len(digits) > len(str(max_body)) or int(digits) > max_body:
             raise ApiError("too_large")
+        declared = int(digits)
     content_type, options = parse_options_header(request.headers.get("content-type"))
     boundary = options.get(b"boundary", b"")
     if content_type.lower() != b"multipart/form-data" or not re.fullmatch(rb"[ -~]{1,70}", boundary):
@@ -119,14 +128,20 @@ async def receive_upload(request: Request, path: Path, limit: int) -> tuple[str,
         received = 0
         try:
             async for chunk in request.stream():
-                received += len(chunk)
-                if received > max_body:
-                    raise ApiError("too_large")
                 for offset in range(0, len(chunk), BLOCK):
-                    parser.write(chunk[offset:offset + BLOCK])
+                    block = chunk[offset:offset + BLOCK]
+                    received += len(block)
+                    if received > max_body:
+                        raise ApiError("too_large")
+                    parser.write(block)
+                    # Incluye el delimitador que el parser puede tener pendiente.
+                    if received - upload.size > MULTIPART_OVERHEAD:
+                        raise ApiError("too_large")
             parser.finalize()
         except (ClientDisconnect, MultipartParseError, ValueError) as exc:
             raise ApiError("bad_request") from exc
+        if declared is not None and declared != received:
+            raise ApiError("bad_request")
         if not upload.finished or upload.parts != 1:
             raise ApiError("bad_request")
         if upload.size == 0:

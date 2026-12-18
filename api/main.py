@@ -1,6 +1,8 @@
+import logging
 import sqlite3
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from threading import Lock
 from typing import Annotated, cast, get_args
 from uuid import uuid4
 
@@ -34,8 +36,9 @@ from .schemas import (
 from .settings import Settings
 from .validation import receive_upload, validate_header
 from .version import signature, versions
-from .worker import AnalysisRunner, EngineRunner, Worker, exclusive_instance, sweep
+from .worker import AnalysisRunner, EngineRunner, Worker, discard_upload, exclusive_instance, sweep
 
+LOGGER = logging.getLogger(__name__)
 Identifier = Annotated[str, Path(pattern=ID_PATTERN)]
 ERROR = {"model": ErrorResponse}
 UPLOAD_BODY = {"requestBody": {"required": True, "content": {"multipart/form-data": {"schema": {
@@ -103,22 +106,49 @@ def create_app(settings: Settings | None = None, *, runner: AnalysisRunner = run
     async def upload(request: Request, response: Response) -> UploadResult:
         job_id = uuid4().hex
         source = config.uploads / job_id
-        retained = False
+        # Cancelar la espera no detiene el hilo. Solo el propietario limpia la entrada.
+        handoff = Lock()
+        started = cancelled = False
+
+        def validate_and_queue() -> UploadResult:
+            nonlocal started
+            with handoff:
+                if cancelled:
+                    raise ApiError("bad_request")
+                started = True
+            retained = False
+            try:
+                validate_header(source, size, config.max_header_inflated_bytes)
+                with handoff:
+                    if cancelled:
+                        raise ApiError("bad_request")
+                repo: Repository = request.app.state.repo
+                result = repo.create_job(job_id, sha, signature(), engines=config.engines, played_at=played_at)
+                retained = result.job_id == job_id
+                if retained:
+                    request.app.state.worker.notify()
+                return result
+            finally:
+                if not retained:
+                    discard_upload(source)
+
         try:
             sha, size, played_at = await receive_upload(request, source, config.max_upload_bytes)
-            await run_in_threadpool(validate_header, source, size, config.max_header_inflated_bytes)
-            repo: Repository = request.app.state.repo
-            result = await run_in_threadpool(repo.create_job, job_id, sha, signature(), engines=config.engines,
-                                             played_at=played_at)
-            retained = result.job_id == job_id
-            if retained:
-                request.app.state.worker.notify()
+            result = await run_in_threadpool(validate_and_queue)
             if result.duplicate:
                 response.status_code = 200
             return result
+        except ApiError:
+            raise
+        except Exception:
+            # Uvicorn registra la traza de las excepciones que salen de ASGI.
+            LOGGER.error("Falló la preparación de una subida.")
+            raise ApiError("analysis_failed") from None
         finally:
-            if not retained:
-                source.unlink(missing_ok=True)
+            with handoff:
+                cancelled = True
+            if not started:
+                discard_upload(source)
 
     @app.get("/api/jobs/{job_id}", responses={404: ERROR, 422: ERROR, 500: ERROR})
     def get_job(job_id: Identifier, request: Request) -> JobStatus:

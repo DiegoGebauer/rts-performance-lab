@@ -45,6 +45,13 @@ def exclusive_instance(data_dir: Path):
 
 
 def sweep(settings: Settings, repo: Repository):
+    try:
+        _sweep(settings, repo)
+    except OSError:
+        raise RuntimeError("No se pudo limpiar el almacenamiento temporal.") from None
+
+
+def _sweep(settings: Settings, repo: Repository):
     for directory in (settings.uploads, settings.tmp):
         directory.mkdir(mode=0o700, exist_ok=True)
         if directory.is_symlink() or getattr(directory, "is_junction", lambda: False)():
@@ -60,6 +67,18 @@ def sweep(settings: Settings, repo: Repository):
                 item.unlink()
             else:
                 shutil.rmtree(item)
+
+
+def discard_upload(source: Path):
+    for attempt in range(2):
+        try:
+            source.unlink(missing_ok=True)
+            return
+        except OSError:
+            if attempt:
+                LOGGER.warning("No se pudo eliminar una subida. Se reintentará al iniciar.")
+            else:
+                time.sleep(0.05)
 
 
 @contextmanager
@@ -151,8 +170,7 @@ class Worker:
             self.repo.finish_job(work.job_id, match_id=match_id, error=error)
         finally:
             if not retain:
-                with suppress(OSError):
-                    source.unlink(missing_ok=True)
+                discard_upload(source)
 
     def refresh_identity(self, work: Work, match_id: str, source: Path) -> None:
         result = None

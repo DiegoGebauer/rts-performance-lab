@@ -27,7 +27,7 @@ if errorlevel 2 (
 set "web_missing=%errorlevel%"
 if "%web_missing%"=="0" echo Web already running
 
-if "%api_missing%"=="1" start "RTS Performance Lab - API" /D "%~dp0." cmd /k .venv-web\Scripts\python.exe -m uvicorn api.main:create_app --factory --host 127.0.0.1 --port 8000
+if "%api_missing%"=="1" start "RTS Performance Lab - API" /D "%~dp0." cmd /k .venv-web\Scripts\python.exe -m uvicorn api.main:create_app --factory --host 127.0.0.1 --port 8000 --no-access-log
 if "%web_missing%"=="1" start "RTS Performance Lab - Web" /D "%~dp0web" cmd /k npm run dev -- --hostname localhost
 
 call :probe API 8000 http://127.0.0.1:8000/api/version wait
