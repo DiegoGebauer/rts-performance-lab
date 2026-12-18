@@ -6,13 +6,14 @@ El worktree es siempre ../<repo>-codex; el encargo, un .md de docs/tasks/. Ver d
 
 No crea denegaciones de lectura: si una ruta privada no tiene la suya (ACL de Windows para CodexSandboxUsers), se detiene.
 """
-import json, os, re, shutil, socket, subprocess, sys, tempfile, tomllib
+import json, os, re, shutil, socket, subprocess, sys, tempfile, time, tomllib
 from pathlib import Path
 
 MAIN = Path(__file__).resolve().parents[1]
 WORKTREE = MAIN.parent / f"{MAIN.name}-codex"
 PROFILE = "rtslab"
-ALLOWED = {"gpt-6-luna": ("low", "medium"), "gpt-6.2-sol": ("medium", "high")}
+# xhigh, max, ultra y Persistent mode no están autorizados para ningún modelo (decisión del usuario, 2026-12-18).
+ALLOWED = {"gpt-6-luna": ("low", "medium"), "gpt-6.2-sol": ("medium", "high"), "gpt-6.3-astra": ("medium", "high")}
 PRIVATE = ("data", "config.local.toml", "research/_local", "research/_private", ".playwright-cli", ".env")  # relativas al repo principal
 OFF = ("apps", "remote_plugin", "plugins", "browser_use", "browser_use_external", "browser_use_full_cdp_access",
        "in_app_browser", "computer_use", "image_generation", "multi_agent", "goals", "hooks", "tool_suggest",
@@ -50,9 +51,73 @@ def codex(*args, **kw):
                           timeout=180, env=clean_env(), **kw)
 
 
-def exec_args(restrictions, model, effort):
+def exec_args(restrictions, model, effort, events=False):
+    # events=True añade --json: los eventos permiten registrar uso y esfuerzo sin cambiar ninguna restricción.
     return ["exec", "--strict-config", "--ignore-rules", "-C", str(WORKTREE), "-m", model,
-            "-c", f'model_reasoning_effort="{effort}"', *restrictions, "-"]
+            "-c", f'model_reasoning_effort="{effort}"', *restrictions, *(["--json"] if events else []), "-"]
+
+
+def session_facts(thread_id):
+    """Modelo y esfuerzo efectivos y uso total de la sesión, leídos del registro local de Codex de ESTA delegación.
+
+    Solo se extraen esos campos (nunca el contenido de la conversación) y solo del archivo cuyo nombre lleva el id del hilo."""
+    root = Path.home() / ".codex" / "sessions"
+    found = next(iter(root.rglob(f"rollout-*{thread_id}.jsonl")), None) if thread_id and root.is_dir() else None
+    if not found:
+        return None
+    models, total = set(), None
+    try:
+        with found.open(encoding="utf8", errors="replace") as lines:
+            for line in lines:
+                if '"turn_context"' not in line and '"token_count"' not in line:
+                    continue
+                try:
+                    payload = json.loads(line).get("payload") or {}
+                except ValueError:
+                    continue
+                if "model" in payload and "effort" in payload:
+                    models.add((payload["model"], payload["effort"]))
+                info = payload.get("info") if payload.get("type") == "token_count" else None
+                if isinstance(info, dict) and isinstance(info.get("total_token_usage"), dict):
+                    total = info["total_token_usage"]  # acumulado de la sesión: se queda con el último
+    except OSError:
+        return None
+    return {"efectivos": sorted(models), "total": total}
+
+
+def delegate(restrictions, model, effort, spec):
+    """Lanza Codex, reenvía su salida y añade una línea REGISTRO con lo que Codex informa (nada se estima ni se convierte a cuota)."""
+    start = time.monotonic()
+    run = subprocess.run(codex_cmd(*exec_args(restrictions, model, effort, events=True)), input=spec.read_bytes(),
+                         stdout=subprocess.PIPE, env=clean_env())
+    completed, thread = [], None
+    for line in run.stdout.decode("utf8", errors="replace").splitlines():
+        try:
+            event = json.loads(line)
+        except ValueError:
+            event = None
+        if isinstance(event, dict):
+            if event.get("type") == "thread.started":
+                thread = event.get("thread_id")
+            elif event.get("type") == "turn.completed" and isinstance(event.get("usage"), dict):
+                completed.append(event["usage"])
+        print(line)
+    # El uso de turn.completed es ACUMULADO (en una sesión de un turno coincide con total_token_usage del registro de Codex):
+    # sumar los turnos lo contaría dos veces, así que se informa el último.
+    usage = completed[-1] if completed else None
+    facts = session_facts(thread)
+    record = {"modelo_solicitado": model, "esfuerzo_solicitado": effort, "segundos": round(time.monotonic() - start, 1),
+              "codigo_salida": run.returncode, "uso_informado_por_codex": usage or "no informado",
+              "turnos_completados": len(completed)}
+    if facts and facts["efectivos"]:
+        record["efectivo"] = [{"modelo": m, "esfuerzo": e} for m, e in facts["efectivos"]]
+        record["efectivo_coincide_con_lo_solicitado"] = facts["efectivos"] == [(model, effort)]
+    else:
+        record["efectivo"] = "no observable"
+    if usage and facts and facts["total"]:
+        record["uso_coincide_con_el_registro_de_codex"] = all(facts["total"].get(k) == v for k, v in usage.items())
+    print("REGISTRO " + json.dumps(record, ensure_ascii=False))
+    return run.returncode
 
 
 def git(*args):
@@ -125,7 +190,30 @@ def resolved_profile(text):
             and "Approval policy is currently never" in text and "Network access is restricted" in text)
 
 
-def check(restrictions):
+def catalog_status():
+    """{modelo: esfuerzos de ALLOWED que el catálogo local de Codex no ofrece}; None si no se puede leer. No llama a ningún modelo."""
+    run = codex("debug", "models")
+    try:
+        catalog = {m["slug"]: {x["effort"] for x in m.get("supported_reasoning_levels", [])} for m in json.loads(run.stdout)["models"]}
+    except (ValueError, KeyError, TypeError):
+        return None
+    return {model: [e for e in efforts if e not in catalog.get(model, set())] for model, efforts in ALLOWED.items()}
+
+
+def catalog_results(status, model=None, effort=None):
+    """Solo el par que se va a delegar puede bloquear; un modelo no disponible que no se usa es un aviso, no un fallo."""
+    if status is None:
+        return ({"catálogo de Codex legible": False} if model else {}), ["no se pudo leer el catálogo de Codex; sus modelos no se verificaron"]
+    results, warnings = {}, []
+    if model:
+        results[f"{model} {effort} existe en el catálogo de Codex"] = effort not in status.get(model, [effort])
+    for name, missing in status.items():
+        if missing and not (name == model and missing == [effort]):
+            warnings.append(f"{name}: el catálogo no ofrece {', '.join(missing)}; no bloquea las demás delegaciones")
+    return results, warnings
+
+
+def check(restrictions, model=None, effort=None):
     run = codex("sandbox", "-P", PROFILE, "-C", str(WORKTREE), *restrictions, "--",
                 sys.executable, str(Path(__file__).resolve()), "--probe")
     line = next((x for x in run.stdout.splitlines() if x.startswith("PROBE ")), None)
@@ -145,9 +233,14 @@ def check(restrictions):
     # Con el encargo vacío, exec valida toda la configuración y termina antes de llamar a un modelo.
     dry = codex(*exec_args(restrictions, "gpt-6-luna", "low"))
     results["codex exec acepta las restricciones"] = "No prompt provided" in dry.stderr
+    # El encargo vacío no valida el modelo ni el esfuerzo: se comprueban contra el catálogo local de Codex (sin llamar a ningún modelo).
+    extra, warnings = catalog_results(catalog_status(), model, effort)
+    results.update(extra)
 
     for name, ok in results.items():
         print(("OK    " if ok else "FALLA ") + name)
+    for warning in warnings:
+        print("AVISO " + warning)
     return all(results.values())
 
 
@@ -164,10 +257,10 @@ def main(argv):
             sys.exit("El encargo debe ser un .md no vacío de docs/tasks/.")
     guard()
     restrictions = flags()  # la misma lista se comprueba y se ejecuta
-    if not check(restrictions):
+    if not check(restrictions, model or None, effort or None):
         sys.exit("Preflight fallido: no se delega.")
     if argv:
-        sys.exit(subprocess.run(codex_cmd(*exec_args(restrictions, model, effort)), input=spec.read_bytes(), env=clean_env()).returncode)
+        sys.exit(delegate(restrictions, model, effort, spec))
 
 
 if __name__ == "__main__":

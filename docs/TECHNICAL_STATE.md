@@ -24,6 +24,7 @@ catálogo por build (data/knowledge) → analysis/ (inversión, estrategia, revi
 - **Web:** Next.js 16.5.1, React 19.3.1, TypeScript 5.9.3, Tailwind 4.3.5, Recharts 3.11.3, Playwright 1.65.2.
 - **Laboratorio:** Streamlit 1.68.0 + pandas.
 - **CI y empaquetado (Engineering Foundations 1):** `.github/workflows/ci.yml` (GitHub Actions; acciones oficiales fijadas por SHA, permisos de solo lectura, sin secretos) y `pyproject.toml` (paquete `rtslab`, Python `>=3.13,<3.14`; dependencias leídas de los tres `requirements*.lock`). Núcleo y API con Python 3.13 en Windows (obligatorio) y Linux (informativo); web con Node 26 en Linux. Sin e2e de Playwright, sin build de producción y sin grabaciones privadas. El modo comprobado de ejecución sigue siendo el checkout con `PYTHONPATH=src`; la CI no construye wheel ni sdist.
+- **Agent Workflow 2.0 (2026-12-18):** el lanzador admite `gpt-6.3-astra` `medium` y `high` (no `xhigh`, `max`, `ultra` ni Persistent mode); el preflight comprueba cada par en el catálogo local de Codex y un modelo opcional no disponible no bloquea los demás; la línea `REGISTRO` informa uso (acumulativo, sin sumar), duración y modelo efectivo frente al solicitado; `dev_precheck.py --closeout` cierra cada delegación. Política y registro en [agent_workflow.md](agent_workflow.md) y [quota_log.md](quota_log.md).
 - Todo local, sin APIs externas ni telemetría. Lanzadores: `setup.bat`, `run_web.bat` (web, puertos 3000/8000), `iniciar_alpha.bat` (Streamlit), `run_tests.bat`.
 
 | Ruta | Contenido |

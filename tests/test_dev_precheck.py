@@ -5,6 +5,7 @@ from unittest import mock
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "dev_precheck.py"
 _spec = importlib.util.spec_from_file_location("dev_precheck", SCRIPT)
+assert _spec is not None and _spec.loader is not None
 P = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(P)
 
@@ -48,6 +49,45 @@ class GitTests(unittest.TestCase):
         self.assertEqual(statuses(P.check_git(self.repo / "no-existe", "wt", True)), [P.FAIL])
         with tempfile.TemporaryDirectory() as plain:
             self.assertEqual(statuses(P.check_git(Path(plain), "wt", True)), [P.FAIL])
+
+
+class CloseoutTests(unittest.TestCase):
+    """Cierre de delegación sobre un repositorio y un worktree sintéticos; los procesos se simulan."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.main = Path(self.tmp.name) / "repo"
+        self.tree = Path(self.tmp.name) / "repo-codex"
+        subprocess.run(["git", "init", "-q", "-b", "base", str(self.main)], check=True)
+        subprocess.run([*GIT, "-C", str(self.main), "commit", "-q", "--allow-empty", "-m", "x"], check=True)
+        subprocess.run(["git", "-C", str(self.main), "worktree", "add", "-q", "--detach", str(self.tree), "base"], check=True)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def closeout(self, procs=()):
+        with mock.patch.object(P, "tree_processes", return_value=list(procs)):
+            return P.check_closeout(self.main, self.tree)
+
+    def test_integrated_clean_idle_worktree_is_reusable(self):
+        rows = self.closeout()
+        self.assertEqual(statuses(rows), [P.OK] * 4)
+        self.assertIn("disponible para reutilizarse", rows[-1][1])
+
+    def test_pending_changes_or_processes_block_reuse_without_failing(self):
+        (self.tree / "pendiente.txt").write_text("x")
+        rows = self.closeout(["123 codex.exe"])
+        self.assertNotIn(P.FAIL, statuses(rows))
+        self.assertEqual(statuses(rows)[1:], [P.WARN, P.WARN, P.WARN])
+        self.assertIn("NO disponible", rows[-1][1])
+        self.assertTrue((self.tree / "pendiente.txt").exists())  # no se descarta nada
+
+    def test_unintegrated_commit_is_reported(self):
+        subprocess.run([*GIT, "-C", str(self.tree), "commit", "-q", "--allow-empty", "-m", "y"], check=True)
+        self.assertEqual(statuses(self.closeout())[0], P.WARN)
+
+    def test_missing_worktree_fails(self):
+        self.assertEqual(statuses(P.check_closeout(self.main, self.main / "no-existe")), [P.FAIL])
 
 
 class EnvTests(unittest.TestCase):
@@ -102,6 +142,11 @@ class SpecTests(unittest.TestCase):
     def test_allowed_pairs_come_from_the_real_preflight(self):
         pairs = P.allowed_pairs(P.MAIN)
         self.assertIn("medium", pairs["gpt-6-luna"])
+
+    def test_astra_63_admits_only_medium_and_high(self):
+        pairs = P.allowed_pairs(P.MAIN)
+        self.assertEqual(pairs["gpt-6.3-astra"], ("medium", "high"))
+        self.assertNotIn("gpt-6.2-astra", pairs)
 
 
 class ReadOnlyTests(unittest.TestCase):

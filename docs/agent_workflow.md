@@ -23,9 +23,13 @@ Se elige por la **dificultad real del problema**, no por el número de archivos.
 | `gpt-6-luna` `low` | Correcciones delegadas de bajo riesgo, cambios simples y repetitivos |
 | `gpt-6-luna` `medium` | Frontend, UX/UI, visualizaciones, presentación, integraciones sencillas, refactorizaciones acotadas |
 | `gpt-6.2-sol` `medium` | Backend y API, Knowledge Engine, ingeniería de datos convencional, algoritmos deterministas bien especificados, integración de motores, complejidad media |
-| `gpt-6.2-sol` `high` | Ingeniería inversa de las grabaciones, parser y estructuras binarias, Spatial avanzado, Game State, Tactical, simulación y reconstrucción de estados, algoritmos con incertidumbre significativa, Strategy avanzada, Coach y recomendación complejos, ML y diseño experimental, auditorías de problemas científicos o arquitectónicos críticos |
+| `gpt-6.2-sol` `high` | Alternativa para problemas complejos que no exijan Astra y fallback autorizado si Astra no está disponible o no resulta adecuado |
+| `gpt-6.3-astra` `medium` | Arquitectura compleja, seguridad, diseño visual avanzado, Competitive Coach avanzado, integración compleja |
+| `gpt-6.3-astra` `high` | Spatial Intelligence, Game State Engine, parser y estructuras binarias, reconstrucción de estados, diseño experimental, validación científica, Machine Learning complejo |
 
-**Escalado autorizado:** dentro de un bloque Research & Critical ya autorizado se puede pasar de Sol `medium` a `high` sin pedir permiso aparte, salvo que el encargo lo limite. Se registran la justificación y el esfuerzo usado. Autorización expresa del usuario para este proyecto, que sustituye aquí la regla global de autorización previa para `high`. No se repite una implementación correcta solo por usar un modelo más potente, ni se amplía el alcance por disponer de más razonamiento. Los modelos ajenos al lanzador siguen requiriendo autorización.
+Astra se elige por **dificultad real, riesgo y valor esperado**, no por defecto: un backend, una API o una prueba convencional sigue siendo Sol `medium`, y la presentación, Luna. Autorizado el 2026-12-18 solo `gpt-6.3-astra` `medium` y `high`; **`xhigh`, `max`, `ultra`, Persistent mode y agentes adicionales no están autorizados** y requieren autorización expresa y un cambio del lanzador. El catálogo local de Codex (`codex debug models`) ofrece esos niveles, pero eso no los autoriza.
+
+**Escalado autorizado:** dentro de un bloque Research & Critical ya autorizado se puede pasar de Sol `medium` a `high`, o de Astra `medium` a `high`, sin pedir permiso aparte, salvo que el encargo lo limite. Se registran la justificación y el esfuerzo usado. Autorización expresa del usuario para este proyecto, que sustituye aquí la regla global de autorización previa para `high`. No se repite una implementación correcta solo por usar un modelo más potente, ni se amplía el alcance por disponer de más razonamiento. Pasar de Sol a Astra (otro modelo, no otro esfuerzo) se decide por la dificultad real y se registra; no es un escalado automático. Los modelos o esfuerzos ajenos al lanzador siguen requiriendo autorización.
 
 ## Profundidad técnica y rigor
 
@@ -62,6 +66,36 @@ Decisión del usuario, 2026-12-13.
 
 Si algo falla se detiene **solo** la sincronización y se informa; el historial no se reescribe sin autorización. Nunca: push o merge a `main`, force push, cambios de visibilidad, cambios en el PR #1, publicar datos restringidos ni usar credenciales fuera de los mecanismos habituales de Git. Otra rama requiere autorización. Codex no tiene red ni hace operaciones remotas.
 
+## Cierre de cada delegación
+
+Al terminar la auditoría, antes de dar la delegación por cerrada (comprobación de solo lectura; informa, no corrige):
+
+```powershell
+.\.venv\Scripts\python.exe scripts\dev_precheck.py --closeout
+```
+
+1. **Integración:** la implementación está integrada (cambios aplicados y confirmados en la rama de la fase, o descartados con autorización) y la rama del worktree está contenida en ella.
+2. **Estado del worktree:** `git -C <worktree> status`. Sin cambios pendientes. Si los hay, se informa de ellos; **no se descartan** (ni los de otra delegación) sin autorización.
+3. **Procesos:** los que nombran el worktree (un `codex exec`, servidores de pruebas). Se detienen, por PID, solo los que inició esta delegación; los ajenos (la aplicación de escritorio de Codex, sesiones del usuario) no se tocan.
+4. **Informe:** se dice si el worktree queda disponible para reutilizarse o qué lo impide. Con la delegación sin cerrar, no se lanza otra en el mismo worktree.
+5. **Registro:** se completa la línea de `quota_log.md`.
+
+## Claude Code 2.1.352: qué se aprovecha
+
+Revisado el 2026-12-18 contra el registro de cambios oficial; 2.1.352 es la última versión publicada y la instalada. Solo se incorpora lo que aporta valor sin ampliar permisos.
+
+| Novedad | Decisión |
+|---|---|
+| Los agentes de workflow continúan donde se quedaron tras un límite de uso o al reanudar | Vale para trabajo de Claude. Una delegación a Codex es un proceso aparte: tras un límite, antes de relanzar se comprueba el worktree con `--closeout` y no se repite una implementación ya hecha |
+| Procesos en segundo plano (más de un minuto, subagentes detenidos, `claude --bg --resume`) | Se aplica el cierre de delegación: solo se detienen los procesos propios, por PID |
+| Worktrees: seguridad al eliminar y `EnterWorktree` en runners autohospedados | Sin cambio: el worktree de Codex lo gestiona el lanzador y no se elimina ni reutiliza con cambios pendientes |
+| `/code-review --stack` (rama y las apiladas, hallazgos por rama) | Disponible para revisar ramas apiladas, que hoy no hay (`codex/<tarea>` se integra en la rama de la fase). Sin `--comment`: no se publica en GitHub sin autorización |
+| Compactación (menos crecimiento de transcripciones, `/compact` conserva el historial en pantalla) | Mejora automática; no requiere cambios |
+| Reglas de denegación y consulta por parámetro de una herramienta MCP | No se aplica: el proyecto no usa MCP en Codex y editar permisos de Claude queda fuera de este bloque. Se evaluará si se añade un MCP |
+| `OTEL_LOG_TOOL_NAMES`, `pluginRedirects` y novedades de plugins | No se activan: telemetría y plugins nuevos no están autorizados |
+
+Una única sesión principal orquesta; las revisiones independientes y las delegaciones aisladas se hacen solo cuando están justificadas.
+
 ## Cuota y contexto
 
 El objetivo es evitar trabajo redundante, no limitar capacidades.
@@ -90,7 +124,7 @@ Reglas comunes:
 - Claude resuelve directamente las correcciones menores que el usuario haya autorizado (típicamente, defectos con causa conocida detectados en la auditoría). Delegar una ronda más cuesta más cuota que corregirlas.
 - Una sola ronda automática de corrección entre agentes; otra requiere autorización.
 - Sin autorización del usuario (la del bloque vale) no hay commit en la rama de la fase ni merge. El push sigue «Sincronización».
-- Modelos y esfuerzos admitidos por el lanzador: `gpt-6-luna` (`low`, `medium`) y `gpt-6.2-sol` (`medium`, `high`). Cualquier otro (por ejemplo `gpt-6.2-astra`) requiere autorización y un cambio del lanzador. Registrar modelo y esfuerzo de cada delegación.
+- Modelos y esfuerzos admitidos por el lanzador: `gpt-6-luna` (`low`, `medium`), `gpt-6.2-sol` (`medium`, `high`) y `gpt-6.3-astra` (`medium`, `high`). Cualquier otro (por ejemplo `gpt-6.2-astra`, o `xhigh`/`max` en cualquier modelo) requiere autorización y un cambio del lanzador. Registrar modelo y esfuerzo de cada delegación.
 
 Claude investiga, dirige lo visual y valida con sus herramientas; esas herramientas no pasan a Codex: lo que necesite saber va escrito en la especificación.
 
@@ -182,7 +216,11 @@ Restricciones por ejecución, sin tocar la configuración global:
 - Lectura denegada a `data/`, `config.local.toml`, `research/_local/`, `research/_private/`, `.playwright-cli/` y `.env` del repositorio principal.
 - Sin MCP, plugins, conectores, búsqueda web, navegador, control del escritorio, subagentes, hooks, `notify` ni reglas de aprobación propias.
 - Se retiran del entorno las variables cuyo nombre contiene KEY, SECRET, TOKEN, PASSWORD o CREDENTIAL.
-- Solo se admiten los pares modelo/esfuerzo del lanzador y encargos de `docs/tasks/`. Las skills de `~/.agents/skills` siguen disponibles.
+- Solo se admiten los pares modelo/esfuerzo del lanzador y encargos de `docs/tasks/`. El preflight comprueba además que cada par exista en el catálogo local de Codex (`codex debug models`), porque un encargo vacío no valida el modelo. Las skills de `~/.agents/skills` siguen disponibles.
+
+Al delegar, el lanzador pide a Codex los eventos `--json`, los reenvía tal cual y añade una línea `REGISTRO` con el modelo y esfuerzo **solicitados**, la duración, el código de salida y el uso que Codex informa (entrada, entrada en caché, salida y razonamiento). El uso de `turn.completed` es acumulativo, así que se informa el último evento y nunca se suman. Los eventos no traen el modelo efectivo: se lee, solo de **esta** delegación (el archivo de sesión cuyo nombre lleva el id del hilo), el modelo y el esfuerzo de `turn_context` y el total de tokens, sin leer nada de la conversación. El registro dice si lo efectivo coincide con lo solicitado y si el uso coincide con el del registro de Codex; si no es observable, lo dice (`no observable`). Lo que el modelo diga de sí mismo no es evidencia. Ninguna restricción cambia.
+
+Un modelo opcional no disponible en el catálogo local de Codex solo bloquea las delegaciones a **ese** modelo; para los demás es un aviso.
 
 El lanzador se detiene sin delegar si algo no se cumple, si el worktree contiene `.codex/` o `.agents/`, o si una ruta privada existente no tiene su denegación.
 
@@ -220,10 +258,12 @@ Informa: cambios por archivo, pruebas ejecutadas, lo no verificado y desviacione
 
 ## Registro de cuota por incremento
 
-Una línea por incremento en `docs/quota_log.md` (se crea con la primera entrada). Sin telemetría externa: Claude la rellena al cerrar el incremento y el dato de cuota es aproximado, leído a mano de `/usage` o del panel de Codex. Si falta un dato, no bloquea el cierre.
+Una línea por incremento en `docs/quota_log.md`. Sin telemetría externa: Claude la rellena al cerrar el incremento, copiando el uso de la línea `REGISTRO` del lanzador. La cuota es aproximada, leída a mano de `/usage` o del panel de Codex, y solo se anota si es observable. Los tokens, los créditos y la cuota de suscripción **no se convierten entre sí**. Si falta un dato, no bloquea el cierre; no se repite un desarrollo para comparar modelos: el rendimiento se compara con las tareas reales, de forma progresiva.
 
 ```markdown
 | Fecha | Incremento | Nivel | Implementó (modelo y esfuerzo) | Rondas | Cuota aprox. (Claude / Codex) | Nota |
 ```
+
+Desde el 2026-12-18 hay además una tabla de **registro detallado** (modelo y esfuerzo, tokens de entrada, en caché, salida y razonamiento, duración, intentos y rondas, defectos, criterios de aceptación y cuota observable). Las filas anteriores no se reescriben.
 
 La nota solo explica sobrecostes (una ronda extra, pruebas repetidas, compactación del contexto) para decidir qué ajustar.
