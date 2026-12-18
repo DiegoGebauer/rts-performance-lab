@@ -10,10 +10,19 @@ Bloqueado por defecto, con dos capas:
 Es una protección contra accesos accidentales, no un sandbox: no cubre extensiones nativas que abran archivos
 sin pasar por Python, subprocesos ni código que la desactive a propósito.
 
+En POSIX, el evento open omite el descriptor del directorio padre. Para los hijos abiertos directamente por
+shutil._rmtree_safe_fd usamos la ruta que conserva shutil si el descriptor identifica a su padre. La ruta
+resultante pasa por el mismo bloqueo y no se concede acceso de lectura a datos privados. Si falta la función
+interna se conserva el chequeo habitual. La comprobación de identidad es puntual y queda expuesta a cambios
+concurrentes de rutas. Los open con dir_fd de otros llamadores conservan el chequeo habitual contra el cwd.
+El evento shutil.rmtree bloquea el borrado de una ruta privada y de sus ancestros, incluida la raíz protegida,
+antes de listar o borrar entradas. Una ruta relativa de rmtree con dir_fd requiere que se verifique su base.
+
 La variable solo la define el usuario, para una ejecución concreta. run_tests.bat la borra y los encargos a
 agentes no la definen. tests/test_private_guard.py comprueba que ninguna otra prueba acceda directamente.
 """
 import os
+import shutil
 import sys
 import unittest
 from pathlib import Path
@@ -24,7 +33,10 @@ ROOT = Path(__file__).resolve().parents[1]
 # Subcarpetas públicas de data/: catálogo importado de aoe2techtree y muestras de SAGE.
 PUBLIC = ("knowledge", "external")
 # glob ignora los errores de os.scandir: sus propios eventos hacen que el bloqueo sea visible y no una lista vacía.
-_EVENTS = frozenset({"open", "os.scandir", "os.listdir", "pathlib.Path.glob", "pathlib.Path.rglob", "glob.glob"})
+_EVENTS = frozenset({"open", "os.scandir", "os.listdir", "pathlib.Path.glob", "pathlib.Path.rglob",
+                     "glob.glob", "shutil.rmtree"})
+_RMTREE_FD_CODE = getattr(getattr(shutil, "_rmtree_safe_fd", None), "__code__", None)
+_UNVERIFIED_FD = "ruta relativa con directorio padre sin verificar"
 _guarded: list[tuple[str, str]] = []   # (ruta normalizada, etiqueta sin datos personales)
 _exempt: list[str] = []
 attempts: list[tuple[str, str]] = []   # intentos bloqueados (evento, etiqueta), para las pruebas del guardián
@@ -116,6 +128,24 @@ def _label(path: str):
     return None
 
 
+def _same_directory(fd: int, path: str) -> bool:
+    try:
+        return os.path.samestat(os.fstat(fd), os.stat(path))
+    except OSError:
+        return False
+
+
+def _rmtree_label(path: str):
+    label = _label(path)
+    if label:
+        return label
+    prefix = os.path.join(path, "")
+    for guarded, label in _guarded:
+        if guarded.startswith(prefix):
+            return label
+    return None
+
+
 def _hook(event, args):
     if event not in _EVENTS or not args or not _guarded or allowed():
         return
@@ -123,9 +153,28 @@ def _hook(event, args):
     if target is None or isinstance(target, int):  # descriptor ya abierto o directorio actual implícito
         return
     try:
-        label = _label(_norm(os.fsdecode(target)))
+        path = os.fsdecode(target)
+        normalized = _norm(path)
     except (TypeError, ValueError):
         return
+    if event == "shutil.rmtree":
+        dir_fd = args[1]
+        if dir_fd is not None and not os.path.isabs(path) and not _same_directory(dir_fd, "."):
+            label = _UNVERIFIED_FD
+        else:
+            label = _rmtree_label(normalized) or _rmtree_label(_norm(os.path.realpath(path)))
+    else:
+        label = _label(normalized)
+        if event == "open" and _RMTREE_FD_CODE is not None and os.path.basename(path) == path:
+            caller = sys._getframe(1)
+            # orig_entry solo existe al recorrer un hijo. La ruta inicial se verifica en shutil.rmtree.
+            if caller.f_code is _RMTREE_FD_CODE and caller.f_locals.get("orig_entry") is not None:
+                full_path = caller.f_locals["path"]
+                dir_fd = caller.f_locals["dirfd"]
+                if _same_directory(dir_fd, os.path.dirname(full_path) or "."):
+                    label = _label(_norm(full_path)) or _label(_norm(os.path.realpath(full_path)))
+                else:
+                    label = _UNVERIFIED_FD
     if label:
         attempts.append((event, label))
         raise PermissionError(f"{event} sobre {label} bloqueado en pruebas; {BLOCKED}")

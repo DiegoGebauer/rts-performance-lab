@@ -6,7 +6,7 @@ El worktree es siempre ../<repo>-codex; el encargo, un .md de docs/tasks/. Ver d
 
 No crea denegaciones de lectura: si una ruta privada no tiene la suya (ACL de Windows para CodexSandboxUsers), se detiene.
 """
-import json, os, re, shutil, socket, subprocess, sys, tempfile, time, tomllib
+import io, json, os, re, shutil, socket, subprocess, sys, tempfile, time, tomllib
 from pathlib import Path
 
 MAIN = Path(__file__).resolve().parents[1]
@@ -85,13 +85,24 @@ def session_facts(thread_id):
     return {"efectivos": sorted(models), "total": total}
 
 
+def decode(raw):
+    """Salida de Codex como texto: UTF-8 y, si Windows la entregó en la página de códigos local, cp1252; nunca falla."""
+    try:
+        return raw.decode("utf8")
+    except UnicodeDecodeError:
+        return raw.decode("cp1252", errors="replace")
+
+
 def delegate(restrictions, model, effort, spec):
     """Lanza Codex, reenvía su salida y añade una línea REGISTRO con lo que Codex informa (nada se estima ni se convierte a cuota)."""
+    out = sys.stdout
+    if isinstance(out, io.TextIOWrapper):  # redirigida a un archivo, la consola de Windows usa cp1252 y fallaba al imprimir tildes
+        out.reconfigure(encoding="utf8", errors="replace")
     start = time.monotonic()
     run = subprocess.run(codex_cmd(*exec_args(restrictions, model, effort, events=True)), input=spec.read_bytes(),
                          stdout=subprocess.PIPE, env=clean_env())
     completed, thread = [], None
-    for line in run.stdout.decode("utf8", errors="replace").splitlines():
+    for line in decode(run.stdout).splitlines():
         try:
             event = json.loads(line)
         except ValueError:

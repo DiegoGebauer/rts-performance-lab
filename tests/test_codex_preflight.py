@@ -62,6 +62,14 @@ class DelegateTests(unittest.TestCase):
         self.assertFalse(other["uso_coincide_con_el_registro_de_codex"])
         self.assertEqual(other["modelo_solicitado"], "gpt-6.3-astra")
 
+    def test_non_ascii_output_in_either_encoding_does_not_crash_and_is_kept(self):
+        for raw in ('{"type":"turn.completed","usage":{"input_tokens":1},"x":"guardián"}'.encode("utf8"),
+                    '{"type":"turn.completed","usage":{"input_tokens":1},"x":"guardián"}'.encode("cp1252")):
+            out, record = self.run_delegate(raw.decode("latin-1"), None)
+            self.assertEqual(record["uso_informado_por_codex"], {"input_tokens": 1})
+        self.assertEqual(L.decode("guardián".encode("utf8")), "guardián")
+        self.assertEqual(L.decode("guardián".encode("cp1252")), "guardián")
+
     def test_unobservable_data_is_not_invented(self):
         _, record = self.run_delegate("", None, "gpt-6-luna", "low", code=3)
         self.assertEqual(record["uso_informado_por_codex"], "no informado")

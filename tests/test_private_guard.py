@@ -1,5 +1,5 @@
 """Guardián de datos privados en las pruebas (tests/private_data.py). Solo datos sintéticos en directorios temporales."""
-import importlib.util, io, json, os, re, shutil, tempfile, unittest
+import importlib.util, io, json, os, re, shutil, sys, tempfile, unittest
 from pathlib import Path
 from unittest import mock
 import private_data as P
@@ -114,6 +114,83 @@ class RuntimeBlock(Env):
             f.read_bytes()
         undo()
         self.assertEqual(f.read_bytes(), b"x")
+
+
+class RelativePaths(unittest.TestCase):
+    def setUp(self):
+        self.scratch = self.enterContext(tempfile.TemporaryDirectory())
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        (self.root / "data" / "raw").mkdir(parents=True)
+        (self.root / "data" / "raw" / "x").write_text("sintético", encoding="utf8")
+        (self.root / "config.local.toml").write_text("synthetic = true", encoding="utf8")
+        (self.root / "research" / "_local").mkdir(parents=True)
+        self.enterContext(mock.patch.object(P, "attempts", []))
+        self.addCleanup(P.protect(self.root))
+        self.addCleanup(os.chdir, Path.cwd())
+        os.chdir(self.root)
+
+    def test_temporary_tree_cleanup_in_protected_cwd(self):
+        with tempfile.TemporaryDirectory(dir=self.scratch) as name:
+            tree = Path(name)
+            (tree / "data" / "raw").mkdir(parents=True)
+            (tree / "data" / "raw" / "x").write_text("sintético", encoding="utf8")
+            (tree / "config.local.toml").mkdir()
+            (tree / "research" / "_local").mkdir(parents=True)
+        self.assertFalse(tree.exists())
+        self.assertEqual(P.attempts, [])
+
+    def test_private_open_list_and_glob_stay_blocked(self):
+        for relative in (Path("data"), Path("config.local.toml"), Path("research", "_local")):
+            for path in (relative, self.root / relative):
+                with self.subTest(path=path):
+                    with self.assertRaisesRegex(PermissionError, P.BLOCKED):
+                        path.read_bytes()
+                    with self.assertRaisesRegex(PermissionError, P.BLOCKED):
+                        os.listdir(path)
+                    with self.assertRaisesRegex(PermissionError, P.BLOCKED):
+                        list(path.glob("*"))
+        with self.assertRaisesRegex(PermissionError, P.BLOCKED):
+            Path("data", "raw", "x").read_bytes()
+        with self.assertRaisesRegex(PermissionError, P.BLOCKED):
+            os.close(os.open("data", os.O_RDONLY))
+
+    def test_rmtree_blocks_private_paths_and_ancestors(self):
+        for relative in (Path("data"), Path("config.local.toml"), Path("research", "_local"),
+                         Path("research"), Path(".")):
+            for path in (relative, self.root / relative):
+                with self.subTest(path=path), self.assertRaisesRegex(PermissionError, P.BLOCKED):
+                    shutil.rmtree(path)
+        self.assertTrue((self.root / "config.local.toml").is_file())
+
+    @unittest.skipIf(shutil.rmtree.avoids_symlink_attacks, "rmtree ya usa descriptores en esta plataforma")
+    def test_simulated_fd_open_from_real_shutil_frame(self):
+        safe_rmtree = getattr(shutil, "_rmtree_safe_fd", None)
+        assert safe_rmtree is not None
+        with tempfile.TemporaryDirectory(dir=self.scratch) as name:
+            tree = Path(name)
+            child = tree / "data"
+            child.mkdir()
+            parent_stat = tree.stat()
+            with os.scandir(tree) as entries:
+                entry = next(entries)
+
+            def simulate_open(path: str, flags: int, *, dir_fd: int):
+                self.assertEqual((path, dir_fd), ("data", 42))
+                caller = sys._getframe(1)
+                # En POSIX el evento se emite desde C y el llamador visible es shutil.
+                with mock.patch.object(P.sys, "_getframe", lambda _: caller):
+                    P._hook("open", (path, None, flags))
+                raise StopIteration
+
+            def propagate_error(_func, _path, error):
+                raise error
+
+            with (mock.patch.object(os, "open", simulate_open),
+                  mock.patch.object(os, "O_NONBLOCK", 0, create=True),
+                  mock.patch.object(os, "fstat", return_value=parent_stat)):
+                with self.assertRaises(StopIteration):
+                    safe_rmtree([(os.lstat, 42, str(child), entry)], propagate_error)
+        self.assertEqual(P.attempts, [])
 
 
 class StaticAccessCheck(unittest.TestCase):
