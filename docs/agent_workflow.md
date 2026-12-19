@@ -91,7 +91,7 @@ Revisado el 2026-12-18 contra el registro de cambios oficial; 2.1.352 es la últ
 | Worktrees: seguridad al eliminar y `EnterWorktree` en runners autohospedados | Sin cambio: el worktree de Codex lo gestiona el lanzador y no se elimina ni reutiliza con cambios pendientes |
 | `/code-review --stack` (rama y las apiladas, hallazgos por rama) | Disponible para revisar ramas apiladas, que hoy no hay (`codex/<tarea>` se integra en la rama de la fase). Sin `--comment`: no se publica en GitHub sin autorización |
 | Compactación (menos crecimiento de transcripciones, `/compact` conserva el historial en pantalla) | Mejora automática; no requiere cambios |
-| Reglas de denegación y consulta por parámetro de una herramienta MCP | No se aplica: el proyecto no usa MCP en Codex y editar permisos de Claude queda fuera de este bloque. Se evaluará si se añade un MCP |
+| Reglas de denegación y consulta por parámetro de una herramienta MCP | No se aplica: Codex no usa MCP (se fuerza en el preflight) y los permisos de Claude no se editan. Los MCP de Claude Code están en [mcp_tools.md](mcp_tools.md) |
 | `OTEL_LOG_TOOL_NAMES`, `pluginRedirects` y novedades de plugins | No se activan: telemetría y plugins nuevos no están autorizados |
 
 Una única sesión principal orquesta; las revisiones independientes y las delegaciones aisladas se hacen solo cuando están justificadas.
@@ -179,6 +179,7 @@ Herramientas, siempre bajo demanda y sin ampliar permisos:
 - `dataviz`: solo para un gráfico nuevo; los tokens de Obsidian prevalecen sobre su paleta.
 - Playwright: la suite `@playwright/test` es la regresión; `playwright-cli` solo para explorar una vista nueva.
 - Context7: solo para APIs de librerías que el código aún no usa (Next, React, Recharts, Playwright, FastAPI).
+- Serena MCP (navegación semántica y dependencias) y Chrome DevTools MCP (diagnóstico visual, rendimiento y accesibilidad): **solo Claude Code, bajo demanda y con las restricciones de [mcp_tools.md](mcp_tools.md)**, que es su fuente única. No sustituyen a `git grep` ni a Playwright; sin ahorro de tokens demostrado.
 - Pyright: en trabajo Python y en la auditoría de Feature y Critical.
 - `systematic-debugging`: Feature y Critical con un fallo no trivial o tras dos intentos fallidos. `verification-before-completion`: antes de afirmar «terminado» en Feature y Critical; en Fast Fix basta ejecutar y leer el comando de verificación. Ambas viven como skills independientes en `.claude/skills/` (copias locales, no versionadas; MIT, procedencia en cada carpeta) y el plugin Superpowers está desactivado solo en este proyecto.
 - `ml-system-design-review` y `ai-stage-gate` (globales): para las fases de Machine Learning y para hitos de producto, no para los incrementos habituales.

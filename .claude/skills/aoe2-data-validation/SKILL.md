@@ -33,6 +33,13 @@ Cada dato es `observed`, `reconstructed` o `estimated` (definiciones: `ARCHITECT
 - Partida de control P1: `docs/p1_protocolo.md`. El análisis solo lee los archivos que el usuario nombre.
 - Lectura de grabaciones y sus trampas: skill `aoe2-replay-analytics`.
 
+## 4b. Evaluación sintética de etiquetas y abstención
+Procedimiento en `docs/si3_validation_harness.md` y `docs/si3_annotation_protocol.md`; el banco sintético prueba el procedimiento, no la precisión competitiva.
+- **Denominadores explícitos.** Cobertura = respuestas / unidades; precisión selectiva = aciertos / respuestas; exactitud penalizada = aciertos / referencias decidibles. Dalas siempre juntas: abstenerse mucho no puede aparentar precisión alta, y una abstención solo es acierto ante una referencia `no_decision` o `out_of_taxonomy`.
+- **Corte temporal fijado por el banco.** T se congela al construir el caso, nunca se toma de la salida del motor; S1 con solo el prefijo hasta T debe dar la misma hipótesis.
+- **Paquete ciego.** Sin predicciones, etiquetas del motor, resultado ni órdenes del rival o posteriores a T; los metadatos (`civ`, `map`, `catalog`) se validan como nombres propios, sin pares «clave=valor».
+- La referencia nunca procede del motor y la adjudicación es un artefacto aparte; congela y fecha las referencias antes de ejecutar el motor.
+
 ## 5. Referencias (lee solo la que necesites)
 | Necesitas | Lee |
 |---|---|

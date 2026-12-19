@@ -40,7 +40,7 @@ Cada nivel se clasifica por participante. En team games no hay estrategia de equ
    - `contradicts`, la evidencia en contra que la vuelve ambigua.
 
    Cada condición produce un elemento de evidencia con la señal, el valor, el umbral, el tiempo y si apoya (`for`) o contradice (`against`) la etiqueta.
-5. **Pruebas sintéticas** (`tests/test_strategy.py`): un caso positivo, un negativo cercano, uno ambiguo y uno sin señales.
+5. **Pruebas sintéticas** (`tests/test_strategy.py`): un caso positivo, un negativo cercano, uno ambiguo y uno sin señales. Propiedades metamórficas **por etiqueta**, no globales: órdenes irrelevantes, permutar órdenes simultáneas o cambiar las del rival no alteran la lectura; una contradicción aislada degrada la hipótesis, pero acumular más puede sustituirla por otra lectura legítima, así que no se afirma «misma etiqueta degradada» (límites en `docs/si3_validation_harness.md`).
 6. **Versión.** Cambiar una regla o un umbral por defecto sube `RULES_VERSION`. Cambiar el procedimiento sube `ALGORITHM_VERSION`.
 7. **Validación.** Antes de mostrar la regla como fiable, contrástala con partidas reales que el usuario etiquete y autorice (`aoe2-data-validation`). Da la precisión por etiqueta y las confusiones.
 
