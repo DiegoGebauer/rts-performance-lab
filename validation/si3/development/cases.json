@@ -1,0 +1,280 @@
+{
+  "bench_version": "synthetic-1",
+  "taxonomy_version": "si3-1",
+  "cases": [
+    {
+      "case_id": "c01",
+      "player": "p01",
+      "match_id": "m01",
+      "split": "development",
+      "cutoffs_ms": {"opening": 1200000, "transition": 1620000, "plan": 2400000},
+      "tags": [
+        "continuity"
+      ],
+      "declared_intent": "Mantener Archers",
+      "orders": [
+        "ARCHERS",
+        ["unit", "Crossbowman", 1200, 4],
+        ["unit", "Archer", 1620, 4],
+        ["unit", "Villager", 1700],
+        "LAST"
+      ],
+      "reference_source": "constructed",
+      "references": {
+        "opening": [
+          "opening.archers"
+        ],
+        "transition": [
+          "transition.crossbows"
+        ],
+        "plan": [
+          "plan.early_aggression"
+        ]
+      },
+      "expected": [
+        "finding.coherence_opening",
+        "finding.coherence_transition",
+        "finding.coherence_economy",
+        "finding.coherence_pivot"
+      ]
+    },
+    {
+      "case_id": "c02",
+      "player": "p02",
+      "match_id": "m02",
+      "split": "development",
+      "cutoffs_ms": {"opening": 1200000, "transition": 1620000, "plan": 2400000},
+      "tags": [
+        "pivot"
+      ],
+      "declared_intent": "Cambiar a Knights",
+      "orders": [
+        "ARCHERS",
+        ["unit", "Knight", 1300, 5],
+        ["unit", "Archer", 1700, 4],
+        "LAST"
+      ],
+      "reference_source": "constructed",
+      "references": {
+        "opening": [
+          "opening.archers"
+        ],
+        "transition": [
+          "transition.knights"
+        ],
+        "plan": [
+          "plan.early_aggression"
+        ]
+      },
+      "expected": [
+        "finding.coherence_opening",
+        "finding.coherence_transition",
+        "finding.coherence_economy",
+        "finding.coherence_pivot"
+      ]
+    },
+    {
+      "case_id": "c03",
+      "player": "p03",
+      "match_id": "m03",
+      "split": "development",
+      "cutoffs_ms": {"opening": 1200000, "transition": 1620000, "plan": 2400000},
+      "tags": [
+        "hybrid"
+      ],
+      "declared_intent": "Combinar dos líneas",
+      "orders": [
+        "ARCHERS",
+        ["building", "Stable", 660],
+        ["unit", "Scout Cavalry", 710, 3],
+        ["unit", "Knight", 1300, 7],
+        ["unit", "Archer", 1300, 4],
+        ["unit", "Villager", 1700],
+        "LAST"
+      ],
+      "reference_source": "constructed",
+      "references": {
+        "opening": [
+          "opening.archers",
+          "opening.scouts"
+        ],
+        "transition": [
+          "transition.knights"
+        ],
+        "plan": [
+          "plan.early_aggression"
+        ]
+      },
+      "expected": [
+        "finding.coherence_opening",
+        "finding.coherence_transition",
+        "finding.coherence_economy",
+        "finding.coherence_pivot"
+      ]
+    },
+    {
+      "case_id": "c04",
+      "player": "p04",
+      "match_id": "m04",
+      "split": "development",
+      "cutoffs_ms": {"opening": 1200000, "transition": 1620000, "plan": 2400000},
+      "tags": [
+        "interruption"
+      ],
+      "declared_intent": "Expandir economía",
+      "orders": [
+        "ARCHERS",
+        "BOOM",
+        ["building", "Stable", 1800],
+        "LAST"
+      ],
+      "reference_source": "constructed",
+      "references": {
+        "opening": [
+          "opening.archers"
+        ],
+        "transition": [
+          "transition.boom"
+        ],
+        "plan": [
+          "plan.early_aggression",
+          "plan.boom"
+        ]
+      },
+      "expected": [
+        "finding.coherence_opening",
+        "finding.coherence_economy",
+        "finding.coherence_pivot"
+      ]
+    },
+    {
+      "case_id": "c05",
+      "player": "p05",
+      "match_id": "m05",
+      "split": "development",
+      "cutoffs_ms": {"opening": 1200000, "transition": 1620000, "plan": 2400000},
+      "tags": [
+        "tech_switch"
+      ],
+      "declared_intent": "Cambiar de línea tras la mejora",
+      "orders": [
+        ["tech", "Crossbowman", 1200],
+        ["unit", "Archer", 1200, 5],
+        ["unit", "Knight", 1500, 5],
+        ["unit", "Knight", 1700, 6],
+        "LAST"
+      ],
+      "reference_source": "constructed",
+      "references": {
+        "opening": "no_decision",
+        "transition": [
+          "transition.crossbows",
+          "transition.knights"
+        ],
+        "plan": [
+          "plan.tech_switch"
+        ]
+      },
+      "expected": [
+        "finding.coherence_transition",
+        "finding.coherence_economy"
+      ]
+    },
+    {
+      "case_id": "c06",
+      "player": "p06",
+      "match_id": "m06",
+      "split": "development",
+      "cutoffs_ms": {"opening": 1200000, "transition": 1620000, "plan": 2400000},
+      "tags": [
+        "unconventional"
+      ],
+      "declared_intent": "Encadenar Castles sin órdenes de unidades únicas",
+      "orders": [
+        ["building", "Castle", 1250],
+        ["building", "Castle", 1400],
+        ["building", "Castle", 1600],
+        "LAST"
+      ],
+      "reference_source": "constructed",
+      "references": {
+        "opening": "no_decision",
+        "transition": "out_of_taxonomy",
+        "plan": "out_of_taxonomy"
+      },
+      "expected": []
+    },
+    {
+      "case_id": "c07",
+      "player": "p07",
+      "match_id": "m07",
+      "split": "development",
+      "cutoffs_ms": {"opening": 920000, "transition": 1620000, "plan": 2400000},
+      "tags": [
+        "contradiction"
+      ],
+      "declared_intent": "Subir rápido a Castle",
+      "orders": [
+        ["unit", "Scout Cavalry", 650, 1],
+        ["tech", "Castle Age", 920],
+        "LAST"
+      ],
+      "reference_source": "constructed",
+      "references": {
+        "opening": [
+          "opening.fast_castle"
+        ],
+        "transition": "no_decision",
+        "plan": "no_decision"
+      },
+      "expected": []
+    },
+    {
+      "case_id": "c08",
+      "player": "p08",
+      "match_id": "m08",
+      "split": "development",
+      "cutoffs_ms": {"opening": 1200000, "transition": 1620000, "plan": 2400000},
+      "tags": [
+        "insufficient"
+      ],
+      "declared_intent": null,
+      "orders": [
+        ["unit", "Villager", 640],
+        "LAST"
+      ],
+      "reference_source": "constructed",
+      "references": {
+        "opening": "no_decision",
+        "transition": "no_decision",
+        "plan": "no_decision"
+      },
+      "expected": []
+    },
+    {
+      "case_id": "c09",
+      "player": "p09",
+      "match_id": "m09",
+      "split": "development",
+      "cutoffs_ms": {"opening": 1200000, "transition": 1620000, "plan": 2400000},
+      "tags": [
+        "borderline"
+      ],
+      "declared_intent": "Probar Archers",
+      "orders": [
+        ["building", "Archery Range", 640],
+        ["unit", "Archer", 650, 2],
+        "LAST"
+      ],
+      "reference_source": "constructed",
+      "references": {
+        "opening": [
+          "opening.archers"
+        ],
+        "transition": "no_decision",
+        "plan": "no_decision"
+      },
+      "expected": []
+    }
+  ]
+}

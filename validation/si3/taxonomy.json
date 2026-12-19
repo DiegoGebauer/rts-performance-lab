@@ -1,0 +1,38 @@
+{
+  "taxonomy_version": "si3-1",
+  "labels": {
+    "opening": [
+      "opening.drush",
+      "opening.fast_castle",
+      "opening.drush_fc",
+      "opening.maa",
+      "opening.militia_line",
+      "opening.champi",
+      "opening.eagles",
+      "opening.other_military",
+      "opening.archers",
+      "opening.scouts",
+      "opening.skirms_spears",
+      "opening.trush"
+    ],
+    "transition": [
+      "transition.knights",
+      "transition.crossbows",
+      "transition.camels",
+      "transition.cavalry_archers",
+      "transition.eagles",
+      "transition.champi",
+      "transition.elephants",
+      "transition.monks",
+      "transition.siege",
+      "transition.unique_unit",
+      "transition.boom"
+    ],
+    "plan": [
+      "plan.early_aggression",
+      "plan.boom",
+      "plan.all_in",
+      "plan.tech_switch"
+    ]
+  }
+}

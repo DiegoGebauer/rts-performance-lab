@@ -42,6 +42,35 @@ def coherence(facts) -> dict:
 
 
 class CoherenceTests(unittest.TestCase):
+    def test_si3_unrelated_research_and_s1_invariance(self):
+        rows = [*ARCHERS, unit("Knight", 1300, 6), unit("Archer", 1300, 4), LAST]
+        base = scenario(rows)
+        loom = dict(tech("Castle Age", 710), id=5)
+        for variant in (rows + [loom], rows[:2] + [rows[3], rows[2], LAST],
+                        rows + [unit("Knight", 700, 8, 2)]):
+            facts = scenario(variant)
+            for level in ("opening", "transition", "plan"):
+                self.assertEqual(base["strategy"]["participants"][0][level],
+                                 facts["strategy"]["participants"][0][level])
+            self.assertEqual(coherence(base), coherence(facts))
+
+    def test_si3_contrary_evidence(self):
+        rows = [tech("Castle Age", 920), LAST]
+        before = scenario(rows)["strategy"]["participants"][0]["opening"]
+        after = scenario([*rows, unit("Scout Cavalry", 650)])["strategy"]["participants"][0]["opening"]
+        self.assertEqual(before["labels"], after["labels"])
+        self.assertEqual((before["status"], after["status"]), ("classified", "ambiguous"))
+        self.assertIn("against", {e["supports"] for e in after["evidence"]})
+        # Límite de la propiedad: una contradicción aislada degrada la hipótesis, pero acumularla puede
+        # sustituirla por otra lectura (legítimo; la degradación se comprueba por etiqueta, no globalmente).
+        many = scenario([*rows, unit("Scout Cavalry", 650, 4)])["strategy"]["participants"][0]["opening"]
+        self.assertNotEqual((many["status"], many["labels"]), (before["status"], before["labels"]))
+
+        # En SI-2 el empate elimina el seguimiento concluyente de la línea original.
+        rows = [*ARCHERS, unit("Archer", 1300, 4), LAST]
+        self.check(scenario(rows), "opening", "continued", "clear")
+        self.check(scenario([*rows, unit("Knight", 1300, 4)]), "opening")
+
     def check(self, facts, key, outcome=None, status="insufficient", limit=None) -> dict:
         report = review(facts)
         rule = "finding.coherence_" + key
