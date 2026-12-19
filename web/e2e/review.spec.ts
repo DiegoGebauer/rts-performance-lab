@@ -36,12 +36,14 @@ test("moments lead the rail when no improvements were found, with the Coach chec
   await moments.getByText("Evidence", { exact: true }).press("Enter");
   await expect(moments.locator("details[open]")).toBeVisible();
   const coverage = rail.locator(".coach-coverage");
-  await expect(coverage.locator("summary")).toHaveText("Coach coverage · 0 flagged · 0 clear · 10 insufficient data · 5 no opportunity");
+  await expect(coverage.locator("summary")).toHaveText("Coach coverage · 0 flagged · 0 clear · 10 insufficient data · 6 no opportunity");
   await coverage.locator("summary").press("Enter");
   await expect(coverage.getByText(/Clear means the Coach ran the check/)).toBeVisible();
-  await expect(coverage.getByRole("listitem")).toHaveCount(15);
+  await expect(coverage.getByRole("listitem")).toHaveCount(16);
   await expect(coverage.getByText("Review the timing of your age-up order")).toBeVisible();
   await expect(coverage.getByText("Clicking up ahead of your opponent")).toBeVisible();
+  // The 16th check (counter upgrade timing, added with the Idle TC age work) is what moved the totals from 15 to 16.
+  await expect(coverage.getByText("Counter upgrade timing")).toBeVisible();
   await expect(page.locator(".review-main").getByRole("link", { name: "View on map" })).toHaveCount(0);
 });
 
