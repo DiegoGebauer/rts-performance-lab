@@ -7,7 +7,11 @@ const resources = ["food", "wood", "gold", "stone"] as const;
 
 test("E1–E3 compare the four resources and the total, with one selectable series", async ({ page }) => {
   await page.goto(`/matches/${coachIds.investReady}/economy`);
-  await expect(page.locator(".obsidian-content h2")).toHaveText(["Resources invested", "Over time", "Where it went", "Economic technology timings"]);
+  await expect(page.locator(".obsidian-content h2")).toHaveText(["Resources invested", "Over time", "Where it went", "Economic technology timings", "Other technology orders"]);
+  // Economic and other technologies are separate panels: Loom is economic, and this match has no other order.
+  await expect(page.getByRole("table", { name: "Economic technology timings", exact: true }).getByRole("rowheader")).toHaveText(["Loom"]);
+  await expect(page.getByRole("table", { name: "Other technology orders", exact: true })).toHaveCount(0);
+  await expect(page.getByText("No other non-military technology orders recorded.")).toBeVisible();
   const table = page.getByRole("table", { name: "Resource", exact: true });
   const [other, me] = snapshots.investReady.investment.participants;
   const rows = table.getByRole("rowheader");

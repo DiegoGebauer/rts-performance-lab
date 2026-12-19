@@ -303,9 +303,11 @@ fixtures.set(manyMomentsId, {
 
 // SI-2: Reviews sintéticos producidos por el motor (scripts/make_coherence_fixtures.py).
 const coherenceCases = JSON.parse(readFileSync("e2e/coherence-fixtures.json", "utf8"));
+// The c1, c2 and c3 prefixes belong to the coach, progression and map fixtures: reusing one silently replaced them.
 export const coherenceIds = Object.fromEntries(Object.keys(coherenceCases).map((name, i) => [
-  name, `c3${i.toString(16).padStart(30, "0")}`,
+  name, `c4${i.toString(16).padStart(30, "0")}`,
 ]));
 for (const [name, { review, strategy }] of Object.entries(coherenceCases)) {
+  if (fixtures.has(coherenceIds[name])) throw new Error(`Fixture id collision: ${coherenceIds[name]}`);
   fixtures.set(coherenceIds[name], { ...fixtures.get(coachIds.timedCounter), review, strategy });
 }
