@@ -1,0 +1,25 @@
+Delegado por Claude. Plan aprobado por el usuario el 2026-12-19 (Strategic Intelligence 1, solo diagnóstico): este encargo es el plan, ejecútalo directamente.
+Nivel: Research & Critical. Modelo y esfuerzo: gpt-6.3-astra medium. **SOLO LECTURA. No implementes ni escribas ningún archivo.**
+Skills a leer (solo su SKILL.md y las referencias que necesites): `.claude/skills/aoe2-strategy-analyst`, `aoe2-competitive-coach`, `aoe2-game-state`, `aoe2-spatial-analysis`.
+
+## Objetivo
+Producir un **inventario técnico acotado** de la inteligencia que RTS Performance Lab ya tiene, para diseñar «Strategic Intelligence»: un entrenador que interprete intención estratégica, decisiones, adaptaciones y patrones recurrentes entre partidas (estrategias convencionales, off-meta y anti-meta), sin inventar lo que la grabación no contiene (un replay son comandos, no estado). Tú no diseñas el producto: informas con evidencia (archivo:símbolo) de lo que existe y de lo que falta. Claude redactará el diagnóstico.
+
+## Restricciones de lectura
+Lee `README.md`, `ARCHITECTURE.md`, `docs/strategy_engine.md`, `docs/coach_engine.md`, `docs/pi2_coach_signals.md`, `docs/technology_progression.md` y el código de `src/rtslab/analysis/`, `src/rtslab/knowledge/`, `api/` (esquemas y repo) y `web/lib/messages/` solo como necesites. Busca con `git grep`/`git ls-files`; no recorras el disco. **Prohibido:** `config.local.toml`, `data/`, `research/_local/`, `research/_private/`, `.env`, cualquier grabación o resultado derivado de grabaciones propias, ejecutar suites completas, instalar dependencias, red, subagentes. No cites SteamID, nombres de jugadores ni rutas personales. No actives ni modifiques Capability Gates; descríbelos.
+
+## Qué informar (por área: qué calcula, entradas, salidas/contrato, nivel de evidencia, límites conocidos, reutilizable tal cual / con adaptación / no)
+1. **Strategy Engine** (`strategy*.py`, `spatial_strategy.py`): etiquetas y reglas actuales (apertura, transición, plan), umbrales, versionado, manejo de «unknown»/abstención, qué evidencia usa y qué descarta.
+2. **Progression Engine** (`progression.py`, `age_estimate.py`) y **Game State Engine** (`game_state*.py`, `production_modifiers.py`): qué magnitudes reconstruye (cotas, órdenes netas, edad estimada, tiempos) y cuáles NO se pueden saber.
+3. **Competitive Coach / Review** (`review*.py`, `counters.py`, `pi2` señales): reglas, hallazgos, priorización, cobertura de reglas, qué catálogos de mensajes existen y cómo se emiten (identificadores frente a texto).
+4. **Player Performance** (`player_performance.py`): qué agrega entre partidas, denominadores, tamaños de muestra, y **los hallazgos contextuales hoy excluidos** (cuáles, por qué se excluyen, qué faltaría para incluirlos).
+5. **Spatial y Tactical Engine** (`spatial*.py`, `tactical*.py`, `territory.py`, `threat.py`, `exposure.py`, `military.py`, `investment.py`): qué se deriva (bases, torres/muros, destinos de órdenes, episodios), y su valor para intención (p. ej. tower rush, agresión).
+6. **Catálogo y Capability Gates** (`knowledge/catalog.py`, `gates.py`, `civ_effects.py`, `declared_effects.py`, `effective_stats.py`, `combat_facts.py`): qué reglas de civilización, tecnología y counters hay, versionado por build, qué gates existen, su estado actual y qué desbloquearía cada uno.
+7. **Historial y contrato:** qué se guarda por partida en el repositorio/API (esquemas, `api/repo.py`, `api/schemas.py`) y qué permitiría comparar partidas (mapa, civ, rival, resultado, estrategia, build), con qué limitaciones de comparabilidad.
+8. **Datos disponibles y desaprovechados:** tipos de comando y campos del parser (`events/`, `ingest/`) que existen y que ningún motor usa todavía o usa poco, y que podrían aportar señales de intención (p. ej. investigaciones, muros, torres, mercado, composición ordenada, destinos, tiempos de edad).
+9. **Viabilidad de reconocer intención.** Para cada una de estas categorías indica: señales que HOY se pueden obtener de los comandos, señales que faltan, nivel máximo de evidencia alcanzable (observed/reconstructed/estimated) y riesgo de falso positivo; abstención posible sí/no: opening, strategic transition, game plan, early aggression, Extended Feudal, Fast Castle, Fast Imperial, economic boom, one-TC aggression, all-in, defensive play, tower rush, unique-unit strategies, tech switches, counter strategies, unconventional strategies.
+10. **Información conocible:** qué parte de lo que el jugador «podía saber» sobre el rival se puede demostrar con la grabación (p. ej. avistamientos, scouting) y qué es solo retrospectiva.
+
+## Informe (en español, conciso: máx. ~1 800 palabras, sin tablas anchas, con evidencia `archivo:símbolo`)
+Estructura por los diez puntos; al final, lista de **reutilizable directamente**, **brechas** (priorizadas por valor/viabilidad) y **riesgos de honestidad** (dónde sería fácil afirmar de más). Indica lo que no pudiste comprobar. No propongas código ni archivos nuevos.
+Autorizaciones: solo lectura. Prohibido: escribir archivos, commits, dependencias, subagentes, datos privados.

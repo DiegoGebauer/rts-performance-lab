@@ -15,12 +15,13 @@ from .counters import (ALREADY_ANSWERS, COUNTERS, LINE_BY_NAME, LINE_UPGRADES, M
 from .investment import AGE_UP_TECHS, AGES, ECONOMIC_UNITS, RESOURCES, SUPPORT_UNITS
 from .review_rules import (DEFAULT_THRESHOLDS, MAX_FINDING_SIZE, OPENING_FAMILIES, REVIEW_RULES_VERSION,
                            RULES, AgeBasis, Checks, MatchupStatus)
+from .strategy_coherence import evaluate_coherence
 from .strategy_rules import LEVELS
 
 
 from .age_estimate import IDLE_ESTIMATED_BOUNDARY_ISSUE
 
-REVIEW_ALGORITHM_VERSION = 11
+REVIEW_ALGORITHM_VERSION = 12
 _DARK, _FEUDAL, _CASTLE, _IMPERIAL = AGES
 Row = Mapping[str, Any]
 Window = tuple[float, float]
@@ -1673,9 +1674,17 @@ def review(facts: Mapping, *, thresholds: Mapping[str, float] | None = None) -> 
     for raw, item in zip(ranked, findings):
         if practice_origins.get(id(raw)) in chosen:
             practice.setdefault(item["params"]["habit"], item)
+    coherence = []
+    if own is not None:
+        for key, params in evaluate_coherence(facts, own.player, own.civ, catalog, effective, checks, limits):
+            item = _finding(key, (own.player,), params, t_s=params["follow"]["from_s"]).finding
+            coherence.append(dict(item, priority=len(findings) + len(coherence) + 1))
+        findings.extend(coherence)
     return dict(review_algorithm_version=REVIEW_ALGORITHM_VERSION, review_rules_version=REVIEW_RULES_VERSION,
                 thresholds=effective, state=state, strategy=reads, findings=findings,
                 strengths=strengths, improvements=improvements, strategic=strategic,
+                # Con el límite de tres, una oportunidad de revisión nunca cede su sitio a una observación de continuidad.
+                coherence=_diverse(sorted(coherence, key=lambda item: "review" not in item["params"]), 3),
                 practice=_diverse(practice.values(), 2), limits=sorted(limits),
                 checks=checks.report([item for item in findings if item["params"].get("scope") != "counter_progression"
                                       or item["id"] == "finding.counter_upgrade_late"], me), matchups=matchups)

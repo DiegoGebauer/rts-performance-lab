@@ -169,3 +169,9 @@ Regenera el contrato con `& $pythonWeb -m api.export_openapi`.
 Regenera los tipos de la web con `npm run gen:api` desde `web/`.
 Regenera las respuestas sintéticas para Playwright con
 `& $pythonWeb -m api.tests.coach_fixtures web/e2e/coach-fixtures.json`.
+
+## Contrato 10 · Strategic coherence
+
+`MatchAnalysis.contract_version` pasa a `"10"`. `Review.coherence` contiene hasta tres prioridades de `Review.findings` y se inicializa como lista vacía al validar una lectura anterior sin ese campo. `ReviewFinding.theme` admite `coherence`. El formato almacenado sigue en 3 y no cambia SQLite.
+
+Las cuatro comprobaciones de Review 12 y reglas 11 tienen veredicto `context`. Sus parámetros separan `hypothesis` y `follow`, aportan `support`, `against`, `alternatives` y `limits`, y solo incluyen `review` para una ventana marcada. Detalles y ejemplos en [SI-2](../docs/strategy_coherence.md).

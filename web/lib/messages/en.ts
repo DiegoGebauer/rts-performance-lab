@@ -27,6 +27,10 @@ export const performanceHabit = (id: string, verdict: string) => verdict === "st
   "finding.feudal_military_investment_gap": "Review when you commit to Feudal military",
   "finding.line_upgrade_not_ordered": "Match your upgrades to the unit line you order",
   "finding.line_upgrade_late": "Order the upgrade while adding units from that line",
+  "finding.coherence_opening": "Military opening follow-up",
+  "finding.coherence_transition": "Castle Age follow-up",
+  "finding.coherence_economy": "Economic orders after the transition",
+  "finding.coherence_pivot": "Opening and Castle Age paths",
   "finding.counter_upgrade_late": "Counter upgrade timing",
   "finding.counter_option": "Prepare a counter to the opposing unit line",
   "finding.counter_late": "Review when you ordered an option against the opposing unit line",
@@ -179,6 +183,12 @@ const types = { fact: "Observed fact", estimate: "Estimate", difference: "Key di
 export const typeMessage = (id: string) => lookup(types, id, "Finding");
 
 const limits = {
+  hypothesis_window_unstable: "This reading could not be confirmed with the information available when the window closed.",
+  rival_knowledge_unknown: "The replay cannot show what you knew about your opponent.",
+  outcome_not_used: "This reading excludes the match outcome.",
+  resources_unknown: "Available resources are unknown.",
+  follow_window_incomplete: "The recorded orders do not cover the full follow-up.",
+  coherence_line_unverified: "The unit line could not be verified for this civilization.",
   orders_not_execution: "The replay records orders. Their execution is outside this analysis.",
   orders_net_of_reconstructed_cancellations: "The review deducts queue entries reconstructed as cancelled or removed with their production building from unit orders.",
   civ_specific_rules_not_modelled: "Most civilization-specific bonuses are outside this model.",
@@ -268,6 +278,8 @@ export const strategyLabelMessage = (id: string, unit?: string) =>
 export const strategyStatusMessage = (id: string) => lookup(statuses, id, "Unknown strategy status");
 
 export const en = {
+  strategicCoherence: "Strategic coherence", coherenceDetails: "Review the evidence",
+  coherenceNotEvaluated: "Strategic coherence was not evaluated: the recorded orders were not enough to follow this reading through. That is neither a positive nor a negative result.",
   review: "Match Review", economy: "Economy", military: "Military", strategy: "Strategy",
   macro: "Macro", data: "Data & Methodology", upload: "Upload replay", settings: "Settings",
   tabs: "Match sections", siteLinks: "Site links", you: "You", opponent: "Opponent",
@@ -636,6 +648,7 @@ function people(finding: Finding, context: MessageContext) {
 }
 
 export function reviewFindingMessage(finding: Finding, context: MessageContext = {}): string {
+  if (finding.id.startsWith("finding.coherence_")) return coherenceMessage(finding).summary;
   const p = finding.params;
   const { me, who, lower, whose } = people(finding, context);
   const other = me === 0 ? 1 : 0;
@@ -1174,3 +1187,73 @@ const tacticalLimits = {
 };
 export const mapLimitationMessage = (code: string, engine: "spatial" | "tactical" = "spatial") =>
   lookup(engine === "tactical" ? tacticalLimits : mapLimits, code, "The engine reports an additional limitation.");
+
+const coherenceFields = (value: unknown): Params =>
+  value && typeof value === "object" && !Array.isArray(value) ? value as Params : {};
+
+export function coherenceMessage(finding: Finding) {
+  const hypothesis = coherenceFields(finding.params.hypothesis);
+  const follow = coherenceFields(finding.params.follow);
+  const observed = coherenceFields(follow.observed);
+  const label = strategyLabelMessage(text(hypothesis.label, ""));
+  const militaryClass = (value: unknown) => value === "champi" ? "Champi"
+    : value === "other_military" ? "other military units" : line(value);
+  const source = militaryClass(observed.origin);
+  const target = militaryClass(observed.destination);
+  const economy = finding.id === "finding.coherence_economy";
+  const boom = hypothesis.label === "transition.boom";
+  const outcome = text(follow.outcome, "");
+  const change = `Orders shifted from ${source} to ${target}.`;
+  const summary = lookup({
+    continued: economy ? boom ? "Expansion orders continued." : "Villager and military orders continued."
+      : `The record shows more orders for ${source}.`,
+    shifted: change, changed: change,
+    ceased: economy ? boom ? "No further Villager or Town Center orders appear in this window."
+      : "Military orders continued without Villager orders." : `No military orders follow the ${label} reading in this window.`,
+    same_line: `Both windows show orders from the same line (${source}).`,
+    new_line: change,
+    economic_path: `Town Center orders suggest a possible boom after ${label}.`,
+  }, outcome, "There is too little evidence to compare these windows.");
+  const commitment = economy && !boom && outcome === "ceased";
+  const alternatives = values(finding.params.alternatives).map((id) => lookup({
+    deliberate_pivot: "a deliberate pivot",
+    economy_focus: "a focus on your economy",
+    military_commit: "a military commitment (possibly an all-in)",
+    saturated_economy: "an already saturated economy",
+  }, text(id, ""), "")).filter(Boolean);
+  const why = alternatives.length
+    ? `These orders may reflect ${alternatives.join(" or ")}. The record cannot confirm your intent.`
+    : "Compare the timing of these orders with your intended approach.";
+  const consider = commitment ? "Consider whether you meant to pause Villager orders during this commitment."
+    : economy ? "Consider how the timing of your Villager and Town Center orders fits your expansion goals."
+    : "Consider whether you wanted to keep the same line or switch to another one.";
+  const span = `${time(follow.from_s)}–${time(follow.to_s)}`;
+  const counts = economy ? ` Villagers ordered · ${count(observed.villagers)}. Town Centers ordered · ${count(observed.town_centers)}.` : "";
+  const evidenceSide = (side: "support" | "against") => {
+    const items = values(finding.params[side]).map(coherenceFields);
+    const signals = items.filter((item) => typeof item.signal === "string").map((item) =>
+      `${signalMessage(String(item.signal))} · ${String(item.value)}${typeof item.t_s === "number" ? " at " + time(item.t_s) : ""} (${evidenceMessage(text(item.evidence, ""))})`);
+    const lines = [...new Set(items.filter((item) => item.phase === "follow" && item.military_class)
+      .map((item) => militaryClass(item.military_class)))];
+    const label = side === "support" ? "Evidence for" : "Evidence against";
+    const orders = side === "support" ? "Follow-up orders" : "Orders outside the earlier line";
+    if (lines.length) signals.push(`${orders} · ${lines.join(", ")}`);
+    for (const kind of ["unit", "building"]) {
+      if (items.some((item) => item.phase === "follow" && !item.military_class && item.kind === kind)) {
+        signals.push(kind === "unit" ? "Villager orders" : "Town Center orders");
+      }
+    }
+    return `${label} · ${signals.join(" · ") || "None recorded"}.`;
+  };
+  const notes = values(finding.params.limits).map((id) => limitMessage(text(id, "")));
+  const evidence = [evidenceSide("support"), evidenceSide("against"),
+    `Military units ordered in the follow-up · ${count(observed.military)}.`, notes.join(" ")];
+  const parts = [
+    ["Strategic interpretation", `At ${time(hypothesis.known_at_s)}, your orders suggested ${label} (${strategyStatusMessage(text(hypothesis.status, ""))}).`],
+    ["What happened next", `${span} · ${summary}${counts}`],
+    ["Why it matters", why],
+    ["What you could consider", consider],
+    ["Evidence", evidence.filter(Boolean).join("\n")],
+  ];
+  return { summary, parts };
+}

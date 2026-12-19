@@ -153,3 +153,16 @@ Cierra el hueco diagnosticado en [coach_9_diagnostico.md](tasks/coach_9_diagnost
 ## Core KPI 2: denominador de Idle por TC (2026-12-20)
 
 La regla `finding.villager_production_gap` y las demás que leen Idle TC usan, en Castle, el Idle por TC. Hasta Review 10 el denominador era `n_tcs`, el total de partida: un 2.º TC que aparecía después de Castle reducía a la mitad el umbral efectivo. Desde el algoritmo 11 es `max(tc_equivalent, 1)`, con `tc_equivalent` = TC-segundos activos desde la primera orden de cada TC entre la duración de la edad. Si falta (análisis con Idle TC v3), conserva `n_tcs`; si faltan ambos, la comprobación queda `insufficient`. **Ningún umbral cambia** (`DEFAULT_THRESHOLDS` idéntico) ni ningún texto. La comparabilidad con el rival se evalúa por edad con `n_tcs_identified`. Un TC identificado por órdenes no es un edificio construido ni activo. Detalle: `docs/tasks/core_kpi_2.md`.
+
+## Strategic coherence · Review 12, reglas 11
+
+La selección `coherence` reúne hasta tres prioridades propias, una por comprobación, primero los casos con ventana de revisión. Se añade tras ordenar las demás secciones para conservar sus prioridades. Cada hallazgo es una hipótesis experimental con tema `coherence`, evidencia `estimated` y veredicto `context`. No alimenta recomendaciones, práctica ni hábitos de Player Performance.
+
+| Comprobación | Seguimiento claro | Cuándo se abre una ventana de revisión |
+| --- | --- | --- |
+| `finding.coherence_opening` | Misma línea o cambio de clase dominante | Cese de órdenes militares |
+| `finding.coherence_transition` | Continuidad o cambio de clase tras Castle | Cese de órdenes militares |
+| `finding.coherence_economy` | Continuidad de expansión o lectura de aldeanos con pedidos militares | Solo si tras boom cesan tanto los aldeanos como los TC |
+| `finding.coherence_pivot` | Misma raíz, nueva raíz o trayectoria económica | Nunca |
+
+Una lectura `clear` también genera un hallazgo. Solo `flagged` lleva `params.review`, que comparte la selección de intervalo del timeline y Tactical Map. `insufficient` y `no_opportunity` quedan en cobertura sin tarjeta. Los límites de abstención se conservan en `Review.limits`. Véanse [integridad temporal](strategy_engine.md#si-2--coherencia-estratégica-experimental) y [escenarios sintéticos](strategy_coherence.md).

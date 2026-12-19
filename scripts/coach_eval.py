@@ -108,7 +108,9 @@ def _checks_incoherent(report: dict, facts: dict) -> bool:
     expected = {(id_, verdict) for id_, verdicts in CHECK_VERDICTS.items() for verdict in verdicts}
     flagged = {(row["id"], row["verdict"]) for row in checks if row["status"] == "flagged"}
     actual = {(row["id"], row["verdict"]) for row in report.get("findings", [])
-              if me in row["players"] and row["verdict"] in ("strength", "improvement")}
+              if me in row["players"] and (row["verdict"] in ("strength", "improvement")
+                  or (row["id"].startswith("finding.coherence_") and row["verdict"] == "context"
+                      and "review" in row["params"]))}
     return keys != (expected if me is not None else set()) or len(checks) != len(keys) or actual != flagged
 
 

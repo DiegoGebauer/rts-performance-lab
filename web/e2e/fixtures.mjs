@@ -300,3 +300,12 @@ fixtures.set(manyMomentsId, {
   ...contextMatch,
   review: { ...contextMatch.review, findings: [...contextMatch.review.findings, ...extraMoments] },
 });
+
+// SI-2: Reviews sintéticos producidos por el motor (scripts/make_coherence_fixtures.py).
+const coherenceCases = JSON.parse(readFileSync("e2e/coherence-fixtures.json", "utf8"));
+export const coherenceIds = Object.fromEntries(Object.keys(coherenceCases).map((name, i) => [
+  name, `c3${i.toString(16).padStart(30, "0")}`,
+]));
+for (const [name, { review, strategy }] of Object.entries(coherenceCases)) {
+  fixtures.set(coherenceIds[name], { ...fixtures.get(coachIds.timedCounter), review, strategy });
+}

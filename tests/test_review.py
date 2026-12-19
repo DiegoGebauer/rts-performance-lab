@@ -1428,7 +1428,7 @@ class ReviewTests(unittest.TestCase):
         expected = review(self.facts)
         self.assertEqual(expected["review_algorithm_version"], REVIEW_ALGORITHM_VERSION)
         self.assertEqual(expected["review_rules_version"], REVIEW_RULES_VERSION)
-        self.assertEqual((REVIEW_ALGORITHM_VERSION, REVIEW_RULES_VERSION), (11, 10))
+        self.assertEqual((REVIEW_ALGORITHM_VERSION, REVIEW_RULES_VERSION), (12, 11))
         self.assertEqual(expected["thresholds"], DEFAULT_THRESHOLDS)
         self.assertEqual(self.facts["catalog"].data, initial["catalog"].data)
         self.assertEqual({k: v for k, v in self.facts.items() if k != "catalog"},
@@ -1496,3 +1496,29 @@ class ReviewTests(unittest.TestCase):
                 if module == "review.py":
                     self.assertFalse({name for name in imported
                                       if {"combat_facts", "declared_effects"} & set(name.split("."))})
+
+
+class CoherenceIntegrationTests(unittest.TestCase):
+    def test_isolated_priorities_and_performance(self):
+        from rtslab.analysis.player_performance import Game, ReviewSignals, aggregate
+        from tests.test_strategy_coherence import ARCHERS, LAST, scenario, unit
+
+        report = review(scenario([*ARCHERS, unit("Knight", 1300, 6), unit("Villager", 1700), LAST]))
+        items = [item for item in report["findings"] if item["theme"] == "coherence"]
+        priorities = {item["priority"] for item in items}
+        self.assertEqual(len(set(report["coherence"])), 3)
+        self.assertTrue(set(report["coherence"]) <= priorities)
+        self.assertIn("review", items[0]["params"])
+        for key in ("improvements", "strengths", "strategic", "practice"):
+            self.assertTrue(priorities.isdisjoint(report[key]))
+        for item in report["findings"]:
+            if item["type"] == "recommendation":
+                self.assertFalse(item["params"]["finding_id"].startswith("finding.coherence_"))
+
+        def performance(include):
+            checks = tuple((c["id"], c["verdict"], c["status"]) for c in report["checks"]
+                           if include or not c["id"].startswith("finding.coherence_"))
+            signals = ReviewSignals(reviewed=True, checks=checks)
+            return aggregate([Game(str(i), "synthetic", review=signals) for i in range(30)])
+
+        self.assertEqual(performance(True), performance(False))

@@ -7,6 +7,13 @@ type ReviewCheck = components["schemas"]["ReviewCheck"];
 export type ReviewSelection = ReviewInterval & Pick<ReviewWindow, "evidence"> & { number?: number };
 
 function findingInterval(item: ReviewFinding): ReviewInterval | null {
+  if (item.theme === "coherence") {
+    const review = item.params.review;
+    if (!review || typeof review !== "object" || Array.isArray(review) || item.evidence === "unknown") return null;
+    const { from_s: start, to_s: end } = review as Record<string, unknown>;
+    return typeof start === "number" && typeof end === "number" && Number.isFinite(end) &&
+      start >= 0 && end > start ? { start, end } : null;
+  }
   const start = item.params.threat_s ?? item.params.start_s ?? item.params.t_start;
   const end = item.params.end_s ?? item.params.t_end;
   return typeof start === "number" && typeof end === "number" &&
@@ -25,8 +32,9 @@ export function coachReview(review: Review) {
   const practice = select(review.practice, 2);
   const personal = new Set([...improvements, ...strengths, ...practice]);
   const strategicCandidates = select(review.strategic, 4);
-  const shown = new Set([...personal, ...strategicCandidates]);
-  const additional = findings.filter((item) => findingInterval(item) && !shown.has(item));
+  const coherence = select(review.coherence ?? [], 3).filter((item) => item.theme === "coherence");
+  const shown = new Set([...personal, ...strategicCandidates, ...coherence]);
+  const additional = findings.filter((item) => item.theme !== "coherence" && findingInterval(item) && !shown.has(item));
 
   // Preserve the Review numbering even when a finding moves to another panel.
   const windows = new Map<number, ReviewWindow>();
@@ -41,7 +49,7 @@ export function coachReview(review: Review) {
   }
   const byTime = (a: ReviewInterval, b: ReviewInterval) => a.start - b.start || a.end - b.end;
   const candidates = [...new Set([...findings.filter((item) => item.verdict === "context"), ...additional])]
-    .filter((item) => !personal.has(item) && windows.has(item.priority));
+    .filter((item) => item.theme !== "coherence" && !personal.has(item) && windows.has(item.priority));
   // Un «revisa este intervalo» no se repite si otra tarjeta ya lleva a ese intervalo.
   const covered = new Set([...personal, ...candidates.filter((item) => item.id !== "recommendation.review_window")]
     .flatMap((item) => windows.get(item.priority)?.number ?? []));
@@ -53,8 +61,15 @@ export function coachReview(review: Review) {
     return true;
   }).sort((a, b) => byTime(windows.get(a.priority)!, windows.get(b.priority)!));
   const strategic = strategicCandidates.filter((item) => !personal.has(item) && !windows.has(item.priority));
-  return { improvements, strengths, practice, strategic, moments, windows,
+  return { improvements, strengths, practice, strategic, coherence, moments, windows,
     intervals: [...intervals.values()].sort((a, b) => byTime(a.window, b.window)) };
+}
+
+/** An abstention (not enough recorded orders to follow the earlier reading) is neither a good nor a bad result. */
+export function coherenceNotEvaluated(checks: readonly ReviewCheck[] | undefined) {
+  const own = (checks ?? []).filter((check) => check.id.startsWith("finding.coherence_"));
+  return own.some((check) => check.status === "insufficient")
+    && own.every((check) => check.status === "insufficient" || check.status === "no_opportunity");
 }
 
 export function groupReviewChecks(checks: readonly ReviewCheck[]) {

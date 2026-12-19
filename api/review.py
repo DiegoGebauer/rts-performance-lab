@@ -43,6 +43,9 @@ def compose_review(analysis: StoredAnalysis, identity: Identity, orders: list[Ro
     adjusted = net_unit_orders(orders, removals) if removals is not None else None
     facts = build_facts(analysis, identity, adjusted if adjusted is not None else orders,
                         investment, strategy, catalog, catalog_state, build_rows=build_rows, estimates=estimates)
+    if adjusted is not None:
+        # SI-2 contrasta las órdenes emitidas que recibió S1, sin cancelaciones posteriores.
+        facts["strategy_orders"] = orders
     report = review(facts)
     if adjusted is not None:
         mark_net_unit_orders(report, entries_removed=bool(removals))
@@ -134,6 +137,9 @@ def build_facts(analysis: StoredAnalysis, identity: Identity, orders: list[Row],
     for entry in analysis.age_ups:
         ages[entry.player][entry.age] = dict(click_s=_number(entry.order_s, "observed"),
                                            arrival_s=_number(entry.arrival_s, "observed"))
+        # S1 recibe toda llegada numérica. SI-2 debe distinguir una descartada de una ausente.
+        if isinstance(entry.arrival_s.value, (int, float)) and entry.arrival_s.evidence != "observed":
+            ages[entry.player][entry.age]["unverified_arrival"] = True
     # El build order también guarda clics sin una llegada registrada.
     age_clicks_s: dict[int, dict[str, list[float]]] = defaultdict(lambda: defaultdict(list))
     for row in build_rows:

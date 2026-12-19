@@ -1,0 +1,5023 @@
+{
+ "continuity": {
+  "review": {
+   "review_algorithm_version": 12,
+   "review_rules_version": 11,
+   "thresholds": {
+    "coherence_follow_s": 300,
+    "coherence_units_min": 4,
+    "age_gap_min_s": 30,
+    "feudal_military_share_gap_min": 0.2,
+    "feudal_military_amount_gap_min": 200,
+    "line_units_min": 6,
+    "line_upgrade_age_min_s": 180,
+    "idle_tc_high_s": 90,
+    "idle_tc_gap_min_s": 45,
+    "review_window_max_s": 600,
+    "investment_gap_min": 200,
+    "age_use_fast_s": 45,
+    "age_use_slow_s": 120,
+    "age_window_min_s": 60,
+    "age_window_idle_min_s": 90,
+    "upgrade_on_time_s": 90,
+    "counter_threat_units_min": 6,
+    "counter_response_late_s": 180,
+    "upgrade_late_s": 300,
+    "early_military_gap_s": 90,
+    "idle_tc_low_s": 30
+   },
+   "state": "limited",
+   "strategy": [
+    {
+     "player": 1,
+     "experimental": true,
+     "opening": {
+      "status": "classified",
+      "labels": [
+       {
+        "id": "opening.archers",
+        "rule_id": "opening.archers"
+       }
+      ]
+     },
+     "transition": {
+      "status": "classified",
+      "labels": [
+       {
+        "id": "transition.crossbows",
+        "rule_id": "transition.crossbows"
+       }
+      ]
+     },
+     "plan": {
+      "status": "mixed",
+      "labels": [
+       {
+        "id": "plan.early_aggression",
+        "rule_id": "plan.early_aggression"
+       },
+       {
+        "id": "plan.all_in",
+        "rule_id": "plan.all_in"
+       }
+      ]
+     }
+    },
+    {
+     "player": 2,
+     "experimental": true,
+     "opening": {
+      "status": "insufficient_signals",
+      "labels": []
+     },
+     "transition": {
+      "status": "insufficient_signals",
+      "labels": []
+     },
+     "plan": {
+      "status": "insufficient_signals",
+      "labels": []
+     }
+    }
+   ],
+   "findings": [
+    {
+     "id": "finding.age_timing",
+     "type": "fact",
+     "players": [
+      1
+     ],
+     "params": {
+      "age": "Feudal Age",
+      "click_s": null,
+      "arrival_s": 600.0
+     },
+     "evidence": "observed",
+     "sources": [
+      "metrics"
+     ],
+     "section": "strategy",
+     "t_s": 600.0,
+     "verdict": "context",
+     "theme": "timing",
+     "priority": 1
+    },
+    {
+     "id": "finding.age_timing",
+     "type": "fact",
+     "players": [
+      1
+     ],
+     "params": {
+      "age": "Castle Age",
+      "click_s": null,
+      "arrival_s": 1200.0
+     },
+     "evidence": "observed",
+     "sources": [
+      "metrics"
+     ],
+     "section": "strategy",
+     "t_s": 1200.0,
+     "verdict": "context",
+     "theme": "timing",
+     "priority": 2
+    },
+    {
+     "id": "finding.strategy_read",
+     "type": "hypothesis",
+     "players": [
+      1
+     ],
+     "params": {
+      "experimental": true,
+      "opening": {
+       "status": "classified",
+       "labels": [
+        {
+         "id": "opening.archers",
+         "rule_id": "opening.archers"
+        }
+       ]
+      },
+      "transition": {
+       "status": "classified",
+       "labels": [
+        {
+         "id": "transition.crossbows",
+         "rule_id": "transition.crossbows"
+        }
+       ]
+      },
+      "plan": {
+       "status": "mixed",
+       "labels": [
+        {
+         "id": "plan.early_aggression",
+         "rule_id": "plan.early_aggression"
+        },
+        {
+         "id": "plan.all_in",
+         "rule_id": "plan.all_in"
+        }
+       ]
+      }
+     },
+     "evidence": "estimated",
+     "sources": [
+      "s1"
+     ],
+     "section": "strategy",
+     "t_s": null,
+     "verdict": "context",
+     "theme": "timing",
+     "priority": 3
+    },
+    {
+     "id": "finding.strategy_read",
+     "type": "hypothesis",
+     "players": [
+      2
+     ],
+     "params": {
+      "experimental": true,
+      "opening": {
+       "status": "insufficient_signals",
+       "labels": []
+      },
+      "transition": {
+       "status": "insufficient_signals",
+       "labels": []
+      },
+      "plan": {
+       "status": "insufficient_signals",
+       "labels": []
+      }
+     },
+     "evidence": "estimated",
+     "sources": [
+      "s1"
+     ],
+     "section": "strategy",
+     "t_s": null,
+     "verdict": "context",
+     "theme": "timing",
+     "priority": 4
+    },
+    {
+     "id": "finding.coherence_opening",
+     "type": "hypothesis",
+     "players": [
+      1
+     ],
+     "params": {
+      "hypothesis": {
+       "level": "opening",
+       "label": "opening.archers",
+       "rule_id": "opening.archers",
+       "status": "classified",
+       "known_at_s": 1200.0,
+       "window": {
+        "from_s": 0.0,
+        "to_s": 1200.0
+       }
+      },
+      "support": [
+       {
+        "signal": "feudal_archer",
+        "value": 4,
+        "threshold": 2,
+        "t_s": 650.0,
+        "evidence": "observed",
+        "rule_id": "opening.archers",
+        "supports": "for"
+       },
+       {
+        "signal": "archery_range",
+        "value": true,
+        "threshold": true,
+        "t_s": 640.0,
+        "evidence": "observed",
+        "rule_id": "opening.archers",
+        "supports": "for"
+       },
+       {
+        "kind": "unit",
+        "id": 22,
+        "amount": 4,
+        "t_s": 1200.0,
+        "military_class": "archer",
+        "evidence": "observed",
+        "phase": "follow"
+       }
+      ],
+      "against": [],
+      "follow": {
+       "from_s": 1200.0,
+       "to_s": 1500.0,
+       "outcome": "continued",
+       "observed": {
+        "origin": "archer",
+        "destination": "archer",
+        "military": 4,
+        "evidence": "reconstructed"
+       }
+      },
+      "alternatives": [
+       "deliberate_pivot",
+       "economy_focus"
+      ],
+      "limits": [
+       "orders_not_execution",
+       "rival_knowledge_unknown",
+       "outcome_not_used"
+      ]
+     },
+     "evidence": "estimated",
+     "sources": [
+      "s1",
+      "catalog",
+      "metrics"
+     ],
+     "section": "strategy",
+     "t_s": 1200.0,
+     "verdict": "context",
+     "theme": "coherence",
+     "priority": 5
+    },
+    {
+     "id": "finding.coherence_transition",
+     "type": "hypothesis",
+     "players": [
+      1
+     ],
+     "params": {
+      "hypothesis": {
+       "level": "transition",
+       "label": "transition.crossbows",
+       "rule_id": "transition.crossbows",
+       "status": "classified",
+       "known_at_s": 1620.0,
+       "window": {
+        "from_s": 1200.0,
+        "to_s": 1620.0
+       }
+      },
+      "support": [
+       {
+        "signal": "castle_archer",
+        "value": 4,
+        "threshold": 4,
+        "t_s": 1200.0,
+        "evidence": "observed",
+        "rule_id": "transition.crossbows",
+        "supports": "for"
+       },
+       {
+        "kind": "unit",
+        "id": 12,
+        "amount": 4,
+        "t_s": 1620.0,
+        "military_class": "archer",
+        "evidence": "observed",
+        "phase": "follow"
+       }
+      ],
+      "against": [],
+      "follow": {
+       "from_s": 1620.0,
+       "to_s": 1920.0,
+       "outcome": "continued",
+       "observed": {
+        "origin": "archer",
+        "destination": "archer",
+        "military": 4,
+        "evidence": "reconstructed"
+       }
+      },
+      "alternatives": [
+       "deliberate_pivot",
+       "economy_focus"
+      ],
+      "limits": [
+       "orders_not_execution",
+       "rival_knowledge_unknown",
+       "outcome_not_used"
+      ]
+     },
+     "evidence": "estimated",
+     "sources": [
+      "s1",
+      "catalog",
+      "metrics"
+     ],
+     "section": "strategy",
+     "t_s": 1620.0,
+     "verdict": "context",
+     "theme": "coherence",
+     "priority": 6
+    },
+    {
+     "id": "finding.coherence_economy",
+     "type": "hypothesis",
+     "players": [
+      1
+     ],
+     "params": {
+      "hypothesis": {
+       "level": "transition",
+       "label": "transition.crossbows",
+       "rule_id": "transition.crossbows",
+       "status": "classified",
+       "known_at_s": 1620.0,
+       "window": {
+        "from_s": 1200.0,
+        "to_s": 1620.0
+       }
+      },
+      "support": [
+       {
+        "signal": "castle_archer",
+        "value": 4,
+        "threshold": 4,
+        "t_s": 1200.0,
+        "evidence": "observed",
+        "rule_id": "transition.crossbows",
+        "supports": "for"
+       },
+       {
+        "kind": "unit",
+        "id": 12,
+        "amount": 4,
+        "t_s": 1620.0,
+        "military_class": "archer",
+        "evidence": "observed",
+        "phase": "follow"
+       },
+       {
+        "kind": "unit",
+        "id": 1,
+        "amount": 1,
+        "t_s": 1700.0,
+        "military_class": null,
+        "evidence": "observed",
+        "phase": "follow"
+       }
+      ],
+      "against": [],
+      "follow": {
+       "from_s": 1620.0,
+       "to_s": 1920.0,
+       "outcome": "continued",
+       "observed": {
+        "origin": "archer",
+        "destination": "archer",
+        "military": 4,
+        "evidence": "reconstructed",
+        "villagers": 1,
+        "town_centers": 0
+       }
+      },
+      "alternatives": [
+       "deliberate_pivot",
+       "economy_focus"
+      ],
+      "limits": [
+       "orders_not_execution",
+       "rival_knowledge_unknown",
+       "outcome_not_used",
+       "resources_unknown"
+      ]
+     },
+     "evidence": "estimated",
+     "sources": [
+      "s1",
+      "catalog",
+      "metrics"
+     ],
+     "section": "strategy",
+     "t_s": 1620.0,
+     "verdict": "context",
+     "theme": "coherence",
+     "priority": 7
+    },
+    {
+     "id": "finding.coherence_pivot",
+     "type": "hypothesis",
+     "players": [
+      1
+     ],
+     "params": {
+      "hypothesis": {
+       "level": "opening",
+       "label": "opening.archers",
+       "rule_id": "opening.archers",
+       "status": "classified",
+       "known_at_s": 1200.0,
+       "window": {
+        "from_s": 0.0,
+        "to_s": 1200.0
+       }
+      },
+      "support": [
+       {
+        "signal": "feudal_archer",
+        "value": 4,
+        "threshold": 2,
+        "t_s": 650.0,
+        "evidence": "observed",
+        "rule_id": "opening.archers",
+        "supports": "for"
+       },
+       {
+        "signal": "archery_range",
+        "value": true,
+        "threshold": true,
+        "t_s": 640.0,
+        "evidence": "observed",
+        "rule_id": "opening.archers",
+        "supports": "for"
+       },
+       {
+        "kind": "unit",
+        "id": 22,
+        "amount": 4,
+        "t_s": 1200.0,
+        "military_class": "archer",
+        "evidence": "observed",
+        "phase": "follow"
+       }
+      ],
+      "against": [],
+      "follow": {
+       "from_s": 1200.0,
+       "to_s": 1620.0,
+       "outcome": "same_line",
+       "observed": {
+        "origin": "archer",
+        "destination": "archer",
+        "origin_root": 12,
+        "destination_root": 12,
+        "label": "transition.crossbows",
+        "military": 4,
+        "evidence": "reconstructed"
+       }
+      },
+      "alternatives": [
+       "deliberate_pivot",
+       "economy_focus"
+      ],
+      "limits": [
+       "orders_not_execution",
+       "rival_knowledge_unknown",
+       "outcome_not_used"
+      ]
+     },
+     "evidence": "estimated",
+     "sources": [
+      "s1",
+      "catalog",
+      "metrics"
+     ],
+     "section": "strategy",
+     "t_s": 1200.0,
+     "verdict": "context",
+     "theme": "coherence",
+     "priority": 8
+    }
+   ],
+   "strengths": [],
+   "improvements": [],
+   "strategic": [],
+   "coherence": [
+    5,
+    6,
+    7
+   ],
+   "practice": [],
+   "limits": [
+    "civ_specific_rules_not_modelled",
+    "idle_tc_not_comparable",
+    "investment_unavailable",
+    "orders_not_execution",
+    "unique_unit_by_castle_building"
+   ],
+   "checks": [
+    {
+     "id": "finding.age_click_gap",
+     "verdict": "improvement",
+     "status": "insufficient"
+    },
+    {
+     "id": "finding.age_click_gap",
+     "verdict": "strength",
+     "status": "insufficient"
+    },
+    {
+     "id": "finding.age_followthrough",
+     "verdict": "improvement",
+     "status": "insufficient"
+    },
+    {
+     "id": "finding.age_followthrough",
+     "verdict": "strength",
+     "status": "insufficient"
+    },
+    {
+     "id": "finding.age_window",
+     "verdict": "improvement",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.age_window",
+     "verdict": "strength",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.coherence_economy",
+     "verdict": "context",
+     "status": "clear"
+    },
+    {
+     "id": "finding.coherence_opening",
+     "verdict": "context",
+     "status": "clear"
+    },
+    {
+     "id": "finding.coherence_pivot",
+     "verdict": "context",
+     "status": "clear"
+    },
+    {
+     "id": "finding.coherence_transition",
+     "verdict": "context",
+     "status": "clear"
+    },
+    {
+     "id": "finding.counter_check",
+     "verdict": "strength",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.counter_late",
+     "verdict": "improvement",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.counter_option",
+     "verdict": "improvement",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.counter_upgrade_late",
+     "verdict": "context",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.early_military_gap",
+     "verdict": "improvement",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.line_upgrade_late",
+     "verdict": "improvement",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.line_upgrade_not_ordered",
+     "verdict": "improvement",
+     "status": "insufficient"
+    },
+    {
+     "id": "finding.line_upgrade_on_time",
+     "verdict": "strength",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.villager_production_gap",
+     "verdict": "improvement",
+     "status": "insufficient"
+    },
+    {
+     "id": "finding.villager_production_steady",
+     "verdict": "strength",
+     "status": "insufficient"
+    }
+   ],
+   "matchups": []
+  },
+  "strategy": {
+   "algorithm_version": 5,
+   "rules_version": 4,
+   "catalog_id": "7/synthetic@abc123abc123/s3+l2",
+   "thresholds": {
+    "opening_feudal_window_s": 600,
+    "transition_window_s": 420,
+    "drush_militia_min": 3,
+    "fc_max_feudal_s": 540,
+    "fc_max_feudal_military": 4,
+    "fc_ambiguity_military_min": 1,
+    "maa_min": 2,
+    "archers_min": 2,
+    "champi_min": 2,
+    "eagles_min": 2,
+    "other_military_min": 2,
+    "scouts_min": 2,
+    "skirms_min": 2,
+    "spears_min": 2,
+    "trush_towers_min": 3,
+    "transition_unit_min": 4,
+    "transition_siege_min": 2,
+    "boom_extra_tc_min": 2,
+    "aggression_military_share": 0.4,
+    "all_in_no_villager_s": 300,
+    "all_in_latest_start_s": 420,
+    "segment_s": 300,
+    "switch_min_units": 5
+   },
+   "context": {
+    "map_name": "Arabia",
+    "map_class": "land_open",
+    "game_type": "1v1"
+   },
+   "participants": [
+    {
+     "player": 1,
+     "civ": "Aland",
+     "opening": {
+      "status": "classified",
+      "labels": [
+       {
+        "id": "opening.archers",
+        "rule_id": "opening.archers"
+       }
+      ],
+      "window": {
+       "from_s": 0.0,
+       "to_s": 1200.0
+      },
+      "evidence": [
+       {
+        "signal": "feudal_archer",
+        "value": 4,
+        "threshold": 2,
+        "t_s": 650.0,
+        "evidence": "observed",
+        "rule_id": "opening.archers",
+        "supports": "for"
+       },
+       {
+        "signal": "archery_range",
+        "value": true,
+        "threshold": true,
+        "t_s": 640.0,
+        "evidence": "observed",
+        "rule_id": "opening.archers",
+        "supports": "for"
+       }
+      ],
+      "execution": "not_evaluated"
+     },
+     "transition": {
+      "status": "classified",
+      "labels": [
+       {
+        "id": "transition.crossbows",
+        "rule_id": "transition.crossbows"
+       }
+      ],
+      "window": {
+       "from_s": 1200.0,
+       "to_s": 1620.0
+      },
+      "evidence": [
+       {
+        "signal": "castle_archer",
+        "value": 4,
+        "threshold": 4,
+        "t_s": 1200.0,
+        "evidence": "observed",
+        "rule_id": "transition.crossbows",
+        "supports": "for"
+       }
+      ],
+      "execution": "not_evaluated"
+     },
+     "plan": {
+      "status": "mixed",
+      "labels": [
+       {
+        "id": "plan.early_aggression",
+        "rule_id": "plan.early_aggression"
+       },
+       {
+        "id": "plan.all_in",
+        "rule_id": "plan.all_in"
+       }
+      ],
+      "window": {
+       "from_s": 0.0,
+       "to_s": 2400
+      },
+      "evidence": [
+       {
+        "signal": "military_opening",
+        "value": true,
+        "threshold": true,
+        "t_s": 650.0,
+        "evidence": "observed",
+        "rule_id": "plan.early_aggression",
+        "supports": "for"
+       },
+       {
+        "signal": "military_without_villager_s",
+        "value": 970.0,
+        "threshold": 300,
+        "t_s": 1620.0,
+        "evidence": "observed",
+        "rule_id": "plan.all_in",
+        "supports": "for"
+       },
+       {
+        "signal": "military_without_villager_start",
+        "value": true,
+        "threshold": true,
+        "t_s": 650.0,
+        "evidence": "observed",
+        "rule_id": "plan.all_in",
+        "supports": "for"
+       }
+      ],
+      "execution": "not_evaluated"
+     },
+     "signals": {
+      "feudal_arrival_s": 600.0,
+      "castle_click_s": null,
+      "castle_arrival_s": 1200.0,
+      "opening_window_truncated": false,
+      "transition_window_truncated": false,
+      "dark_archer_count": 0,
+      "dark_skirmisher_count": 0,
+      "dark_scout_count": 0,
+      "dark_knight_count": 0,
+      "dark_militia_count": 0,
+      "dark_spear_count": 0,
+      "dark_camel_count": 0,
+      "dark_cavalry_archer_count": 0,
+      "dark_eagle_count": 0,
+      "dark_champi_count": 0,
+      "dark_elephant_count": 0,
+      "dark_monk_count": 0,
+      "dark_siege_count": 0,
+      "dark_other_military_count": 0,
+      "feudal_archer_count": 4,
+      "feudal_skirmisher_count": 0,
+      "feudal_scout_count": 0,
+      "feudal_knight_count": 0,
+      "feudal_militia_count": 0,
+      "feudal_spear_count": 0,
+      "feudal_camel_count": 0,
+      "feudal_cavalry_archer_count": 0,
+      "feudal_eagle_count": 0,
+      "feudal_champi_count": 0,
+      "feudal_elephant_count": 0,
+      "feudal_monk_count": 0,
+      "feudal_siege_count": 0,
+      "feudal_other_military_count": 0,
+      "castle_archer_count": 4,
+      "castle_skirmisher_count": 0,
+      "castle_scout_count": 0,
+      "castle_knight_count": 0,
+      "castle_militia_count": 0,
+      "castle_spear_count": 0,
+      "castle_camel_count": 0,
+      "castle_cavalry_archer_count": 0,
+      "castle_eagle_count": 0,
+      "castle_champi_count": 0,
+      "castle_elephant_count": 0,
+      "castle_monk_count": 0,
+      "castle_siege_count": 0,
+      "castle_other_military_count": 0,
+      "plan_archer_count": 12,
+      "plan_skirmisher_count": 0,
+      "plan_scout_count": 0,
+      "plan_knight_count": 0,
+      "plan_militia_count": 0,
+      "plan_spear_count": 0,
+      "plan_camel_count": 0,
+      "plan_cavalry_archer_count": 0,
+      "plan_eagle_count": 0,
+      "plan_champi_count": 0,
+      "plan_elephant_count": 0,
+      "plan_monk_count": 0,
+      "plan_siege_count": 0,
+      "plan_other_military_count": 0
+     }
+    },
+    {
+     "player": 2,
+     "civ": "Aland",
+     "opening": {
+      "status": "insufficient_signals",
+      "labels": [],
+      "window": null,
+      "evidence": [],
+      "execution": "not_evaluated"
+     },
+     "transition": {
+      "status": "insufficient_signals",
+      "labels": [],
+      "window": null,
+      "evidence": [],
+      "execution": "not_evaluated"
+     },
+     "plan": {
+      "status": "insufficient_signals",
+      "labels": [],
+      "window": {
+       "from_s": 0.0,
+       "to_s": 2400
+      },
+      "evidence": [],
+      "execution": "not_evaluated"
+     },
+     "signals": {
+      "feudal_arrival_s": null,
+      "castle_click_s": null,
+      "castle_arrival_s": null,
+      "opening_window_truncated": false,
+      "transition_window_truncated": false,
+      "dark_archer_count": null,
+      "dark_skirmisher_count": null,
+      "dark_scout_count": null,
+      "dark_knight_count": null,
+      "dark_militia_count": null,
+      "dark_spear_count": null,
+      "dark_camel_count": null,
+      "dark_cavalry_archer_count": null,
+      "dark_eagle_count": null,
+      "dark_champi_count": null,
+      "dark_elephant_count": null,
+      "dark_monk_count": null,
+      "dark_siege_count": null,
+      "dark_other_military_count": null,
+      "feudal_archer_count": null,
+      "feudal_skirmisher_count": null,
+      "feudal_scout_count": null,
+      "feudal_knight_count": null,
+      "feudal_militia_count": null,
+      "feudal_spear_count": null,
+      "feudal_camel_count": null,
+      "feudal_cavalry_archer_count": null,
+      "feudal_eagle_count": null,
+      "feudal_champi_count": null,
+      "feudal_elephant_count": null,
+      "feudal_monk_count": null,
+      "feudal_siege_count": null,
+      "feudal_other_military_count": null,
+      "castle_archer_count": null,
+      "castle_skirmisher_count": null,
+      "castle_scout_count": null,
+      "castle_knight_count": null,
+      "castle_militia_count": null,
+      "castle_spear_count": null,
+      "castle_camel_count": null,
+      "castle_cavalry_archer_count": null,
+      "castle_eagle_count": null,
+      "castle_champi_count": null,
+      "castle_elephant_count": null,
+      "castle_monk_count": null,
+      "castle_siege_count": null,
+      "castle_other_military_count": null,
+      "plan_archer_count": 0,
+      "plan_skirmisher_count": 0,
+      "plan_scout_count": 0,
+      "plan_knight_count": 0,
+      "plan_militia_count": 0,
+      "plan_spear_count": 0,
+      "plan_camel_count": 0,
+      "plan_cavalry_archer_count": 0,
+      "plan_eagle_count": 0,
+      "plan_champi_count": 0,
+      "plan_elephant_count": 0,
+      "plan_monk_count": 0,
+      "plan_siege_count": 0,
+      "plan_other_military_count": 0
+     }
+    }
+   ],
+   "limits": [
+    "civ_specific_rules_not_modelled",
+    "investment_unavailable",
+    "orders_not_execution",
+    "unique_unit_by_castle_building"
+   ]
+  }
+ },
+ "shift": {
+  "review": {
+   "review_algorithm_version": 12,
+   "review_rules_version": 11,
+   "thresholds": {
+    "coherence_follow_s": 300,
+    "coherence_units_min": 4,
+    "age_gap_min_s": 30,
+    "feudal_military_share_gap_min": 0.2,
+    "feudal_military_amount_gap_min": 200,
+    "line_units_min": 6,
+    "line_upgrade_age_min_s": 180,
+    "idle_tc_high_s": 90,
+    "idle_tc_gap_min_s": 45,
+    "review_window_max_s": 600,
+    "investment_gap_min": 200,
+    "age_use_fast_s": 45,
+    "age_use_slow_s": 120,
+    "age_window_min_s": 60,
+    "age_window_idle_min_s": 90,
+    "upgrade_on_time_s": 90,
+    "counter_threat_units_min": 6,
+    "counter_response_late_s": 180,
+    "upgrade_late_s": 300,
+    "early_military_gap_s": 90,
+    "idle_tc_low_s": 30
+   },
+   "state": "limited",
+   "strategy": [
+    {
+     "player": 1,
+     "experimental": true,
+     "opening": {
+      "status": "classified",
+      "labels": [
+       {
+        "id": "opening.archers",
+        "rule_id": "opening.archers"
+       }
+      ]
+     },
+     "transition": {
+      "status": "classified",
+      "labels": [
+       {
+        "id": "transition.knights",
+        "rule_id": "transition.knights"
+       }
+      ]
+     },
+     "plan": {
+      "status": "mixed",
+      "labels": [
+       {
+        "id": "plan.early_aggression",
+        "rule_id": "plan.early_aggression"
+       },
+       {
+        "id": "plan.all_in",
+        "rule_id": "plan.all_in"
+       }
+      ]
+     }
+    },
+    {
+     "player": 2,
+     "experimental": true,
+     "opening": {
+      "status": "insufficient_signals",
+      "labels": []
+     },
+     "transition": {
+      "status": "insufficient_signals",
+      "labels": []
+     },
+     "plan": {
+      "status": "insufficient_signals",
+      "labels": []
+     }
+    }
+   ],
+   "findings": [
+    {
+     "id": "finding.age_timing",
+     "type": "fact",
+     "players": [
+      1
+     ],
+     "params": {
+      "age": "Feudal Age",
+      "click_s": null,
+      "arrival_s": 600.0
+     },
+     "evidence": "observed",
+     "sources": [
+      "metrics"
+     ],
+     "section": "strategy",
+     "t_s": 600.0,
+     "verdict": "context",
+     "theme": "timing",
+     "priority": 1
+    },
+    {
+     "id": "finding.age_timing",
+     "type": "fact",
+     "players": [
+      1
+     ],
+     "params": {
+      "age": "Castle Age",
+      "click_s": null,
+      "arrival_s": 1200.0
+     },
+     "evidence": "observed",
+     "sources": [
+      "metrics"
+     ],
+     "section": "strategy",
+     "t_s": 1200.0,
+     "verdict": "context",
+     "theme": "timing",
+     "priority": 2
+    },
+    {
+     "id": "finding.strategy_read",
+     "type": "hypothesis",
+     "players": [
+      1
+     ],
+     "params": {
+      "experimental": true,
+      "opening": {
+       "status": "classified",
+       "labels": [
+        {
+         "id": "opening.archers",
+         "rule_id": "opening.archers"
+        }
+       ]
+      },
+      "transition": {
+       "status": "classified",
+       "labels": [
+        {
+         "id": "transition.knights",
+         "rule_id": "transition.knights"
+        }
+       ]
+      },
+      "plan": {
+       "status": "mixed",
+       "labels": [
+        {
+         "id": "plan.early_aggression",
+         "rule_id": "plan.early_aggression"
+        },
+        {
+         "id": "plan.all_in",
+         "rule_id": "plan.all_in"
+        }
+       ]
+      }
+     },
+     "evidence": "estimated",
+     "sources": [
+      "s1"
+     ],
+     "section": "strategy",
+     "t_s": null,
+     "verdict": "context",
+     "theme": "timing",
+     "priority": 3
+    },
+    {
+     "id": "finding.strategy_read",
+     "type": "hypothesis",
+     "players": [
+      2
+     ],
+     "params": {
+      "experimental": true,
+      "opening": {
+       "status": "insufficient_signals",
+       "labels": []
+      },
+      "transition": {
+       "status": "insufficient_signals",
+       "labels": []
+      },
+      "plan": {
+       "status": "insufficient_signals",
+       "labels": []
+      }
+     },
+     "evidence": "estimated",
+     "sources": [
+      "s1"
+     ],
+     "section": "strategy",
+     "t_s": null,
+     "verdict": "context",
+     "theme": "timing",
+     "priority": 4
+    },
+    {
+     "id": "finding.coherence_opening",
+     "type": "hypothesis",
+     "players": [
+      1
+     ],
+     "params": {
+      "hypothesis": {
+       "level": "opening",
+       "label": "opening.archers",
+       "rule_id": "opening.archers",
+       "status": "classified",
+       "known_at_s": 1200.0,
+       "window": {
+        "from_s": 0.0,
+        "to_s": 1200.0
+       }
+      },
+      "support": [
+       {
+        "signal": "feudal_archer",
+        "value": 4,
+        "threshold": 2,
+        "t_s": 650.0,
+        "evidence": "observed",
+        "rule_id": "opening.archers",
+        "supports": "for"
+       },
+       {
+        "signal": "archery_range",
+        "value": true,
+        "threshold": true,
+        "t_s": 640.0,
+        "evidence": "observed",
+        "rule_id": "opening.archers",
+        "supports": "for"
+       }
+      ],
+      "against": [
+       {
+        "kind": "unit",
+        "id": 3,
+        "amount": 5,
+        "t_s": 1300.0,
+        "military_class": "knight",
+        "evidence": "observed",
+        "phase": "follow"
+       }
+      ],
+      "follow": {
+       "from_s": 1200.0,
+       "to_s": 1500.0,
+       "outcome": "shifted",
+       "observed": {
+        "origin": "archer",
+        "destination": "knight",
+        "military": 5,
+        "evidence": "reconstructed"
+       }
+      },
+      "alternatives": [
+       "deliberate_pivot",
+       "economy_focus"
+      ],
+      "limits": [
+       "orders_not_execution",
+       "rival_knowledge_unknown",
+       "outcome_not_used"
+      ]
+     },
+     "evidence": "estimated",
+     "sources": [
+      "s1",
+      "catalog",
+      "metrics"
+     ],
+     "section": "strategy",
+     "t_s": 1200.0,
+     "verdict": "context",
+     "theme": "coherence",
+     "priority": 5
+    },
+    {
+     "id": "finding.coherence_transition",
+     "type": "hypothesis",
+     "players": [
+      1
+     ],
+     "params": {
+      "hypothesis": {
+       "level": "transition",
+       "label": "transition.knights",
+       "rule_id": "transition.knights",
+       "status": "classified",
+       "known_at_s": 1620.0,
+       "window": {
+        "from_s": 1200.0,
+        "to_s": 1620.0
+       }
+      },
+      "support": [
+       {
+        "signal": "castle_knight",
+        "value": 5,
+        "threshold": 4,
+        "t_s": 1300.0,
+        "evidence": "observed",
+        "rule_id": "transition.knights",
+        "supports": "for"
+       }
+      ],
+      "against": [
+       {
+        "kind": "unit",
+        "id": 12,
+        "amount": 4,
+        "t_s": 1700.0,
+        "military_class": "archer",
+        "evidence": "observed",
+        "phase": "follow"
+       }
+      ],
+      "follow": {
+       "from_s": 1620.0,
+       "to_s": 1920.0,
+       "outcome": "changed",
+       "observed": {
+        "origin": "knight",
+        "destination": "archer",
+        "military": 4,
+        "evidence": "reconstructed",
+        "switch": "knight->archer"
+       }
+      },
+      "alternatives": [
+       "deliberate_pivot",
+       "economy_focus"
+      ],
+      "limits": [
+       "orders_not_execution",
+       "rival_knowledge_unknown",
+       "outcome_not_used"
+      ]
+     },
+     "evidence": "estimated",
+     "sources": [
+      "s1",
+      "catalog",
+      "metrics"
+     ],
+     "section": "strategy",
+     "t_s": 1620.0,
+     "verdict": "context",
+     "theme": "coherence",
+     "priority": 6
+    },
+    {
+     "id": "finding.coherence_economy",
+     "type": "hypothesis",
+     "players": [
+      1
+     ],
+     "params": {
+      "hypothesis": {
+       "level": "transition",
+       "label": "transition.knights",
+       "rule_id": "transition.knights",
+       "status": "classified",
+       "known_at_s": 1620.0,
+       "window": {
+        "from_s": 1200.0,
+        "to_s": 1620.0
+       }
+      },
+      "support": [
+       {
+        "signal": "castle_knight",
+        "value": 5,
+        "threshold": 4,
+        "t_s": 1300.0,
+        "evidence": "observed",
+        "rule_id": "transition.knights",
+        "supports": "for"
+       },
+       {
+        "kind": "unit",
+        "id": 12,
+        "amount": 4,
+        "t_s": 1700.0,
+        "military_class": "archer",
+        "evidence": "observed",
+        "phase": "follow"
+       }
+      ],
+      "against": [],
+      "follow": {
+       "from_s": 1620.0,
+       "to_s": 1920.0,
+       "outcome": "ceased",
+       "observed": {
+        "origin": "knight",
+        "destination": "archer",
+        "military": 4,
+        "evidence": "reconstructed",
+        "villagers": 0,
+        "town_centers": 0
+       }
+      },
+      "alternatives": [
+       "military_commit",
+       "saturated_economy"
+      ],
+      "limits": [
+       "orders_not_execution",
+       "rival_knowledge_unknown",
+       "outcome_not_used",
+       "resources_unknown"
+      ]
+     },
+     "evidence": "estimated",
+     "sources": [
+      "s1",
+      "catalog",
+      "metrics"
+     ],
+     "section": "strategy",
+     "t_s": 1620.0,
+     "verdict": "context",
+     "theme": "coherence",
+     "priority": 7
+    },
+    {
+     "id": "finding.coherence_pivot",
+     "type": "hypothesis",
+     "players": [
+      1
+     ],
+     "params": {
+      "hypothesis": {
+       "level": "opening",
+       "label": "opening.archers",
+       "rule_id": "opening.archers",
+       "status": "classified",
+       "known_at_s": 1200.0,
+       "window": {
+        "from_s": 0.0,
+        "to_s": 1200.0
+       }
+      },
+      "support": [
+       {
+        "signal": "feudal_archer",
+        "value": 4,
+        "threshold": 2,
+        "t_s": 650.0,
+        "evidence": "observed",
+        "rule_id": "opening.archers",
+        "supports": "for"
+       },
+       {
+        "signal": "archery_range",
+        "value": true,
+        "threshold": true,
+        "t_s": 640.0,
+        "evidence": "observed",
+        "rule_id": "opening.archers",
+        "supports": "for"
+       }
+      ],
+      "against": [
+       {
+        "kind": "unit",
+        "id": 3,
+        "amount": 5,
+        "t_s": 1300.0,
+        "military_class": "knight",
+        "evidence": "observed",
+        "phase": "follow"
+       }
+      ],
+      "follow": {
+       "from_s": 1200.0,
+       "to_s": 1620.0,
+       "outcome": "new_line",
+       "observed": {
+        "origin": "archer",
+        "destination": "knight",
+        "origin_root": 12,
+        "destination_root": 3,
+        "label": "transition.knights",
+        "military": 5,
+        "evidence": "reconstructed"
+       }
+      },
+      "alternatives": [
+       "deliberate_pivot",
+       "economy_focus"
+      ],
+      "limits": [
+       "orders_not_execution",
+       "rival_knowledge_unknown",
+       "outcome_not_used"
+      ]
+     },
+     "evidence": "estimated",
+     "sources": [
+      "s1",
+      "catalog",
+      "metrics"
+     ],
+     "section": "strategy",
+     "t_s": 1200.0,
+     "verdict": "context",
+     "theme": "coherence",
+     "priority": 8
+    }
+   ],
+   "strengths": [],
+   "improvements": [],
+   "strategic": [],
+   "coherence": [
+    5,
+    6,
+    7
+   ],
+   "practice": [],
+   "limits": [
+    "civ_specific_rules_not_modelled",
+    "idle_tc_not_comparable",
+    "investment_unavailable",
+    "orders_not_execution",
+    "unique_unit_by_castle_building"
+   ],
+   "checks": [
+    {
+     "id": "finding.age_click_gap",
+     "verdict": "improvement",
+     "status": "insufficient"
+    },
+    {
+     "id": "finding.age_click_gap",
+     "verdict": "strength",
+     "status": "insufficient"
+    },
+    {
+     "id": "finding.age_followthrough",
+     "verdict": "improvement",
+     "status": "insufficient"
+    },
+    {
+     "id": "finding.age_followthrough",
+     "verdict": "strength",
+     "status": "insufficient"
+    },
+    {
+     "id": "finding.age_window",
+     "verdict": "improvement",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.age_window",
+     "verdict": "strength",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.coherence_economy",
+     "verdict": "context",
+     "status": "clear"
+    },
+    {
+     "id": "finding.coherence_opening",
+     "verdict": "context",
+     "status": "clear"
+    },
+    {
+     "id": "finding.coherence_pivot",
+     "verdict": "context",
+     "status": "clear"
+    },
+    {
+     "id": "finding.coherence_transition",
+     "verdict": "context",
+     "status": "clear"
+    },
+    {
+     "id": "finding.counter_check",
+     "verdict": "strength",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.counter_late",
+     "verdict": "improvement",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.counter_option",
+     "verdict": "improvement",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.counter_upgrade_late",
+     "verdict": "context",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.early_military_gap",
+     "verdict": "improvement",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.line_upgrade_late",
+     "verdict": "improvement",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.line_upgrade_not_ordered",
+     "verdict": "improvement",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.line_upgrade_on_time",
+     "verdict": "strength",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.villager_production_gap",
+     "verdict": "improvement",
+     "status": "insufficient"
+    },
+    {
+     "id": "finding.villager_production_steady",
+     "verdict": "strength",
+     "status": "insufficient"
+    }
+   ],
+   "matchups": []
+  },
+  "strategy": {
+   "algorithm_version": 5,
+   "rules_version": 4,
+   "catalog_id": "7/synthetic@abc123abc123/s3+l2",
+   "thresholds": {
+    "opening_feudal_window_s": 600,
+    "transition_window_s": 420,
+    "drush_militia_min": 3,
+    "fc_max_feudal_s": 540,
+    "fc_max_feudal_military": 4,
+    "fc_ambiguity_military_min": 1,
+    "maa_min": 2,
+    "archers_min": 2,
+    "champi_min": 2,
+    "eagles_min": 2,
+    "other_military_min": 2,
+    "scouts_min": 2,
+    "skirms_min": 2,
+    "spears_min": 2,
+    "trush_towers_min": 3,
+    "transition_unit_min": 4,
+    "transition_siege_min": 2,
+    "boom_extra_tc_min": 2,
+    "aggression_military_share": 0.4,
+    "all_in_no_villager_s": 300,
+    "all_in_latest_start_s": 420,
+    "segment_s": 300,
+    "switch_min_units": 5
+   },
+   "context": {
+    "map_name": "Arabia",
+    "map_class": "land_open",
+    "game_type": "1v1"
+   },
+   "participants": [
+    {
+     "player": 1,
+     "civ": "Aland",
+     "opening": {
+      "status": "classified",
+      "labels": [
+       {
+        "id": "opening.archers",
+        "rule_id": "opening.archers"
+       }
+      ],
+      "window": {
+       "from_s": 0.0,
+       "to_s": 1200.0
+      },
+      "evidence": [
+       {
+        "signal": "feudal_archer",
+        "value": 4,
+        "threshold": 2,
+        "t_s": 650.0,
+        "evidence": "observed",
+        "rule_id": "opening.archers",
+        "supports": "for"
+       },
+       {
+        "signal": "archery_range",
+        "value": true,
+        "threshold": true,
+        "t_s": 640.0,
+        "evidence": "observed",
+        "rule_id": "opening.archers",
+        "supports": "for"
+       }
+      ],
+      "execution": "not_evaluated"
+     },
+     "transition": {
+      "status": "classified",
+      "labels": [
+       {
+        "id": "transition.knights",
+        "rule_id": "transition.knights"
+       }
+      ],
+      "window": {
+       "from_s": 1200.0,
+       "to_s": 1620.0
+      },
+      "evidence": [
+       {
+        "signal": "castle_knight",
+        "value": 5,
+        "threshold": 4,
+        "t_s": 1300.0,
+        "evidence": "observed",
+        "rule_id": "transition.knights",
+        "supports": "for"
+       }
+      ],
+      "execution": "not_evaluated"
+     },
+     "plan": {
+      "status": "mixed",
+      "labels": [
+       {
+        "id": "plan.early_aggression",
+        "rule_id": "plan.early_aggression"
+       },
+       {
+        "id": "plan.all_in",
+        "rule_id": "plan.all_in"
+       }
+      ],
+      "window": {
+       "from_s": 0.0,
+       "to_s": 2400
+      },
+      "evidence": [
+       {
+        "signal": "military_opening",
+        "value": true,
+        "threshold": true,
+        "t_s": 650.0,
+        "evidence": "observed",
+        "rule_id": "plan.early_aggression",
+        "supports": "for"
+       },
+       {
+        "signal": "military_without_villager_s",
+        "value": 1050.0,
+        "threshold": 300,
+        "t_s": 1700.0,
+        "evidence": "observed",
+        "rule_id": "plan.all_in",
+        "supports": "for"
+       },
+       {
+        "signal": "military_without_villager_start",
+        "value": true,
+        "threshold": true,
+        "t_s": 650.0,
+        "evidence": "observed",
+        "rule_id": "plan.all_in",
+        "supports": "for"
+       }
+      ],
+      "execution": "not_evaluated"
+     },
+     "signals": {
+      "feudal_arrival_s": 600.0,
+      "castle_click_s": null,
+      "castle_arrival_s": 1200.0,
+      "opening_window_truncated": false,
+      "transition_window_truncated": false,
+      "dark_archer_count": 0,
+      "dark_skirmisher_count": 0,
+      "dark_scout_count": 0,
+      "dark_knight_count": 0,
+      "dark_militia_count": 0,
+      "dark_spear_count": 0,
+      "dark_camel_count": 0,
+      "dark_cavalry_archer_count": 0,
+      "dark_eagle_count": 0,
+      "dark_champi_count": 0,
+      "dark_elephant_count": 0,
+      "dark_monk_count": 0,
+      "dark_siege_count": 0,
+      "dark_other_military_count": 0,
+      "feudal_archer_count": 4,
+      "feudal_skirmisher_count": 0,
+      "feudal_scout_count": 0,
+      "feudal_knight_count": 0,
+      "feudal_militia_count": 0,
+      "feudal_spear_count": 0,
+      "feudal_camel_count": 0,
+      "feudal_cavalry_archer_count": 0,
+      "feudal_eagle_count": 0,
+      "feudal_champi_count": 0,
+      "feudal_elephant_count": 0,
+      "feudal_monk_count": 0,
+      "feudal_siege_count": 0,
+      "feudal_other_military_count": 0,
+      "castle_archer_count": 0,
+      "castle_skirmisher_count": 0,
+      "castle_scout_count": 0,
+      "castle_knight_count": 5,
+      "castle_militia_count": 0,
+      "castle_spear_count": 0,
+      "castle_camel_count": 0,
+      "castle_cavalry_archer_count": 0,
+      "castle_eagle_count": 0,
+      "castle_champi_count": 0,
+      "castle_elephant_count": 0,
+      "castle_monk_count": 0,
+      "castle_siege_count": 0,
+      "castle_other_military_count": 0,
+      "plan_archer_count": 8,
+      "plan_skirmisher_count": 0,
+      "plan_scout_count": 0,
+      "plan_knight_count": 5,
+      "plan_militia_count": 0,
+      "plan_spear_count": 0,
+      "plan_camel_count": 0,
+      "plan_cavalry_archer_count": 0,
+      "plan_eagle_count": 0,
+      "plan_champi_count": 0,
+      "plan_elephant_count": 0,
+      "plan_monk_count": 0,
+      "plan_siege_count": 0,
+      "plan_other_military_count": 0
+     }
+    },
+    {
+     "player": 2,
+     "civ": "Aland",
+     "opening": {
+      "status": "insufficient_signals",
+      "labels": [],
+      "window": null,
+      "evidence": [],
+      "execution": "not_evaluated"
+     },
+     "transition": {
+      "status": "insufficient_signals",
+      "labels": [],
+      "window": null,
+      "evidence": [],
+      "execution": "not_evaluated"
+     },
+     "plan": {
+      "status": "insufficient_signals",
+      "labels": [],
+      "window": {
+       "from_s": 0.0,
+       "to_s": 2400
+      },
+      "evidence": [],
+      "execution": "not_evaluated"
+     },
+     "signals": {
+      "feudal_arrival_s": null,
+      "castle_click_s": null,
+      "castle_arrival_s": null,
+      "opening_window_truncated": false,
+      "transition_window_truncated": false,
+      "dark_archer_count": null,
+      "dark_skirmisher_count": null,
+      "dark_scout_count": null,
+      "dark_knight_count": null,
+      "dark_militia_count": null,
+      "dark_spear_count": null,
+      "dark_camel_count": null,
+      "dark_cavalry_archer_count": null,
+      "dark_eagle_count": null,
+      "dark_champi_count": null,
+      "dark_elephant_count": null,
+      "dark_monk_count": null,
+      "dark_siege_count": null,
+      "dark_other_military_count": null,
+      "feudal_archer_count": null,
+      "feudal_skirmisher_count": null,
+      "feudal_scout_count": null,
+      "feudal_knight_count": null,
+      "feudal_militia_count": null,
+      "feudal_spear_count": null,
+      "feudal_camel_count": null,
+      "feudal_cavalry_archer_count": null,
+      "feudal_eagle_count": null,
+      "feudal_champi_count": null,
+      "feudal_elephant_count": null,
+      "feudal_monk_count": null,
+      "feudal_siege_count": null,
+      "feudal_other_military_count": null,
+      "castle_archer_count": null,
+      "castle_skirmisher_count": null,
+      "castle_scout_count": null,
+      "castle_knight_count": null,
+      "castle_militia_count": null,
+      "castle_spear_count": null,
+      "castle_camel_count": null,
+      "castle_cavalry_archer_count": null,
+      "castle_eagle_count": null,
+      "castle_champi_count": null,
+      "castle_elephant_count": null,
+      "castle_monk_count": null,
+      "castle_siege_count": null,
+      "castle_other_military_count": null,
+      "plan_archer_count": 0,
+      "plan_skirmisher_count": 0,
+      "plan_scout_count": 0,
+      "plan_knight_count": 0,
+      "plan_militia_count": 0,
+      "plan_spear_count": 0,
+      "plan_camel_count": 0,
+      "plan_cavalry_archer_count": 0,
+      "plan_eagle_count": 0,
+      "plan_champi_count": 0,
+      "plan_elephant_count": 0,
+      "plan_monk_count": 0,
+      "plan_siege_count": 0,
+      "plan_other_military_count": 0
+     }
+    }
+   ],
+   "limits": [
+    "civ_specific_rules_not_modelled",
+    "investment_unavailable",
+    "orders_not_execution",
+    "unique_unit_by_castle_building"
+   ]
+  }
+ },
+ "hybrid": {
+  "review": {
+   "review_algorithm_version": 12,
+   "review_rules_version": 11,
+   "thresholds": {
+    "coherence_follow_s": 300,
+    "coherence_units_min": 4,
+    "age_gap_min_s": 30,
+    "feudal_military_share_gap_min": 0.2,
+    "feudal_military_amount_gap_min": 200,
+    "line_units_min": 6,
+    "line_upgrade_age_min_s": 180,
+    "idle_tc_high_s": 90,
+    "idle_tc_gap_min_s": 45,
+    "review_window_max_s": 600,
+    "investment_gap_min": 200,
+    "age_use_fast_s": 45,
+    "age_use_slow_s": 120,
+    "age_window_min_s": 60,
+    "age_window_idle_min_s": 90,
+    "upgrade_on_time_s": 90,
+    "counter_threat_units_min": 6,
+    "counter_response_late_s": 180,
+    "upgrade_late_s": 300,
+    "early_military_gap_s": 90,
+    "idle_tc_low_s": 30
+   },
+   "state": "limited",
+   "strategy": [
+    {
+     "player": 1,
+     "experimental": true,
+     "opening": {
+      "status": "classified",
+      "labels": [
+       {
+        "id": "opening.archers",
+        "rule_id": "opening.archers"
+       }
+      ]
+     },
+     "transition": {
+      "status": "mixed",
+      "labels": [
+       {
+        "id": "transition.knights",
+        "rule_id": "transition.knights"
+       },
+       {
+        "id": "transition.crossbows",
+        "rule_id": "transition.crossbows"
+       }
+      ]
+     },
+     "plan": {
+      "status": "mixed",
+      "labels": [
+       {
+        "id": "plan.early_aggression",
+        "rule_id": "plan.early_aggression"
+       },
+       {
+        "id": "plan.all_in",
+        "rule_id": "plan.all_in"
+       }
+      ]
+     }
+    },
+    {
+     "player": 2,
+     "experimental": true,
+     "opening": {
+      "status": "insufficient_signals",
+      "labels": []
+     },
+     "transition": {
+      "status": "insufficient_signals",
+      "labels": []
+     },
+     "plan": {
+      "status": "insufficient_signals",
+      "labels": []
+     }
+    }
+   ],
+   "findings": [
+    {
+     "id": "finding.age_timing",
+     "type": "fact",
+     "players": [
+      1
+     ],
+     "params": {
+      "age": "Feudal Age",
+      "click_s": null,
+      "arrival_s": 600.0
+     },
+     "evidence": "observed",
+     "sources": [
+      "metrics"
+     ],
+     "section": "strategy",
+     "t_s": 600.0,
+     "verdict": "context",
+     "theme": "timing",
+     "priority": 1
+    },
+    {
+     "id": "finding.age_timing",
+     "type": "fact",
+     "players": [
+      1
+     ],
+     "params": {
+      "age": "Castle Age",
+      "click_s": null,
+      "arrival_s": 1200.0
+     },
+     "evidence": "observed",
+     "sources": [
+      "metrics"
+     ],
+     "section": "strategy",
+     "t_s": 1200.0,
+     "verdict": "context",
+     "theme": "timing",
+     "priority": 2
+    },
+    {
+     "id": "finding.strategy_read",
+     "type": "hypothesis",
+     "players": [
+      1
+     ],
+     "params": {
+      "experimental": true,
+      "opening": {
+       "status": "classified",
+       "labels": [
+        {
+         "id": "opening.archers",
+         "rule_id": "opening.archers"
+        }
+       ]
+      },
+      "transition": {
+       "status": "mixed",
+       "labels": [
+        {
+         "id": "transition.knights",
+         "rule_id": "transition.knights"
+        },
+        {
+         "id": "transition.crossbows",
+         "rule_id": "transition.crossbows"
+        }
+       ]
+      },
+      "plan": {
+       "status": "mixed",
+       "labels": [
+        {
+         "id": "plan.early_aggression",
+         "rule_id": "plan.early_aggression"
+        },
+        {
+         "id": "plan.all_in",
+         "rule_id": "plan.all_in"
+        }
+       ]
+      }
+     },
+     "evidence": "estimated",
+     "sources": [
+      "s1"
+     ],
+     "section": "strategy",
+     "t_s": null,
+     "verdict": "context",
+     "theme": "timing",
+     "priority": 3
+    },
+    {
+     "id": "finding.strategy_read",
+     "type": "hypothesis",
+     "players": [
+      2
+     ],
+     "params": {
+      "experimental": true,
+      "opening": {
+       "status": "insufficient_signals",
+       "labels": []
+      },
+      "transition": {
+       "status": "insufficient_signals",
+       "labels": []
+      },
+      "plan": {
+       "status": "insufficient_signals",
+       "labels": []
+      }
+     },
+     "evidence": "estimated",
+     "sources": [
+      "s1"
+     ],
+     "section": "strategy",
+     "t_s": null,
+     "verdict": "context",
+     "theme": "timing",
+     "priority": 4
+    },
+    {
+     "id": "finding.coherence_transition",
+     "type": "hypothesis",
+     "players": [
+      1
+     ],
+     "params": {
+      "hypothesis": {
+       "level": "transition",
+       "label": "transition.knights",
+       "rule_id": "transition.knights",
+       "status": "mixed",
+       "known_at_s": 1620.0,
+       "window": {
+        "from_s": 1200.0,
+        "to_s": 1620.0
+       }
+      },
+      "support": [
+       {
+        "signal": "castle_knight",
+        "value": 7,
+        "threshold": 4,
+        "t_s": 1300.0,
+        "evidence": "observed",
+        "rule_id": "transition.knights",
+        "supports": "for"
+       }
+      ],
+      "against": [
+       {
+        "kind": "unit",
+        "id": 1,
+        "amount": 1,
+        "t_s": 1700.0,
+        "military_class": null,
+        "evidence": "observed",
+        "phase": "follow"
+       }
+      ],
+      "follow": {
+       "from_s": 1620.0,
+       "to_s": 1920.0,
+       "outcome": "ceased",
+       "observed": {
+        "origin": "knight",
+        "destination": null,
+        "military": 0,
+        "evidence": "reconstructed"
+       }
+      },
+      "alternatives": [
+       "deliberate_pivot",
+       "economy_focus"
+      ],
+      "limits": [
+       "orders_not_execution",
+       "rival_knowledge_unknown",
+       "outcome_not_used"
+      ],
+      "review": {
+       "from_s": 1620.0,
+       "to_s": 1920.0
+      }
+     },
+     "evidence": "estimated",
+     "sources": [
+      "s1",
+      "catalog",
+      "metrics"
+     ],
+     "section": "strategy",
+     "t_s": 1620.0,
+     "verdict": "context",
+     "theme": "coherence",
+     "priority": 5
+    },
+    {
+     "id": "finding.coherence_opening",
+     "type": "hypothesis",
+     "players": [
+      1
+     ],
+     "params": {
+      "hypothesis": {
+       "level": "opening",
+       "label": "opening.archers",
+       "rule_id": "opening.archers",
+       "status": "classified",
+       "known_at_s": 1200.0,
+       "window": {
+        "from_s": 0.0,
+        "to_s": 1200.0
+       }
+      },
+      "support": [
+       {
+        "signal": "feudal_archer",
+        "value": 4,
+        "threshold": 2,
+        "t_s": 650.0,
+        "evidence": "observed",
+        "rule_id": "opening.archers",
+        "supports": "for"
+       },
+       {
+        "signal": "archery_range",
+        "value": true,
+        "threshold": true,
+        "t_s": 640.0,
+        "evidence": "observed",
+        "rule_id": "opening.archers",
+        "supports": "for"
+       },
+       {
+        "kind": "unit",
+        "id": 12,
+        "amount": 4,
+        "t_s": 1300.0,
+        "military_class": "archer",
+        "evidence": "observed",
+        "phase": "follow"
+       }
+      ],
+      "against": [
+       {
+        "kind": "unit",
+        "id": 3,
+        "amount": 7,
+        "t_s": 1300.0,
+        "military_class": "knight",
+        "evidence": "observed",
+        "phase": "follow"
+       }
+      ],
+      "follow": {
+       "from_s": 1200.0,
+       "to_s": 1500.0,
+       "outcome": "continued",
+       "observed": {
+        "origin": "archer",
+        "destination": "archer",
+        "military": 11,
+        "evidence": "reconstructed"
+       }
+      },
+      "alternatives": [
+       "deliberate_pivot",
+       "economy_focus"
+      ],
+      "limits": [
+       "orders_not_execution",
+       "rival_knowledge_unknown",
+       "outcome_not_used"
+      ]
+     },
+     "evidence": "estimated",
+     "sources": [
+      "s1",
+      "catalog",
+      "metrics"
+     ],
+     "section": "strategy",
+     "t_s": 1200.0,
+     "verdict": "context",
+     "theme": "coherence",
+     "priority": 6
+    },
+    {
+     "id": "finding.coherence_pivot",
+     "type": "hypothesis",
+     "players": [
+      1
+     ],
+     "params": {
+      "hypothesis": {
+       "level": "opening",
+       "label": "opening.archers",
+       "rule_id": "opening.archers",
+       "status": "classified",
+       "known_at_s": 1200.0,
+       "window": {
+        "from_s": 0.0,
+        "to_s": 1200.0
+       }
+      },
+      "support": [
+       {
+        "signal": "feudal_archer",
+        "value": 4,
+        "threshold": 2,
+        "t_s": 650.0,
+        "evidence": "observed",
+        "rule_id": "opening.archers",
+        "supports": "for"
+       },
+       {
+        "signal": "archery_range",
+        "value": true,
+        "threshold": true,
+        "t_s": 640.0,
+        "evidence": "observed",
+        "rule_id": "opening.archers",
+        "supports": "for"
+       },
+       {
+        "kind": "unit",
+        "id": 12,
+        "amount": 4,
+        "t_s": 1300.0,
+        "military_class": "archer",
+        "evidence": "observed",
+        "phase": "follow"
+       }
+      ],
+      "against": [
+       {
+        "kind": "unit",
+        "id": 3,
+        "amount": 7,
+        "t_s": 1300.0,
+        "military_class": "knight",
+        "evidence": "observed",
+        "phase": "follow"
+       }
+      ],
+      "follow": {
+       "from_s": 1200.0,
+       "to_s": 1620.0,
+       "outcome": "new_line",
+       "observed": {
+        "origin": "archer",
+        "destination": "knight",
+        "origin_root": 12,
+        "destination_root": 3,
+        "label": "transition.knights",
+        "military": 11,
+        "evidence": "reconstructed"
+       }
+      },
+      "alternatives": [
+       "deliberate_pivot",
+       "economy_focus"
+      ],
+      "limits": [
+       "orders_not_execution",
+       "rival_knowledge_unknown",
+       "outcome_not_used"
+      ]
+     },
+     "evidence": "estimated",
+     "sources": [
+      "s1",
+      "catalog",
+      "metrics"
+     ],
+     "section": "strategy",
+     "t_s": 1200.0,
+     "verdict": "context",
+     "theme": "coherence",
+     "priority": 7
+    }
+   ],
+   "strengths": [],
+   "improvements": [],
+   "strategic": [],
+   "coherence": [
+    5,
+    6,
+    7
+   ],
+   "practice": [],
+   "limits": [
+    "civ_specific_rules_not_modelled",
+    "idle_tc_not_comparable",
+    "investment_unavailable",
+    "orders_not_execution",
+    "unique_unit_by_castle_building"
+   ],
+   "checks": [
+    {
+     "id": "finding.age_click_gap",
+     "verdict": "improvement",
+     "status": "insufficient"
+    },
+    {
+     "id": "finding.age_click_gap",
+     "verdict": "strength",
+     "status": "insufficient"
+    },
+    {
+     "id": "finding.age_followthrough",
+     "verdict": "improvement",
+     "status": "insufficient"
+    },
+    {
+     "id": "finding.age_followthrough",
+     "verdict": "strength",
+     "status": "insufficient"
+    },
+    {
+     "id": "finding.age_window",
+     "verdict": "improvement",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.age_window",
+     "verdict": "strength",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.coherence_economy",
+     "verdict": "context",
+     "status": "insufficient"
+    },
+    {
+     "id": "finding.coherence_opening",
+     "verdict": "context",
+     "status": "clear"
+    },
+    {
+     "id": "finding.coherence_pivot",
+     "verdict": "context",
+     "status": "clear"
+    },
+    {
+     "id": "finding.coherence_transition",
+     "verdict": "context",
+     "status": "flagged"
+    },
+    {
+     "id": "finding.counter_check",
+     "verdict": "strength",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.counter_late",
+     "verdict": "improvement",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.counter_option",
+     "verdict": "improvement",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.counter_upgrade_late",
+     "verdict": "context",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.early_military_gap",
+     "verdict": "improvement",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.line_upgrade_late",
+     "verdict": "improvement",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.line_upgrade_not_ordered",
+     "verdict": "improvement",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.line_upgrade_on_time",
+     "verdict": "strength",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.villager_production_gap",
+     "verdict": "improvement",
+     "status": "insufficient"
+    },
+    {
+     "id": "finding.villager_production_steady",
+     "verdict": "strength",
+     "status": "insufficient"
+    }
+   ],
+   "matchups": []
+  },
+  "strategy": {
+   "algorithm_version": 5,
+   "rules_version": 4,
+   "catalog_id": "7/synthetic@abc123abc123/s3+l2",
+   "thresholds": {
+    "opening_feudal_window_s": 600,
+    "transition_window_s": 420,
+    "drush_militia_min": 3,
+    "fc_max_feudal_s": 540,
+    "fc_max_feudal_military": 4,
+    "fc_ambiguity_military_min": 1,
+    "maa_min": 2,
+    "archers_min": 2,
+    "champi_min": 2,
+    "eagles_min": 2,
+    "other_military_min": 2,
+    "scouts_min": 2,
+    "skirms_min": 2,
+    "spears_min": 2,
+    "trush_towers_min": 3,
+    "transition_unit_min": 4,
+    "transition_siege_min": 2,
+    "boom_extra_tc_min": 2,
+    "aggression_military_share": 0.4,
+    "all_in_no_villager_s": 300,
+    "all_in_latest_start_s": 420,
+    "segment_s": 300,
+    "switch_min_units": 5
+   },
+   "context": {
+    "map_name": "Arabia",
+    "map_class": "land_open",
+    "game_type": "1v1"
+   },
+   "participants": [
+    {
+     "player": 1,
+     "civ": "Aland",
+     "opening": {
+      "status": "classified",
+      "labels": [
+       {
+        "id": "opening.archers",
+        "rule_id": "opening.archers"
+       }
+      ],
+      "window": {
+       "from_s": 0.0,
+       "to_s": 1200.0
+      },
+      "evidence": [
+       {
+        "signal": "feudal_archer",
+        "value": 4,
+        "threshold": 2,
+        "t_s": 650.0,
+        "evidence": "observed",
+        "rule_id": "opening.archers",
+        "supports": "for"
+       },
+       {
+        "signal": "archery_range",
+        "value": true,
+        "threshold": true,
+        "t_s": 640.0,
+        "evidence": "observed",
+        "rule_id": "opening.archers",
+        "supports": "for"
+       }
+      ],
+      "execution": "not_evaluated"
+     },
+     "transition": {
+      "status": "mixed",
+      "labels": [
+       {
+        "id": "transition.knights",
+        "rule_id": "transition.knights"
+       },
+       {
+        "id": "transition.crossbows",
+        "rule_id": "transition.crossbows"
+       }
+      ],
+      "window": {
+       "from_s": 1200.0,
+       "to_s": 1620.0
+      },
+      "evidence": [
+       {
+        "signal": "castle_knight",
+        "value": 7,
+        "threshold": 4,
+        "t_s": 1300.0,
+        "evidence": "observed",
+        "rule_id": "transition.knights",
+        "supports": "for"
+       },
+       {
+        "signal": "castle_archer",
+        "value": 4,
+        "threshold": 4,
+        "t_s": 1300.0,
+        "evidence": "observed",
+        "rule_id": "transition.crossbows",
+        "supports": "for"
+       }
+      ],
+      "execution": "not_evaluated"
+     },
+     "plan": {
+      "status": "mixed",
+      "labels": [
+       {
+        "id": "plan.early_aggression",
+        "rule_id": "plan.early_aggression"
+       },
+       {
+        "id": "plan.all_in",
+        "rule_id": "plan.all_in"
+       }
+      ],
+      "window": {
+       "from_s": 0.0,
+       "to_s": 2400
+      },
+      "evidence": [
+       {
+        "signal": "military_opening",
+        "value": true,
+        "threshold": true,
+        "t_s": 650.0,
+        "evidence": "observed",
+        "rule_id": "plan.early_aggression",
+        "supports": "for"
+       },
+       {
+        "signal": "military_without_villager_s",
+        "value": 650.0,
+        "threshold": 300,
+        "t_s": 1300.0,
+        "evidence": "observed",
+        "rule_id": "plan.all_in",
+        "supports": "for"
+       },
+       {
+        "signal": "military_without_villager_start",
+        "value": true,
+        "threshold": true,
+        "t_s": 650.0,
+        "evidence": "observed",
+        "rule_id": "plan.all_in",
+        "supports": "for"
+       }
+      ],
+      "execution": "not_evaluated"
+     },
+     "signals": {
+      "feudal_arrival_s": 600.0,
+      "castle_click_s": null,
+      "castle_arrival_s": 1200.0,
+      "opening_window_truncated": false,
+      "transition_window_truncated": false,
+      "dark_archer_count": 0,
+      "dark_skirmisher_count": 0,
+      "dark_scout_count": 0,
+      "dark_knight_count": 0,
+      "dark_militia_count": 0,
+      "dark_spear_count": 0,
+      "dark_camel_count": 0,
+      "dark_cavalry_archer_count": 0,
+      "dark_eagle_count": 0,
+      "dark_champi_count": 0,
+      "dark_elephant_count": 0,
+      "dark_monk_count": 0,
+      "dark_siege_count": 0,
+      "dark_other_military_count": 0,
+      "feudal_archer_count": 4,
+      "feudal_skirmisher_count": 0,
+      "feudal_scout_count": 0,
+      "feudal_knight_count": 0,
+      "feudal_militia_count": 0,
+      "feudal_spear_count": 0,
+      "feudal_camel_count": 0,
+      "feudal_cavalry_archer_count": 0,
+      "feudal_eagle_count": 0,
+      "feudal_champi_count": 0,
+      "feudal_elephant_count": 0,
+      "feudal_monk_count": 0,
+      "feudal_siege_count": 0,
+      "feudal_other_military_count": 0,
+      "castle_archer_count": 4,
+      "castle_skirmisher_count": 0,
+      "castle_scout_count": 0,
+      "castle_knight_count": 7,
+      "castle_militia_count": 0,
+      "castle_spear_count": 0,
+      "castle_camel_count": 0,
+      "castle_cavalry_archer_count": 0,
+      "castle_eagle_count": 0,
+      "castle_champi_count": 0,
+      "castle_elephant_count": 0,
+      "castle_monk_count": 0,
+      "castle_siege_count": 0,
+      "castle_other_military_count": 0,
+      "plan_archer_count": 8,
+      "plan_skirmisher_count": 0,
+      "plan_scout_count": 0,
+      "plan_knight_count": 7,
+      "plan_militia_count": 0,
+      "plan_spear_count": 0,
+      "plan_camel_count": 0,
+      "plan_cavalry_archer_count": 0,
+      "plan_eagle_count": 0,
+      "plan_champi_count": 0,
+      "plan_elephant_count": 0,
+      "plan_monk_count": 0,
+      "plan_siege_count": 0,
+      "plan_other_military_count": 0
+     }
+    },
+    {
+     "player": 2,
+     "civ": "Aland",
+     "opening": {
+      "status": "insufficient_signals",
+      "labels": [],
+      "window": null,
+      "evidence": [],
+      "execution": "not_evaluated"
+     },
+     "transition": {
+      "status": "insufficient_signals",
+      "labels": [],
+      "window": null,
+      "evidence": [],
+      "execution": "not_evaluated"
+     },
+     "plan": {
+      "status": "insufficient_signals",
+      "labels": [],
+      "window": {
+       "from_s": 0.0,
+       "to_s": 2400
+      },
+      "evidence": [],
+      "execution": "not_evaluated"
+     },
+     "signals": {
+      "feudal_arrival_s": null,
+      "castle_click_s": null,
+      "castle_arrival_s": null,
+      "opening_window_truncated": false,
+      "transition_window_truncated": false,
+      "dark_archer_count": null,
+      "dark_skirmisher_count": null,
+      "dark_scout_count": null,
+      "dark_knight_count": null,
+      "dark_militia_count": null,
+      "dark_spear_count": null,
+      "dark_camel_count": null,
+      "dark_cavalry_archer_count": null,
+      "dark_eagle_count": null,
+      "dark_champi_count": null,
+      "dark_elephant_count": null,
+      "dark_monk_count": null,
+      "dark_siege_count": null,
+      "dark_other_military_count": null,
+      "feudal_archer_count": null,
+      "feudal_skirmisher_count": null,
+      "feudal_scout_count": null,
+      "feudal_knight_count": null,
+      "feudal_militia_count": null,
+      "feudal_spear_count": null,
+      "feudal_camel_count": null,
+      "feudal_cavalry_archer_count": null,
+      "feudal_eagle_count": null,
+      "feudal_champi_count": null,
+      "feudal_elephant_count": null,
+      "feudal_monk_count": null,
+      "feudal_siege_count": null,
+      "feudal_other_military_count": null,
+      "castle_archer_count": null,
+      "castle_skirmisher_count": null,
+      "castle_scout_count": null,
+      "castle_knight_count": null,
+      "castle_militia_count": null,
+      "castle_spear_count": null,
+      "castle_camel_count": null,
+      "castle_cavalry_archer_count": null,
+      "castle_eagle_count": null,
+      "castle_champi_count": null,
+      "castle_elephant_count": null,
+      "castle_monk_count": null,
+      "castle_siege_count": null,
+      "castle_other_military_count": null,
+      "plan_archer_count": 0,
+      "plan_skirmisher_count": 0,
+      "plan_scout_count": 0,
+      "plan_knight_count": 0,
+      "plan_militia_count": 0,
+      "plan_spear_count": 0,
+      "plan_camel_count": 0,
+      "plan_cavalry_archer_count": 0,
+      "plan_eagle_count": 0,
+      "plan_champi_count": 0,
+      "plan_elephant_count": 0,
+      "plan_monk_count": 0,
+      "plan_siege_count": 0,
+      "plan_other_military_count": 0
+     }
+    }
+   ],
+   "limits": [
+    "civ_specific_rules_not_modelled",
+    "investment_unavailable",
+    "orders_not_execution",
+    "unique_unit_by_castle_building"
+   ]
+  }
+ },
+ "interrupted": {
+  "review": {
+   "review_algorithm_version": 12,
+   "review_rules_version": 11,
+   "thresholds": {
+    "coherence_follow_s": 300,
+    "coherence_units_min": 4,
+    "age_gap_min_s": 30,
+    "feudal_military_share_gap_min": 0.2,
+    "feudal_military_amount_gap_min": 200,
+    "line_units_min": 6,
+    "line_upgrade_age_min_s": 180,
+    "idle_tc_high_s": 90,
+    "idle_tc_gap_min_s": 45,
+    "review_window_max_s": 600,
+    "investment_gap_min": 200,
+    "age_use_fast_s": 45,
+    "age_use_slow_s": 120,
+    "age_window_min_s": 60,
+    "age_window_idle_min_s": 90,
+    "upgrade_on_time_s": 90,
+    "counter_threat_units_min": 6,
+    "counter_response_late_s": 180,
+    "upgrade_late_s": 300,
+    "early_military_gap_s": 90,
+    "idle_tc_low_s": 30
+   },
+   "state": "limited",
+   "strategy": [
+    {
+     "player": 1,
+     "experimental": true,
+     "opening": {
+      "status": "classified",
+      "labels": [
+       {
+        "id": "opening.archers",
+        "rule_id": "opening.archers"
+       }
+      ]
+     },
+     "transition": {
+      "status": "classified",
+      "labels": [
+       {
+        "id": "transition.boom",
+        "rule_id": "transition.boom"
+       }
+      ]
+     },
+     "plan": {
+      "status": "mixed",
+      "labels": [
+       {
+        "id": "plan.early_aggression",
+        "rule_id": "plan.early_aggression"
+       },
+       {
+        "id": "plan.boom",
+        "rule_id": "plan.boom"
+       }
+      ]
+     }
+    },
+    {
+     "player": 2,
+     "experimental": true,
+     "opening": {
+      "status": "insufficient_signals",
+      "labels": []
+     },
+     "transition": {
+      "status": "insufficient_signals",
+      "labels": []
+     },
+     "plan": {
+      "status": "insufficient_signals",
+      "labels": []
+     }
+    }
+   ],
+   "findings": [
+    {
+     "id": "finding.age_followthrough",
+     "type": "fact",
+     "players": [
+      1
+     ],
+     "params": {
+      "age": "Castle Age",
+      "arrival_s": 1200.0,
+      "delay_s": 10.0,
+      "elapsed_s": 1200.0,
+      "first_kind": "building",
+      "first_id": 34,
+      "first_name": "Town Center",
+      "rival_delay_s": null
+     },
+     "evidence": "observed",
+     "sources": [
+      "metrics",
+      "catalog"
+     ],
+     "section": "strategy",
+     "t_s": 1200.0,
+     "verdict": "strength",
+     "theme": "timing",
+     "priority": 1
+    },
+    {
+     "id": "finding.age_timing",
+     "type": "fact",
+     "players": [
+      1
+     ],
+     "params": {
+      "age": "Feudal Age",
+      "click_s": null,
+      "arrival_s": 600.0
+     },
+     "evidence": "observed",
+     "sources": [
+      "metrics"
+     ],
+     "section": "strategy",
+     "t_s": 600.0,
+     "verdict": "context",
+     "theme": "timing",
+     "priority": 2
+    },
+    {
+     "id": "finding.age_timing",
+     "type": "fact",
+     "players": [
+      1
+     ],
+     "params": {
+      "age": "Castle Age",
+      "click_s": null,
+      "arrival_s": 1200.0
+     },
+     "evidence": "observed",
+     "sources": [
+      "metrics"
+     ],
+     "section": "strategy",
+     "t_s": 1200.0,
+     "verdict": "context",
+     "theme": "timing",
+     "priority": 3
+    },
+    {
+     "id": "finding.strategy_read",
+     "type": "hypothesis",
+     "players": [
+      1
+     ],
+     "params": {
+      "experimental": true,
+      "opening": {
+       "status": "classified",
+       "labels": [
+        {
+         "id": "opening.archers",
+         "rule_id": "opening.archers"
+        }
+       ]
+      },
+      "transition": {
+       "status": "classified",
+       "labels": [
+        {
+         "id": "transition.boom",
+         "rule_id": "transition.boom"
+        }
+       ]
+      },
+      "plan": {
+       "status": "mixed",
+       "labels": [
+        {
+         "id": "plan.early_aggression",
+         "rule_id": "plan.early_aggression"
+        },
+        {
+         "id": "plan.boom",
+         "rule_id": "plan.boom"
+        }
+       ]
+      }
+     },
+     "evidence": "estimated",
+     "sources": [
+      "s1"
+     ],
+     "section": "strategy",
+     "t_s": null,
+     "verdict": "context",
+     "theme": "timing",
+     "priority": 4
+    },
+    {
+     "id": "finding.strategy_read",
+     "type": "hypothesis",
+     "players": [
+      2
+     ],
+     "params": {
+      "experimental": true,
+      "opening": {
+       "status": "insufficient_signals",
+       "labels": []
+      },
+      "transition": {
+       "status": "insufficient_signals",
+       "labels": []
+      },
+      "plan": {
+       "status": "insufficient_signals",
+       "labels": []
+      }
+     },
+     "evidence": "estimated",
+     "sources": [
+      "s1"
+     ],
+     "section": "strategy",
+     "t_s": null,
+     "verdict": "context",
+     "theme": "timing",
+     "priority": 5
+    },
+    {
+     "id": "finding.coherence_opening",
+     "type": "hypothesis",
+     "players": [
+      1
+     ],
+     "params": {
+      "hypothesis": {
+       "level": "opening",
+       "label": "opening.archers",
+       "rule_id": "opening.archers",
+       "status": "classified",
+       "known_at_s": 1200.0,
+       "window": {
+        "from_s": 0.0,
+        "to_s": 1200.0
+       }
+      },
+      "support": [
+       {
+        "signal": "feudal_archer",
+        "value": 4,
+        "threshold": 2,
+        "t_s": 650.0,
+        "evidence": "observed",
+        "rule_id": "opening.archers",
+        "supports": "for"
+       },
+       {
+        "signal": "archery_range",
+        "value": true,
+        "threshold": true,
+        "t_s": 640.0,
+        "evidence": "observed",
+        "rule_id": "opening.archers",
+        "supports": "for"
+       }
+      ],
+      "against": [
+       {
+        "kind": "building",
+        "id": 34,
+        "amount": 1,
+        "t_s": 1210.0,
+        "military_class": null,
+        "evidence": "observed",
+        "phase": "follow"
+       },
+       {
+        "kind": "building",
+        "id": 34,
+        "amount": 1,
+        "t_s": 1230.0,
+        "military_class": null,
+        "evidence": "observed",
+        "phase": "follow"
+       },
+       {
+        "kind": "unit",
+        "id": 1,
+        "amount": 1,
+        "t_s": 1250.0,
+        "military_class": null,
+        "evidence": "observed",
+        "phase": "follow"
+       }
+      ],
+      "follow": {
+       "from_s": 1200.0,
+       "to_s": 1500.0,
+       "outcome": "ceased",
+       "observed": {
+        "origin": "archer",
+        "destination": null,
+        "military": 0,
+        "evidence": "reconstructed"
+       }
+      },
+      "alternatives": [
+       "deliberate_pivot",
+       "economy_focus"
+      ],
+      "limits": [
+       "orders_not_execution",
+       "rival_knowledge_unknown",
+       "outcome_not_used"
+      ],
+      "review": {
+       "from_s": 1200.0,
+       "to_s": 1500.0
+      }
+     },
+     "evidence": "estimated",
+     "sources": [
+      "s1",
+      "catalog",
+      "metrics"
+     ],
+     "section": "strategy",
+     "t_s": 1200.0,
+     "verdict": "context",
+     "theme": "coherence",
+     "priority": 6
+    },
+    {
+     "id": "finding.coherence_economy",
+     "type": "hypothesis",
+     "players": [
+      1
+     ],
+     "params": {
+      "hypothesis": {
+       "level": "transition",
+       "label": "transition.boom",
+       "rule_id": "transition.boom",
+       "status": "classified",
+       "known_at_s": 1620.0,
+       "window": {
+        "from_s": 1200.0,
+        "to_s": 1620.0
+       }
+      },
+      "support": [
+       {
+        "signal": "castle_town_centers",
+        "value": 2,
+        "threshold": 2,
+        "t_s": 1230.0,
+        "evidence": "observed",
+        "rule_id": "transition.boom",
+        "supports": "for"
+       }
+      ],
+      "against": [],
+      "follow": {
+       "from_s": 1620.0,
+       "to_s": 1920.0,
+       "outcome": "ceased",
+       "observed": {
+        "origin": "boom",
+        "destination": null,
+        "military": 0,
+        "evidence": "reconstructed",
+        "villagers": 0,
+        "town_centers": 0
+       }
+      },
+      "alternatives": [
+       "deliberate_pivot",
+       "economy_focus"
+      ],
+      "limits": [
+       "orders_not_execution",
+       "rival_knowledge_unknown",
+       "outcome_not_used",
+       "resources_unknown"
+      ],
+      "review": {
+       "from_s": 1620.0,
+       "to_s": 1920.0
+      }
+     },
+     "evidence": "estimated",
+     "sources": [
+      "s1",
+      "catalog",
+      "metrics"
+     ],
+     "section": "strategy",
+     "t_s": 1620.0,
+     "verdict": "context",
+     "theme": "coherence",
+     "priority": 7
+    },
+    {
+     "id": "finding.coherence_pivot",
+     "type": "hypothesis",
+     "players": [
+      1
+     ],
+     "params": {
+      "hypothesis": {
+       "level": "opening",
+       "label": "opening.archers",
+       "rule_id": "opening.archers",
+       "status": "classified",
+       "known_at_s": 1200.0,
+       "window": {
+        "from_s": 0.0,
+        "to_s": 1200.0
+       }
+      },
+      "support": [
+       {
+        "signal": "feudal_archer",
+        "value": 4,
+        "threshold": 2,
+        "t_s": 650.0,
+        "evidence": "observed",
+        "rule_id": "opening.archers",
+        "supports": "for"
+       },
+       {
+        "signal": "archery_range",
+        "value": true,
+        "threshold": true,
+        "t_s": 640.0,
+        "evidence": "observed",
+        "rule_id": "opening.archers",
+        "supports": "for"
+       }
+      ],
+      "against": [
+       {
+        "kind": "building",
+        "id": 34,
+        "amount": 1,
+        "t_s": 1210.0,
+        "military_class": null,
+        "evidence": "observed",
+        "phase": "follow"
+       },
+       {
+        "kind": "building",
+        "id": 34,
+        "amount": 1,
+        "t_s": 1230.0,
+        "military_class": null,
+        "evidence": "observed",
+        "phase": "follow"
+       },
+       {
+        "kind": "unit",
+        "id": 1,
+        "amount": 1,
+        "t_s": 1250.0,
+        "military_class": null,
+        "evidence": "observed",
+        "phase": "follow"
+       }
+      ],
+      "follow": {
+       "from_s": 1200.0,
+       "to_s": 1620.0,
+       "outcome": "economic_path",
+       "observed": {
+        "origin": "archer",
+        "destination": "boom",
+        "origin_root": 12,
+        "destination_root": null,
+        "label": "transition.boom",
+        "military": 0,
+        "evidence": "reconstructed"
+       }
+      },
+      "alternatives": [
+       "deliberate_pivot",
+       "economy_focus"
+      ],
+      "limits": [
+       "orders_not_execution",
+       "rival_knowledge_unknown",
+       "outcome_not_used"
+      ]
+     },
+     "evidence": "estimated",
+     "sources": [
+      "s1",
+      "catalog",
+      "metrics"
+     ],
+     "section": "strategy",
+     "t_s": 1200.0,
+     "verdict": "context",
+     "theme": "coherence",
+     "priority": 8
+    }
+   ],
+   "strengths": [
+    1
+   ],
+   "improvements": [],
+   "strategic": [],
+   "coherence": [
+    6,
+    7,
+    8
+   ],
+   "practice": [],
+   "limits": [
+    "civ_specific_rules_not_modelled",
+    "idle_tc_not_comparable",
+    "investment_unavailable",
+    "orders_not_execution",
+    "unique_unit_by_castle_building"
+   ],
+   "checks": [
+    {
+     "id": "finding.age_click_gap",
+     "verdict": "improvement",
+     "status": "insufficient"
+    },
+    {
+     "id": "finding.age_click_gap",
+     "verdict": "strength",
+     "status": "insufficient"
+    },
+    {
+     "id": "finding.age_followthrough",
+     "verdict": "improvement",
+     "status": "clear"
+    },
+    {
+     "id": "finding.age_followthrough",
+     "verdict": "strength",
+     "status": "flagged"
+    },
+    {
+     "id": "finding.age_window",
+     "verdict": "improvement",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.age_window",
+     "verdict": "strength",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.coherence_economy",
+     "verdict": "context",
+     "status": "flagged"
+    },
+    {
+     "id": "finding.coherence_opening",
+     "verdict": "context",
+     "status": "flagged"
+    },
+    {
+     "id": "finding.coherence_pivot",
+     "verdict": "context",
+     "status": "clear"
+    },
+    {
+     "id": "finding.coherence_transition",
+     "verdict": "context",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.counter_check",
+     "verdict": "strength",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.counter_late",
+     "verdict": "improvement",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.counter_option",
+     "verdict": "improvement",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.counter_upgrade_late",
+     "verdict": "context",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.early_military_gap",
+     "verdict": "improvement",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.line_upgrade_late",
+     "verdict": "improvement",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.line_upgrade_not_ordered",
+     "verdict": "improvement",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.line_upgrade_on_time",
+     "verdict": "strength",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.villager_production_gap",
+     "verdict": "improvement",
+     "status": "insufficient"
+    },
+    {
+     "id": "finding.villager_production_steady",
+     "verdict": "strength",
+     "status": "insufficient"
+    }
+   ],
+   "matchups": []
+  },
+  "strategy": {
+   "algorithm_version": 5,
+   "rules_version": 4,
+   "catalog_id": "7/synthetic@abc123abc123/s3+l2",
+   "thresholds": {
+    "opening_feudal_window_s": 600,
+    "transition_window_s": 420,
+    "drush_militia_min": 3,
+    "fc_max_feudal_s": 540,
+    "fc_max_feudal_military": 4,
+    "fc_ambiguity_military_min": 1,
+    "maa_min": 2,
+    "archers_min": 2,
+    "champi_min": 2,
+    "eagles_min": 2,
+    "other_military_min": 2,
+    "scouts_min": 2,
+    "skirms_min": 2,
+    "spears_min": 2,
+    "trush_towers_min": 3,
+    "transition_unit_min": 4,
+    "transition_siege_min": 2,
+    "boom_extra_tc_min": 2,
+    "aggression_military_share": 0.4,
+    "all_in_no_villager_s": 300,
+    "all_in_latest_start_s": 420,
+    "segment_s": 300,
+    "switch_min_units": 5
+   },
+   "context": {
+    "map_name": "Arabia",
+    "map_class": "land_open",
+    "game_type": "1v1"
+   },
+   "participants": [
+    {
+     "player": 1,
+     "civ": "Aland",
+     "opening": {
+      "status": "classified",
+      "labels": [
+       {
+        "id": "opening.archers",
+        "rule_id": "opening.archers"
+       }
+      ],
+      "window": {
+       "from_s": 0.0,
+       "to_s": 1200.0
+      },
+      "evidence": [
+       {
+        "signal": "feudal_archer",
+        "value": 4,
+        "threshold": 2,
+        "t_s": 650.0,
+        "evidence": "observed",
+        "rule_id": "opening.archers",
+        "supports": "for"
+       },
+       {
+        "signal": "archery_range",
+        "value": true,
+        "threshold": true,
+        "t_s": 640.0,
+        "evidence": "observed",
+        "rule_id": "opening.archers",
+        "supports": "for"
+       }
+      ],
+      "execution": "not_evaluated"
+     },
+     "transition": {
+      "status": "classified",
+      "labels": [
+       {
+        "id": "transition.boom",
+        "rule_id": "transition.boom"
+       }
+      ],
+      "window": {
+       "from_s": 1200.0,
+       "to_s": 1620.0
+      },
+      "evidence": [
+       {
+        "signal": "castle_town_centers",
+        "value": 2,
+        "threshold": 2,
+        "t_s": 1230.0,
+        "evidence": "observed",
+        "rule_id": "transition.boom",
+        "supports": "for"
+       }
+      ],
+      "execution": "not_evaluated"
+     },
+     "plan": {
+      "status": "mixed",
+      "labels": [
+       {
+        "id": "plan.early_aggression",
+        "rule_id": "plan.early_aggression"
+       },
+       {
+        "id": "plan.boom",
+        "rule_id": "plan.boom"
+       }
+      ],
+      "window": {
+       "from_s": 0.0,
+       "to_s": 2400
+      },
+      "evidence": [
+       {
+        "signal": "military_opening",
+        "value": true,
+        "threshold": true,
+        "t_s": 650.0,
+        "evidence": "observed",
+        "rule_id": "plan.early_aggression",
+        "supports": "for"
+       },
+       {
+        "signal": "transition.boom",
+        "value": true,
+        "threshold": true,
+        "t_s": 1230.0,
+        "evidence": "observed",
+        "rule_id": "plan.boom",
+        "supports": "for"
+       }
+      ],
+      "execution": "not_evaluated"
+     },
+     "signals": {
+      "feudal_arrival_s": 600.0,
+      "castle_click_s": null,
+      "castle_arrival_s": 1200.0,
+      "opening_window_truncated": false,
+      "transition_window_truncated": false,
+      "dark_archer_count": 0,
+      "dark_skirmisher_count": 0,
+      "dark_scout_count": 0,
+      "dark_knight_count": 0,
+      "dark_militia_count": 0,
+      "dark_spear_count": 0,
+      "dark_camel_count": 0,
+      "dark_cavalry_archer_count": 0,
+      "dark_eagle_count": 0,
+      "dark_champi_count": 0,
+      "dark_elephant_count": 0,
+      "dark_monk_count": 0,
+      "dark_siege_count": 0,
+      "dark_other_military_count": 0,
+      "feudal_archer_count": 4,
+      "feudal_skirmisher_count": 0,
+      "feudal_scout_count": 0,
+      "feudal_knight_count": 0,
+      "feudal_militia_count": 0,
+      "feudal_spear_count": 0,
+      "feudal_camel_count": 0,
+      "feudal_cavalry_archer_count": 0,
+      "feudal_eagle_count": 0,
+      "feudal_champi_count": 0,
+      "feudal_elephant_count": 0,
+      "feudal_monk_count": 0,
+      "feudal_siege_count": 0,
+      "feudal_other_military_count": 0,
+      "castle_archer_count": 0,
+      "castle_skirmisher_count": 0,
+      "castle_scout_count": 0,
+      "castle_knight_count": 0,
+      "castle_militia_count": 0,
+      "castle_spear_count": 0,
+      "castle_camel_count": 0,
+      "castle_cavalry_archer_count": 0,
+      "castle_eagle_count": 0,
+      "castle_champi_count": 0,
+      "castle_elephant_count": 0,
+      "castle_monk_count": 0,
+      "castle_siege_count": 0,
+      "castle_other_military_count": 0,
+      "plan_archer_count": 4,
+      "plan_skirmisher_count": 0,
+      "plan_scout_count": 0,
+      "plan_knight_count": 0,
+      "plan_militia_count": 0,
+      "plan_spear_count": 0,
+      "plan_camel_count": 0,
+      "plan_cavalry_archer_count": 0,
+      "plan_eagle_count": 0,
+      "plan_champi_count": 0,
+      "plan_elephant_count": 0,
+      "plan_monk_count": 0,
+      "plan_siege_count": 0,
+      "plan_other_military_count": 0
+     }
+    },
+    {
+     "player": 2,
+     "civ": "Aland",
+     "opening": {
+      "status": "insufficient_signals",
+      "labels": [],
+      "window": null,
+      "evidence": [],
+      "execution": "not_evaluated"
+     },
+     "transition": {
+      "status": "insufficient_signals",
+      "labels": [],
+      "window": null,
+      "evidence": [],
+      "execution": "not_evaluated"
+     },
+     "plan": {
+      "status": "insufficient_signals",
+      "labels": [],
+      "window": {
+       "from_s": 0.0,
+       "to_s": 2400
+      },
+      "evidence": [],
+      "execution": "not_evaluated"
+     },
+     "signals": {
+      "feudal_arrival_s": null,
+      "castle_click_s": null,
+      "castle_arrival_s": null,
+      "opening_window_truncated": false,
+      "transition_window_truncated": false,
+      "dark_archer_count": null,
+      "dark_skirmisher_count": null,
+      "dark_scout_count": null,
+      "dark_knight_count": null,
+      "dark_militia_count": null,
+      "dark_spear_count": null,
+      "dark_camel_count": null,
+      "dark_cavalry_archer_count": null,
+      "dark_eagle_count": null,
+      "dark_champi_count": null,
+      "dark_elephant_count": null,
+      "dark_monk_count": null,
+      "dark_siege_count": null,
+      "dark_other_military_count": null,
+      "feudal_archer_count": null,
+      "feudal_skirmisher_count": null,
+      "feudal_scout_count": null,
+      "feudal_knight_count": null,
+      "feudal_militia_count": null,
+      "feudal_spear_count": null,
+      "feudal_camel_count": null,
+      "feudal_cavalry_archer_count": null,
+      "feudal_eagle_count": null,
+      "feudal_champi_count": null,
+      "feudal_elephant_count": null,
+      "feudal_monk_count": null,
+      "feudal_siege_count": null,
+      "feudal_other_military_count": null,
+      "castle_archer_count": null,
+      "castle_skirmisher_count": null,
+      "castle_scout_count": null,
+      "castle_knight_count": null,
+      "castle_militia_count": null,
+      "castle_spear_count": null,
+      "castle_camel_count": null,
+      "castle_cavalry_archer_count": null,
+      "castle_eagle_count": null,
+      "castle_champi_count": null,
+      "castle_elephant_count": null,
+      "castle_monk_count": null,
+      "castle_siege_count": null,
+      "castle_other_military_count": null,
+      "plan_archer_count": 0,
+      "plan_skirmisher_count": 0,
+      "plan_scout_count": 0,
+      "plan_knight_count": 0,
+      "plan_militia_count": 0,
+      "plan_spear_count": 0,
+      "plan_camel_count": 0,
+      "plan_cavalry_archer_count": 0,
+      "plan_eagle_count": 0,
+      "plan_champi_count": 0,
+      "plan_elephant_count": 0,
+      "plan_monk_count": 0,
+      "plan_siege_count": 0,
+      "plan_other_military_count": 0
+     }
+    }
+   ],
+   "limits": [
+    "civ_specific_rules_not_modelled",
+    "investment_unavailable",
+    "orders_not_execution",
+    "unique_unit_by_castle_building"
+   ]
+  }
+ },
+ "insufficient": {
+  "review": {
+   "review_algorithm_version": 12,
+   "review_rules_version": 11,
+   "thresholds": {
+    "coherence_follow_s": 300,
+    "coherence_units_min": 4,
+    "age_gap_min_s": 30,
+    "feudal_military_share_gap_min": 0.2,
+    "feudal_military_amount_gap_min": 200,
+    "line_units_min": 6,
+    "line_upgrade_age_min_s": 180,
+    "idle_tc_high_s": 90,
+    "idle_tc_gap_min_s": 45,
+    "review_window_max_s": 600,
+    "investment_gap_min": 200,
+    "age_use_fast_s": 45,
+    "age_use_slow_s": 120,
+    "age_window_min_s": 60,
+    "age_window_idle_min_s": 90,
+    "upgrade_on_time_s": 90,
+    "counter_threat_units_min": 6,
+    "counter_response_late_s": 180,
+    "upgrade_late_s": 300,
+    "early_military_gap_s": 90,
+    "idle_tc_low_s": 30
+   },
+   "state": "limited",
+   "strategy": [
+    {
+     "player": 1,
+     "experimental": true,
+     "opening": {
+      "status": "classified",
+      "labels": [
+       {
+        "id": "opening.archers",
+        "rule_id": "opening.archers"
+       }
+      ]
+     },
+     "transition": {
+      "status": "insufficient_signals",
+      "labels": []
+     },
+     "plan": {
+      "status": "mixed",
+      "labels": [
+       {
+        "id": "plan.early_aggression",
+        "rule_id": "plan.early_aggression"
+       },
+       {
+        "id": "plan.all_in",
+        "rule_id": "plan.all_in"
+       }
+      ]
+     }
+    },
+    {
+     "player": 2,
+     "experimental": true,
+     "opening": {
+      "status": "insufficient_signals",
+      "labels": []
+     },
+     "transition": {
+      "status": "insufficient_signals",
+      "labels": []
+     },
+     "plan": {
+      "status": "insufficient_signals",
+      "labels": []
+     }
+    }
+   ],
+   "findings": [
+    {
+     "id": "finding.age_timing",
+     "type": "fact",
+     "players": [
+      1
+     ],
+     "params": {
+      "age": "Feudal Age",
+      "click_s": null,
+      "arrival_s": 600.0
+     },
+     "evidence": "observed",
+     "sources": [
+      "metrics"
+     ],
+     "section": "strategy",
+     "t_s": 600.0,
+     "verdict": "context",
+     "theme": "timing",
+     "priority": 1
+    },
+    {
+     "id": "finding.age_timing",
+     "type": "fact",
+     "players": [
+      1
+     ],
+     "params": {
+      "age": "Castle Age",
+      "click_s": null,
+      "arrival_s": 1200.0
+     },
+     "evidence": "observed",
+     "sources": [
+      "metrics"
+     ],
+     "section": "strategy",
+     "t_s": 1200.0,
+     "verdict": "context",
+     "theme": "timing",
+     "priority": 2
+    },
+    {
+     "id": "finding.strategy_read",
+     "type": "hypothesis",
+     "players": [
+      1
+     ],
+     "params": {
+      "experimental": true,
+      "opening": {
+       "status": "classified",
+       "labels": [
+        {
+         "id": "opening.archers",
+         "rule_id": "opening.archers"
+        }
+       ]
+      },
+      "transition": {
+       "status": "insufficient_signals",
+       "labels": []
+      },
+      "plan": {
+       "status": "mixed",
+       "labels": [
+        {
+         "id": "plan.early_aggression",
+         "rule_id": "plan.early_aggression"
+        },
+        {
+         "id": "plan.all_in",
+         "rule_id": "plan.all_in"
+        }
+       ]
+      }
+     },
+     "evidence": "estimated",
+     "sources": [
+      "s1"
+     ],
+     "section": "strategy",
+     "t_s": null,
+     "verdict": "context",
+     "theme": "timing",
+     "priority": 3
+    },
+    {
+     "id": "finding.strategy_read",
+     "type": "hypothesis",
+     "players": [
+      2
+     ],
+     "params": {
+      "experimental": true,
+      "opening": {
+       "status": "insufficient_signals",
+       "labels": []
+      },
+      "transition": {
+       "status": "insufficient_signals",
+       "labels": []
+      },
+      "plan": {
+       "status": "insufficient_signals",
+       "labels": []
+      }
+     },
+     "evidence": "estimated",
+     "sources": [
+      "s1"
+     ],
+     "section": "strategy",
+     "t_s": null,
+     "verdict": "context",
+     "theme": "timing",
+     "priority": 4
+    }
+   ],
+   "strengths": [],
+   "improvements": [],
+   "strategic": [],
+   "coherence": [],
+   "practice": [],
+   "limits": [
+    "civ_specific_rules_not_modelled",
+    "idle_tc_not_comparable",
+    "investment_unavailable",
+    "orders_not_execution",
+    "unique_unit_by_castle_building"
+   ],
+   "checks": [
+    {
+     "id": "finding.age_click_gap",
+     "verdict": "improvement",
+     "status": "insufficient"
+    },
+    {
+     "id": "finding.age_click_gap",
+     "verdict": "strength",
+     "status": "insufficient"
+    },
+    {
+     "id": "finding.age_followthrough",
+     "verdict": "improvement",
+     "status": "insufficient"
+    },
+    {
+     "id": "finding.age_followthrough",
+     "verdict": "strength",
+     "status": "insufficient"
+    },
+    {
+     "id": "finding.age_window",
+     "verdict": "improvement",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.age_window",
+     "verdict": "strength",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.coherence_economy",
+     "verdict": "context",
+     "status": "insufficient"
+    },
+    {
+     "id": "finding.coherence_opening",
+     "verdict": "context",
+     "status": "insufficient"
+    },
+    {
+     "id": "finding.coherence_pivot",
+     "verdict": "context",
+     "status": "insufficient"
+    },
+    {
+     "id": "finding.coherence_transition",
+     "verdict": "context",
+     "status": "insufficient"
+    },
+    {
+     "id": "finding.counter_check",
+     "verdict": "strength",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.counter_late",
+     "verdict": "improvement",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.counter_option",
+     "verdict": "improvement",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.counter_upgrade_late",
+     "verdict": "context",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.early_military_gap",
+     "verdict": "improvement",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.line_upgrade_late",
+     "verdict": "improvement",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.line_upgrade_not_ordered",
+     "verdict": "improvement",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.line_upgrade_on_time",
+     "verdict": "strength",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.villager_production_gap",
+     "verdict": "improvement",
+     "status": "insufficient"
+    },
+    {
+     "id": "finding.villager_production_steady",
+     "verdict": "strength",
+     "status": "insufficient"
+    }
+   ],
+   "matchups": []
+  },
+  "strategy": {
+   "algorithm_version": 5,
+   "rules_version": 4,
+   "catalog_id": "7/synthetic@abc123abc123/s3+l2",
+   "thresholds": {
+    "opening_feudal_window_s": 600,
+    "transition_window_s": 420,
+    "drush_militia_min": 3,
+    "fc_max_feudal_s": 540,
+    "fc_max_feudal_military": 4,
+    "fc_ambiguity_military_min": 1,
+    "maa_min": 2,
+    "archers_min": 2,
+    "champi_min": 2,
+    "eagles_min": 2,
+    "other_military_min": 2,
+    "scouts_min": 2,
+    "skirms_min": 2,
+    "spears_min": 2,
+    "trush_towers_min": 3,
+    "transition_unit_min": 4,
+    "transition_siege_min": 2,
+    "boom_extra_tc_min": 2,
+    "aggression_military_share": 0.4,
+    "all_in_no_villager_s": 300,
+    "all_in_latest_start_s": 420,
+    "segment_s": 300,
+    "switch_min_units": 5
+   },
+   "context": {
+    "map_name": "Arabia",
+    "map_class": "land_open",
+    "game_type": "1v1"
+   },
+   "participants": [
+    {
+     "player": 1,
+     "civ": "Aland",
+     "opening": {
+      "status": "classified",
+      "labels": [
+       {
+        "id": "opening.archers",
+        "rule_id": "opening.archers"
+       }
+      ],
+      "window": {
+       "from_s": 0.0,
+       "to_s": 1200.0
+      },
+      "evidence": [
+       {
+        "signal": "feudal_archer",
+        "value": 4,
+        "threshold": 2,
+        "t_s": 650.0,
+        "evidence": "observed",
+        "rule_id": "opening.archers",
+        "supports": "for"
+       },
+       {
+        "signal": "archery_range",
+        "value": true,
+        "threshold": true,
+        "t_s": 640.0,
+        "evidence": "observed",
+        "rule_id": "opening.archers",
+        "supports": "for"
+       }
+      ],
+      "execution": "not_evaluated"
+     },
+     "transition": {
+      "status": "insufficient_signals",
+      "labels": [],
+      "window": {
+       "from_s": 1200.0,
+       "to_s": 1620.0
+      },
+      "evidence": [],
+      "execution": "not_evaluated"
+     },
+     "plan": {
+      "status": "mixed",
+      "labels": [
+       {
+        "id": "plan.early_aggression",
+        "rule_id": "plan.early_aggression"
+       },
+       {
+        "id": "plan.all_in",
+        "rule_id": "plan.all_in"
+       }
+      ],
+      "window": {
+       "from_s": 0.0,
+       "to_s": 2400
+      },
+      "evidence": [
+       {
+        "signal": "military_opening",
+        "value": true,
+        "threshold": true,
+        "t_s": 650.0,
+        "evidence": "observed",
+        "rule_id": "plan.early_aggression",
+        "supports": "for"
+       },
+       {
+        "signal": "military_without_villager_s",
+        "value": 650.0,
+        "threshold": 300,
+        "t_s": 1300.0,
+        "evidence": "observed",
+        "rule_id": "plan.all_in",
+        "supports": "for"
+       },
+       {
+        "signal": "military_without_villager_start",
+        "value": true,
+        "threshold": true,
+        "t_s": 650.0,
+        "evidence": "observed",
+        "rule_id": "plan.all_in",
+        "supports": "for"
+       }
+      ],
+      "execution": "not_evaluated"
+     },
+     "signals": {
+      "feudal_arrival_s": 600.0,
+      "castle_click_s": null,
+      "castle_arrival_s": 1200.0,
+      "opening_window_truncated": false,
+      "transition_window_truncated": false,
+      "dark_archer_count": 0,
+      "dark_skirmisher_count": 0,
+      "dark_scout_count": 0,
+      "dark_knight_count": 0,
+      "dark_militia_count": 0,
+      "dark_spear_count": 0,
+      "dark_camel_count": 0,
+      "dark_cavalry_archer_count": 0,
+      "dark_eagle_count": 0,
+      "dark_champi_count": 0,
+      "dark_elephant_count": 0,
+      "dark_monk_count": 0,
+      "dark_siege_count": 0,
+      "dark_other_military_count": 0,
+      "feudal_archer_count": 4,
+      "feudal_skirmisher_count": 0,
+      "feudal_scout_count": 0,
+      "feudal_knight_count": 0,
+      "feudal_militia_count": 0,
+      "feudal_spear_count": 0,
+      "feudal_camel_count": 0,
+      "feudal_cavalry_archer_count": 0,
+      "feudal_eagle_count": 0,
+      "feudal_champi_count": 0,
+      "feudal_elephant_count": 0,
+      "feudal_monk_count": 0,
+      "feudal_siege_count": 0,
+      "feudal_other_military_count": 0,
+      "castle_archer_count": 3,
+      "castle_skirmisher_count": 0,
+      "castle_scout_count": 0,
+      "castle_knight_count": 0,
+      "castle_militia_count": 0,
+      "castle_spear_count": 0,
+      "castle_camel_count": 0,
+      "castle_cavalry_archer_count": 0,
+      "castle_eagle_count": 0,
+      "castle_champi_count": 0,
+      "castle_elephant_count": 0,
+      "castle_monk_count": 0,
+      "castle_siege_count": 0,
+      "castle_other_military_count": 0,
+      "plan_archer_count": 7,
+      "plan_skirmisher_count": 0,
+      "plan_scout_count": 0,
+      "plan_knight_count": 0,
+      "plan_militia_count": 0,
+      "plan_spear_count": 0,
+      "plan_camel_count": 0,
+      "plan_cavalry_archer_count": 0,
+      "plan_eagle_count": 0,
+      "plan_champi_count": 0,
+      "plan_elephant_count": 0,
+      "plan_monk_count": 0,
+      "plan_siege_count": 0,
+      "plan_other_military_count": 0
+     }
+    },
+    {
+     "player": 2,
+     "civ": "Aland",
+     "opening": {
+      "status": "insufficient_signals",
+      "labels": [],
+      "window": null,
+      "evidence": [],
+      "execution": "not_evaluated"
+     },
+     "transition": {
+      "status": "insufficient_signals",
+      "labels": [],
+      "window": null,
+      "evidence": [],
+      "execution": "not_evaluated"
+     },
+     "plan": {
+      "status": "insufficient_signals",
+      "labels": [],
+      "window": {
+       "from_s": 0.0,
+       "to_s": 2400
+      },
+      "evidence": [],
+      "execution": "not_evaluated"
+     },
+     "signals": {
+      "feudal_arrival_s": null,
+      "castle_click_s": null,
+      "castle_arrival_s": null,
+      "opening_window_truncated": false,
+      "transition_window_truncated": false,
+      "dark_archer_count": null,
+      "dark_skirmisher_count": null,
+      "dark_scout_count": null,
+      "dark_knight_count": null,
+      "dark_militia_count": null,
+      "dark_spear_count": null,
+      "dark_camel_count": null,
+      "dark_cavalry_archer_count": null,
+      "dark_eagle_count": null,
+      "dark_champi_count": null,
+      "dark_elephant_count": null,
+      "dark_monk_count": null,
+      "dark_siege_count": null,
+      "dark_other_military_count": null,
+      "feudal_archer_count": null,
+      "feudal_skirmisher_count": null,
+      "feudal_scout_count": null,
+      "feudal_knight_count": null,
+      "feudal_militia_count": null,
+      "feudal_spear_count": null,
+      "feudal_camel_count": null,
+      "feudal_cavalry_archer_count": null,
+      "feudal_eagle_count": null,
+      "feudal_champi_count": null,
+      "feudal_elephant_count": null,
+      "feudal_monk_count": null,
+      "feudal_siege_count": null,
+      "feudal_other_military_count": null,
+      "castle_archer_count": null,
+      "castle_skirmisher_count": null,
+      "castle_scout_count": null,
+      "castle_knight_count": null,
+      "castle_militia_count": null,
+      "castle_spear_count": null,
+      "castle_camel_count": null,
+      "castle_cavalry_archer_count": null,
+      "castle_eagle_count": null,
+      "castle_champi_count": null,
+      "castle_elephant_count": null,
+      "castle_monk_count": null,
+      "castle_siege_count": null,
+      "castle_other_military_count": null,
+      "plan_archer_count": 0,
+      "plan_skirmisher_count": 0,
+      "plan_scout_count": 0,
+      "plan_knight_count": 0,
+      "plan_militia_count": 0,
+      "plan_spear_count": 0,
+      "plan_camel_count": 0,
+      "plan_cavalry_archer_count": 0,
+      "plan_eagle_count": 0,
+      "plan_champi_count": 0,
+      "plan_elephant_count": 0,
+      "plan_monk_count": 0,
+      "plan_siege_count": 0,
+      "plan_other_military_count": 0
+     }
+    }
+   ],
+   "limits": [
+    "civ_specific_rules_not_modelled",
+    "investment_unavailable",
+    "orders_not_execution",
+    "unique_unit_by_castle_building"
+   ]
+  }
+ },
+ "unstable": {
+  "review": {
+   "review_algorithm_version": 12,
+   "review_rules_version": 11,
+   "thresholds": {
+    "coherence_follow_s": 300,
+    "coherence_units_min": 4,
+    "age_gap_min_s": 30,
+    "feudal_military_share_gap_min": 0.2,
+    "feudal_military_amount_gap_min": 200,
+    "line_units_min": 6,
+    "line_upgrade_age_min_s": 180,
+    "idle_tc_high_s": 90,
+    "idle_tc_gap_min_s": 45,
+    "review_window_max_s": 600,
+    "investment_gap_min": 200,
+    "age_use_fast_s": 45,
+    "age_use_slow_s": 120,
+    "age_window_min_s": 60,
+    "age_window_idle_min_s": 90,
+    "upgrade_on_time_s": 90,
+    "counter_threat_units_min": 6,
+    "counter_response_late_s": 180,
+    "upgrade_late_s": 300,
+    "early_military_gap_s": 90,
+    "idle_tc_low_s": 30
+   },
+   "state": "limited",
+   "strategy": [
+    {
+     "player": 1,
+     "experimental": true,
+     "opening": {
+      "status": "classified",
+      "labels": [
+       {
+        "id": "opening.archers",
+        "rule_id": "opening.archers"
+       }
+      ]
+     },
+     "transition": {
+      "status": "insufficient_signals",
+      "labels": []
+     },
+     "plan": {
+      "status": "mixed",
+      "labels": [
+       {
+        "id": "plan.early_aggression",
+        "rule_id": "plan.early_aggression"
+       },
+       {
+        "id": "plan.all_in",
+        "rule_id": "plan.all_in"
+       }
+      ]
+     }
+    },
+    {
+     "player": 2,
+     "experimental": true,
+     "opening": {
+      "status": "insufficient_signals",
+      "labels": []
+     },
+     "transition": {
+      "status": "insufficient_signals",
+      "labels": []
+     },
+     "plan": {
+      "status": "insufficient_signals",
+      "labels": []
+     }
+    }
+   ],
+   "findings": [
+    {
+     "id": "finding.age_followthrough",
+     "type": "fact",
+     "players": [
+      1
+     ],
+     "params": {
+      "age": "Castle Age",
+      "arrival_s": 1450.0,
+      "delay_s": null,
+      "elapsed_s": 950.0,
+      "first_kind": null,
+      "first_id": null,
+      "first_name": null,
+      "rival_delay_s": null
+     },
+     "evidence": "observed",
+     "sources": [
+      "metrics",
+      "catalog"
+     ],
+     "section": "strategy",
+     "t_s": 1450.0,
+     "verdict": "improvement",
+     "theme": "timing",
+     "priority": 1
+    },
+    {
+     "id": "recommendation.practice_habit",
+     "type": "recommendation",
+     "players": [
+      1
+     ],
+     "params": {
+      "finding_id": "finding.age_followthrough",
+      "finding_players": [
+       1
+      ],
+      "age": "Castle Age",
+      "first_name": null,
+      "habit": "queue_age_action"
+     },
+     "evidence": "observed",
+     "sources": [
+      "metrics",
+      "catalog"
+     ],
+     "section": "strategy",
+     "t_s": 1450.0,
+     "verdict": "context",
+     "theme": "timing",
+     "priority": 2
+    },
+    {
+     "id": "finding.age_timing",
+     "type": "fact",
+     "players": [
+      1
+     ],
+     "params": {
+      "age": "Feudal Age",
+      "click_s": null,
+      "arrival_s": 600.0
+     },
+     "evidence": "observed",
+     "sources": [
+      "metrics"
+     ],
+     "section": "strategy",
+     "t_s": 600.0,
+     "verdict": "context",
+     "theme": "timing",
+     "priority": 3
+    },
+    {
+     "id": "finding.age_timing",
+     "type": "fact",
+     "players": [
+      1
+     ],
+     "params": {
+      "age": "Castle Age",
+      "click_s": null,
+      "arrival_s": 1450.0
+     },
+     "evidence": "observed",
+     "sources": [
+      "metrics"
+     ],
+     "section": "strategy",
+     "t_s": 1450.0,
+     "verdict": "context",
+     "theme": "timing",
+     "priority": 4
+    },
+    {
+     "id": "finding.strategy_read",
+     "type": "hypothesis",
+     "players": [
+      1
+     ],
+     "params": {
+      "experimental": true,
+      "opening": {
+       "status": "classified",
+       "labels": [
+        {
+         "id": "opening.archers",
+         "rule_id": "opening.archers"
+        }
+       ]
+      },
+      "transition": {
+       "status": "insufficient_signals",
+       "labels": []
+      },
+      "plan": {
+       "status": "mixed",
+       "labels": [
+        {
+         "id": "plan.early_aggression",
+         "rule_id": "plan.early_aggression"
+        },
+        {
+         "id": "plan.all_in",
+         "rule_id": "plan.all_in"
+        }
+       ]
+      }
+     },
+     "evidence": "estimated",
+     "sources": [
+      "s1"
+     ],
+     "section": "strategy",
+     "t_s": null,
+     "verdict": "context",
+     "theme": "timing",
+     "priority": 5
+    },
+    {
+     "id": "finding.strategy_read",
+     "type": "hypothesis",
+     "players": [
+      2
+     ],
+     "params": {
+      "experimental": true,
+      "opening": {
+       "status": "insufficient_signals",
+       "labels": []
+      },
+      "transition": {
+       "status": "insufficient_signals",
+       "labels": []
+      },
+      "plan": {
+       "status": "insufficient_signals",
+       "labels": []
+      }
+     },
+     "evidence": "estimated",
+     "sources": [
+      "s1"
+     ],
+     "section": "strategy",
+     "t_s": null,
+     "verdict": "context",
+     "theme": "timing",
+     "priority": 6
+    }
+   ],
+   "strengths": [],
+   "improvements": [
+    1
+   ],
+   "strategic": [],
+   "coherence": [],
+   "practice": [
+    2
+   ],
+   "limits": [
+    "civ_specific_rules_not_modelled",
+    "hypothesis_window_unstable",
+    "idle_tc_not_comparable",
+    "investment_unavailable",
+    "orders_not_execution",
+    "unique_unit_by_castle_building"
+   ],
+   "checks": [
+    {
+     "id": "finding.age_click_gap",
+     "verdict": "improvement",
+     "status": "insufficient"
+    },
+    {
+     "id": "finding.age_click_gap",
+     "verdict": "strength",
+     "status": "insufficient"
+    },
+    {
+     "id": "finding.age_followthrough",
+     "verdict": "improvement",
+     "status": "flagged"
+    },
+    {
+     "id": "finding.age_followthrough",
+     "verdict": "strength",
+     "status": "clear"
+    },
+    {
+     "id": "finding.age_window",
+     "verdict": "improvement",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.age_window",
+     "verdict": "strength",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.coherence_economy",
+     "verdict": "context",
+     "status": "insufficient"
+    },
+    {
+     "id": "finding.coherence_opening",
+     "verdict": "context",
+     "status": "insufficient"
+    },
+    {
+     "id": "finding.coherence_pivot",
+     "verdict": "context",
+     "status": "insufficient"
+    },
+    {
+     "id": "finding.coherence_transition",
+     "verdict": "context",
+     "status": "insufficient"
+    },
+    {
+     "id": "finding.counter_check",
+     "verdict": "strength",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.counter_late",
+     "verdict": "improvement",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.counter_option",
+     "verdict": "improvement",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.counter_upgrade_late",
+     "verdict": "context",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.early_military_gap",
+     "verdict": "improvement",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.line_upgrade_late",
+     "verdict": "improvement",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.line_upgrade_not_ordered",
+     "verdict": "improvement",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.line_upgrade_on_time",
+     "verdict": "strength",
+     "status": "no_opportunity"
+    },
+    {
+     "id": "finding.villager_production_gap",
+     "verdict": "improvement",
+     "status": "insufficient"
+    },
+    {
+     "id": "finding.villager_production_steady",
+     "verdict": "strength",
+     "status": "insufficient"
+    }
+   ],
+   "matchups": []
+  },
+  "strategy": {
+   "algorithm_version": 5,
+   "rules_version": 4,
+   "catalog_id": "7/synthetic@abc123abc123/s3+l2",
+   "thresholds": {
+    "opening_feudal_window_s": 600,
+    "transition_window_s": 420,
+    "drush_militia_min": 3,
+    "fc_max_feudal_s": 540,
+    "fc_max_feudal_military": 4,
+    "fc_ambiguity_military_min": 1,
+    "maa_min": 2,
+    "archers_min": 2,
+    "champi_min": 2,
+    "eagles_min": 2,
+    "other_military_min": 2,
+    "scouts_min": 2,
+    "skirms_min": 2,
+    "spears_min": 2,
+    "trush_towers_min": 3,
+    "transition_unit_min": 4,
+    "transition_siege_min": 2,
+    "boom_extra_tc_min": 2,
+    "aggression_military_share": 0.4,
+    "all_in_no_villager_s": 300,
+    "all_in_latest_start_s": 420,
+    "segment_s": 300,
+    "switch_min_units": 5
+   },
+   "context": {
+    "map_name": "Arabia",
+    "map_class": "land_open",
+    "game_type": "1v1"
+   },
+   "participants": [
+    {
+     "player": 1,
+     "civ": "Aland",
+     "opening": {
+      "status": "classified",
+      "labels": [
+       {
+        "id": "opening.archers",
+        "rule_id": "opening.archers"
+       }
+      ],
+      "window": {
+       "from_s": 0.0,
+       "to_s": 1200.0
+      },
+      "evidence": [
+       {
+        "signal": "feudal_archer",
+        "value": 2,
+        "threshold": 2,
+        "t_s": 650.0,
+        "evidence": "observed",
+        "rule_id": "opening.archers",
+        "supports": "for"
+       },
+       {
+        "signal": "archery_range",
+        "value": true,
+        "threshold": true,
+        "t_s": 640.0,
+        "evidence": "observed",
+        "rule_id": "opening.archers",
+        "supports": "for"
+       }
+      ],
+      "execution": "not_evaluated"
+     },
+     "transition": {
+      "status": "insufficient_signals",
+      "labels": [],
+      "window": {
+       "from_s": 1450.0,
+       "to_s": 1870.0
+      },
+      "evidence": [],
+      "execution": "not_evaluated"
+     },
+     "plan": {
+      "status": "mixed",
+      "labels": [
+       {
+        "id": "plan.early_aggression",
+        "rule_id": "plan.early_aggression"
+       },
+       {
+        "id": "plan.all_in",
+        "rule_id": "plan.all_in"
+       }
+      ],
+      "window": {
+       "from_s": 0.0,
+       "to_s": 2400
+      },
+      "evidence": [
+       {
+        "signal": "military_opening",
+        "value": true,
+        "threshold": true,
+        "t_s": 650.0,
+        "evidence": "observed",
+        "rule_id": "plan.early_aggression",
+        "supports": "for"
+       },
+       {
+        "signal": "military_without_villager_s",
+        "value": 650.0,
+        "threshold": 300,
+        "t_s": 1300.0,
+        "evidence": "observed",
+        "rule_id": "plan.all_in",
+        "supports": "for"
+       },
+       {
+        "signal": "military_without_villager_start",
+        "value": true,
+        "threshold": true,
+        "t_s": 650.0,
+        "evidence": "observed",
+        "rule_id": "plan.all_in",
+        "supports": "for"
+       }
+      ],
+      "execution": "not_evaluated"
+     },
+     "signals": {
+      "feudal_arrival_s": 600.0,
+      "castle_click_s": 1250.0,
+      "castle_arrival_s": 1450.0,
+      "opening_window_truncated": false,
+      "transition_window_truncated": false,
+      "dark_archer_count": 0,
+      "dark_skirmisher_count": 0,
+      "dark_scout_count": 0,
+      "dark_knight_count": 0,
+      "dark_militia_count": 0,
+      "dark_spear_count": 0,
+      "dark_camel_count": 0,
+      "dark_cavalry_archer_count": 0,
+      "dark_eagle_count": 0,
+      "dark_champi_count": 0,
+      "dark_elephant_count": 0,
+      "dark_monk_count": 0,
+      "dark_siege_count": 0,
+      "dark_other_military_count": 0,
+      "feudal_archer_count": 2,
+      "feudal_skirmisher_count": 0,
+      "feudal_scout_count": 0,
+      "feudal_knight_count": 0,
+      "feudal_militia_count": 0,
+      "feudal_spear_count": 0,
+      "feudal_camel_count": 0,
+      "feudal_cavalry_archer_count": 0,
+      "feudal_eagle_count": 0,
+      "feudal_champi_count": 0,
+      "feudal_elephant_count": 0,
+      "feudal_monk_count": 0,
+      "feudal_siege_count": 0,
+      "feudal_other_military_count": 0,
+      "castle_archer_count": 0,
+      "castle_skirmisher_count": 0,
+      "castle_scout_count": 0,
+      "castle_knight_count": 0,
+      "castle_militia_count": 0,
+      "castle_spear_count": 0,
+      "castle_camel_count": 0,
+      "castle_cavalry_archer_count": 0,
+      "castle_eagle_count": 0,
+      "castle_champi_count": 0,
+      "castle_elephant_count": 0,
+      "castle_monk_count": 0,
+      "castle_siege_count": 0,
+      "castle_other_military_count": 0,
+      "plan_archer_count": 2,
+      "plan_skirmisher_count": 0,
+      "plan_scout_count": 0,
+      "plan_knight_count": 5,
+      "plan_militia_count": 0,
+      "plan_spear_count": 0,
+      "plan_camel_count": 0,
+      "plan_cavalry_archer_count": 0,
+      "plan_eagle_count": 0,
+      "plan_champi_count": 0,
+      "plan_elephant_count": 0,
+      "plan_monk_count": 0,
+      "plan_siege_count": 0,
+      "plan_other_military_count": 0
+     }
+    },
+    {
+     "player": 2,
+     "civ": "Aland",
+     "opening": {
+      "status": "insufficient_signals",
+      "labels": [],
+      "window": null,
+      "evidence": [],
+      "execution": "not_evaluated"
+     },
+     "transition": {
+      "status": "insufficient_signals",
+      "labels": [],
+      "window": null,
+      "evidence": [],
+      "execution": "not_evaluated"
+     },
+     "plan": {
+      "status": "insufficient_signals",
+      "labels": [],
+      "window": {
+       "from_s": 0.0,
+       "to_s": 2400
+      },
+      "evidence": [],
+      "execution": "not_evaluated"
+     },
+     "signals": {
+      "feudal_arrival_s": null,
+      "castle_click_s": null,
+      "castle_arrival_s": null,
+      "opening_window_truncated": false,
+      "transition_window_truncated": false,
+      "dark_archer_count": null,
+      "dark_skirmisher_count": null,
+      "dark_scout_count": null,
+      "dark_knight_count": null,
+      "dark_militia_count": null,
+      "dark_spear_count": null,
+      "dark_camel_count": null,
+      "dark_cavalry_archer_count": null,
+      "dark_eagle_count": null,
+      "dark_champi_count": null,
+      "dark_elephant_count": null,
+      "dark_monk_count": null,
+      "dark_siege_count": null,
+      "dark_other_military_count": null,
+      "feudal_archer_count": null,
+      "feudal_skirmisher_count": null,
+      "feudal_scout_count": null,
+      "feudal_knight_count": null,
+      "feudal_militia_count": null,
+      "feudal_spear_count": null,
+      "feudal_camel_count": null,
+      "feudal_cavalry_archer_count": null,
+      "feudal_eagle_count": null,
+      "feudal_champi_count": null,
+      "feudal_elephant_count": null,
+      "feudal_monk_count": null,
+      "feudal_siege_count": null,
+      "feudal_other_military_count": null,
+      "castle_archer_count": null,
+      "castle_skirmisher_count": null,
+      "castle_scout_count": null,
+      "castle_knight_count": null,
+      "castle_militia_count": null,
+      "castle_spear_count": null,
+      "castle_camel_count": null,
+      "castle_cavalry_archer_count": null,
+      "castle_eagle_count": null,
+      "castle_champi_count": null,
+      "castle_elephant_count": null,
+      "castle_monk_count": null,
+      "castle_siege_count": null,
+      "castle_other_military_count": null,
+      "plan_archer_count": 0,
+      "plan_skirmisher_count": 0,
+      "plan_scout_count": 0,
+      "plan_knight_count": 0,
+      "plan_militia_count": 0,
+      "plan_spear_count": 0,
+      "plan_camel_count": 0,
+      "plan_cavalry_archer_count": 0,
+      "plan_eagle_count": 0,
+      "plan_champi_count": 0,
+      "plan_elephant_count": 0,
+      "plan_monk_count": 0,
+      "plan_siege_count": 0,
+      "plan_other_military_count": 0
+     }
+    }
+   ],
+   "limits": [
+    "civ_specific_rules_not_modelled",
+    "investment_unavailable",
+    "orders_not_execution",
+    "unique_unit_by_castle_building"
+   ]
+  }
+ }
+}

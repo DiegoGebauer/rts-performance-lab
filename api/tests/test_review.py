@@ -33,6 +33,27 @@ class ReviewRoutesTests(TestCase):
             self.client.put(path + "/identity", json={"player": me}, headers=ORIGIN).raise_for_status()
         return path
 
+    def test_coherence_from_real_strategy_and_facts(self):
+        from api.review import compose_review
+
+        path = self.match("strategyComparable", me=1)
+        analysis, identity, build, saved = self.repo.get_report_data(path.rsplit("/", 1)[1], signature())
+        orders = [row.model_dump() for row in saved]
+        scout = next(row for row in orders if row["player"] == 1 and row["kind"] == "unit")
+        orders.extend(dict(scout, t_ms=t, seq=len(saved) + i, amount=4)
+                      for i, t in enumerate((1300000, 1600000), 1))
+        knowledge, state = catalog.load(BUILD, self.catalog_dir)
+        report = compose_review(analysis, identity, orders, build, knowledge, state).report
+        opening, = [item for item in report["findings"] if item["id"] == "finding.coherence_opening"]
+        self.assertEqual(opening["params"]["follow"]["outcome"], "continued")
+        self.assertEqual(opening["params"]["hypothesis"]["known_at_s"], 1200)
+
+        arrival = next(x.arrival_s for x in analysis.age_ups if x.player == 1 and x.age == "Castle Age")
+        arrival.evidence = "estimated"
+        report = compose_review(analysis, identity, orders, build, knowledge, state).report
+        self.assertIn("hypothesis_window_unstable", report["limits"])
+        self.assertFalse(report["coherence"])
+
     def test_http_reports_match_both_engines(self):
         path = self.match("strategySignals", me=2)
         analysis, _, _, saved_orders = self.repo.get_report_data(path.rsplit("/", 1)[1], signature())
@@ -125,15 +146,15 @@ class ReviewRoutesTests(TestCase):
         self.assertNotIn('"strategy"', stored)
         self.assertNotIn('"progression"', stored)
         response = self.client.get(path).raise_for_status().json()
-        self.assertEqual(response["contract_version"], "9")
+        self.assertEqual(response["contract_version"], "10")
         report = response["review"]
-        self.assertEqual((report["review_algorithm_version"], report["review_rules_version"]), (11, 10))
+        self.assertEqual((report["review_algorithm_version"], report["review_rules_version"]), (12, 11))
         self.assertNotIn("headline", report)
         self.assertTrue({"strengths", "improvements", "strategic", "practice", "checks", "matchups"} <= report.keys())
         self.assertTrue(all({"verdict", "theme"} <= item.keys() for item in report["findings"]))
         self.assertIn("strategy", response)
         self.assertEqual(response["progression"]["status"], "ready")
-        self.assertEqual(self.client.get("/api/version").json()["contract"], "9")
+        self.assertEqual(self.client.get("/api/version").json()["contract"], "10")
         with self.repo.connect() as db:
             self.assertEqual(db.execute("SELECT result_json FROM matches WHERE match_id = ?",
                                         (match_id,)).fetchone()[0], stored)
@@ -163,3 +184,45 @@ class ReviewRoutesTests(TestCase):
         self.assertIn(dict(id=finding["id"], verdict="improvement", status="flagged"), report["checks"])
         self.assertIn(dict(id="finding.counter_upgrade_late", verdict="context", status="no_opportunity"),
                       report["checks"])
+
+
+class CoherenceContractTests(TestCase):
+    def test_coherence_window_invariant(self):
+        from api.schemas import Review
+        from scripts.coach_eval import _checks_incoherent
+        from tests.test_strategy_coherence import ARCHERS, LAST, scenario, unit
+
+        facts = scenario([*ARCHERS, unit("Knight", 1300, 6), unit("Villager", 1700), LAST])
+        report = Review.model_validate(review(facts)).model_dump()
+        self.assertFalse(_checks_incoherent(report, facts))
+        for check in report["checks"]:
+            if check["id"] == "finding.coherence_transition":
+                self.assertEqual(check["status"], "flagged")
+                check["status"] = "clear"
+        self.assertTrue(_checks_incoherent(report, facts))
+
+    def test_legacy_review_and_selection_parity(self):
+        import json
+
+        from api.schemas import Review
+        from .coach_fixtures import write_web_fixtures
+
+        old = Path(__file__).resolve().parents[2] / "web/e2e/coach-fixtures.json"
+        baseline = json.loads(old.read_text(encoding="utf8"))
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "current.json"
+            write_web_fixtures(path)
+            current = json.loads(path.read_text(encoding="utf8"))
+        for case, entry in current.items():
+            if case == "messageIds":
+                continue
+            with self.subTest(case=case):
+                previous = baseline[case]["review"].copy()
+                previous.pop("coherence", None)
+                self.assertEqual(Review.model_validate(previous).coherence, [])
+                report = entry["review"]
+                for key in ("improvements", "strengths", "practice", "strategic"):
+                    self.assertEqual(report[key], previous[key])
+                for key in ("findings", "checks"):
+                    self.assertEqual([row for row in report[key] if not row["id"].startswith("finding.coherence_")],
+                                     previous[key])

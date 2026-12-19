@@ -1198,7 +1198,7 @@ export interface components {
              * Contract Version
              * @constant
              */
-            contract_version: "9";
+            contract_version: "10";
             economy: components["schemas"]["Economy"];
             header: components["schemas"]["Header"];
             identity: components["schemas"]["Identity"];
@@ -1748,6 +1748,8 @@ export interface components {
         Review: {
             /** Checks */
             checks: components["schemas"]["ReviewCheck"][];
+            /** Coherence */
+            coherence?: number[];
             /** Findings */
             findings: components["schemas"]["ReviewFinding"][];
             /** Improvements */
@@ -1820,7 +1822,7 @@ export interface components {
              * Theme
              * @enum {string}
              */
-            theme: "timing" | "upgrades" | "economy" | "military" | "matchup" | "civ";
+            theme: "timing" | "upgrades" | "economy" | "military" | "matchup" | "civ" | "coherence";
             /**
              * Type
              * @enum {string}

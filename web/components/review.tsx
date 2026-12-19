@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { useRef } from "react";
-import { considerMessage, en, findingEvidence, habitMessage, levelMessage,
+import { coherenceMessage, considerMessage, en, findingEvidence, habitMessage, levelMessage,
   reviewFindingMessage, practiceEmptyMessage, headlineEmptyMessage, matchupMessage, performanceHabit, showReviewWindow } from "../lib/messages/en";
 import { detailPath, useMatchTime } from "./match";
 import { EvidenceTag, Panel, PlayerKey } from "./obsidian";
 import { ReviewTimeline } from "./obsidian/review-timeline";
 import type { ReviewWindow } from "../lib/review-timeline";
-import { groupReviewChecks, type ReviewFinding as Finding, type ReviewSelection } from "../lib/coach-review";
+import { coherenceNotEvaluated, groupReviewChecks, type ReviewFinding as Finding, type ReviewSelection } from "../lib/coach-review";
 import { numeric, useReviewData } from "./obsidian/match-data";
 import { hasIdleTc } from "../lib/data-coverage";
 
@@ -20,7 +20,7 @@ type SelectInterval = (window: ReviewWindow, focusTimeline?: boolean) => void;
 export function Review() {
   const { id, match, visible, context } = useReviewData();
   const { coach, interval, seconds, selected, setSeconds, selectWindow } = useMatchTime();
-  const { improvements, strengths, strategic, practice, moments, windows, intervals } = coach;
+  const { improvements, strengths, strategic, coherence, practice, moments, windows, intervals } = coach;
   const timeline = useRef<HTMLDivElement>(null);
   const show: SelectInterval = (window, focusTimeline) => {
     selectWindow(window);
@@ -51,6 +51,7 @@ export function Review() {
       && (!habit.params.line || item.params.line === habit.params.line)
       && (!habit.params.opposing_line || item.params.opposing_line === habit.params.opposing_line));
   const duration = numeric(header.duration_s);
+  const notEvaluated = strategies.length > 0 && !allInsufficient && coherenceNotEvaluated(review.checks);
   const showImprovements = review.state !== "insufficient" || (match.identity.me !== null && !!review.checks?.length);
   return <div className="obsidian-content review-page" lang="en">
     {review.state === "insufficient" && <p role="status" className="empty review-wide">{headlineEmptyMessage(review.state)}</p>}
@@ -89,6 +90,10 @@ export function Review() {
             selection={selection} selectWindow={show} seek={setSeconds} mapTime={seconds} />
         </Panel>
       </div>
+      {coherence.length > 0 && <Panel title={en.strategicCoherence} evidence="estimated">
+        <p className="caption">{en.experimental}</p>
+        <FindingList items={coherence} {...findingProps} neutral />
+      </Panel>}
       {(strategic.length > 0 || review.matchups.length > 0 || strategies.length > 0) &&
       <Panel title={en.strategicReview} evidence={sharedEvidence(strategic)} actions={<Link href={detailPath(id, "strategy")}>{en.strategy}</Link>}>
         {strategic.length > 0 && <FindingList items={strategic} {...findingProps} />}
@@ -107,6 +112,7 @@ export function Review() {
               </li>;
             })}</ul>
           </>}
+          {notEvaluated && <p className="caption" role="note">{en.coherenceNotEvaluated}</p>}
         </>}
       </Panel>}
     </div>
@@ -161,6 +167,12 @@ function sharedEvidence(items: readonly Finding[]) {
 function EvidenceDetails({ item, context }: {
   item: Finding; context: Parameters<typeof findingEvidence>[1];
 }) {
+  if (item.theme === "coherence") {
+    const { parts } = coherenceMessage(item);
+    return <details className="finding-evidence"><summary>{en.coherenceDetails}</summary>
+      {parts.map(([title, body]) => <p key={title} className="whitespace-pre-line"><strong>{title}</strong><br />{body}</p>)}
+    </details>;
+  }
   const detail = findingEvidence(item, context);
   return <details className="finding-evidence"><summary>Evidence</summary>
     <ul>{detail.values.map((value) => <li key={value}>{value}</li>)}</ul>

@@ -150,3 +150,34 @@ assert features(report, 1)["opening_scouts"] is True
 assert features(report, 1)["opening_archers"] is False
 assert features(report, 2)["opening_scouts"] is None
 ```
+
+## SI-2 · Coherencia estratégica experimental
+
+La hipótesis de trabajo es que las órdenes posteriores pueden sostener una lectura de S1 o sugerir un cambio de dirección. La taxonomía procede de S1 y de [competitive_glossary.md](../research/competitive_glossary.md). Se mantienen el algoritmo 5 y las reglas 4 de S1. La interpretación es estimada. Las órdenes son observadas y los recuentos por clase son reconstruidos.
+
+### Qué se podía saber en T
+
+Se usa la perspectiva propia, con partida completa y catálogo válido. Para cada apertura o transición `classified` o `mixed`, T es el extremo superior de `window`. SI-2 repite `strategy.classify` dos veces para ese jugador, con órdenes hasta T inclusive y los mismos umbrales, duración, mapa y civilización.
+
+1. Mantiene las llegadas de la partida completa para aislar el efecto de las órdenes posteriores.
+2. Conserva solo las llegadas observadas y los clics de edad hasta T inclusive. Recalcula las estimaciones con `age_estimate.estimate_arrivals` y usa la cota inferior de los intervalos acotados, como S1. Una llegada numérica sin evidencia observada impide confirmar la lectura.
+
+Por ejemplo, con clic de Castle a los 1100 s y llegada observada a los 1200,001 s, la apertura termina en el clic. Al cierre solo se puede estimar esa llegada. Las señales de Archers son `reconstructed` en T y pasan a `observed` al incorporar la llegada posterior. Aunque la etiqueta sea idéntica, SI-2 se abstiene de emitir `shifted`. También se abstiene si una estimación basada en un clic posterior cambia la evidencia en el sentido inverso.
+
+Se comparan estado, etiquetas, ventana y evidencia del nivel. Cuando S1 escoge el último clic de Castle conocido, un clic posterior puede cambiar incluso el diagnóstico de la apertura. Si la lectura del prefijo difiere, se registra `hypothesis_window_unstable` en los límites del informe. También se descarta una apertura cuyo cierre ya se desplazó respecto a un clic válido anterior dentro de Feudal. Es una abstención conservadora que puede depender de información posterior. No se atribuye ese conocimiento al jugador. El pivot requiere estabilidad en ambos extremos. El plan, el rival y el resultado quedan fuera de la lectura.
+
+### Evidencia y seguimiento
+
+- Los intervalos incluyen el inicio y excluyen el final. La evidencia de la hipótesis conserva las señales de S1 con `supports`, incluidas condiciones sin instante puntual. Las órdenes del seguimiento llevan `phase=follow`. Las cancelaciones posteriores no se descuentan de la serie de órdenes emitidas que leyó S1.
+- Se exige una clase dominante única vinculada a la etiqueta y una raíz verificable en el catálogo. En una mezcla se sigue la clase dominante. Si hay boom, se prioriza su lectura económica y se puede seguir por separado la clase militar. Una tecnología sin órdenes que identifiquen la línea no basta. Un empate o una raíz incierta impiden afirmar continuidad.
+- El seguimiento dura `coherence_follow_s` (300 s). Para una lectura militar se exigen `coherence_units_min` (4, de `transition_unit_min`) en la clase dominante del seguimiento si hay pedidos militares. Si la línea original alcanza el mínimo, se informa `continued` aunque otra clase tenga más órdenes. Para `shifted` o `changed` la original debe quedar por debajo del mínimo y la dominante debe alcanzarlo. Se verifican la disponibilidad y la raíz común de todas las unidades de la clase de destino, también en `new_line`. Una ventana vacía, incompleta o con cantidades desconocidas no demuestra un cese. El final debe quedar cubierto por la última orden propia válida y por la duración cuando se conoce. El límite de cobertura temporal es `follow_window_incomplete`.
+- En Castle se reutiliza `strategy._switch` con dos segmentos alineados en T y recortados a las ventanas originales. Se compara la transición de 420 s con los 300 s posteriores. No se busca el cambio más fuerte de la partida. Para el pivot se compara `line_root` de la apertura con el de la transición desde la llegada a Castle hasta T2. Compartir raíz tampoco demuestra haber completado una mejora.
+- El boom continúa si aún se ordenan aldeanos o TC. Una transición militar requiere pedidos militares suficientes para describir el seguimiento económico. Sin pedidos de aldeanos caben un commit, un all-in o una economía ya saturada. Los recursos y la intención quedan desconocidos.
+
+### Capacidades descartadas
+
+Las mejoras duplicarían `finding.line_upgrade_*` y `finding.counter_upgrade_late`. Las respuestas alternativas duplicarían `finding.counter_*` y necesitarían demostrar conocimiento de órdenes rivales (K3). Usar `plan.*`, incluidas las etiquetas de all-in y early aggression, introduciría información del resto de la partida en T. Las hipótesis espaciales de torres y castle drop dependen de gates cerrados.
+
+### Alcance de la validación
+
+[Los escenarios de SI-2](strategy_coherence.md) verifican comportamiento funcional determinista, abstención e invariancia. **La precisión estratégica no se ha medido.** SI-3 requiere evaluación ciega con expertos y partidas independientes, separación por jugador, acuerdo entre evaluadores, cobertura de las abstenciones y precisión por etiqueta. Los ejemplos sintéticos son material de desarrollo y no sirven como evaluación independiente.

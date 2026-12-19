@@ -2905,7 +2905,7 @@
             "$ref": "#/components/schemas/Completeness"
           },
           "contract_version": {
-            "const": "9",
+            "const": "10",
             "title": "Contract Version",
             "type": "string"
           },
@@ -4808,6 +4808,13 @@
             "title": "Checks",
             "type": "array"
           },
+          "coherence": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Coherence",
+            "type": "array"
+          },
           "findings": {
             "items": {
               "$ref": "#/components/schemas/ReviewFinding"
@@ -5026,7 +5033,8 @@
               "economy",
               "military",
               "matchup",
-              "civ"
+              "civ",
+              "coherence"
             ],
             "title": "Theme",
             "type": "string"

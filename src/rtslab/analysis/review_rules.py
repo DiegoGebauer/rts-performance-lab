@@ -2,9 +2,13 @@
 
 from typing import Literal, NamedTuple
 
+from .strategy_rules import DEFAULT_THRESHOLDS as S1_THRESHOLDS
 
-REVIEW_RULES_VERSION = 10
+REVIEW_RULES_VERSION = 11
+COHERENCE_IDS = tuple(f"finding.coherence_{name}" for name in ("opening", "transition", "economy", "pivot"))
 DEFAULT_THRESHOLDS: dict[str, int | float] = {
+    "coherence_follow_s": 300,
+    "coherence_units_min": S1_THRESHOLDS["transition_unit_min"],
     "age_gap_min_s": 30,
     "feudal_military_share_gap_min": 0.20,
     "feudal_military_amount_gap_min": 200,
@@ -56,6 +60,8 @@ class Rule(NamedTuple):
 
 
 RULES = {rule.id: rule for rule in (
+    *(Rule(key, "hypothesis", "estimated", ("s1", "catalog", "metrics"), "strategy", "coherence")
+      for key in COHERENCE_IDS),
     Rule("finding.strategy_read", "hypothesis", "estimated", ("s1",), "strategy", "timing"),
     Rule("finding.age_timing", "fact", "observed", ("metrics",), "strategy", "timing"),
     Rule("finding.age_followthrough", "fact", "observed", ("metrics", "catalog"), "strategy", "timing",
@@ -100,6 +106,7 @@ MatchupStatus = Literal["already_ordered", "composition", "answered", "late", "n
 AgeBasis = Literal["observed", "estimated"]
 
 CHECK_VERDICTS: dict[str, tuple[CheckVerdict, ...]] = {
+    **{key: ("context",) for key in COHERENCE_IDS},
     "finding.age_click_gap": ("strength", "improvement"),
     "finding.age_followthrough": ("strength", "improvement"),
     "finding.age_window": ("strength", "improvement"),
@@ -134,6 +141,7 @@ class Checks:
     def report(self, findings: list[dict], me: int | None) -> list[dict]:
         if me is None:
             return []
-        flagged = {(row["id"], row["verdict"]) for row in findings if me in row["players"]}
+        flagged = {(row["id"], row["verdict"]) for row in findings if me in row["players"]
+                   and (row["id"] not in COHERENCE_IDS or "review" in row["params"])}
         return [dict(id=id_, verdict=verdict, status="flagged" if (id_, verdict) in flagged else status)
                 for (id_, verdict), status in sorted(self.status.items())]
